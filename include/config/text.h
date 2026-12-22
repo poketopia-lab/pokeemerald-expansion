@@ -16,4 +16,6 @@
 // Text speed flag:
 #define FLAG_TEXT_SPEED_INSTANT      0       // Use this if you want to toggle instant text speed
 
+#include "custom/text_overrides.h"
+
 #endif // GUARD_CONFIG_TEXT_H

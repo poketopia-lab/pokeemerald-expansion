@@ -40,6 +40,7 @@
 #include "title_screen.h"
 #include "window.h"
 #include "mystery_gift_menu.h"
+#include "custom/kanji.h"
 
 /*
  * Main menu state machine
@@ -1367,7 +1368,11 @@ static void Task_NewGameBirchSpeech_WaitForSpriteFadeInWelcome(u8 taskId)
             PutWindowTilemap(0);
             CopyWindowToVram(0, COPYWIN_GFX);
             NewGameBirchSpeech_ClearWindow(0);
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            StringExpandPlaceholders(gStringVar4, CustomKanji_GetPocMessage());
+#else
             StringExpandPlaceholders(gStringVar4, gText_Birch_Welcome);
+#endif
             AddTextPrinterForMessage(TRUE);
             gTasks[taskId].func = Task_NewGameBirchSpeech_ThisIsAPokemon;
         }

@@ -17,6 +17,7 @@
 #include "window.h"
 #include "constants/songs.h"
 #include "constants/speaker_names.h"
+#include "custom/kanji.h"
 
 static u16 RenderText(struct TextPrinter *);
 static u32 RenderFont(struct TextPrinter *);
@@ -1536,6 +1537,16 @@ static u16 RenderText(struct TextPrinter *textPrinter)
 
                     return RENDER_REPEAT;
                 }
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            case EXT_CTRL_CODE_KANJI:
+                {
+                    u8 hi = *textPrinter->printerTemplate.currentChar++;
+                    u8 lo = *textPrinter->printerTemplate.currentChar++;
+                    CustomKanji_DecompressGlyph(hi, lo, textPrinter->fontId);
+                    PrintGlyph(textPrinter);
+                    return RENDER_PRINT;
+                }
+#endif
             }
             break;
         case CHAR_PROMPT_CLEAR:
@@ -1763,6 +1774,12 @@ static u32 UNUSED GetStringWidthFixedWidthFont(const u8 *str, u8 fontId, u8 lett
             case EXT_CTRL_CODE_FILL_WINDOW:
             case EXT_CTRL_CODE_JPN:
             case EXT_CTRL_CODE_ENG:
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            case EXT_CTRL_CODE_KANJI:
+                strPos += 2;
+                ++width;
+                break;
+#endif
             default:
                 break;
             }
@@ -1943,6 +1960,27 @@ s32 GetStringWidth(u8 fontId, const u8 *str, s16 letterSpacing)
             case EXT_CTRL_CODE_ENG:
                 isJapanese = 0;
                 break;
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            case EXT_CTRL_CODE_KANJI:
+                {
+                    u8 hi = *++str;
+                    u8 lo = *++str;
+                    glyphWidth = CustomKanji_GetGlyphWidth(hi, lo, fontId);
+                    if (minGlyphWidth > 0)
+                    {
+                        if (glyphWidth < minGlyphWidth)
+                            glyphWidth = minGlyphWidth;
+                        lineWidth += glyphWidth;
+                    }
+                    else
+                    {
+                        lineWidth += glyphWidth;
+                        if (isJapanese && str[1] != EOS)
+                            lineWidth += localLetterSpacing;
+                    }
+                }
+                break;
+#endif
             case EXT_CTRL_CODE_RESET_FONT:
             case EXT_CTRL_CODE_PAUSE_UNTIL_PRESS:
             case EXT_CTRL_CODE_WAIT_SE:
@@ -2106,6 +2144,11 @@ u8 RenderTextHandleBold(u8 *pixels, u8 fontId, u8 *str)
             case EXT_CTRL_CODE_FILL_WINDOW:
             case EXT_CTRL_CODE_JPN:
             case EXT_CTRL_CODE_ENG:
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            case EXT_CTRL_CODE_KANJI:
+                strPos += 2;
+                continue;
+#endif
             default:
                 continue;
             }

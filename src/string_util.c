@@ -3,6 +3,7 @@
 #include "text.h"
 #include "strings.h"
 #include "union_room_chat.h"
+#include "custom/kanji.h"
 
 EWRAM_DATA u8 gStringVar1[0x100] = {0};
 EWRAM_DATA u8 gStringVar2[0x100] = {0};
@@ -378,6 +379,9 @@ u8 *StringExpandPlaceholders(u8 *dest, const u8 *src)
                 *dest++ = *src++;
                 [[fallthrough]];
             case EXT_CTRL_CODE_PLAY_BGM:
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+            case EXT_CTRL_CODE_KANJI:
+#endif
                 *dest++ = *src++;
                 [[fallthrough]];
             default:
@@ -708,6 +712,9 @@ u8 GetExtCtrlCodeLength(u8 code)
         [EXT_CTRL_CODE_ACCENT]                 = 2,
         [EXT_CTRL_CODE_BACKGROUND]             = 2,
         [EXT_CTRL_CODE_TEXT_COLORS]            = 4,
+#if CUSTOM_FONT_MODE == CUSTOM_FONT_MODE_ROM_KANJI
+        [EXT_CTRL_CODE_KANJI]                  = 3,
+#endif
     };
 
     u8 length = 0;
