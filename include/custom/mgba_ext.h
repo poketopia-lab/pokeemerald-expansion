@@ -1,0 +1,131 @@
+#ifndef GUARD_CUSTOM_MGBA_EXT_H
+#define GUARD_CUSTOM_MGBA_EXT_H
+
+#include "config/general.h"
+#include "constants/species.h"
+
+/*
+ * Unused GBA I/O register block reserved for Poketopia <-> mGBA host extension.
+ * Placed at 0x04FFF800..0x04FFF80F directly after mGBA's stock debug registers
+ * (0x04FFF600..0x04FFF780) so standard GBA hardware registers (0x04000000..0x040003FE)
+ * and EWRAM linker layout (ld_script_modern.ld) remain untouched.
+ */
+#define REG_CUSTOM_MGBA_EXT_CTRL    ((vu16 *)0x04FFF800)
+#define REG_CUSTOM_MGBA_EXT_SEQ     ((vu16 *)0x04FFF802)
+#define REG_CUSTOM_MGBA_EXT_PTR     ((vu32 *)0x04FFF804)
+#define REG_CUSTOM_MGBA_EXT_VKEYS   ((vu16 *)0x04FFF808)
+
+#define CUSTOM_MGBA_EXT_PROBE_MAGIC       0x5054u /* 'P','T' written by ROM */
+#define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
+#define CUSTOM_MGBA_EXT_PKT_MAGIC         0x31545048u /* "HPT1" */
+#define CUSTOM_MGBA_EXT_ABI_VERSION       1u
+
+#define CUSTOM_MGBA_CMD_HIDE              0x0000u
+#define CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4   0x0001u
+
+/*
+ * Runtime type-disclosure policy for Team Preview (see HD UI design rules).
+ * Uses enum because disclosure policy is evaluated at runtime per species/ruleset,
+ * never in preprocessor #if directives.
+ */
+enum TypeDisplayPolicy
+{
+    TYPE_DISPLAY_PUBLIC = 0,
+    TYPE_DISPLAY_BASE_ONLY = 1,
+    TYPE_DISPLAY_HIDDEN = 2,
+};
+
+enum CustomMgbaDetailTab
+{
+    CUSTOM_MGBA_TAB_MOVES = 0,
+    CUSTOM_MGBA_TAB_STATS = 1,
+};
+
+struct CustomMgbaPreviewMon
+{
+    u16 species;
+    u16 item;
+    u16 ability;
+    u16 moves[4];
+    u8 level;
+    u8 teraType;
+    u8 type1;
+    u8 type2;
+    u8 typeDisplayPolicy; /* enum TypeDisplayPolicy */
+    u8 selectionOrder;    /* 0 = unselected, 1..4 = selected slot */
+    u16 stats[6];         /* HP, Atk, Def, SpA, SpD, Spe */
+};
+
+struct CustomMgbaExtPacket
+{
+    u32 magic;            /* CUSTOM_MGBA_EXT_PKT_MAGIC ("HPT1") */
+    u16 version;          /* CUSTOM_MGBA_EXT_ABI_VERSION */
+    u16 screenId;         /* CUSTOM_MGBA_CMD_* */
+    u32 sequence;         /* Monotonic update counter */
+    u8 focusSide;         /* 0 = player, 1 = opponent */
+    u8 focusSlot;         /* 0..5 */
+    u8 detailTab;         /* enum CustomMgbaDetailTab */
+    u8 pickCount;         /* 4 for 6->4 doubles, 3 for 6->3 singles */
+    u8 titleUtf8[64];     /* NUL-terminated UTF-8 title string for host renderer */
+    struct CustomMgbaPreviewMon playerParty[6];
+    struct CustomMgbaPreviewMon opponentParty[6];
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaPreviewMon) == 32, CustomMgbaPreviewMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaExtPacket) == 464, CustomMgbaExtPacketAbiSize);
+
+#if CUSTOM_MGBA_EXT
+
+/*
+ * Probes whether a Poketopia-extended mGBA host is attached at REG_CUSTOM_MGBA_EXT_CTRL.
+ *
+ * Returns:
+ *   TRUE if the host echoes CUSTOM_MGBA_EXT_ACK_MAGIC; FALSE on stock mGBA or real GBA.
+ * Side effects:
+ *   Performs one 16-bit write and one 16-bit read on 0x04FFF800 (harmless open-bus on stock).
+ */
+bool32 CustomMgbaExt_Probe(void);
+
+/*
+ * Resolves the opponent type-disclosure policy for a given species.
+ *
+ * Params:
+ *   species - Species enum value.
+ * Returns:
+ *   TYPE_DISPLAY_HIDDEN for Arceus forms (protects Plate mindgames),
+ *   TYPE_DISPLAY_BASE_ONLY for Silvally forms (hides Memory-induced type change),
+ *   TYPE_DISPLAY_PUBLIC for Urshifu and all other species.
+ */
+enum TypeDisplayPolicy CustomMgbaExt_GetTypeDisplayPolicy(enum Species species);
+
+/*
+ * Populates the v4 horizontal 6-vs-6 Team Preview PoC packet in EWRAM and commits it
+ * to the host via the unused I/O register pair (REG_CUSTOM_MGBA_EXT_PTR + CTRL).
+ *
+ * Params:
+ *   focusSide - 0 for player party (left), 1 for opponent party (right).
+ *   focusSlot - Highlighted slot index [0..5] (clamped to 5 if out of range).
+ *   tab       - Active bottom detail tab (CUSTOM_MGBA_TAB_MOVES or CUSTOM_MGBA_TAB_STATS).
+ * Preconditions: EWRAM is initialized.
+ * Postconditions: sCustomMgbaExtPacket contains valid HPT1 metadata and CTRL doorbell fired.
+ */
+void CustomMgbaExt_PublishTeamPreviewDemo(u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab);
+
+/*
+ * Signals the mGBA host to dismiss any active HD UI overlay and return to 3x GBA video.
+ *
+ * Postconditions: sCustomMgbaExtPacket.screenId == CUSTOM_MGBA_CMD_HIDE and CTRL doorbell fired.
+ */
+void CustomMgbaExt_HideOverlay(void);
+
+/*
+ * Returns a read-only pointer to the most recently published EWRAM extension packet.
+ *
+ * Returns:
+ *   Non-NULL pointer to static EWRAM packet buffer (valid for inspection and unit tests).
+ */
+const struct CustomMgbaExtPacket *CustomMgbaExt_GetLastPacket(void);
+
+#endif // CUSTOM_MGBA_EXT
+
+#endif // GUARD_CUSTOM_MGBA_EXT_H

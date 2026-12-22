@@ -1,0 +1,295 @@
+#include "global.h"
+#include "constants/abilities.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/species.h"
+#include "custom/mgba_ext.h"
+
+#if CUSTOM_MGBA_EXT
+
+static EWRAM_DATA struct CustomMgbaExtPacket sCustomMgbaExtPacket = {0};
+
+/* UTF-8 title byte array (stored raw to avoid preproc charmap translation). */
+static const u8 sPocTitleUtf8[] = {
+    /* "ポケトピア対戦施設  選出画面（6→4）" in UTF-8 */
+    0xE3, 0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0x88, 0xE3, 0x83, 0x94, 0xE3, 0x82, 0xA2,
+    0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE6, 0x96, 0xBD, 0xE8, 0xA8, 0xAD, 0x20, 0x20,
+    0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2,
+    0xEF, 0xBC, 0x88, 0x36, 0xE2, 0x86, 0x92, 0x34, 0xEF, 0xBC, 0x89, 0x00
+};
+
+static bool32 IsArceusSpecies(enum Species species)
+{
+    // Arceus Normal (493) or any Plate form in the contiguous Arceus form range.
+    if (species == SPECIES_ARCEUS_NORMAL)
+        return TRUE;
+    if (species >= SPECIES_ARCEUS_FIGHTING && species <= SPECIES_ARCEUS_FAIRY)
+        return TRUE;
+
+    return FALSE;
+}
+
+static bool32 IsSilvallySpecies(enum Species species)
+{
+    // Silvally Normal (773) or any Memory form in the contiguous Silvally form range.
+    if (species == SPECIES_SILVALLY_NORMAL)
+        return TRUE;
+    if (species >= SPECIES_SILVALLY_FIGHTING && species <= SPECIES_SILVALLY_FAIRY)
+        return TRUE;
+
+    return FALSE;
+}
+
+static void CopyUtf8Bounded(u8 *dst, const u8 *src, u32 maxBytes)
+{
+    u32 i;
+
+    // Guard against zero-length destination buffers.
+    if (maxBytes == 0)
+        return;
+
+    // Copy raw UTF-8 bytes up to NUL or maxBytes - 1.
+    for (i = 0; i + 1 < maxBytes && src[i] != 0; i++)
+        dst[i] = src[i];
+    dst[i] = 0;
+}
+
+static void CommitPacketToIo(u16 cmd)
+{
+    // Publish EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaExtPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(sCustomMgbaExtPacket.sequence & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = cmd;
+}
+
+bool32 CustomMgbaExt_Probe(void)
+{
+    // Write probe magic; only a Poketopia-extended mGBA replies with ACK magic.
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_EXT_PROBE_MAGIC;
+    return (*REG_CUSTOM_MGBA_EXT_CTRL == CUSTOM_MGBA_EXT_ACK_MAGIC);
+}
+
+enum TypeDisplayPolicy CustomMgbaExt_GetTypeDisplayPolicy(enum Species species)
+{
+    // Hide Arceus type so Plate identity remains part of battle mindgames.
+    if (IsArceusSpecies(species))
+        return TYPE_DISPLAY_HIDDEN;
+
+    // Show base Normal type only for Silvally so Memory-driven type stays concealed.
+    if (IsSilvallySpecies(species))
+        return TYPE_DISPLAY_BASE_ONLY;
+
+    // Urshifu styles and all standard species disclose their real types to prevent quiz friction.
+    return TYPE_DISPLAY_PUBLIC;
+}
+
+void CustomMgbaExt_PublishTeamPreviewDemo(u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab)
+{
+    static const struct CustomMgbaPreviewMon sDemoPlayer[6] = {
+        {
+            .species = SPECIES_KORAIDON,
+            .item = ITEM_CLEAR_AMULET,
+            .ability = ABILITY_ORICHALCUM_PULSE,
+            .moves = { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_FIRE,
+            .type1 = TYPE_FIGHTING,
+            .type2 = TYPE_DRAGON,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 1,
+            .stats = { 176, 187, 135, 94, 120, 205 },
+        },
+        {
+            .species = SPECIES_FLUTTER_MANE,
+            .item = ITEM_FOCUS_SASH,
+            .ability = ABILITY_PROTOSYNTHESIS,
+            .moves = { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_FAIRY,
+            .type1 = TYPE_GHOST,
+            .type2 = TYPE_FAIRY,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 2,
+            .stats = { 131, 67, 75, 187, 155, 205 },
+        },
+        {
+            .species = SPECIES_INCINEROAR,
+            .item = ITEM_SITRUS_BERRY,
+            .ability = ABILITY_INTIMIDATE,
+            .moves = { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_PARTING_SHOT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_GRASS,
+            .type1 = TYPE_FIRE,
+            .type2 = TYPE_DARK,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 202, 136, 130, 90, 136, 80 },
+        },
+        {
+            .species = SPECIES_RILLABOOM,
+            .item = ITEM_ASSAULT_VEST,
+            .ability = ABILITY_GRASSY_SURGE,
+            .moves = { MOVE_FAKE_OUT, MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_FIRE,
+            .type1 = TYPE_GRASS,
+            .type2 = TYPE_GRASS,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 207, 176, 110, 72, 102, 105 },
+        },
+        {
+            .species = SPECIES_URSHIFU_RAPID_STRIKE,
+            .item = ITEM_CHOICE_SCARF,
+            .ability = ABILITY_UNSEEN_FIST,
+            .moves = { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_WATER,
+            .type1 = TYPE_FIGHTING,
+            .type2 = TYPE_WATER,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 176, 182, 120, 74, 80, 163 },
+        },
+        {
+            .species = SPECIES_AMOONGUSS,
+            .item = ITEM_ROCKY_HELMET,
+            .ability = ABILITY_REGENERATOR,
+            .moves = { MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_WATER,
+            .type1 = TYPE_GRASS,
+            .type2 = TYPE_POISON,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 221, 94, 134, 105, 101, 31 },
+        },
+    };
+
+    static const struct CustomMgbaPreviewMon sDemoOpponent[6] = {
+        {
+            .species = SPECIES_ARCEUS_FAIRY,
+            .item = ITEM_PIXIE_PLATE,
+            .ability = ABILITY_MULTITYPE,
+            .moves = { MOVE_JUDGMENT, MOVE_EXTREME_SPEED, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_FAIRY,
+            .type1 = TYPE_FAIRY,
+            .type2 = TYPE_FAIRY,
+            .typeDisplayPolicy = TYPE_DISPLAY_HIDDEN,
+            .selectionOrder = 0,
+            .stats = { 227, 140, 140, 172, 140, 156 },
+        },
+        {
+            .species = SPECIES_URSHIFU_RAPID_STRIKE,
+            .item = ITEM_FOCUS_SASH,
+            .ability = ABILITY_UNSEEN_FIST,
+            .moves = { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_WATER,
+            .type1 = TYPE_FIGHTING,
+            .type2 = TYPE_WATER,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 176, 182, 120, 74, 80, 163 },
+        },
+        {
+            .species = SPECIES_URSHIFU_SINGLE_STRIKE,
+            .item = ITEM_CHOICE_BAND,
+            .ability = ABILITY_UNSEEN_FIST,
+            .moves = { MOVE_WICKED_BLOW, MOVE_CLOSE_COMBAT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_DARK,
+            .type1 = TYPE_FIGHTING,
+            .type2 = TYPE_DARK,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 176, 182, 120, 74, 80, 163 },
+        },
+        {
+            .species = SPECIES_MIRAIDON,
+            .item = ITEM_CHOICE_SPECS,
+            .ability = ABILITY_HADRON_ENGINE,
+            .moves = { MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_ELECTRIC,
+            .type1 = TYPE_ELECTRIC,
+            .type2 = TYPE_DRAGON,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 176, 94, 120, 187, 135, 205 },
+        },
+        {
+            .species = SPECIES_SILVALLY_FAIRY,
+            .item = ITEM_FAIRY_MEMORY,
+            .ability = ABILITY_RKS_SYSTEM,
+            .moves = { MOVE_PARTING_SHOT, MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_NORMAL,
+            .type1 = TYPE_FAIRY,
+            .type2 = TYPE_FAIRY,
+            .typeDisplayPolicy = TYPE_DISPLAY_BASE_ONLY,
+            .selectionOrder = 0,
+            .stats = { 170, 115, 115, 115, 115, 147 },
+        },
+        {
+            .species = SPECIES_CHIEN_PAO,
+            .item = ITEM_FOCUS_SASH,
+            .ability = ABILITY_SWORD_OF_RUIN,
+            .moves = { MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT, MOVE_PROTECT },
+            .level = 50,
+            .teraType = TYPE_GHOST,
+            .type1 = TYPE_DARK,
+            .type2 = TYPE_ICE,
+            .typeDisplayPolicy = TYPE_DISPLAY_PUBLIC,
+            .selectionOrder = 0,
+            .stats = { 155, 172, 100, 99, 85, 205 },
+        },
+    };
+
+    // Clamp caller indices so the host never receives out-of-bounds slot selectors.
+    if (focusSide > 1)
+        focusSide = 0;
+    if (focusSlot > 5)
+        focusSlot = 5;
+
+    // Populate versioned header and UTF-8 title.
+    sCustomMgbaExtPacket.magic = CUSTOM_MGBA_EXT_PKT_MAGIC;
+    sCustomMgbaExtPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaExtPacket.screenId = CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4;
+    sCustomMgbaExtPacket.sequence++;
+    sCustomMgbaExtPacket.focusSide = focusSide;
+    sCustomMgbaExtPacket.focusSlot = focusSlot;
+    sCustomMgbaExtPacket.detailTab = (u8)tab;
+    sCustomMgbaExtPacket.pickCount = 4;
+    CopyUtf8Bounded(sCustomMgbaExtPacket.titleUtf8, sPocTitleUtf8, sizeof(sCustomMgbaExtPacket.titleUtf8));
+
+    // Populate player and opponent parties, applying runtime type-disclosure policy to opponent slots.
+    for (u32 i = 0; i < 6; i++)
+    {
+        sCustomMgbaExtPacket.playerParty[i] = sDemoPlayer[i];
+        sCustomMgbaExtPacket.opponentParty[i] = sDemoOpponent[i];
+        sCustomMgbaExtPacket.opponentParty[i].typeDisplayPolicy =
+            (u8)CustomMgbaExt_GetTypeDisplayPolicy(sDemoOpponent[i].species);
+    }
+
+    // Ring unused I/O doorbell register to notify host.
+    CommitPacketToIo(CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4);
+}
+
+void CustomMgbaExt_HideOverlay(void)
+{
+    // Clear active screen ID and commit hide command to host.
+    sCustomMgbaExtPacket.screenId = CUSTOM_MGBA_CMD_HIDE;
+    sCustomMgbaExtPacket.sequence++;
+    CommitPacketToIo(CUSTOM_MGBA_CMD_HIDE);
+}
+
+const struct CustomMgbaExtPacket *CustomMgbaExt_GetLastPacket(void)
+{
+    // Returns pointer to static EWRAM buffer populated by PublishTeamPreviewDemo / HideOverlay.
+    return &sCustomMgbaExtPacket;
+}
+
+#endif // CUSTOM_MGBA_EXT

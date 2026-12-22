@@ -7,3 +7,4 @@ Use `git diff --stat expansion/1.18.0..main` as the source of truth for touched 
 | Feature | Config Flag | New Files | Hooked Upstream Files | Origin / Notes |
 | --- | --- | --- | --- | --- |
 | Repo bootstrap | - | `AGENTS.md`, `docs/custom/README.md`, `scripts/hooks/pre-commit` | - | Initial rules and direct-commit guard |
+| mGBA HD Ext PoC | `CUSTOM_MGBA_EXT` (`include/custom/general_overrides.h`) | `include/custom/general_overrides.h`, `include/custom/mgba_ext.h`, `src/custom_mgba_ext.c`, `test/custom_mgba_ext.c`, `tools/custom_mgba_ext/` | `include/config/general.h`, `src/main_menu.c` | Unused I/O (`0x04FFF800..0x04FFF808`) + `HPT1` EWRAM packet + `enum TypeDisplayPolicy` + `720x480` v4 Lua verification harness |
