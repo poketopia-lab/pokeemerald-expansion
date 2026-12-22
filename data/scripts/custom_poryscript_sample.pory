@@ -1,0 +1,26 @@
+// Opt-in Poryscript sample for new custom scripts (not wired to vanilla maps).
+// Policy: define MAP_SCRIPT_* tables via `raw` (or label references) and end
+// transition handlers explicitly with `end` rather than inline mapscripts blocks.
+
+raw `
+CustomPoryscriptSample_MapScripts::
+	map_script MAP_SCRIPT_ON_TRANSITION, CustomPoryscriptSample_OnTransition
+	.byte 0
+`
+
+script CustomPoryscriptSample_OnTransition {
+    setflag(FLAG_TEMP_1)
+    end
+}
+
+script CustomPoryscriptSample_GreetingNpc {
+    lock
+    faceplayer
+    if (flag(FLAG_TEMP_1)) {
+        msgbox(format("Welcome to the Poketopia facility."))
+    } else {
+        msgbox(format("Preparing battle rules..."))
+    }
+    release
+    end
+}

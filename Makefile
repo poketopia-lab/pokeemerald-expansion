@@ -582,6 +582,8 @@ $(DATA_SRC_SUBDIR)/mining_minigame/objects.h: $(DATA_SRC_SUBDIR)/mining_minigame
 
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h
 
+-include tools/custom_poryscript/poryscript.mk
+
 # Linker script
 LD_SCRIPT := ld_script_modern.ld
 
