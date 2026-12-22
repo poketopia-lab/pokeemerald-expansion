@@ -40,6 +40,7 @@
 #include "title_screen.h"
 #include "window.h"
 #include "mystery_gift_menu.h"
+#include "custom/mgba_ext.h"
 
 /*
  * Main menu state machine
@@ -892,6 +893,9 @@ static void Task_DisplayMainMenu(u8 taskId)
             break;
         }
         gTasks[taskId].func = Task_HighlightSelectedMainMenuItem;
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_PublishTeamPreviewDemo(0, 0, CUSTOM_MGBA_TAB_MOVES);
+#endif
     }
 }
 
