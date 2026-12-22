@@ -13,9 +13,9 @@ This repository is a personal downstream fork of `rh-hideout/pokeemerald-expansi
 ## Branch and Tag Policy
 
 - `master`: Unmodified mirror of `upstream/master` (do not edit or commit here; reserve for GitHub Sync fork).
-- `main`: Playable base started from a stable `expansion/*` tag (`expansion/1.18.0`). No direct commits; merge via `--no-ff` from short-lived branches.
-- `feat/<name>`: One feature per branch. Merge into `main` with `--no-ff`, then delete the branch.
-- `upgrade/<tag>`: One branch for merging a new stable `upstream` tag. Merge into `main` with `--ff-only`, then delete the branch.
+- `main`: Playable base started from a stable `expansion/*` tag (`expansion/1.18.0`). No direct commits; merge via a Pull Request against `poketopia-lab/pokeemerald-expansion` (`--base main`) from short-lived branches.
+- `feat/<name>`: One feature per branch. Commit, push to `origin`, open a PR targeting `poketopia-lab/pokeemerald-expansion` (`main`), merge it (`--merge`), then delete the branch and tag a `savepoint/`.
+- `upgrade/<tag>`: One branch for merging a new stable `upstream` tag. Open a PR targeting `poketopia-lab/pokeemerald-expansion` (`main`), merge it, then delete the branch.
 - Do **not** create `shelf/*`, `integration/*`, `snapshot/*`, `docs/*`, or date-suffixed (`-YYYYMMDD`) branches.
 - Keep total local branches small (target: 3 or fewer). Use annotated tags for checkpoints and archives:
   - `savepoint/<nn>-<name>` (verified `main` milestone)
@@ -41,4 +41,5 @@ This repository is a personal downstream fork of `rh-hideout/pokeemerald-expansi
 
 - Setup commit guard after cloning: `git config core.hooksPath scripts/hooks`.
 - Verify changes with `make -j$(nproc)` and `make -j$(nproc) check` (plus mGBA runtime checks for gameplay/UI changes).
+- PR merge automation (own repo only): `gh pr create --repo poketopia-lab/pokeemerald-expansion --base main --head <branch>` then `gh pr merge --repo poketopia-lab/pokeemerald-expansion --merge --delete-branch`.
 - HD UI design target: fixed `3:2` aspect ratio at `720x480` (3x GBA integer scale), nearest-neighbor sprites, horizontal player-vs-opponent preview layout, and per-species/rule type-disclosure policy.
