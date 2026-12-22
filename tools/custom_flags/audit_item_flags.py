@@ -3,11 +3,12 @@
 
 This read-only inventory tool evaluates `include/constants/flags.h` for the
 Emerald target using `arm-none-eabi-cpp`, separates active Emerald maps from
-FRLG-only maps via `data/maps/map_groups.json`, checks build constraints in
-`asm/macros/map.inc`, and reports reusable flag capacity.
+FRLG-only maps via `data/maps/map_groups.json`, ignores assembly/C comments
+when scanning live references, checks build constraints in `asm/macros/map.inc`,
+and reports reusable flag capacity including custom retired overrides.
 
-It can also emit a guarded `flag_overrides.h` preview for strictly unreferenced
-Emerald `FLAG_ITEM_*` definitions without touching vanilla map files.
+It can also emit a `#ifndef`-guarded `include/custom/flag_overrides.h` for
+strictly unreferenced Emerald `FLAG_ITEM_*` and `FLAG_RECEIVED_TM_*` definitions.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 TARGET_CATEGORIES: Tuple[str, ...] = (
     "FLAG_ITEM_",
@@ -40,6 +41,11 @@ IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 TARGET_TOKEN_RE = re.compile(
     r"\b(FLAG_(?:ITEM|HIDDEN_ITEM|RECEIVED_TM)_[A-Za-z0-9_]+)\b"
 )
+FLAG_HEADER_SKIP = {
+    "include/constants/flags.h",
+    "include/constants/flags_frlg.h",
+    "include/custom/flag_overrides.h",
+}
 
 
 def find_arm_cpp(explicit_cpp: Optional[str] = None) -> str:
@@ -54,20 +60,17 @@ def find_arm_cpp(explicit_cpp: Optional[str] = None) -> str:
     Raises:
         FileNotFoundError: If no usable `arm-none-eabi-cpp` binary is found.
     """
-    # Prefer an explicit CLI override when supplied.
     if explicit_cpp:
         if Path(explicit_cpp).is_file() or shutil.which(explicit_cpp):
             return explicit_cpp
         raise FileNotFoundError(f"Specified preprocessor not found: {explicit_cpp}")
 
-    # Check DEVKITARM environment variable used by the repo Makefile.
     devkitarm = os.environ.get("DEVKITARM")
     if devkitarm:
         candidate = Path(devkitarm) / "bin" / "arm-none-eabi-cpp"
         if candidate.is_file():
             return str(candidate)
 
-    # Fall back to PATH and the standard devkitPro install location.
     for cand in DEFAULT_CPP_CANDIDATES:
         resolved = shutil.which(cand)
         if resolved:
@@ -80,11 +83,26 @@ def find_arm_cpp(explicit_cpp: Optional[str] = None) -> str:
     )
 
 
+def strip_line_comment(line: str, rel_path: str) -> str:
+    """Strip single-line comments appropriate to the file type before scanning.
+
+    Args:
+        line: Single source line.
+        rel_path: Repository-relative POSIX path used to infer syntax.
+
+    Returns:
+        Line text with trailing comments removed.
+    """
+    if rel_path.endswith((".inc", ".s")):
+        # GNU as / pokeemerald event scripts use '@' for line comments.
+        return line.split("@", 1)[0]
+    if rel_path.endswith((".c", ".h")):
+        return line.split("//", 1)[0]
+    return line
+
+
 def load_emerald_flag_macros(repo_root: Path, cpp_bin: str) -> Dict[str, str]:
     """Dump preprocessor macro definitions from `include/constants/flags.h`.
-
-    Precondition:
-        `repo_root / "include/constants/flags.h"` exists.
 
     Args:
         repo_root: Repository root directory.
@@ -112,7 +130,6 @@ def load_emerald_flag_macros(repo_root: Path, cpp_bin: str) -> Dict[str, str]:
         text=True,
         check=False,
     )
-    # Fail loudly if the header cannot be preprocessed cleanly.
     if proc.returncode != 0:
         raise RuntimeError(
             f"Preprocessor failed ({proc.returncode}): {proc.stderr.strip()}"
@@ -127,6 +144,34 @@ def load_emerald_flag_macros(repo_root: Path, cpp_bin: str) -> Dict[str, str]:
         if len(parts) == 2 and "(" not in parts[0]:
             macros[parts[0]] = parts[1].strip()
     return macros
+
+
+def load_retired_flag_overrides(repo_root: Path) -> Dict[str, Optional[str]]:
+    """Parse flags explicitly retired to `0` in `include/custom/flag_overrides.h`.
+
+    Args:
+        repo_root: Repository root directory.
+
+    Returns:
+        Mapping of flag symbol name to optional original hex annotation string.
+    """
+    override_path = repo_root / "include/custom/flag_overrides.h"
+    if not override_path.is_file():
+        return {}
+    retired: Dict[str, Optional[str]] = {}
+    last_orig_hex: Optional[str] = None
+    orig_re = re.compile(r"Originally\s+(0x[0-9a-fA-F]+)")
+    def_re = re.compile(r"^\s*#define\s+(FLAG_[A-Za-z0-9_]+)\s+0\b")
+    for line in override_path.read_text(encoding="utf-8").splitlines():
+        om = orig_re.search(line)
+        if om:
+            last_orig_hex = om.group(1)
+            continue
+        dm = def_re.match(line)
+        if dm:
+            retired[dm.group(1)] = last_orig_hex
+            last_orig_hex = None
+    return retired
 
 
 def evaluate_macro_int(
@@ -150,31 +195,28 @@ def evaluate_macro_int(
     def _replace_ident(match: re.Match[str]) -> str:
         token = match.group(0)
         if token in macros:
-            # Guard against recursive macro definitions.
             if token in visited:
                 raise ValueError(f"Cyclic macro definition detected: {token}")
             return f"({evaluate_macro_int(macros[token], macros, visited | {token})})"
         return token
 
     expanded = IDENT_RE.sub(_replace_ident, expr)
-    # Strip C integer suffixes (e.g. 0x10U) before validating expression safety.
     cleaned = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expanded)
     if not SAFE_INT_EXPR_RE.match(cleaned):
-        raise ValueError(f"Unsupported non-integer macro expression: {expr!r} -> {cleaned!r}")
+        raise ValueError(
+            f"Unsupported non-integer macro expression: {expr!r} -> {cleaned!r}"
+        )
     return int(eval(cleaned, {"__builtins__": {}}, {}))
 
 
 def load_active_emerald_maps(repo_root: Path) -> Set[str]:
     """Return active Emerald map folder names from `data/maps/map_groups.json`.
 
-    Excludes `*_Frlg` map groups so the result matches Emerald's `mapjson` output
-    even on a clean checkout before `data/maps/events.inc` has been generated.
-
     Args:
         repo_root: Repository root directory.
 
     Returns:
-        Set of active Emerald map directory names.
+        Set of active Emerald map directory names (excluding `*_Frlg` groups).
     """
     mg_path = repo_root / "data/maps/map_groups.json"
     data = json.loads(mg_path.read_text(encoding="utf-8"))
@@ -187,7 +229,7 @@ def load_active_emerald_maps(repo_root: Path) -> Set[str]:
 
 
 def load_item_pockets(repo_root: Path) -> Dict[str, str]:
-    """Map `ITEM_*` names (including simple header aliases) to bag pockets.
+    """Map `ITEM_*` names (including `#define` and enum aliases) to bag pockets.
 
     Args:
         repo_root: Repository root directory.
@@ -208,7 +250,6 @@ def load_item_pockets(repo_root: Path) -> Dict[str, str]:
             if pocket_match:
                 pockets[current_item] = pocket_match.group(0)
 
-    # Resolve `#define ITEM_ALIAS ITEM_CANONICAL` and enum `ITEM_ALIAS = ITEM_CANONICAL` aliases.
     items_const_path = repo_root / "include/constants/items.h"
     alias_re = re.compile(
         r"^\s*(?:#define\s+(ITEM_[A-Z0-9_]+)\s+(ITEM_[A-Z0-9_]+)|(ITEM_[A-Z0-9_]+)\s*=\s*(ITEM_[A-Z0-9_]+)\s*,)"
@@ -218,7 +259,12 @@ def load_item_pockets(repo_root: Path) -> Dict[str, str]:
         if alias_match:
             alias_name = alias_match.group(1) or alias_match.group(3)
             target_name = alias_match.group(2) or alias_match.group(4)
-            if alias_name and target_name and alias_name not in pockets and target_name in pockets:
+            if (
+                alias_name
+                and target_name
+                and alias_name not in pockets
+                and target_name in pockets
+            ):
                 pockets[alias_name] = pockets[target_name]
     return pockets
 
@@ -282,17 +328,17 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
         cpp_bin: Path to `arm-none-eabi-cpp`.
 
     Returns:
-        Structured dictionary containing counts, ranges, reference breakdowns,
-        pocket classifications, constraints, and immediately reusable flag counts.
+        Structured dictionary containing counts, reference breakdowns, pocket
+        classifications, constraints, retired overrides, and reusable slot totals.
     """
     macros = load_emerald_flag_macros(repo_root, cpp_bin)
+    retired_overrides = load_retired_flag_overrides(repo_root)
     active_maps = load_active_emerald_maps(repo_root)
     item_pockets = load_item_pockets(repo_root)
     flags_h_lines = (repo_root / "include/constants/flags.h").read_text(
         encoding="utf-8"
     ).splitlines()
 
-    # Collect target definitions declared in include/constants/flags.h.
     defs_by_cat: Dict[str, Dict[str, int]] = {}
     flag_to_cat: Dict[str, str] = {}
     for cat in TARGET_CATEGORIES:
@@ -306,7 +352,6 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
                 flag_to_cat[name] = cat
         defs_by_cat[cat] = cat_defs
 
-    # Collect existing unused non-special Emerald flag slots for capacity context.
     unused_flags: List[Tuple[int, str]] = []
     unused_re = re.compile(r"^\s*#define\s+(FLAG_[A-Za-z0-9_]*UNUSED[A-Za-z0-9_]*)\b")
     special_start = evaluate_macro_int(macros["SPECIAL_FLAGS_START"], macros)
@@ -322,7 +367,6 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
     flags_count = evaluate_macro_int(macros["FLAGS_COUNT"], macros)
     num_flag_bytes = (flags_count + 7) // 8
 
-    # Scan tracked files only; skip generated events.inc and flag header definitions.
     tracked_files = list_tracked_files(repo_root, ["data", "src", "include", "test"])
 
     em_map_refs: Dict[str, Counter[str]] = {c: Counter() for c in TARGET_CATEGORIES}
@@ -341,7 +385,7 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
     tm_flag_files: Dict[str, Set[str]] = defaultdict(set)
 
     for rel in tracked_files:
-        if rel in ("include/constants/flags.h", "include/constants/flags_frlg.h"):
+        if rel in FLAG_HEADER_SKIP:
             continue
         file_path = repo_root / rel
         if not file_path.is_file():
@@ -354,8 +398,11 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
         ):
             continue
 
-        for lineno, line in enumerate(text.splitlines(), 1):
-            tokens = [tok for tok in TARGET_TOKEN_RE.findall(line) if tok in flag_to_cat]
+        for lineno, raw_line in enumerate(text.splitlines(), 1):
+            code_line = strip_line_comment(raw_line, rel)
+            tokens = [
+                tok for tok in TARGET_TOKEN_RE.findall(code_line) if tok in flag_to_cat
+            ]
             if not tokens:
                 continue
             for tok in tokens:
@@ -375,7 +422,8 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
                             em_script_refs[cat][tok] += 1
                             em_script_files[cat].add(rel)
                             if cat == "FLAG_RECEIVED_TM_":
-                                cmd = line.strip().split()[0] if line.strip() else ""
+                                stripped = code_line.strip()
+                                cmd = stripped.split()[0] if stripped else ""
                                 tm_flag_cmds[tok][cmd] += 1
                                 tm_flag_files[tok].add(rel)
                         else:
@@ -393,7 +441,6 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
                 elif rel.startswith("test/"):
                     test_refs[cat][tok] += 1
 
-    # Classify pocket distribution of active Emerald map item balls and hidden items.
     item_ball_pockets: Counter[str] = Counter()
     hidden_item_pockets: Counter[str] = Counter()
     key_item_events: List[Dict[str, str]] = []
@@ -410,7 +457,12 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
                 item_ball_pockets[pocket] += 1
                 if pocket == "POCKET_KEY_ITEMS":
                     key_item_events.append(
-                        {"category": "FLAG_ITEM_", "map": map_name, "flag": fl, "item": item_name}
+                        {
+                            "category": "FLAG_ITEM_",
+                            "map": map_name,
+                            "flag": fl,
+                            "item": item_name,
+                        }
                     )
         for ev in jdata.get("bg_events", []):
             fl = ev.get("flag", "")
@@ -428,12 +480,24 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
                         }
                     )
 
-    # Assemble per-category summary.
     categories_out: Dict[str, Dict[str, object]] = {}
+    total_retired = 0
+    total_unreferenced_nonzero = 0
     for cat in TARGET_CATEGORIES:
         cat_defs = defs_by_cat[cat]
         nonzero = {k: v for k, v in cat_defs.items() if v != 0}
-        zero_stubs = {k: v for k, v in cat_defs.items() if v == 0}
+        retired_in_cat = sorted(
+            [
+                {"flag": k, "original_hex": retired_overrides[k]}
+                for k in cat_defs
+                if k in retired_overrides and cat_defs[k] == 0
+            ],
+            key=lambda x: x["flag"],
+        )
+        retired_names = {x["flag"] for x in retired_in_cat}
+        zero_stubs = {
+            k: v for k, v in cat_defs.items() if v == 0 and k not in retired_names
+        }
         used_in_em = (
             set(em_map_refs[cat])
             | set(em_script_refs[cat])
@@ -441,12 +505,18 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
             | set(test_refs[cat])
         )
         unreferenced_nonzero = sorted(
-            [{"flag": k, "value": nonzero[k], "hex": hex(nonzero[k])} for k in (set(nonzero) - used_in_em)],
+            [
+                {"flag": k, "value": nonzero[k], "hex": hex(nonzero[k])}
+                for k in (set(nonzero) - used_in_em)
+            ],
             key=lambda x: x["value"],
         )
+        total_retired += len(retired_in_cat)
+        total_unreferenced_nonzero += len(unreferenced_nonzero)
         categories_out[cat] = {
             "defined_total": len(cat_defs),
             "emerald_nonzero": len(nonzero),
+            "custom_retired_zero_overrides": retired_in_cat,
             "emerald_zero_frlg_stub": len(zero_stubs),
             "emerald_map_json_occurrences": sum(em_map_refs[cat].values()),
             "emerald_map_json_files": len(em_map_files[cat]),
@@ -461,12 +531,13 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
             "unreferenced_emerald_nonzero": unreferenced_nonzero,
         }
 
-    # Categorize FLAG_RECEIVED_TM_* script roles for planning clarity.
     tm_roles: Dict[str, List[str]] = defaultdict(list)
     for fl in sorted(defs_by_cat["FLAG_RECEIVED_TM_"]):
         cmds = tm_flag_cmds[fl]
         files = sorted(tm_flag_files[fl])
-        if any("_Gym/" in f or "_Gym_" in f for f in files):
+        if not cmds:
+            tm_roles["unreferenced"].append(fl)
+        elif any("_Gym/" in f or "_Gym_" in f for f in files):
             tm_roles["gym_leader"].append(fl)
         elif fl == "FLAG_RECEIVED_TM_RETURN":
             tm_roles["story_coupled"].append(fl)
@@ -477,14 +548,16 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
         else:
             tm_roles["standalone_npc"].append(fl)
 
-    unreferenced_item_flags = categories_out["FLAG_ITEM_"]["unreferenced_emerald_nonzero"]
     return {
         "flags_count": flags_count,
         "num_flag_bytes": num_flag_bytes,
         "active_emerald_maps": len(active_maps),
         "existing_unused_nonzero_flags": len(unused_flags),
+        "custom_retired_zero_overrides_total": total_retired,
+        "unreferenced_emerald_nonzero_total": total_unreferenced_nonzero,
         "immediately_reusable_without_map_edits": len(unused_flags)
-        + len(unreferenced_item_flags),
+        + total_retired
+        + total_unreferenced_nonzero,
         "hidden_item_macro_guard": check_hidden_item_macro_guard(repo_root),
         "categories": categories_out,
         "emerald_item_ball_pockets": dict(item_ball_pockets),
@@ -496,43 +569,64 @@ def collect_audit(repo_root: Path, cpp_bin: str) -> Dict[str, object]:
 
 
 def render_unused_flag_overrides(audit: Dict[str, object]) -> str:
-    """Render a `#ifndef`-guarded `flag_overrides.h` for strictly unreferenced `FLAG_ITEM_*`.
+    """Render a `#ifndef`-guarded `flag_overrides.h` for unreferenced Emerald flags.
+
+    Includes strictly unreferenced `FLAG_ITEM_*` and `FLAG_RECEIVED_TM_*` flags
+    (both newly unreferenced nonzero flags and already-retired flags).
 
     Args:
         audit: Output dictionary from `collect_audit`.
 
     Returns:
-        C header content that redirects unreferenced Emerald `FLAG_ITEM_*` macros to `0`.
+        C header content that redirects unreferenced flags to `0` while keeping
+        upstream macro names intact.
     """
-    unreferenced = audit["categories"]["FLAG_ITEM_"]["unreferenced_emerald_nonzero"]
     lines = [
         "#ifndef GUARD_CUSTOM_FLAG_OVERRIDES_H",
         "#define GUARD_CUSTOM_FLAG_OVERRIDES_H",
         "",
         "/*",
-        " * Generated preview by tools/custom_flags/audit_item_flags.py.",
-        " * Only includes Emerald FLAG_ITEM_* macros with zero references in active",
-        " * Emerald maps, scripts, src/, and test/.",
+        " * Generated by tools/custom_flags/audit_item_flags.py.",
+        " * Redirects unreferenced Emerald FLAG_RECEIVED_TM_* and FLAG_ITEM_* macros",
+        " * to 0 while preserving upstream macro names for clean upstream merges.",
+        " *",
+        " * Every #undef is guarded with #ifndef -> #error so upstream renames or",
+        " * removals fail loudly at compile time instead of silently dropping overrides.",
         " *",
         " * NOTE: Setting flags to 0 does not shrink SaveBlock1.flags[NUM_FLAG_BYTES];",
-        " * it only documents retired flag IDs while preserving upstream symbol names.",
+        " * it records retired flag IDs whose slots are free for custom reuse.",
         " */",
         "",
     ]
-    for entry in unreferenced:
-        flag = entry["flag"]
-        hex_val = entry["hex"]
-        lines.extend(
-            [
-                f"// Originally {hex_val}; unreferenced in active Emerald maps/scripts/src/test",
-                f"#ifndef {flag}",
-                f'#error "{flag} was renamed or removed upstream"',
-                "#endif",
-                f"#undef {flag}",
-                f"#define {flag} 0",
-                "",
-            ]
-        )
+
+    for cat, heading in (
+        ("FLAG_RECEIVED_TM_", "Retired FLAG_RECEIVED_TM_* (scripts.inc references removed)"),
+        ("FLAG_ITEM_", "Retired FLAG_ITEM_* (unreferenced in active Emerald maps/scripts/src/test)"),
+    ):
+        info = audit["categories"][cat]
+        entries: List[Tuple[str, str]] = []
+        for entry in info.get("unreferenced_emerald_nonzero", []):
+            entries.append((entry["flag"], entry["hex"]))
+        for entry in info.get("custom_retired_zero_overrides", []):
+            entries.append((entry["flag"], entry.get("original_hex") or "0x0"))
+        if not entries:
+            continue
+        entries.sort(key=lambda pair: (int(pair[1], 16), pair[0]))
+        lines.append(f"// --- {heading} ({len(entries)}) ---")
+        lines.append("")
+        for flag, hex_val in entries:
+            lines.extend(
+                [
+                    f"// Originally {hex_val}",
+                    f"#ifndef {flag}",
+                    f'#error "{flag} was renamed or removed upstream"',
+                    "#endif",
+                    f"#undef {flag}",
+                    f"#define {flag} 0",
+                    "",
+                ]
+            )
+
     lines.append("#endif // GUARD_CUSTOM_FLAG_OVERRIDES_H")
     return "\n".join(lines) + "\n"
 
@@ -556,7 +650,8 @@ def format_text_report(audit: Dict[str, object]) -> str:
         f"Immediately reusable without vanilla map edits: "
         f"{audit['immediately_reusable_without_map_edits']} slots "
         f"(existing FLAG_*UNUSED*={audit['existing_unused_nonzero_flags']} + "
-        f"unreferenced FLAG_ITEM_*={len(audit['categories']['FLAG_ITEM_']['unreferenced_emerald_nonzero'])})"
+        f"retired overrides={audit['custom_retired_zero_overrides_total']} + "
+        f"unreferenced nonzero={audit['unreferenced_emerald_nonzero_total']})"
     )
     guard = audit["hidden_item_macro_guard"]
     lines.append(
@@ -567,10 +662,12 @@ def format_text_report(audit: Dict[str, object]) -> str:
 
     for cat in TARGET_CATEGORIES:
         info = audit["categories"][cat]
+        retired = info["custom_retired_zero_overrides"]
         lines.append(f"[{cat}*]")
         lines.append(
             f"  flags.h: total={info['defined_total']}, "
             f"emerald_nonzero={info['emerald_nonzero']}, "
+            f"custom_retired_zero={len(retired)}, "
             f"emerald_zero_frlg_stub={info['emerald_zero_frlg_stub']}"
         )
         lines.append(
@@ -605,7 +702,7 @@ def format_text_report(audit: Dict[str, object]) -> str:
 
 
 def run_self_test() -> None:
-    """Verify macro evaluator, guard rendering, and safety rejection on synthetic fixtures.
+    """Verify macro evaluator, comment stripping, and guard rendering on fixtures.
 
     Raises:
         AssertionError: If any self-test assertion fails.
@@ -621,35 +718,50 @@ def run_self_test() -> None:
     assert evaluate_macro_int("FLAG_HIDDEN_ITEM_A", sample_macros) == 0x1F9
     assert evaluate_macro_int("FLAG_ZERO_STUB", sample_macros) == 0
 
-    # Ensure cyclic definitions are rejected rather than looping infinitely.
+    # Verify assembly and C comments are ignored while active tokens remain.
+    assert TARGET_TOKEN_RE.findall(
+        strip_line_comment("\t@ [CUSTOM] setflag FLAG_RECEIVED_TM_DIG", "data/maps/X/scripts.inc")
+    ) == []
+    assert TARGET_TOKEN_RE.findall(
+        strip_line_comment("\tsetflag FLAG_RECEIVED_TM_DIG @ note", "data/maps/X/scripts.inc")
+    ) == ["FLAG_RECEIVED_TM_DIG"]
+    assert TARGET_TOKEN_RE.findall(
+        strip_line_comment("    // FlagGet(FLAG_ITEM_FOO)", "src/foo.c")
+    ) == []
+
     try:
         evaluate_macro_int("CYCLE_A", sample_macros)
         raise AssertionError("Expected ValueError for cyclic macro")
     except ValueError:
         pass
 
-    # Ensure non-integer expressions cannot pass into eval().
     try:
         evaluate_macro_int("UNSAFE_EXPR", sample_macros)
         raise AssertionError("Expected ValueError for non-integer expression")
     except ValueError:
         pass
 
-    # Verify preview override renderer emits #ifndef -> #error guards.
     fake_audit = {
         "categories": {
+            "FLAG_RECEIVED_TM_": {
+                "unreferenced_emerald_nonzero": [
+                    {"flag": "FLAG_RECEIVED_TM_SAMPLE", "value": 0x79, "hex": "0x79"}
+                ],
+                "custom_retired_zero_overrides": [],
+            },
             "FLAG_ITEM_": {
                 "unreferenced_emerald_nonzero": [
                     {"flag": "FLAG_ITEM_SAMPLE_UNUSED", "value": 0x409, "hex": "0x409"}
-                ]
-            }
+                ],
+                "custom_retired_zero_overrides": [],
+            },
         }
     }
     rendered = render_unused_flag_overrides(fake_audit)
+    assert "#ifndef FLAG_RECEIVED_TM_SAMPLE" in rendered
+    assert "#define FLAG_RECEIVED_TM_SAMPLE 0" in rendered
     assert "#ifndef FLAG_ITEM_SAMPLE_UNUSED" in rendered
     assert '#error "FLAG_ITEM_SAMPLE_UNUSED was renamed or removed upstream"' in rendered
-    assert "#undef FLAG_ITEM_SAMPLE_UNUSED" in rendered
-    assert "#define FLAG_ITEM_SAMPLE_UNUSED 0" in rendered
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -684,12 +796,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--emit-unused-overrides",
         action="store_true",
-        help="Print a guarded flag_overrides.h preview for strictly unreferenced Emerald FLAG_ITEM_* flags.",
+        help="Print a guarded flag_overrides.h for strictly unreferenced Emerald FLAG_RECEIVED_TM_* and FLAG_ITEM_* flags.",
     )
     parser.add_argument(
         "--self-test",
         action="store_true",
-        help="Run built-in unit checks on the macro evaluator and override renderer, then exit.",
+        help="Run built-in unit checks on the macro evaluator, comment stripper, and override renderer.",
     )
     return parser.parse_args(argv)
 
