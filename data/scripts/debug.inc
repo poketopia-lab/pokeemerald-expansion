@@ -271,6 +271,26 @@ Debug_EventScript_TeamPreviewConfirmed:
 	end
 
 Debug_EventScript_Script_8::
+	callnative CustomTeamPreview_ScriptLaunchBattle6v4
+	goto_if_eq VAR_RESULT, 0, Debug_EventScript_PreviewBattleCancelled
+	msgbox Debug_Text_PreviewBattleFinished, MSGBOX_DEFAULT
+	release
+	end
+
+Debug_EventScript_PreviewBattleCancelled:
+	msgbox Debug_Text_TeamPreviewCancelled, MSGBOX_DEFAULT
+	release
+	end
+
+Debug_EventScript_Script_9::
+	callnative CustomTeamPreview_ScriptToggleBattleAuto
+	goto_if_eq VAR_RESULT, TRUE, Debug_EventScript_BattleTeamPreviewOn
+	msgbox Debug_Text_BattleTeamPreviewOff, MSGBOX_DEFAULT
+	release
+	end
+
+Debug_EventScript_BattleTeamPreviewOn:
+	msgbox Debug_Text_BattleTeamPreviewOn, MSGBOX_DEFAULT
 	release
 	end
 
@@ -353,6 +373,16 @@ Debug_Text_TeamPreviewConfirmed:
 
 Debug_Text_TeamPreviewCancelled:
 	.string "Team Preview cancelled.$"
+
+Debug_Text_PreviewBattleFinished:
+	.string "Preview battle finished.\n"
+	.string "Original party restored.$"
+
+Debug_Text_BattleTeamPreviewOn:
+	.string "Auto battle Team Preview: ON.$"
+
+Debug_Text_BattleTeamPreviewOff:
+	.string "Auto battle Team Preview: OFF.$"
 
 Debug_CheckSaveBlock::
 	callnative CheckSaveBlock1Size

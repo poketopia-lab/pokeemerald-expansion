@@ -1,4 +1,5 @@
 #include "global.h"
+#include "custom/team_preview.h"
 #include "main.h"
 #include "battle.h"
 #include "battle_main.h"
@@ -102,6 +103,10 @@ static void DoFacilityTrainerBattleInternal(u8 facility)
             FillFrontierTrainersParties(FRONTIER_MULTI_PARTY_SIZE);
             break;
         }
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+        if (CustomTeamPreview_TryStartFacilityBattle(facility, GetSpecialBattleTransition(B_TRANSITION_GROUP_B_TOWER), 0, HandleFacilityTrainerBattleEnd))
+            break;
+#endif
         CreateTask(Task_StartBattleAfterTransition, 1);
         PlayMapChosenOrBattleBGM(0);
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_TOWER));
@@ -120,6 +125,10 @@ static void DoFacilityTrainerBattleInternal(u8 facility)
         if (VarGet(VAR_FRONTIER_BATTLE_MODE) == FRONTIER_MODE_DOUBLES)
             gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
         FillFrontierTrainerParty(FRONTIER_PARTY_SIZE);
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+        if (CustomTeamPreview_TryStartFacilityBattle(facility, GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PALACE), 0, HandleFacilityTrainerBattleEnd))
+            break;
+#endif
         CreateTask(Task_StartBattleAfterTransition, 1);
         PlayMapChosenOrBattleBGM(0);
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PALACE));
@@ -127,6 +136,10 @@ static void DoFacilityTrainerBattleInternal(u8 facility)
     case FACILITY_BATTLE_ARENA:
         gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_ARENA;
         FillFrontierTrainerParty(FRONTIER_PARTY_SIZE);
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+        if (CustomTeamPreview_TryStartFacilityBattle(facility, GetSpecialBattleTransition(B_TRANSITION_GROUP_B_ARENA), 0, HandleFacilityTrainerBattleEnd))
+            break;
+#endif
         CreateTask(Task_StartBattleAfterTransition, 1);
         PlayMapChosenOrBattleBGM(0);
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_ARENA));
@@ -136,6 +149,10 @@ static void DoFacilityTrainerBattleInternal(u8 facility)
         if (VarGet(VAR_FRONTIER_BATTLE_MODE) == FRONTIER_MODE_DOUBLES)
             gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
         FillFrontierTrainerParty(FRONTIER_PARTY_SIZE);
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+        if (CustomTeamPreview_TryStartFacilityBattle(facility, GetSpecialBattleTransition(B_TRANSITION_GROUP_B_FACTORY), 0, HandleFacilityTrainerBattleEnd))
+            break;
+#endif
         CreateTask(Task_StartBattleAfterTransition, 1);
         PlayMapChosenOrBattleBGM(0);
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_FACTORY));
@@ -143,6 +160,10 @@ static void DoFacilityTrainerBattleInternal(u8 facility)
     case FACILITY_BATTLE_PIKE_SINGLE:
         gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_BATTLE_TOWER;
         FillFrontierTrainerParty(FRONTIER_PARTY_SIZE);
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+        if (CustomTeamPreview_TryStartFacilityBattle(facility, GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PIKE), 0, HandleFacilityTrainerBattleEnd))
+            break;
+#endif
         CreateTask(Task_StartBattleAfterTransition, 1);
         PlayMapChosenOrBattleBGM(0);
         BattleTransition_StartOnField(GetSpecialBattleTransition(B_TRANSITION_GROUP_B_PIKE));

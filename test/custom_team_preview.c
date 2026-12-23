@@ -1,14 +1,22 @@
 #include "global.h"
+#include "battle.h"
+#include "battle_setup.h"
+#include "config/battle.h"
+#include "event_data.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "constants/battle.h"
+#include "constants/flags.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/opponents.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/save_data.h"
 #include "custom/team_preview.h"
 #include "test/test.h"
 
@@ -32,6 +40,12 @@ static void CreateOpponentMon(struct Pokemon *outMon, enum Species species, enum
 {
     CreateMon(outMon, species, 50, 31, OTID_STRUCT_PLAYER_ID);
     SetMonData(outMon, MON_DATA_HELD_ITEM, &item);
+    CalculateMonStats(outMon);
+}
+
+static void CreateAliveMon(struct Pokemon *outMon, enum Species species, u8 level)
+{
+    CreateMon(outMon, species, level, 31, OTID_STRUCT_PLAYER_ID);
     CalculateMonStats(outMon);
 }
 
@@ -230,4 +244,230 @@ TEST("CustomTeamPreview interactive StepInput handles cursor, virtual X/Y, B und
     EXPECT_EQ(CustomTeamPreview_StepInput(B_BUTTON, 0), FALSE);
     EXPECT_EQ(st->cancelled, TRUE);
     EXPECT_EQ(st->confirmed, FALSE);
+}
+
+TEST("CustomTeamPreview battle auto toggle persists via CustomSaveData")
+{
+    CustomSave_InitDefaults();
+
+    /* Default ON via inverted bit semantics (customFlags bit 2 == 0) */
+    EXPECT_EQ(CustomTeamPreview_IsBattleAutoEnabled(), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF), FALSE);
+
+    EXPECT_EQ(CustomTeamPreview_ToggleBattleAutoEnabled(), FALSE);
+    EXPECT_EQ(CustomTeamPreview_IsBattleAutoEnabled(), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF), TRUE);
+
+    CustomTeamPreview_ScriptToggleBattleAuto();
+    EXPECT_EQ(gSpecialVar_Result, TRUE);
+    EXPECT_EQ(CustomTeamPreview_IsBattleAutoEnabled(), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF), FALSE);
+}
+
+TEST("CustomTeamPreview CanInterceptCurrentBattle enforces battle type, toggle, and party guards")
+{
+    u16 zeroHp = 0;
+
+    CustomSave_InitDefaults();
+    InitTrainerBattleParameter();
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+    FlagClear(B_FLAG_BXPY);
+    FlagClear(B_FLAG_SKY_BATTLE);
+
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_TREECKO, 20);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][1], SPECIES_TORCHIC, 20);
+    gPartiesCount[B_TRAINER_PLAYER] = 2;
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_POOCHYENA, 18);
+    gPartiesCount[B_TRAINER_OPPONENT_A] = 1;
+
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_CALVIN_1;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+
+    /* Standard mGBA headless test runner reports Probe == FALSE, so host probe gate safely bypasses */
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, TRUE), FALSE);
+
+    /* Policy checks pass for standard Singles/Doubles trainers and Battle Tower Singles/Doubles */
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), TRUE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), TRUE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_BATTLE_TOWER;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(TRUE, FALSE), TRUE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_DOUBLE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(TRUE, FALSE), TRUE);
+
+    /* Excluded battle types and flags */
+    gBattleTypeFlags = 0;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_LINK;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_FIRST_BATTLE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOME;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(TRUE, FALSE), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_PYRAMID;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(TRUE, FALSE), FALSE);
+
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    TRAINER_BATTLE_PARAM.earlyRival = TRUE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    TRAINER_BATTLE_PARAM.earlyRival = FALSE;
+
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_SECRET_BASE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_CALVIN_1;
+
+#if B_FLAG_BXPY != 0
+    FlagSet(B_FLAG_BXPY);
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    FlagClear(B_FLAG_BXPY);
+#endif
+
+    /* Runtime toggle OFF suppresses interception */
+    CustomTeamPreview_SetBattleAutoEnabled(FALSE);
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+    CustomTeamPreview_SetBattleAutoEnabled(TRUE);
+
+    /* Fewer than 2 alive player mons bypasses interception */
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP, &zeroHp);
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+}
+
+TEST("CustomTeamPreview mandatory trainer session blocks B cancel, preserves story EXP/HP, and restores unpicked slots")
+{
+    const struct CustomTeamPreviewState *st;
+    u16 zeroHp = 0;
+    u16 battleHp = 10;
+    u32 beforeExp;
+    u32 afterExp;
+    u8 isEgg = TRUE;
+
+    CustomSave_InitDefaults();
+    InitTrainerBattleParameter();
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+
+    /* 6-slot hand party: slot 1 Egg, slot 2 fainted -> 4 alive non-egg mons at original slots {0, 3, 4, 5} */
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_TREECKO, 20);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][1], SPECIES_PICHU, 5);
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_IS_EGG, &isEgg);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][2], SPECIES_TORCHIC, 20);
+    SetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_HP, &zeroHp);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][3], SPECIES_MUDKIP, 20);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][4], SPECIES_WAILMER, 20);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][5], SPECIES_TROPIUS, 20);
+    gPartiesCount[B_TRAINER_PLAYER] = 6;
+    beforeExp = GetMonData(&gParties[B_TRAINER_PLAYER][5], MON_DATA_EXP);
+
+    /* Two-opponent trainer battle collects both Opponent A and Opponent B */
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_CALVIN_1;
+    TRAINER_BATTLE_PARAM.opponentB = TRAINER_RICK;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_TWO_OPPONENTS;
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_POOCHYENA, 18);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][1], SPECIES_ZIGZAGOON, 18);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_B][0], SPECIES_WURMPLE, 18);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_B][1], SPECIES_SILCOON, 18);
+
+    EXPECT_EQ(CustomTeamPreview_PrepareLiveBattleSession(FALSE, TRUE, FALSE), TRUE);
+    st = CustomTeamPreview_GetState();
+    EXPECT_EQ(st->playerCount, 4);
+    EXPECT_EQ(st->opponentCount, 4);
+    EXPECT_EQ(st->pickCount, 3);
+    EXPECT_EQ(st->allowCancel, FALSE);
+
+    /* Pressing B with 0 picks must NOT cancel a mandatory trainer battle */
+    EXPECT_EQ(CustomTeamPreview_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(st->active, TRUE);
+    EXPECT_EQ(st->cancelled, FALSE);
+
+    /* Pick preview slots 3 (Tropius), 1 (Mudkip), 0 (Treecko) and confirm with START */
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);      /* wrap -> slot 3 (Tropius) */
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);     /* #1 Tropius */
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);      /* slot 2 (Wailmer) */
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);      /* slot 1 (Mudkip) */
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);     /* #2 Mudkip */
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);      /* slot 0 (Treecko) */
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);     /* #3 Treecko */
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), FALSE);
+    EXPECT_EQ(st->confirmed, TRUE);
+
+    EXPECT_EQ(CustomTeamPreview_CommitConfirmedPartyForBattle(), TRUE);
+    EXPECT_EQ(CustomTeamPreview_IsBattleSessionActive(), TRUE);
+    EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 3);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_TROPIUS);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_SPECIES), SPECIES_MUDKIP);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_SPECIES), SPECIES_TREECKO);
+
+    /* Simulate Tropius taking damage and gaining EXP in the live trainer battle */
+    afterExp = beforeExp + 250;
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP, &battleHp);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_EXP, &afterExp);
+
+    CustomTeamPreview_RestorePartyAfterBattle();
+    EXPECT_EQ(CustomTeamPreview_IsBattleSessionActive(), FALSE);
+    EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 6);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_TREECKO);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_IS_EGG), TRUE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_SPECIES), SPECIES_TORCHIC);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_HP), 0);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_SPECIES), SPECIES_MUDKIP);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][4], MON_DATA_SPECIES), SPECIES_WAILMER);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][5], MON_DATA_SPECIES), SPECIES_TROPIUS);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][5], MON_DATA_HP), battleHp);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][5], MON_DATA_EXP), afterExp);
+}
+
+TEST("CustomTeamPreview facility session restores original party verbatim after battle")
+{
+    const struct CustomTeamPreviewState *st;
+    u16 origSlot3MaxHp;
+    u16 zeroHp = 0;
+
+    CustomSave_InitDefaults();
+    InitTrainerBattleParameter();
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_KORAIDON, 50);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][1], SPECIES_FLUTTER_MANE, 50);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][2], SPECIES_INCINEROAR, 50);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][3], SPECIES_AMOONGUSS, 50);
+    gPartiesCount[B_TRAINER_PLAYER] = 4;
+    origSlot3MaxHp = GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_MAX_HP);
+
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_BATTLE_TOWER;
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_ARCEUS_FAIRY, 50);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][1], SPECIES_URSHIFU_RAPID_STRIKE, 50);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][2], SPECIES_MIRAIDON, 50);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][3], SPECIES_CHIEN_PAO, 50);
+
+    EXPECT_EQ(CustomTeamPreview_PrepareLiveBattleSession(TRUE, FALSE, FALSE), TRUE);
+    st = CustomTeamPreview_GetState();
+    EXPECT_EQ(st->pickCount, 4);
+
+    /* Reverse order: pick 3, 2, 1, 0 */
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), FALSE);
+
+    EXPECT_EQ(CustomTeamPreview_CommitConfirmedPartyForBattle(), TRUE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_AMOONGUSS);
+
+    /* Simulate Amoonguss fainting during the facility match */
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP, &zeroHp);
+
+    CustomTeamPreview_RestorePartyAfterBattle();
+    EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 4);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_KORAIDON);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_SPECIES), SPECIES_AMOONGUSS);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_HP), origSlot3MaxHp);
 }
