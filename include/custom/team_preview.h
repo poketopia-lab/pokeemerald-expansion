@@ -2,6 +2,7 @@
 #define GUARD_CUSTOM_TEAM_PREVIEW_H
 
 #include "global.h"
+#include "main.h"
 #include "pokemon.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
@@ -33,6 +34,7 @@ struct CustomTeamPreviewState
     u8 detailTab;                  /* enum CustomMgbaDetailTab */
     u8 teamId;                     /* 0..5 or CUSTOM_TEAM_PREVIEW_TEAM_NONE */
     u16 prevVkeys;
+    bool8 allowCancel;             /* TRUE allows B at 0 picks to cancel; FALSE locks mandatory battles */
     bool8 active;
     bool8 confirmed;
     bool8 cancelled;
@@ -41,6 +43,19 @@ struct CustomTeamPreviewState
 
 /*
  * Initializes preview state directly from materialized player/opponent parties.
+ *
+ * Params:
+ *   playerParty   - Non-null array of at least playerCount player Pokemon.
+ *   playerCount   - Number of valid player slots in [1, PARTY_SIZE].
+ *   opponentParty - Optional array of opponent Pokemon (may be NULL if opponentCount == 0).
+ *   opponentCount - Number of valid opponent slots in [0, PARTY_SIZE].
+ *   pickCount     - Required pick count (0 defaults to 4; clamped to playerCount).
+ *   rules         - Optional validation rules (NULL enforces strict Item/Species/Egg + Lv50).
+ * Returns:
+ *   TRUE when state is initialized and marked active; FALSE when playerParty is NULL or empty.
+ * Postconditions:
+ *   allowCancel defaults to TRUE; callers launching mandatory battles should clear it or use
+ *   CustomTeamPreview_PrepareLiveBattleSession().
  */
 bool32 CustomTeamPreview_InitFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, u8 pickCount, const struct CustomBattleRules *rules);
 
@@ -88,15 +103,119 @@ void CustomTeamPreview_Publish(void);
  */
 const struct CustomTeamPreviewState *CustomTeamPreview_GetState(void);
 
+/*
+ * Runtime toggle controlling automatic Team Preview before qualifying trainer
+ * and Battle Frontier facility battles on Poketopia-extended mGBA.
+ * Backed by inverted bit CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF in
+ * CustomSaveData.customFlags (0 = ON default, 1 = OFF) to preserve v4 .sav layout.
+ */
+bool32 CustomTeamPreview_IsBattleAutoEnabled(void);
+void CustomTeamPreview_SetBattleAutoEnabled(bool32 enabled);
+bool32 CustomTeamPreview_ToggleBattleAutoEnabled(void);
+
+/*
+ * Evaluates whether the currently configured gBattleTypeFlags / party state is
+ * eligible for automatic pre-battle Team Preview interception.
+ *
+ * Params:
+ *   isFacility       - TRUE for Battle Frontier facility hooks, FALSE for overworld trainers.
+ *   requireHostProbe - TRUE in live gameplay so vanilla mGBA/hardware bypass safely;
+ *                      FALSE allowed in unit tests that exercise rule/filter behavior.
+ * Returns:
+ *   TRUE when battle type, runtime toggle, party size (>= 2 alive non-egg mons),
+ *   and opponent party (>= 1 valid non-egg mon) all qualify; FALSE otherwise.
+ */
+bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 requireHostProbe);
+
+/*
+ * Prepares an interactive live-battle Team Preview session directly from the
+ * current gParties[B_TRAINER_PLAYER] and generated enemy party buffers without
+ * overwriting gSaveBlock1Ptr->playerParty.
+ *
+ * Params:
+ *   isFacility          - TRUE for facility battles, FALSE for standard trainer battles.
+ *   retainBattleChanges - TRUE writes participating slots' EXP/HP/form deltas back into
+ *                         their original hand-party indices at battle end; FALSE restores
+ *                         the saved pre-battle party verbatim.
+ *   allowCancel         - FALSE for mandatory trainer/facility battles, TRUE for opt-in scripts.
+ * Returns:
+ *   TRUE when preview state and backup session are prepared; FALSE if party/enemy counts
+ *   are insufficient.
+ */
+bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 retainBattleChanges, bool32 allowCancel);
+
+/*
+ * Commits the confirmed Team Preview entry party into gParties[B_TRAINER_PLAYER]
+ * while preserving the pre-battle party snapshot in EWRAM for post-battle restore.
+ *
+ * Preconditions:
+ *   sPreviewState.confirmed == TRUE and builtEntryCount in [1, PARTY_SIZE].
+ * Returns:
+ *   TRUE if gParties[B_TRAINER_PLAYER] was swapped and session marked active; FALSE otherwise.
+ */
+bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void);
+
+/*
+ * Restores gParties[B_TRAINER_PLAYER] and gPartiesCount[B_TRAINER_PLAYER] from the
+ * EWRAM battle-session backup after a Team Preview battle ends.
+ * Safe to call when no session is active (no-op).
+ */
+void CustomTeamPreview_RestorePartyAfterBattle(void);
+
+/*
+ * Returns TRUE while a Team Preview battle session currently holds an active
+ * pre-battle party snapshot awaiting post-battle restoration.
+ */
+bool32 CustomTeamPreview_IsBattleSessionActive(void);
+
+/*
+ * Overworld trainer battle hook (called from DoTrainerBattle / BattleSetup_StartTrainerBattle_Debug
+ * after opponent parties are generated and gMain.savedCallback is set).
+ *
+ * Returns:
+ *   TRUE if Team Preview intercepted battle startup (caller must NOT start battle transition);
+ *   FALSE to fall through to vanilla immediate battle transition.
+ */
+bool32 CustomTeamPreview_TryStartTrainerBattle(u8 transition, u16 song);
+
+/*
+ * Battle Frontier facility hook (called from DoFacilityTrainerBattleInternal after
+ * FillFrontierTrainerParty populates enemy slots).
+ *
+ * Params:
+ *   facility           - FACILITY_BATTLE_* identifier.
+ *   transition         - Battle transition ID selected for this facility.
+ *   song               - Battle BGM ID (0 uses default map/battle BGM).
+ *   postBattleCallback - Original facility post-battle callback (HandleFacilityTrainerBattleEnd).
+ * Returns:
+ *   TRUE if Team Preview intercepted battle startup; FALSE to fall through to vanilla startup.
+ */
+bool32 CustomTeamPreview_TryStartFacilityBattle(u8 facility, u8 transition, u16 song, MainCallback postBattleCallback);
+
 struct ScriptContext;
 
 /*
- * Overworld script callnative entry point: seeds Box 0 / Battle Team 0 if empty,
- * runs CustomBattleTeams_ValidateAndBuildEntryParty(), opens the interactive
- * 6->4 HPT1 Team Preview task, and resumes script on confirm/cancel with:
+ * Overworld script callnative entry point (Script 7): seeds Box 0 / Battle Team 0
+ * if empty, opens interactive 6->4 HPT1 Team Preview, and loads confirmed Lv50
+ * entry party into gParties[B_TRAINER_PLAYER] for inspection:
  *   VAR_RESULT = TRUE if confirmed, FALSE if cancelled or validation failed
  *   VAR_0x8004 = confirmed entry party size (0 on cancel/failure)
  */
 void CustomTeamPreview_ScriptLaunchDemo6v4(struct ScriptContext *ctx);
+
+/*
+ * Overworld script callnative entry point (Script 8): seeds Box 0 / Battle Team 0
+ * if empty, opens interactive 6->4 HPT1 Team Preview (allowCancel = TRUE), and on
+ * START confirmation enters a real 6->4 Doubles battle with the chosen 4 Lv50 mons
+ * against 4 opponent battlers, restoring the exact original player party on exit:
+ *   VAR_RESULT = 0 if cancelled / invalid, else gBattleOutcome (B_OUTCOME_*)
+ */
+void CustomTeamPreview_ScriptLaunchBattle6v4(struct ScriptContext *ctx);
+
+/*
+ * Script callnative wrapper toggling automatic pre-battle Team Preview and writing
+ * the resulting state (TRUE/FALSE) to VAR_RESULT.
+ */
+void CustomTeamPreview_ScriptToggleBattleAuto(void);
 
 #endif // GUARD_CUSTOM_TEAM_PREVIEW_H

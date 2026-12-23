@@ -19,4 +19,14 @@
 #define CUSTOM_TRAINER_BATTLE_AFTERCARE TRUE
 #endif
 
+/*
+ * Enable automatic 720x480 HPT1 Team Preview before qualifying trainer and
+ * Battle Frontier facility battles on Poketopia-extended mGBA (runtime
+ * toggleable via CustomSaveData.customFlags bit 2). Standard mGBA and real GBA
+ * hardware automatically bypass via CustomMgbaExt_Probe().
+ */
+#ifndef CUSTOM_BATTLE_TEAM_PREVIEW
+#define CUSTOM_BATTLE_TEAM_PREVIEW TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H

@@ -1,22 +1,60 @@
 #include "global.h"
+#include "battle.h"
+#include "battle_main.h"
+#include "battle_pyramid.h"
+#include "battle_setup.h"
+#include "battle_transition.h"
+#include "config/battle.h"
 #include "event_data.h"
 #include "event_object_lock.h"
+#include "event_object_movement.h"
+#include "field_control_avatar.h"
+#include "field_player_avatar.h"
+#include "fldeff_misc.h"
+#include "follower_npc.h"
 #include "main.h"
+#include "mirage_tower.h"
+#include "overworld.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "script.h"
 #include "sound.h"
 #include "task.h"
+#include "trainer_hill.h"
+#include "wild_encounter_ow.h"
 #include "constants/abilities.h"
+#include "constants/battle.h"
+#include "constants/battle_frontier.h"
+#include "constants/flags.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/opponents.h"
 #include "constants/pokemon.h"
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/owned_items.h"
+#include "custom/save_data.h"
 #include "custom/team_preview.h"
 
+struct CustomTeamPreviewBattleSession
+{
+    struct Pokemon savedParty[PARTY_SIZE];
+    u8 savedPartyCount;
+    u8 originalSlotMap[PARTY_SIZE];      /* Preview player slot -> original hand party slot, or 0xFF */
+    u8 enteredOriginalSlots[PARTY_SIZE]; /* Active battle slot -> original hand party slot, or 0xFF */
+    u8 enteredCount;
+    bool8 active;                        /* TRUE while pre-battle snapshot awaits post-battle restore */
+    bool8 pendingBattleLaunch;           /* TRUE while preview task will launch a live battle on confirm */
+    bool8 retainBattleChanges;           /* TRUE writes participating deltas back to savedParty on restore */
+    bool8 trimOpponentToPickCount;       /* TRUE for scripted 6v4 battles that send top pickCount opponents */
+    bool8 isFacility;                    /* TRUE for Battle Frontier facility battles */
+    u8 transition;
+    u16 song;
+    MainCallback postBattleCallback;
+};
+
 static EWRAM_DATA struct CustomTeamPreviewState sPreviewState = {0};
+static EWRAM_DATA struct CustomTeamPreviewBattleSession sBattleSession = {0};
 
 static void SyncSelectionOrder(void)
 {
@@ -37,11 +75,110 @@ static u8 ClampSideCount(u8 side)
     return (count > 0 && count <= PARTY_SIZE) ? count : 1;
 }
 
+static bool32 IsMonValidNonEgg(const struct Pokemon *mon)
+{
+    struct Pokemon copy;
+    enum Species species;
+
+    // Null pointer cannot represent a valid Pokemon.
+    if (mon == NULL)
+        return FALSE;
+
+    copy = *mon;
+    species = GetMonData(&copy, MON_DATA_SPECIES_OR_EGG);
+    if (species == SPECIES_NONE || species == SPECIES_EGG || species >= NUM_SPECIES)
+        return FALSE;
+
+    return TRUE;
+}
+
+static bool32 IsMonAliveNonEgg(const struct Pokemon *mon)
+{
+    struct Pokemon copy;
+
+    // Exclude empty slots and Eggs before checking current HP.
+    if (!IsMonValidNonEgg(mon))
+        return FALSE;
+
+    copy = *mon;
+    return (GetMonData(&copy, MON_DATA_HP) > 0);
+}
+
+static u8 CollectAlivePlayerParty(struct Pokemon *outMons, u8 *outOrigSlotMap)
+{
+    u32 i;
+    u8 count = 0;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (!IsMonAliveNonEgg(&gParties[B_TRAINER_PLAYER][i]))
+            continue;
+        if (outMons != NULL)
+            outMons[count] = gParties[B_TRAINER_PLAYER][i];
+        if (outOrigSlotMap != NULL)
+            outOrigSlotMap[count] = (u8)i;
+        count++;
+    }
+
+    return count;
+}
+
+static u8 CollectOpponentParty(struct Pokemon *outMons)
+{
+    u32 i;
+    u8 count = 0;
+
+    // Collect valid non-egg mons from Opponent A first.
+    for (i = 0; i < PARTY_SIZE && count < PARTY_SIZE; i++)
+    {
+        if (!IsMonValidNonEgg(&gParties[B_TRAINER_OPPONENT_A][i]))
+            continue;
+        if (outMons != NULL)
+            outMons[count] = gParties[B_TRAINER_OPPONENT_A][i];
+        count++;
+    }
+
+    // Append Opponent B mons for 2-trainer double battles (ignoring 0xFFFF/TRAINER_NONE sentinel).
+    if ((gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS)
+        && TRAINER_BATTLE_PARAM.opponentB != TRAINER_NONE
+        && TRAINER_BATTLE_PARAM.opponentB != 0xFFFF)
+    {
+        for (i = 0; i < PARTY_SIZE && count < PARTY_SIZE; i++)
+        {
+            if (!IsMonValidNonEgg(&gParties[B_TRAINER_OPPONENT_B][i]))
+                continue;
+            if (outMons != NULL)
+                outMons[count] = gParties[B_TRAINER_OPPONENT_B][i];
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static void SnapshotCurrentPlayerPartyToSession(void)
+{
+    u32 i;
+    u8 count = 0;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        sBattleSession.savedParty[i] = gParties[B_TRAINER_PLAYER][i];
+        if (GetMonData(&sBattleSession.savedParty[i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE)
+            count = (u8)(i + 1);
+    }
+
+    if (gPartiesCount[B_TRAINER_PLAYER] > count && gPartiesCount[B_TRAINER_PLAYER] <= PARTY_SIZE)
+        count = gPartiesCount[B_TRAINER_PLAYER];
+    sBattleSession.savedPartyCount = count;
+}
+
 bool32 CustomTeamPreview_InitFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, u8 pickCount, const struct CustomBattleRules *rules)
 {
     u32 i;
 
     memset(&sPreviewState, 0, sizeof(sPreviewState));
+    // Reject empty player input so preview never enters an unselectable state.
     if (playerParty == NULL || playerCount == 0)
         return FALSE;
 
@@ -83,6 +220,7 @@ bool32 CustomTeamPreview_InitFromParties(const struct Pokemon *playerParty, u8 p
     sPreviewState.focusSlot = 0;
     sPreviewState.detailTab = CUSTOM_MGBA_TAB_MOVES;
     sPreviewState.teamId = CUSTOM_TEAM_PREVIEW_TEAM_NONE;
+    sPreviewState.allowCancel = TRUE;
     sPreviewState.active = TRUE;
     sPreviewState.dirty = TRUE;
     return TRUE;
@@ -107,6 +245,7 @@ bool32 CustomTeamPreview_InitFromBattleTeam(u8 teamId, const struct CustomBattle
         teamRules.normalizeLevel = 50;
     }
 
+    // Validate and materialize non-mutating copies from PC Box storage.
     if (!CustomBattleTeams_ValidateAndBuildEntryParty(teamId, &teamRules, materialized, PARTY_SIZE, &builtCount, &localResult))
     {
         if (outEntryResult != NULL)
@@ -117,7 +256,7 @@ bool32 CustomTeamPreview_InitFromBattleTeam(u8 teamId, const struct CustomBattle
     if (outEntryResult != NULL)
         *outEntryResult = localResult;
 
-    /* Selection validation enforces exact pickCount on the chosen slice. */
+    // Selection validation enforces exact pickCount on the chosen slice.
     teamRules.minPartySize = (pickCount > 0 && pickCount <= builtCount) ? pickCount : builtCount;
     teamRules.maxPartySize = teamRules.minPartySize;
 
@@ -135,7 +274,7 @@ bool32 CustomTeamPreview_TogglePick(u8 playerSlot)
     if (!sPreviewState.active || playerSlot >= sPreviewState.playerCount)
         return FALSE;
 
-    /* Unselect if already picked, compacting remaining pick order. */
+    // Unselect if already picked, compacting remaining pick order.
     for (i = 0; i < sPreviewState.selectedCount; i++)
     {
         if (sPreviewState.selectedSlots[i] == playerSlot)
@@ -151,7 +290,7 @@ bool32 CustomTeamPreview_TogglePick(u8 playerSlot)
         }
     }
 
-    /* Select if room remains up to pickCount. */
+    // Select if room remains up to pickCount.
     if (sPreviewState.selectedCount >= sPreviewState.pickCount)
         return FALSE;
 
@@ -266,7 +405,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     newVkeys = (u16)(vkeysNow & (u16)(~sPreviewState.prevVkeys));
     sPreviewState.prevVkeys = vkeysNow;
 
-    /* Cursor navigation */
+    // Cursor navigation
     if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT))
     {
         if (sPreviewState.opponentCount > 0)
@@ -291,7 +430,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         sPreviewState.dirty = TRUE;
     }
 
-    /* Detail tab switching via GBA L/R or modified-mGBA virtual [X] */
+    // Detail tab switching via GBA L/R or modified-mGBA virtual [X]
     if (gbaNewKeys & L_BUTTON)
     {
         if (sPreviewState.detailTab != CUSTOM_MGBA_TAB_MOVES)
@@ -316,18 +455,18 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         sPreviewState.dirty = TRUE;
     }
 
-    /* Virtual [Y] reorders focused selected slot toward lead */
+    // Virtual [Y] reorders focused selected slot toward lead
     if (newVkeys & CUSTOM_MGBA_VKEY_Y)
         CustomTeamPreview_ReorderFocusedPickWithY();
 
-    /* [A] picks or unpicks the focused player slot */
+    // [A] picks or unpicks the focused player slot
     if (gbaNewKeys & A_BUTTON)
     {
         if (sPreviewState.focusSide == 0)
             CustomTeamPreview_TogglePick(sPreviewState.focusSlot);
     }
 
-    /* [B] pops last pick, or cancels preview when 0 picked */
+    // [B] pops last pick, or cancels preview when 0 picked and cancel is allowed
     if (gbaNewKeys & B_BUTTON)
     {
         if (sPreviewState.selectedCount > 0)
@@ -337,7 +476,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
             SyncSelectionOrder();
             sPreviewState.dirty = TRUE;
         }
-        else
+        else if (sPreviewState.allowCancel)
         {
             sPreviewState.cancelled = TRUE;
             sPreviewState.active = FALSE;
@@ -348,7 +487,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         }
     }
 
-    /* [START] confirms once pickCount slots are selected */
+    // [START] confirms once pickCount slots are selected
     if (gbaNewKeys & START_BUTTON)
     {
         if (sPreviewState.selectedCount == sPreviewState.pickCount)
@@ -380,7 +519,273 @@ const struct CustomTeamPreviewState *CustomTeamPreview_GetState(void)
     return &sPreviewState;
 }
 
-/* ---------- Overworld interactive runner & seeded 6v4 demo entry ---------- */
+/* ---------- Runtime auto-preview toggle & live battle session ---------- */
+
+bool32 CustomTeamPreview_IsBattleAutoEnabled(void)
+{
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_TEAM_PREVIEW
+    return !CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF);
+#else
+    return FALSE;
+#endif
+}
+
+void CustomTeamPreview_SetBattleAutoEnabled(bool32 enabled)
+{
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_TEAM_PREVIEW
+    if (enabled)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF);
+#else
+    (void)enabled;
+#endif
+}
+
+bool32 CustomTeamPreview_ToggleBattleAutoEnabled(void)
+{
+    bool32 next = !CustomTeamPreview_IsBattleAutoEnabled();
+    CustomTeamPreview_SetBattleAutoEnabled(next);
+    return next;
+}
+
+bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 requireHostProbe)
+{
+#if !CUSTOM_MGBA_EXT || !CUSTOM_BATTLE_TEAM_PREVIEW
+    (void)isFacility;
+    (void)requireHostProbe;
+    return FALSE;
+#else
+    static const u32 sAlwaysExcludedFlags = BATTLE_TYPE_LINK
+        | BATTLE_TYPE_RECORDED
+        | BATTLE_TYPE_RECORDED_LINK
+        | BATTLE_TYPE_MULTI
+        | BATTLE_TYPE_INGAME_PARTNER
+        | BATTLE_TYPE_FIRST_BATTLE
+        | BATTLE_TYPE_SAFARI
+        | BATTLE_TYPE_CATCH_TUTORIAL
+        | BATTLE_TYPE_EREADER_TRAINER
+        | BATTLE_TYPE_PYRAMID
+        | BATTLE_TYPE_TRAINER_HILL
+        | BATTLE_TYPE_SECRET_BASE
+        | BATTLE_TYPE_GHOST
+        | BATTLE_TYPE_POKEDUDE
+        | BATTLE_TYPE_RAID
+        | BATTLE_TYPE_DOME;
+
+    // Never hijack standard mGBA or hardware where the 720x480 HPT1 overlay is invisible.
+    if (requireHostProbe && !CustomMgbaExt_Probe())
+        return FALSE;
+
+    // Respect persistent runtime toggle in CustomSaveData.customFlags.
+    if (!CustomTeamPreview_IsBattleAutoEnabled())
+        return FALSE;
+
+    // Guard against re-entering while a preview or live battle session is already active.
+    if (sBattleSession.active || sBattleSession.pendingBattleLaunch)
+        return FALSE;
+
+    // Only intercept trainer battles, excluding special/link/multi/tutorial/dome/pyramid modes.
+    if (!(gBattleTypeFlags & BATTLE_TYPE_TRAINER))
+        return FALSE;
+    if (gBattleTypeFlags & sAlwaysExcludedFlags)
+        return FALSE;
+
+    if (!isFacility)
+    {
+        // Standard overworld trainer path excludes Frontier, early rival, Secret Base, Follower, and BXPY/Sky variants.
+        if (gBattleTypeFlags & BATTLE_TYPE_FRONTIER)
+            return FALSE;
+        if (TRAINER_BATTLE_PARAM.earlyRival)
+            return FALSE;
+        if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_SECRET_BASE)
+            return FALSE;
+        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge())
+            return FALSE;
+        if (FollowerNPCIsBattlePartner())
+            return FALSE;
+        if ((B_FLAG_BXPY != 0 && FlagGet(B_FLAG_BXPY))
+            || (B_FLAG_SKY_BATTLE != 0 && FlagGet(B_FLAG_SKY_BATTLE)))
+            return FALSE;
+    }
+
+    // Require at least 2 alive player mons (otherwise nothing to choose/reorder) and 1 opponent mon.
+    if (CollectAlivePlayerParty(NULL, NULL) < 2)
+        return FALSE;
+    if (CollectOpponentParty(NULL) < 1)
+        return FALSE;
+
+    return TRUE;
+#endif
+}
+
+bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 retainBattleChanges, bool32 allowCancel)
+{
+    struct Pokemon playerMons[PARTY_SIZE];
+    struct Pokemon opponentMons[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    u8 origSlotMap[PARTY_SIZE];
+    u8 playerCount;
+    u8 opponentCount;
+    u8 targetPick;
+    u8 pickCount;
+
+    memset(&sBattleSession, 0, sizeof(sBattleSession));
+    memset(origSlotMap, CUSTOM_TEAM_PREVIEW_TEAM_NONE, sizeof(origSlotMap));
+
+    playerCount = CollectAlivePlayerParty(playerMons, origSlotMap);
+    opponentCount = CollectOpponentParty(opponentMons);
+    if (playerCount < 2 || opponentCount < 1)
+        return FALSE;
+
+    // Singles default to 3 picks, Doubles default to 4 picks (clamped to available alive party).
+    targetPick = (gBattleTypeFlags & BATTLE_TYPE_DOUBLE) ? 4 : 3;
+    pickCount = (playerCount < targetPick) ? playerCount : targetPick;
+
+    // Live hand-party / already-admitted facility parties must never softlock on story duplicates.
+    memset(&rules, 0, sizeof(rules));
+    rules.allowDuplicateHeldItems = TRUE;
+    rules.allowDuplicateSpecies = TRUE;
+    rules.allowEggs = FALSE;
+    rules.minPartySize = pickCount;
+    rules.maxPartySize = pickCount;
+    rules.normalizeLevel = 0;
+
+    if (!CustomTeamPreview_InitFromParties(playerMons, playerCount, opponentMons, opponentCount, pickCount, &rules))
+        return FALSE;
+
+    sPreviewState.allowCancel = allowCancel ? TRUE : FALSE;
+    SnapshotCurrentPlayerPartyToSession();
+    memcpy(sBattleSession.originalSlotMap, origSlotMap, sizeof(origSlotMap));
+    sBattleSession.retainBattleChanges = retainBattleChanges ? TRUE : FALSE;
+    sBattleSession.isFacility = isFacility ? TRUE : FALSE;
+    return TRUE;
+}
+
+bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void)
+{
+    u32 i;
+
+    // Require confirmed preview output before replacing live gParties[B_TRAINER_PLAYER].
+    if (!sPreviewState.confirmed || sPreviewState.builtEntryCount == 0 || sPreviewState.builtEntryCount > PARTY_SIZE)
+        return FALSE;
+
+    memset(sBattleSession.enteredOriginalSlots, CUSTOM_TEAM_PREVIEW_TEAM_NONE, sizeof(sBattleSession.enteredOriginalSlots));
+    ZeroPlayerPartyMons();
+    for (i = 0; i < sPreviewState.builtEntryCount; i++)
+    {
+        u8 previewIdx = sPreviewState.selectedSlots[i];
+        gParties[B_TRAINER_PLAYER][i] = sPreviewState.builtEntryParty[i];
+        if (previewIdx < PARTY_SIZE)
+            sBattleSession.enteredOriginalSlots[i] = sBattleSession.originalSlotMap[previewIdx];
+    }
+    gPartiesCount[B_TRAINER_PLAYER] = sPreviewState.builtEntryCount;
+    sBattleSession.enteredCount = sPreviewState.builtEntryCount;
+    sBattleSession.active = TRUE;
+    sBattleSession.pendingBattleLaunch = FALSE;
+    return TRUE;
+}
+
+void CustomTeamPreview_RestorePartyAfterBattle(void)
+{
+    u32 i;
+
+    // No-op when no battle session holds a saved pre-battle party snapshot.
+    if (!sBattleSession.active)
+        return;
+
+    // For standard story trainer battles, preserve participating slots' EXP/EV/HP/evolution changes.
+    if (sBattleSession.retainBattleChanges)
+    {
+        for (i = 0; i < sBattleSession.enteredCount && i < PARTY_SIZE; i++)
+        {
+            u8 origSlot = sBattleSession.enteredOriginalSlots[i];
+            if (origSlot < sBattleSession.savedPartyCount && origSlot < PARTY_SIZE)
+                sBattleSession.savedParty[origSlot] = gParties[B_TRAINER_PLAYER][i];
+        }
+    }
+
+    // Restore every original party slot (including unpicked, fainted, or Egg slots) in original order.
+    ZeroPlayerPartyMons();
+    for (i = 0; i < sBattleSession.savedPartyCount && i < PARTY_SIZE; i++)
+        gParties[B_TRAINER_PLAYER][i] = sBattleSession.savedParty[i];
+    gPartiesCount[B_TRAINER_PLAYER] = sBattleSession.savedPartyCount;
+
+    memset(&sBattleSession, 0, sizeof(sBattleSession));
+}
+
+bool32 CustomTeamPreview_IsBattleSessionActive(void)
+{
+    return sBattleSession.active;
+}
+
+static void CB2_CustomTeamPreview_EndBattle(void)
+{
+    MainCallback next = sBattleSession.postBattleCallback;
+
+    sBattleSession.postBattleCallback = NULL;
+    CustomTeamPreview_RestorePartyAfterBattle();
+    if (next != NULL)
+        SetMainCallback2(next);
+    else
+        SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+}
+
+static void CB2_CustomTeamPreview_EndScriptedBattle(void)
+{
+    gSpecialVar_Result = gBattleOutcome;
+    SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+}
+
+#define tStartState      data[0]
+#define tStartTransition data[1]
+
+static void Task_CustomTeamPreviewBattleStart(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    switch (tStartState)
+    {
+    case 0:
+        if (sBattleSession.isFacility || !FldEffPoison_IsActive())
+        {
+            BattleTransition_StartOnField((u8)tStartTransition);
+            if (!sBattleSession.isFacility)
+                ClearMirageTowerPulseBlendEffect();
+            tStartState++;
+        }
+        break;
+    case 1:
+        if (IsBattleTransitionDone() == TRUE)
+        {
+            if (!sBattleSession.isFacility)
+            {
+                CleanupOverworldWindowsAndTilemaps();
+                RestartWildEncounterImmunitySteps();
+                ClearPoisonStepCounter();
+                DespawnOWEOnBattleStart();
+            }
+            gMain.savedCallback = CB2_CustomTeamPreview_EndBattle;
+            SetMainCallback2(CB2_InitBattle);
+            DestroyTask(taskId);
+        }
+        break;
+    }
+}
+
+#undef tStartState
+#undef tStartTransition
+
+static void StartConfirmedBattleTransition(void)
+{
+    u8 startTaskId = CreateTask(Task_CustomTeamPreviewBattleStart, 1);
+
+    gTasks[startTaskId].data[0] = 0;
+    gTasks[startTaskId].data[1] = sBattleSession.transition;
+    PlayMapChosenOrBattleBGM(sBattleSession.song);
+}
+
+/* ---------- Overworld interactive runner & seeded 6v4 demo/battle entries ---------- */
 
 struct DemoMonSpec
 {
@@ -448,11 +853,67 @@ static void SeedDemoTeam0AndOpponents(struct Pokemon *outOpponents)
 static void Task_CustomTeamPreview(u8 taskId)
 {
     u16 vkeys = 0;
+
 #if CUSTOM_MGBA_EXT
     vkeys = CustomMgbaExt_ReadVirtualKeys();
 #endif
+
+    // Ignore lingering keys on the launch frame (e.g. A pressed to dismiss trainer intro text).
+    if (gTasks[taskId].data[0] != 0)
+    {
+        gTasks[taskId].data[0] = 0;
+        sPreviewState.prevVkeys = vkeys;
+        if (sBattleSession.pendingBattleLaunch)
+        {
+            ScriptContext_Stop();
+            LockPlayerFieldControls();
+            FreezeObjectEvents();
+            StopPlayerAvatar();
+        }
+        return;
+    }
+
     if (!CustomTeamPreview_StepInput(gMain.newKeys, vkeys))
     {
+        if (sBattleSession.pendingBattleLaunch)
+        {
+            if (sPreviewState.confirmed)
+            {
+                if (sBattleSession.trimOpponentToPickCount)
+                {
+                    u32 i;
+                    u8 oppCount = (sPreviewState.opponentCount < sPreviewState.pickCount)
+                        ? sPreviewState.opponentCount
+                        : sPreviewState.pickCount;
+
+                    InitTrainerBattleParameter();
+                    TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
+                    TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
+                    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+                    ZeroEnemyPartyMons();
+                    for (i = 0; i < oppCount && i < PARTY_SIZE; i++)
+                        gParties[B_TRAINER_OPPONENT_A][i] = sPreviewState.opponentParty[i];
+                    CalculateEnemyPartyCount();
+                    sBattleSession.transition = GetTrainerBattleTransition();
+                }
+
+                CustomTeamPreview_CommitConfirmedPartyForBattle();
+                PlaySE(SE_SELECT);
+                DestroyTask(taskId);
+                StartConfirmedBattleTransition();
+                return;
+            }
+
+            // Cancelled before entering a scripted opt-in battle.
+            memset(&sBattleSession, 0, sizeof(sBattleSession));
+            gSpecialVar_Result = 0;
+            PlaySE(SE_PC_OFF);
+            DestroyTask(taskId);
+            ScriptContext_Enable();
+            return;
+        }
+
+        // Standalone Script 7 demo path (no battle transition).
         if (sPreviewState.confirmed)
         {
             u32 i;
@@ -475,11 +936,69 @@ static void Task_CustomTeamPreview(u8 taskId)
     }
 }
 
+bool32 CustomTeamPreview_TryStartTrainerBattle(u8 transition, u16 song)
+{
+    u8 taskId;
+
+    if (!CustomTeamPreview_CanInterceptCurrentBattle(FALSE, TRUE))
+        return FALSE;
+
+    if (!CustomTeamPreview_PrepareLiveBattleSession(FALSE, TRUE, FALSE))
+        return FALSE;
+
+    sBattleSession.transition = transition;
+    sBattleSession.song = song;
+    sBattleSession.postBattleCallback = gMain.savedCallback;
+    sBattleSession.pendingBattleLaunch = TRUE;
+    sBattleSession.trimOpponentToPickCount = FALSE;
+
+    CustomTeamPreview_Publish();
+    taskId = CreateTask(Task_CustomTeamPreview, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
+bool32 CustomTeamPreview_TryStartFacilityBattle(u8 facility, u8 transition, u16 song, MainCallback postBattleCallback)
+{
+    u8 taskId;
+
+    // Limit interception to facilities whose player party can be ordered/selected without breaking custom rules.
+    switch (facility)
+    {
+    case FACILITY_BATTLE_TOWER:
+    case FACILITY_BATTLE_PALACE:
+    case FACILITY_BATTLE_ARENA:
+    case FACILITY_BATTLE_FACTORY:
+    case FACILITY_BATTLE_PIKE_SINGLE:
+        break;
+    default:
+        return FALSE;
+    }
+
+    if (!CustomTeamPreview_CanInterceptCurrentBattle(TRUE, TRUE))
+        return FALSE;
+
+    if (!CustomTeamPreview_PrepareLiveBattleSession(TRUE, FALSE, FALSE))
+        return FALSE;
+
+    sBattleSession.transition = transition;
+    sBattleSession.song = song;
+    sBattleSession.postBattleCallback = postBattleCallback;
+    sBattleSession.pendingBattleLaunch = TRUE;
+    sBattleSession.trimOpponentToPickCount = FALSE;
+
+    CustomTeamPreview_Publish();
+    taskId = CreateTask(Task_CustomTeamPreview, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
 void CustomTeamPreview_ScriptLaunchDemo6v4(struct ScriptContext *ctx)
 {
     struct Pokemon opponents[PARTY_SIZE];
     struct CustomBattleRules rules;
     struct CustomBattleRuleResult result;
+    u8 taskId;
 
     memset(&rules, 0, sizeof(rules));
     rules.allowDuplicateHeldItems = FALSE;
@@ -497,9 +1016,56 @@ void CustomTeamPreview_ScriptLaunchDemo6v4(struct ScriptContext *ctx)
         return;
     }
 
+    sBattleSession.pendingBattleLaunch = FALSE;
     CustomTeamPreview_Publish();
     ScriptContext_Stop();
     if (ctx != NULL)
         ctx->waitAfterCallNative = TRUE;
-    CreateTask(Task_CustomTeamPreview, 8);
+    taskId = CreateTask(Task_CustomTeamPreview, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+void CustomTeamPreview_ScriptLaunchBattle6v4(struct ScriptContext *ctx)
+{
+    struct Pokemon opponents[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    struct CustomBattleRuleResult result;
+    u8 taskId;
+
+    memset(&rules, 0, sizeof(rules));
+    rules.allowDuplicateHeldItems = FALSE;
+    rules.allowDuplicateSpecies = FALSE;
+    rules.allowEggs = FALSE;
+    rules.minPartySize = 4;
+    rules.maxPartySize = PARTY_SIZE;
+    rules.normalizeLevel = 50;
+
+    SeedDemoTeam0AndOpponents(opponents);
+    if (!CustomTeamPreview_InitFromBattleTeam(0, &rules, opponents, PARTY_SIZE, 4, &result))
+    {
+        gSpecialVar_Result = 0;
+        return;
+    }
+
+    memset(&sBattleSession, 0, sizeof(sBattleSession));
+    memset(sBattleSession.originalSlotMap, CUSTOM_TEAM_PREVIEW_TEAM_NONE, sizeof(sBattleSession.originalSlotMap));
+    SnapshotCurrentPlayerPartyToSession();
+    sBattleSession.pendingBattleLaunch = TRUE;
+    sBattleSession.retainBattleChanges = FALSE;
+    sBattleSession.trimOpponentToPickCount = TRUE;
+    sBattleSession.isFacility = FALSE;
+    sBattleSession.song = 0;
+    sBattleSession.postBattleCallback = CB2_CustomTeamPreview_EndScriptedBattle;
+
+    CustomTeamPreview_Publish();
+    ScriptContext_Stop();
+    if (ctx != NULL)
+        ctx->waitAfterCallNative = TRUE;
+    taskId = CreateTask(Task_CustomTeamPreview, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+void CustomTeamPreview_ScriptToggleBattleAuto(void)
+{
+    gSpecialVar_Result = CustomTeamPreview_ToggleBattleAutoEnabled();
 }

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "custom/field_qol.h"
+#include "custom/team_preview.h"
 #include "data.h"
 #include "main.h"
 #include "battle.h"
@@ -501,6 +502,15 @@ static void DoTrainerBattle(void)
     CreateNPCTrainerParty(&gParties[B_TRAINER_OPPONENT_A][0], TRAINER_BATTLE_PARAM.opponentA);
     if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS) && !IsMultiVsOneOpponentBattle())
         CreateNPCTrainerParty(&gParties[B_TRAINER_OPPONENT_B][0], TRAINER_BATTLE_PARAM.opponentB);
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+    if (CustomTeamPreview_TryStartTrainerBattle(GetTrainerBattleTransition(), 0))
+    {
+        IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
+        IncrementGameStat(GAME_STAT_TRAINER_BATTLES);
+        TryUpdateGymLeaderRematchFromTrainer();
+        return;
+    }
+#endif
     CreateBattleStartTask(GetTrainerBattleTransition(), 0);
     IncrementGameStat(GAME_STAT_TOTAL_BATTLES);
     IncrementGameStat(GAME_STAT_TRAINER_BATTLES);
@@ -1545,6 +1555,14 @@ void BattleSetup_StartTrainerBattle_Debug(void)
     sShouldCheckTrainerBScript = FALSE;
     gWhichTrainerToFaceAfterBattle = 0;
     gMain.savedCallback = CB2_EndDebugBattle;
+
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+    if (CustomTeamPreview_TryStartTrainerBattle(GetWildBattleTransition(), 0))
+    {
+        ScriptContext_Stop();
+        return;
+    }
+#endif
 
     CreateBattleStartTask_Debug(GetWildBattleTransition(), 0);
 
