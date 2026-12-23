@@ -35,9 +35,13 @@
 #define CUSTOM_SAVE_OWNED_ITEM_COUNT    (CUSTOM_SAVE_OWNED_ITEM_BYTES * 8u)
 
 /* Reserved bit indices inside customFlags[]. */
-#define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE       0u
-#define CUSTOM_SAVE_FLAG_TRAINER_AFTERCARE_OFF  1u
+#define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE        0u
+#define CUSTOM_SAVE_FLAG_TRAINER_AFTERCARE_OFF   1u
 #define CUSTOM_SAVE_FLAG_BATTLE_TEAM_PREVIEW_OFF 2u
+/* Bits 8..10 (byte 1): State-editor & Champions stat rules (0 = default ON, 1 = OFF/unlocked). */
+#define CUSTOM_SAVE_FLAG_VANILLA_EV_MODE         8u
+#define CUSTOM_SAVE_FLAG_IV_UNLOCKED             9u
+#define CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED          10u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

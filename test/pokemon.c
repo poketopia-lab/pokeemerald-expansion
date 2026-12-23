@@ -637,6 +637,9 @@ TEST("Optimised SetMonData")
 TEST("CalculateMonStats")
 {
     ZeroPlayerPartyMons();
+#if CUSTOM_STATE_EDITOR
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_VANILLA_EV_MODE);
+#endif
 
     RUN_OVERWORLD_SCRIPT(
         givemon SPECIES_WOBBUFFET, 100, item=ITEM_LEFTOVERS, ball=BALL_MASTER, nature=NATURE_BOLD, abilityNum=2, gender=MON_MALE, hpEv=1, atkEv=2, defEv=3, speedEv=4, spAtkEv=5, spDefEv=6, hpIv=7, atkIv=8, defIv=9, speedIv=10, spAtkIv=11, spDefIv=12, move1=MOVE_SCRATCH, move2=MOVE_SPLASH, move3=MOVE_CELEBRATE, move4=MOVE_EXPLOSION, shinyMode=SHINY_MODE_ALWAYS, gmaxFactor=TRUE, teraType=TYPE_FIRE, dmaxLevel=7;

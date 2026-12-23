@@ -17,6 +17,9 @@
 #include "field_player_avatar.h"
 #include "field_screen_effect.h"
 #include "field_specials.h"
+#if CUSTOM_STATE_EDITOR
+#include "custom/state_editor.h"
+#endif
 #include "field_weather.h"
 #include "graphics.h"
 #include "international_string_util.h"
@@ -1494,7 +1497,11 @@ void GiveLeadMonEffortRibbon(void)
 
 bool8 Special_AreLeadMonEVsMaxedOut(void)
 {
+#if CUSTOM_STATE_EDITOR
+    if (GetMonEVCount(&gParties[B_TRAINER_PLAYER][GetLeadMonIndex()]) >= CustomStateEditor_GetMaxTotalEvs())
+#else
     if (GetMonEVCount(&gParties[B_TRAINER_PLAYER][GetLeadMonIndex()]) >= MAX_TOTAL_EVS)
+#endif
         return TRUE;
 
     return FALSE;

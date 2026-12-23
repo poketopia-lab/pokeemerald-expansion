@@ -33,4 +33,12 @@
 #define CUSTOM_TEAM_EDITOR TRUE
 #endif
 
+/*
+ * Enable the Champions ability-point stat formula (0..32 per stat, total <= 66,
+ * flat +1/point before nature) and the status-editor core validation/mutation API.
+ */
+#ifndef CUSTOM_STATE_EDITOR
+#define CUSTOM_STATE_EDITOR TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
