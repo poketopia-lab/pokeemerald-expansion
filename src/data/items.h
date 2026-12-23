@@ -16099,6 +16099,22 @@ const struct ItemInfo gItemsInfo[] =
         .iconPic = gItemIcon_PokeshiDoll,
         .iconPalette = gItemIconPalette_PokeshiDoll,
     },
+
+    [ITEM_FIELD_KIT] =
+    {
+        .name = ITEM_NAME("Field Kit"),
+        .price = 0,
+        .description = COMPOUND_STRING(
+            "A styler that\n"
+            "handles field moves\n"
+            "and Fly shortcuts."),
+        .importance = 1,
+        .pocket = POCKET_KEY_ITEMS,
+        .type = ITEM_USE_FIELD,
+        .fieldUseFunc = ItemUseOutOfBattle_FieldKit,
+        .iconPic = gItemIcon_FieldStyler,
+        .iconPalette = gItemIconPalette_FieldStyler,
+    },
 };
 
 #undef ITEM_NAME

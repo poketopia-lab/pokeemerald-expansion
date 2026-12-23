@@ -1,4 +1,5 @@
 #include "global.h"
+#include "config/overworld.h"
 #include "data.h"
 #include "decompress.h"
 #include "event_data.h"
@@ -2923,6 +2924,10 @@ static void TeleportWarpInFieldEffect_SpinGround(struct Task *task)
 bool8 FldEff_FieldMoveShowMon(void)
 {
     u8 taskId;
+#if CUSTOM_FIELD_MOVE_FAST_ANIM
+    FieldEffectActiveListRemove(FLDEFF_FIELD_MOVE_SHOW_MON);
+    return FALSE;
+#endif
     if (IsMapTypeOutdoors(GetCurrentMapType()) == TRUE)
         taskId = CreateTask(Task_FieldMoveShowMonOutdoors, 0xff);
     else
@@ -2936,6 +2941,10 @@ bool8 FldEff_FieldMoveShowMon(void)
 
 bool8 FldEff_FieldMoveShowMonInit(void)
 {
+#if CUSTOM_FIELD_MOVE_FAST_ANIM
+    FieldEffectActiveListRemove(FLDEFF_FIELD_MOVE_SHOW_MON_INIT);
+    return FALSE;
+#else
     struct Pokemon *pokemon;
     bool32 noDucking = gFieldEffectArguments[0] & SHOW_MON_CRY_NO_DUCKING;
     pokemon = &gParties[B_TRAINER_PLAYER][(u8)gFieldEffectArguments[0]];
@@ -2946,6 +2955,7 @@ bool8 FldEff_FieldMoveShowMonInit(void)
     FieldEffectStart(FLDEFF_FIELD_MOVE_SHOW_MON);
     FieldEffectActiveListRemove(FLDEFF_FIELD_MOVE_SHOW_MON_INIT);
     return FALSE;
+#endif
 }
 
 static void (*const sFieldMoveShowMonOutdoorsEffectFuncs[])(struct Task *) = {

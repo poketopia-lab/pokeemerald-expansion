@@ -1,4 +1,5 @@
 #include "global.h"
+#include "config/overworld.h"
 #include "braille_puzzles.h"
 #include "event_data.h"
 #include "event_object_movement.h"
@@ -34,7 +35,9 @@ struct RockSmashItemTable {
 #include "data/rock_smash_items.h"
 
 static void Task_DoFieldMove_Init(u8 taskId);
+#if !CUSTOM_FIELD_MOVE_FAST_ANIM
 static void Task_DoFieldMove_ShowMonAfterPose(u8 taskId);
+#endif
 static void Task_DoFieldMove_WaitForMon(u8 taskId);
 static void Task_DoFieldMove_RunFunc(u8 taskId);
 
@@ -75,6 +78,13 @@ static void Task_DoFieldMove_Init(u8 taskId)
     if (!ObjectEventIsMovementOverridden(&gObjectEvents[objEventId])
      || ObjectEventClearHeldMovementIfFinished(&gObjectEvents[objEventId]))
     {
+#if CUSTOM_FIELD_MOVE_FAST_ANIM
+        /* Skip player field-move pose animation for snappier overworld feedback. */
+        if (gFieldEffectArguments[3])
+            gFieldEffectArguments[3] = 0;
+        FieldEffectStart(FLDEFF_FIELD_MOVE_SHOW_MON_INIT);
+        gTasks[taskId].func = Task_DoFieldMove_WaitForMon;
+#else
         if (gMapHeader.mapType == MAP_TYPE_UNDERWATER || gFieldEffectArguments[3])
         {
             // Skip field move pose underwater, or if arg3 is nonzero
@@ -90,9 +100,11 @@ static void Task_DoFieldMove_Init(u8 taskId)
             ObjectEventSetHeldMovement(&gObjectEvents[objEventId], MOVEMENT_ACTION_START_ANIM_IN_DIRECTION);
             gTasks[taskId].func = Task_DoFieldMove_ShowMonAfterPose;
         }
+#endif
     }
 }
 
+#if !CUSTOM_FIELD_MOVE_FAST_ANIM
 static void Task_DoFieldMove_ShowMonAfterPose(u8 taskId)
 {
     if (ObjectEventCheckHeldMovementStatus(&gObjectEvents[gPlayerAvatar.objectEventId]) == TRUE)
@@ -101,6 +113,7 @@ static void Task_DoFieldMove_ShowMonAfterPose(u8 taskId)
         gTasks[taskId].func = Task_DoFieldMove_WaitForMon;
     }
 }
+#endif
 
 static void Task_DoFieldMove_WaitForMon(u8 taskId)
 {

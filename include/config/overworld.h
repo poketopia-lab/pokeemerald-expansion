@@ -180,4 +180,6 @@
 #define OW_ALLOW_CRITICAL_CAPTURE_SAFARI TRUE // If TRUE, critical capture can occur during safaris (you still need the general critical capture config B_CRITICAL_CAPTURE to be enabled)
 #define OW_POKEFEEDER_FORCE_NATURE_CHANCE 80 // Percentage chance for an active pokefeeder in range to affect the nature of the encountered Pokemon
 
+#include "custom/overworld_overrides.h"
+
 #endif // GUARD_CONFIG_OVERWORLD_H

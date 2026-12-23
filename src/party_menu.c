@@ -1,4 +1,6 @@
 #include "global.h"
+#include "config/overworld.h"
+#include "custom/field_moves.h"
 #include "malloc.h"
 #include "battle.h"
 #include "battle_anim.h"
@@ -2974,7 +2976,7 @@ static void SetPartyMonFieldSelectionActions(struct Pokemon *mons, u8 slotId)
     {
         for (j = 0; j != FIELD_MOVES_COUNT; j++)
         {
-            if (!FieldMove_IsVisible(j))
+            if (!FieldMove_IsVisible(j) || CustomFieldMove_ShouldHideInPartyMenu(j))
                 continue;
 
             if (GetMonData(&mons[slotId], i + MON_DATA_MOVE1) == FieldMove_GetMoveId(j))
@@ -4123,7 +4125,12 @@ static void CursorCb_FieldMove(u8 taskId)
         return;
     }
 
-    if (!IsFieldMoveUnlocked(fieldMove))
+    if (CustomFieldMove_ShouldHideInPartyMenu(fieldMove))
+    {
+        DisplayPartyMenuStdMessage(PARTY_MSG_CANT_USE_HERE);
+        gTasks[taskId].func = Task_ReturnToChooseMonAfterText;
+    }
+    else if (!IsFieldMoveUnlocked(fieldMove))
     {
         DisplayPartyMenuMessage(FieldMove_GetLockedMessage(fieldMove), TRUE);
         gTasks[taskId].func = Task_ReturnToChooseMonAfterText;

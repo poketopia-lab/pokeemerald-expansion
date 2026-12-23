@@ -12,6 +12,8 @@
 #include "decompress.h"
 #include "decoration.h"
 #include "decoration_inventory.h"
+#include "config/overworld.h"
+#include "custom/field_moves.h"
 #include "event_data.h"
 #include "field_door.h"
 #include "field_effect.h"
@@ -2316,6 +2318,29 @@ bool8 ScrCmd_checkfieldmove(struct ScriptContext *ctx)
     Script_RequestEffects(SCREFF_V1);
 
     gSpecialVar_Result = PARTY_SIZE;
+#if CUSTOM_FIELD_MOVE_MODERNIZATION
+    if (CustomFieldMove_UsesModernUnlock(fieldMove))
+    {
+        /* Always require the modernized gate; owning/knowing the HM never bypasses it. */
+        if (!CustomFieldMove_IsUnlocked(fieldMove))
+            return FALSE;
+        for (enum PartySlot i = PARTY_SLOT_0; i < PARTY_SIZE; i++)
+        {
+            enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
+            if (!species)
+                break;
+            if (!GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG))
+            {
+                gSpecialVar_Result = i;
+                gSpecialVar_0x8004 = species;
+                return FALSE;
+            }
+        }
+        gSpecialVar_Result = 0;
+        gSpecialVar_0x8004 = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES);
+        return FALSE;
+    }
+#endif
     if (doUnlockedCheck && !IsFieldMoveUnlocked(fieldMove))
         return FALSE;
 

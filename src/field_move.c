@@ -1,4 +1,5 @@
 #include "global.h"
+#include "custom/field_moves.h"
 #include "event_data.h"
 #include "field_move.h"
 #include "fldeff.h"
@@ -21,6 +22,10 @@ static bool32 IsAlwaysTrue(enum FieldMove fieldMove)
 
 static bool32 HasBadgeForFieldMove(enum FieldMove fieldMove)
 {
+#if CUSTOM_FIELD_MOVE_MODERNIZATION
+    if (CustomFieldMove_UsesModernUnlock(fieldMove))
+        return CustomFieldMove_IsUnlocked(fieldMove);
+#endif
     return FlagGet(gFieldMoveInfo[fieldMove].arg + FLAG_BADGE01_GET);
 }
 

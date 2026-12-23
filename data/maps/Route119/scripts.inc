@@ -128,8 +128,10 @@ Route119_EventScript_DefeatedBrendan::
 	end
 
 Route119_EventScript_GiveFlyHM::
-	giveitem ITEM_HM_FLY
+	call Common_EventScript_GiveFieldKit
+	goto_if_eq VAR_RESULT, FALSE, Route119_EventScript_GiveFlyHMReturn
 	setflag FLAG_RECEIVED_HM_FLY
+Route119_EventScript_GiveFlyHMReturn::
 	return
 
 Route119_EventScript_RivalExitScottArrive::
