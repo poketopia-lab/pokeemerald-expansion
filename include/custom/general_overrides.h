@@ -41,4 +41,12 @@
 #define CUSTOM_STATE_EDITOR TRUE
 #endif
 
+/*
+ * Enable the all-generation move-editor core API (level-up, pre-evo, egg,
+ * historical TM/tutor pool, form-specific moves, Smeargle sketchable pool, and PP Max).
+ */
+#ifndef CUSTOM_MOVE_EDITOR
+#define CUSTOM_MOVE_EDITOR TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
