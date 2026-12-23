@@ -72,3 +72,4 @@ __pycache__
 .map_version
 memory
 tools/custom_poryscript/poryscript
+src/data/custom/generated_learnables.h
