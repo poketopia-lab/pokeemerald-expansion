@@ -81,6 +81,15 @@ bool32 CustomTeamEditor_StartFromOverworld(void);
 bool32 CustomTeamEditor_IsEditingStatus(void);
 
 /*
+ * Reports whether the embedded HPT4 Move Editor sub-screen (launched directly
+ * via [ZR] from HPT2 Team or Box pane) is currently active.
+ *
+ * Returns:
+ *   TRUE while inputs are routed to HPT4; FALSE when HPT2 panes have focus.
+ */
+bool32 CustomTeamEditor_IsEditingMoves(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Team Editor HD):
  * Ensures Box 0 contains sample competitive Pokemon and unlocked battle items
  * when Box 0 is completely empty, then launches the interactive HPT2 editor

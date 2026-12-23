@@ -47,6 +47,11 @@
 #include "constants/pokemon_icon.h"
 #include "chooseboxmon.h"
 #include "party_menu.h"
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+#include "custom/mgba_ext.h"
+#include "custom/state_editor_ui.h"
+#include "custom/move_editor_ui.h"
+#endif
 
 /*
     NOTE: This file is large. Some general groups of functions have
@@ -167,6 +172,9 @@ enum {
     MENU_MACHINE,
     MENU_SIMPLE,
     MENU_SELECT,
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+    MENU_CUSTOM_EDIT,
+#endif
 };
 #define MENU_WALLPAPER_SETS_START MENU_SCENERY_1
 #define MENU_WALLPAPERS_START MENU_FOREST
@@ -559,6 +567,13 @@ EWRAM_DATA static u8 sMovingMonOrigBoxPos = 0;
 EWRAM_DATA static bool8 sAutoActionOn = 0;
 EWRAM_DATA static bool8 sJustOpenedBag = 0;
 EWRAM_DATA static bool8 sRefreshDisplayMonGfx = FALSE;
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+EWRAM_DATA static u16 sStorageCustomPrevVkeys = 0;
+EWRAM_DATA static bool8 sStorageCustomEditMoves = FALSE;
+static bool32 CanOpenCustomHdEditorFromStorage(void);
+static void Task_StorageCustomHdEditor(u8 taskId);
+static bool32 TryStartStorageCustomHdEditor(bool32 openMoves, u16 rawVkeys);
+#endif
 
 // Main tasks
 static void Task_InitPokeStorage(u8);
@@ -2073,6 +2088,9 @@ static void Task_InitPokeStorage(u8 taskId)
         SetVBlankCallback(NULL);
         SetGpuReg(REG_OFFSET_DISPCNT, 0);
         ResetForPokeStorage();
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+        sStorageCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+#endif
         if (sStorage->isReopening)
         {
             switch (sWhichToReshow)
@@ -2251,6 +2269,32 @@ static void Task_PokeStorageMain(u8 taskId)
     switch (sStorage->state)
     {
     case MSTATE_HANDLE_INPUT:
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+        if (CanOpenCustomHdEditorFromStorage())
+        {
+            u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+            u16 newVkeys = (u16)(vkeys & (u16)(~sStorageCustomPrevVkeys));
+            sStorageCustomPrevVkeys = vkeys;
+#if CUSTOM_STATE_EDITOR
+            if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
+            {
+                if (TryStartStorageCustomHdEditor(FALSE, vkeys))
+                    return;
+            }
+#endif
+#if CUSTOM_MOVE_EDITOR
+            if (newVkeys & CUSTOM_MGBA_VKEY_ZR)
+            {
+                if (TryStartStorageCustomHdEditor(TRUE, vkeys))
+                    return;
+            }
+#endif
+        }
+        else if (CustomMgbaExt_Probe())
+        {
+            sStorageCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+        }
+#endif
         switch (HandleInput())
         {
         case INPUT_MOVE_CURSOR:
@@ -2664,6 +2708,13 @@ static void Task_OnSelectedMon(u8 taskId)
             PlaySE(SE_SELECT);
             SetPokeStorageTask(Task_ShowMonSummary);
             break;
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+        case MENU_CUSTOM_EDIT:
+            ClearBottomWindow();
+            if (!TryStartStorageCustomHdEditor(FALSE, CustomMgbaExt_ReadVirtualKeys()))
+                SetPokeStorageTask(Task_PokeStorageMain);
+            break;
+#endif
         case MENU_MARK:
             PlaySE(SE_SELECT);
             SetPokeStorageTask(Task_ShowMarkMenu);
@@ -7820,6 +7871,10 @@ static bool8 SetMenuTexts_Mon(void)
     }
 
     SetMenuText(MENU_SUMMARY);
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+    if (CanOpenCustomHdEditorFromStorage())
+        SetMenuText(MENU_CUSTOM_EDIT);
+#endif
     if (sStorage->boxOption == OPTION_MOVE_MONS)
     {
         if (sCursorArea == CURSOR_AREA_IN_BOX)
@@ -8126,7 +8181,124 @@ static const u8 *const sMenuTexts[] =
     [MENU_MACHINE]    = COMPOUND_STRING("MACHINE"),
     [MENU_SIMPLE]     = COMPOUND_STRING("SIMPLE"),
     [MENU_SELECT]     = COMPOUND_STRING("SELECT"),
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+    [MENU_CUSTOM_EDIT] = COMPOUND_STRING("EDIT"),
+#endif
 };
+
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+static bool32 CanOpenCustomHdEditorFromStorage(void)
+{
+    // Restrict PC Box HD editor entry to Poketopia mGBA during normal Box/Party browsing (not holding/Egg/select).
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (sStorage == NULL || sIsMonBeingMoved)
+        return FALSE;
+    if (sStorage->boxOption == OPTION_SELECT_MON || sStorage->boxOption == OPTION_MOVE_ITEMS)
+        return FALSE;
+    if (sCursorArea == CURSOR_AREA_IN_BOX)
+    {
+        if (sCursorPosition >= IN_BOX_COUNT)
+            return FALSE;
+    }
+    else if (sCursorArea == CURSOR_AREA_IN_PARTY)
+    {
+        if (sCursorPosition >= PARTY_SIZE)
+            return FALSE;
+    }
+    else
+    {
+        return FALSE;
+    }
+    if (sStorage->displayMonSpecies == SPECIES_NONE || sStorage->displayMonIsEgg)
+        return FALSE;
+
+    // Cursor sits on a valid editable Box or Party Pokemon.
+    return TRUE;
+}
+
+static void Task_StorageCustomHdEditor(u8 taskId)
+{
+    u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+    u16 inputKeys;
+    bool32 keepOpen = FALSE;
+
+    // Debounce opening frame so launching A/ZL/ZR press does not fire an edit on frame 0.
+    if (sStorage->state == 0)
+    {
+        sStorage->state = 1;
+        if (!sStorageCustomEditMoves)
+            CustomStateEditorUi_SyncInitialVkeys(vkeys);
+        else
+            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+        return;
+    }
+
+    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    if (!sStorageCustomEditMoves)
+        keepOpen = CustomStateEditorUi_StepInput(inputKeys, vkeys);
+    else
+        keepOpen = CustomMoveEditorUi_StepInput(inputKeys, vkeys);
+
+    if (!keepOpen)
+    {
+        // Restore PC Box immediately with refreshed display-mon metadata (zero fade).
+        PlaySE(SE_PC_OFF);
+        sStorageCustomPrevVkeys = vkeys;
+        ClearBottomWindow();
+        RefreshDisplayMon();
+        PrintDisplayMonInfo();
+        SetPokeStorageTask(Task_PokeStorageMain);
+    }
+}
+
+static bool32 TryStartStorageCustomHdEditor(bool32 openMoves, u16 rawVkeys)
+{
+    bool32 ok = FALSE;
+
+    if (!CanOpenCustomHdEditorFromStorage())
+        return FALSE;
+
+    // Initialize either HPT3 Status Editor or HPT4 Move Editor for the focused Box or Party target.
+    if (!openMoves)
+    {
+#if CUSTOM_STATE_EDITOR
+        ok = (sCursorArea == CURSOR_AREA_IN_PARTY)
+            ? CustomStateEditorUi_InitForParty(sCursorPosition)
+            : CustomStateEditorUi_InitForBox(StorageGetCurrentBox(), sCursorPosition);
+        if (ok)
+        {
+            CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+            CustomStateEditorUi_Publish();
+        }
+#endif
+    }
+    else
+    {
+#if CUSTOM_MOVE_EDITOR
+        ok = (sCursorArea == CURSOR_AREA_IN_PARTY)
+            ? CustomMoveEditorUi_InitForParty(sCursorPosition)
+            : CustomMoveEditorUi_InitForBox(StorageGetCurrentBox(), sCursorPosition);
+        if (ok)
+        {
+            CustomMoveEditorUi_SyncInitialVkeys(rawVkeys);
+            CustomMoveEditorUi_Publish();
+        }
+#endif
+    }
+
+    if (!ok)
+    {
+        PlaySE(SE_FAILURE);
+        return FALSE;
+    }
+
+    PlaySE(SE_SELECT);
+    sStorageCustomEditMoves = openMoves ? TRUE : FALSE;
+    SetPokeStorageTask(Task_StorageCustomHdEditor);
+    return TRUE;
+}
+#endif
 
 static void SetMenuText(u8 textId)
 {
