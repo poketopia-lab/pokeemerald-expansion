@@ -99,35 +99,40 @@ struct CustomOptionMenuState
 
 static EWRAM_DATA struct CustomOptionMenuState sMenuState = {0};
 
-static const u16 sCustomOptionBg_Pal[] = { RGB(4, 7, 13) };
+/*
+ * Authentic Pokemon Emerald palette derived from summary_screen/tiles.png,
+ * party_menu/bg.png, bag/bag.pal, and option_menu_text.pal so the Option Menu
+ * matches Overworld, Party, Summary, and Bag screens seamlessly.
+ */
+static const u16 sCustomOptionBg_Pal[] = { RGB(7, 17, 14) };
 
 static const u16 sCustomOptionText_Pal[16] =
 {
-    [0]                  = RGB(0, 0, 0),
-    [OPT_COL_BG]         = RGB(31, 31, 31),
-    [OPT_COL_INK]        = RGB(6, 7, 10),
-    [OPT_COL_SHADOW]     = RGB(24, 24, 26),
-    [OPT_COL_ACTIVE]     = RGB(27, 5, 5),
-    [OPT_COL_ACTIVE_SHAD] = RGB(31, 22, 21),
-    [OPT_COL_MUTED]      = RGB(14, 16, 19),
-    [OPT_COL_MUTED_SHAD] = RGB(27, 27, 29),
-    [OPT_COL_TRACK]      = RGB(25, 26, 28),
-    [OPT_COL_THUMB]      = RGB(7, 13, 23),
-    [OPT_COL_ACCENT_BAR] = RGB(29, 20, 4),
-    [OPT_COL_HINT]       = RGB(6, 13, 24),
+    [0]                   = RGB(0, 0, 0),
+    [OPT_COL_BG]          = RGB(31, 31, 31),
+    [OPT_COL_INK]         = RGB(9, 9, 9),    /* option_menu_text.pal #4A4A4A */
+    [OPT_COL_SHADOW]      = RGB(26, 26, 25), /* option_menu_text.pal #D5D5CD */
+    [OPT_COL_ACTIVE]      = RGB(31, 6, 3),   /* option_menu_text.pal #FF3118 */
+    [OPT_COL_ACTIVE_SHAD] = RGB(31, 17, 16), /* option_menu_text.pal #FF8B83 */
+    [OPT_COL_MUTED]       = RGB(15, 18, 16),
+    [OPT_COL_MUTED_SHAD]  = RGB(28, 29, 28),
+    [OPT_COL_TRACK]       = RGB(26, 28, 27),
+    [OPT_COL_THUMB]       = RGB(6, 17, 14),  /* summary_screen #318B73 */
+    [OPT_COL_ACCENT_BAR]  = RGB(31, 14, 6),  /* party_menu #FF7331 */
+    [OPT_COL_HINT]        = RGB(4, 15, 12),  /* Emerald teal */
 };
 
 static const u16 sCustomOptionHeader_Pal[16] =
 {
     [0]               = RGB(0, 0, 0),
-    [HDR_COL_BG]      = RGB(3, 5, 10),
+    [HDR_COL_BG]      = RGB(4, 13, 10),  /* Emerald pine #206A52 */
     [HDR_COL_WHITE]   = RGB(31, 31, 31),
-    [HDR_COL_SHADOW]  = RGB(1, 2, 5),
-    [HDR_COL_TAB_BG]  = RGB(30, 21, 5),
-    [HDR_COL_TAB_INK] = RGB(3, 4, 8),
-    [HDR_COL_MUTED]   = RGB(17, 20, 25),
-    [HDR_COL_LINE]    = RGB(11, 16, 25),
-    [HDR_COL_COUNTER] = RGB(16, 25, 31),
+    [HDR_COL_SHADOW]  = RGB(2, 7, 5),
+    [HDR_COL_TAB_BG]  = RGB(31, 22, 10), /* option_menu_text #FFB452 */
+    [HDR_COL_TAB_INK] = RGB(7, 4, 0),
+    [HDR_COL_MUTED]   = RGB(22, 27, 24),
+    [HDR_COL_LINE]    = RGB(12, 23, 18), /* summary_screen #62B48B */
+    [HDR_COL_COUNTER] = RGB(31, 29, 17), /* summary_screen #FFF6CD */
 };
 
 static const u8 sColorLabel[3]       = { OPT_COL_BG, OPT_COL_INK,    OPT_COL_SHADOW };
