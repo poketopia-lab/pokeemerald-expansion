@@ -7,6 +7,9 @@
 #include "battle_interface.h"
 #include "battle_message.h"
 #include "battle_z_move.h"
+#if CUSTOM_GIMMICK_SELECT
+#include "custom/gimmick_select.h"
+#endif
 #include "battle_scripts.h"
 #include "battle_stat_change.h"
 #include "graphics.h"
@@ -217,6 +220,15 @@ void AssignUsableZMoves(enum BattlerId battler, enum Move *moves)
 bool32 TryChangeZTrigger(enum BattlerId battler, enum MoveSlot moveIndex)
 {
     bool32 viableZMove = (gBattleStruct->zmove.possibleZMoves[battler] & (1u << moveIndex)) != 0;
+
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_HasMultiple(battler))
+    {
+        gBattleStruct->zmove.viable = viableZMove;
+        CustomGimmickSelect_RefreshTriggerSprites(battler);
+        return viableZMove;
+    }
+#endif
 
     if (gBattleStruct->zmove.viable && !viableZMove)
         HideGimmickTriggerSprite();   // Was a viable z move, now is not -> slide out

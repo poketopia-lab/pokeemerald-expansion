@@ -10,6 +10,9 @@
 #include "battle_tv.h"
 #include "battle_z_move.h"
 #include "battle_gimmick.h"
+#if CUSTOM_GIMMICK_SELECT
+#include "custom/gimmick_select.h"
+#endif
 #include "battle_info.h"
 #include "battle_ai_record.h"
 #include "battle_ai_util.h"
@@ -973,6 +976,19 @@ void HandleInputChooseMove(enum BattlerId battler)
             PlaySE(SE_SELECT);
         }
     }
+#if CUSTOM_GIMMICK_SELECT
+    else if (!gBattleStruct->descriptionSubmenu
+          && ((B_MOVE_REARRANGEMENT_IN_BATTLE >= GEN_4 && JOY_NEW(SELECT_BUTTON)) || JOY_NEW(R_BUTTON)))
+    {
+        bool32 needsReload = FALSE;
+        if (CustomGimmickSelect_Cycle(battler, moveInfo->moves, 1, &needsReload))
+        {
+            if (needsReload)
+                ReloadMoveNames(battler);
+            PlaySE(SE_SELECT);
+        }
+    }
+#endif
 }
 
 static void ReloadMoveNames(enum BattlerId battler)

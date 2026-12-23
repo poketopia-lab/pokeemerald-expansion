@@ -57,4 +57,12 @@
 #define CUSTOM_BATTLE_HUD TRUE
 #endif
 
+/*
+ * Enable multi-gimmick candidate tracking, simultaneous GBA trigger display,
+ * and SELECT/R cycling (START toggles ON/OFF) when two or more gimmicks are usable.
+ */
+#ifndef CUSTOM_GIMMICK_SELECT
+#define CUSTOM_GIMMICK_SELECT TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

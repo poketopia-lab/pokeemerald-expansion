@@ -13,6 +13,9 @@
 #include "sprite.h"
 #include "util.h"
 #include "test_runner.h"
+#if CUSTOM_GIMMICK_SELECT
+#include "custom/gimmick_select.h"
+#endif
 
 #include "data/gimmicks.h"
 
@@ -22,12 +25,21 @@ void AssignUsableGimmicks(void)
     for (enum BattlerId battler = 0; battler < gBattlersCount; ++battler)
     {
         gBattleStruct->gimmick.usableGimmick[battler] = GIMMICK_NONE;
+#if CUSTOM_GIMMICK_SELECT
+        gBattleStruct->gimmick.usableGimmickMask[battler] = 0;
+#endif
         for (enum Gimmick gimmick = 0; gimmick < GIMMICKS_COUNT; ++gimmick)
         {
             if (CanActivateGimmick(battler, gimmick))
             {
+#if CUSTOM_GIMMICK_SELECT
+                gBattleStruct->gimmick.usableGimmickMask[battler] |= (u8)(1u << gimmick);
+                if (gBattleStruct->gimmick.usableGimmick[battler] == GIMMICK_NONE)
+                    gBattleStruct->gimmick.usableGimmick[battler] = gimmick;
+#else
                 gBattleStruct->gimmick.usableGimmick[battler] = gimmick;
                 break;
+#endif
             }
         }
     }
@@ -122,11 +134,19 @@ void SetGimmickAsActivated(enum BattlerId battler, enum Gimmick gimmick)
 
 void ChangeGimmickTriggerSprite(u32 spriteId, u32 animId)
 {
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_ChangeTriggerAnim(spriteId, animId))
+        return;
+#endif
     StartSpriteAnim(&gSprites[spriteId], animId);
 }
 
 void CreateGimmickTriggerSprite(enum BattlerId battler)
 {
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_CreateTriggerSprites(battler))
+        return;
+#endif
     const struct GimmickInfo * gimmick = &gGimmicksInfo[gBattleStruct->gimmick.usableGimmick[battler]];
 
     // Exit if there shouldn't be a sprite produced.
@@ -162,6 +182,10 @@ void CreateGimmickTriggerSprite(enum BattlerId battler)
 
 bool32 IsGimmickTriggerSpriteActive(void)
 {
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_AreTriggerSpritesActive())
+        return TRUE;
+#endif
     if (GetSpriteTileStartByTag(TAG_GIMMICK_TRIGGER_TILE) == 0xFFFF)
         return FALSE;
 
@@ -173,6 +197,10 @@ bool32 IsGimmickTriggerSpriteActive(void)
 
 bool32 IsGimmickTriggerSpriteMatchingBattler(enum BattlerId battler)
 {
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_AreTriggerSpritesActive())
+        return CustomGimmickSelect_IsTriggerBarMatchingBattler(battler);
+#endif
     if (battler == gSprites[gBattleStruct->gimmick.triggerSpriteId].tBattler)
         return TRUE;
 
@@ -181,6 +209,10 @@ bool32 IsGimmickTriggerSpriteMatchingBattler(enum BattlerId battler)
 
 void HideGimmickTriggerSprite(void)
 {
+#if CUSTOM_GIMMICK_SELECT
+    if (CustomGimmickSelect_HideTriggerSprites())
+        return;
+#endif
     if (gBattleStruct->gimmick.triggerSpriteId != 0xFF)
     {
         ChangeGimmickTriggerSprite(gBattleStruct->gimmick.triggerSpriteId, 0);
@@ -190,6 +222,9 @@ void HideGimmickTriggerSprite(void)
 
 void DestroyGimmickTriggerSprite(void)
 {
+#if CUSTOM_GIMMICK_SELECT
+    CustomGimmickSelect_DestroyTriggerSprites();
+#endif
     FreeSpritePaletteByTag(TAG_GIMMICK_TRIGGER_PAL);
     FreeSpriteTilesByTag(TAG_GIMMICK_TRIGGER_TILE);
     if (gBattleStruct->gimmick.triggerSpriteId != 0xFF)

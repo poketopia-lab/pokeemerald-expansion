@@ -481,6 +481,9 @@ struct DynamaxData
 struct BattleGimmickData
 {
     u8 usableGimmick[MAX_BATTLERS_COUNT];                // first usable gimmick that can be selected for each battler
+#if CUSTOM_GIMMICK_SELECT
+    u8 usableGimmickMask[MAX_BATTLERS_COUNT];            // bitfield of all usable gimmicks (1u << enum Gimmick)
+#endif
     bool8 playerSelect;                                  // used to toggle trigger and update battle UI
     u8 triggerSpriteId;
     u8 indicatorSpriteId[MAX_BATTLERS_COUNT];
