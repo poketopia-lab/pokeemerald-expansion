@@ -1,5 +1,13 @@
 #include "global.h"
 #include "option_menu.h"
+#if CUSTOM_OPTION_MENU
+#include "custom/option_menu.h"
+
+void CB2_InitOptionMenu(void)
+{
+    CustomOptionMenu_Init();
+}
+#else
 #include "bg.h"
 #include "gpu_regs.h"
 #include "international_string_util.h"
@@ -683,3 +691,4 @@ static void DrawBgWindowFrames(void)
 
     CopyBgTilemapBufferToVram(1);
 }
+#endif // !CUSTOM_OPTION_MENU

@@ -1,0 +1,200 @@
+#include "global.h"
+#include "config/general.h"
+#include "custom/field_qol.h"
+#include "custom/option_menu.h"
+#include "custom/save_data.h"
+#include "custom/team_preview.h"
+#include "event_data.h"
+#include "text.h"
+#include "text_window.h"
+#include "constants/flags.h"
+#include "test/test.h"
+
+static void ResetOptionTestState(void)
+{
+    gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_MID;
+    gSaveBlock2Ptr->optionsBattleSceneOff = FALSE;
+    gSaveBlock2Ptr->optionsBattleStyle = OPTIONS_BATTLE_STYLE_SHIFT;
+    gSaveBlock2Ptr->optionsSound = OPTIONS_SOUND_MONO;
+    gSaveBlock2Ptr->optionsButtonMode = OPTIONS_BUTTON_MODE_NORMAL;
+    gSaveBlock2Ptr->optionsWindowFrameType = 0;
+    FlagClear(FLAG_NO_ENCOUNTER);
+    CustomSave_InitDefaults();
+}
+
+TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with trailing close row")
+{
+    u8 allCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_ALL);
+    u8 gameCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_GAME);
+    u8 customCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_CUSTOM);
+    u8 i;
+
+    EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
+    EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
+    EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 5); /* 4 Poketopia QoL options + SAVE & EXIT */
+    EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
+
+    for (i = 0; i < allCount; i++)
+    {
+        const struct CustomOptionEntry *entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_ALL, i);
+        EXPECT(entry != NULL);
+        EXPECT(entry->label != NULL);
+        EXPECT(entry->description != NULL);
+    }
+
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_ALL, allCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_GAME, gameCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, customCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_ALL, allCount) == NULL);
+}
+
+TEST("CustomOptionMenu vertical scroll tracks cursor, clamps viewport, and wraps cleanly")
+{
+    s16 cursor = 0;
+    s16 scroll = 0;
+    u8 step;
+
+    /* Stepping down within the first 6 visible rows keeps scroll at 0 */
+    for (step = 0; step < 5; step++)
+    {
+        CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, 1);
+        EXPECT_EQ(cursor, step + 1);
+        EXPECT_EQ(scroll, 0);
+    }
+
+    /* Stepping past row 5 scrolls the viewport row by row down to bottom (cursor 10, scroll 5) */
+    for (step = 0; step < 5; step++)
+    {
+        CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, 1);
+        EXPECT_EQ(cursor, 6 + step);
+        EXPECT_EQ(scroll, 1 + step);
+    }
+
+    /* Wrap from bottom back to top resets scroll to 0 */
+    CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, 1);
+    EXPECT_EQ(cursor, 0);
+    EXPECT_EQ(scroll, 0);
+
+    /* Wrap from top to bottom jumps scroll to bottom (11 - 6 = 5) */
+    CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, -1);
+    EXPECT_EQ(cursor, 10);
+    EXPECT_EQ(scroll, 5);
+
+    /* Stepping up inside visible window keeps scroll at 5 until leaving top visible row */
+    for (step = 0; step < 5; step++)
+    {
+        CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, -1);
+        EXPECT_EQ(cursor, 9 - step);
+        EXPECT_EQ(scroll, 5);
+    }
+    CustomOptionMenu_MoveCursor(&cursor, &scroll, 11, CUSTOM_OPTION_VISIBLE_ROWS, -1);
+    EXPECT_EQ(cursor, 4);
+    EXPECT_EQ(scroll, 4);
+
+    /* Short category (5 items < 6 visible rows) never scrolls past 0 */
+    cursor = 0;
+    scroll = 3;
+    CustomOptionMenu_MoveCursor(&cursor, &scroll, 5, CUSTOM_OPTION_VISIBLE_ROWS, -1);
+    EXPECT_EQ(cursor, 4);
+    EXPECT_EQ(scroll, 0);
+}
+
+TEST("CustomOptionMenu StepChoice wraps across binary, 4-way, and 20-way options")
+{
+    EXPECT_EQ(CustomOptionMenu_StepChoice(0, 2, 1), 1);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(1, 2, 1), 0);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(0, 2, -1), 1);
+
+    EXPECT_EQ(CustomOptionMenu_StepChoice(OPTIONS_TEXT_SPEED_FAST, 4, 1), OPTIONS_TEXT_SPEED_INSTANT);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(OPTIONS_TEXT_SPEED_INSTANT, 4, 1), OPTIONS_TEXT_SPEED_SLOW);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(OPTIONS_TEXT_SPEED_SLOW, 4, -1), OPTIONS_TEXT_SPEED_INSTANT);
+
+    EXPECT_EQ(CustomOptionMenu_StepChoice(0, WINDOW_FRAMES_COUNT, -1), WINDOW_FRAMES_COUNT - 1);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(WINDOW_FRAMES_COUNT - 1, WINDOW_FRAMES_COUNT, 1), 0);
+    EXPECT_EQ(CustomOptionMenu_StepChoice(0, 0, 1), 0);
+}
+
+TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text speed and CustomSave flags")
+{
+    struct CustomOptionDraft draft;
+    struct CustomOptionDraft reloaded;
+
+    ResetOptionTestState();
+    CustomOptionMenu_LoadDraft(&draft);
+
+    /* Verify initial defaults */
+    EXPECT_EQ(draft.textSpeed, OPTIONS_TEXT_SPEED_MID);
+    EXPECT_EQ(draft.battleSceneOff, 0);
+    EXPECT_EQ(draft.battleStyle, OPTIONS_BATTLE_STYLE_SHIFT);
+    EXPECT_EQ(draft.sound, OPTIONS_SOUND_MONO);
+    EXPECT_EQ(draft.buttonMode, OPTIONS_BUTTON_MODE_NORMAL);
+    EXPECT_EQ(draft.windowFrameType, 0);
+    EXPECT_EQ(draft.teamPreviewEnabled, TRUE);
+    EXPECT_EQ(draft.trainerAftercare, TRUE);
+    EXPECT_EQ(draft.noEncounter, FALSE);
+    EXPECT_EQ(draft.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_ON);
+
+    /* Verify uniform ON=0 / OFF=1 choice adapter */
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_NO_ENCOUNTER), 1);
+
+    /* Mutate every single option through the UI choice adapter */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_SCENE, 1); /* OFF */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_STYLE, OPTIONS_BATTLE_STYLE_SET);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SOUND, OPTIONS_SOUND_STEREO);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BUTTON_MODE, OPTIONS_BUTTON_MODE_LR);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_FRAME_TYPE, 7);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW, 1);   /* OFF */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_AFTERCARE_HEAL, 1); /* OFF */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_NO_ENCOUNTER, 0);   /* ON */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_INFINITE_ITEMS, 1); /* OFF */
+
+    CustomOptionMenu_CommitDraft(&draft);
+
+    /* Confirm backing SaveBlock2, SaveBlock1 flags, and SaveBlock3 CustomSaveData */
+    EXPECT_EQ(GetPlayerTextSpeed(), OPTIONS_TEXT_SPEED_INSTANT);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleSceneOff, 1);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleStyle, OPTIONS_BATTLE_STYLE_SET);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsSound, OPTIONS_SOUND_STEREO);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsButtonMode, OPTIONS_BUTTON_MODE_LR);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsWindowFrameType, 7);
+    EXPECT_EQ(CustomTeamPreview_IsBattleAutoEnabled(), FALSE);
+    EXPECT_EQ(CustomFieldQoL_IsTrainerAftercareEnabled(), FALSE);
+    EXPECT_EQ(CustomFieldQoL_IsNoEncounterEnabled(), TRUE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_OFF);
+
+    /* Reload into a fresh draft and confirm full round-trip fidelity */
+    memset(&reloaded, 0, sizeof(reloaded));
+    CustomOptionMenu_LoadDraft(&reloaded);
+    EXPECT_EQ(reloaded.textSpeed, OPTIONS_TEXT_SPEED_INSTANT);
+    EXPECT_EQ(reloaded.battleSceneOff, 1);
+    EXPECT_EQ(reloaded.battleStyle, OPTIONS_BATTLE_STYLE_SET);
+    EXPECT_EQ(reloaded.sound, OPTIONS_SOUND_STEREO);
+    EXPECT_EQ(reloaded.buttonMode, OPTIONS_BUTTON_MODE_LR);
+    EXPECT_EQ(reloaded.windowFrameType, 7);
+    EXPECT_EQ(reloaded.teamPreviewEnabled, FALSE);
+    EXPECT_EQ(reloaded.trainerAftercare, FALSE);
+    EXPECT_EQ(reloaded.noEncounter, TRUE);
+    EXPECT_EQ(reloaded.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_OFF);
+
+    ResetOptionTestState();
+}
+
+TEST("CustomOptionMenu LoadDraft safely initializes uninitialized CustomSaveData")
+{
+    struct CustomOptionDraft draft;
+
+    ResetOptionTestState();
+    gSaveBlock3Ptr->custom.magic = 0;
+    EXPECT_EQ(CustomSave_IsValid(), FALSE);
+
+    CustomOptionMenu_LoadDraft(&draft);
+    EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(draft.teamPreviewEnabled, TRUE);
+    EXPECT_EQ(draft.trainerAftercare, TRUE);
+    EXPECT_EQ(draft.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_ON);
+
+    ResetOptionTestState();
+}
