@@ -2,6 +2,9 @@
 #include "battle.h"
 #include "event_data.h"
 #include "caps.h"
+#if CUSTOM_STATE_EDITOR
+#include "custom/state_editor.h"
+#endif
 #include "pokemon.h"
 
 
@@ -102,17 +105,31 @@ u32 GetCurrentEVCap(void)
         for (u32 evCap = 0; evCap < ARRAY_COUNT(sEvCapFlagMap); evCap++)
         {
             if (!FlagGet(sEvCapFlagMap[evCap][0]))
+#if CUSTOM_STATE_EDITOR
+                return CustomStateEditor_ScaleEvCap(sEvCapFlagMap[evCap][1]);
+#else
                 return sEvCapFlagMap[evCap][1];
+#endif
         }
     }
     else if (B_EV_CAP_TYPE == EV_CAP_VARIABLE)
     {
+#if CUSTOM_STATE_EDITOR
+        u32 cap = VarGet(B_EV_CAP_VARIABLE);
+        u32 maxTotal = CustomStateEditor_GetMaxTotalEvs();
+        return cap > maxTotal ? maxTotal : cap;
+#else
         return VarGet(B_EV_CAP_VARIABLE);
+#endif
     }
     else if (B_EV_CAP_TYPE == EV_CAP_NO_GAIN)
     {
         return 0;
     }
 
+#if CUSTOM_STATE_EDITOR
+    return CustomStateEditor_GetMaxTotalEvs();
+#else
     return MAX_TOTAL_EVS;
+#endif
 }

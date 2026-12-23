@@ -13,6 +13,9 @@
 #include "battle_tower.h"
 #include "battle_z_move.h"
 #include "caps.h"
+#if CUSTOM_STATE_EDITOR
+#include "custom/state_editor.h"
+#endif
 #include "data.h"
 #include "daycare.h"
 #include "dexnav.h"
@@ -1230,7 +1233,11 @@ void CreateApprenticeMon(struct Pokemon *mon, const struct Apprentice *src, u8 m
     for (i = 0; i < MAX_MON_MOVES; i++)
         SetMonMoveSlot(mon, src->party[monId].moves[i], i);
 
+#if CUSTOM_STATE_EDITOR
+    evAmount = CustomStateEditor_GetMaxTotalEvs() / NUM_STATS;
+#else
     evAmount = MAX_TOTAL_EVS / NUM_STATS;
+#endif
     for (i = 0; i < NUM_STATS; i++)
         SetMonData(mon, MON_DATA_HP_EV + i, &evAmount);
 
@@ -1411,7 +1418,11 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
             continue;
 
         u8 baseStat = GetSpeciesBaseStat(species, i);
+#if CUSTOM_STATE_EDITOR
+        s32 n = CustomStateEditor_CalcStat(baseStat, iv[i], ev[i], level);
+#else
         s32 n = (((2 * baseStat + iv[i] + ev[i] / 4) * level) / 100) + 5;
+#endif
         n = ModifyStatByNature(nature, n, i);
         if (B_FRIENDSHIP_BOOST == TRUE)
             n = n + ((n * 10 * friendship) / (MAX_FRIENDSHIP * 100));
@@ -1429,8 +1440,12 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
     }
     else
     {
+#if CUSTOM_STATE_EDITOR
+        newMaxHP = CustomStateEditor_CalcMaxHP(GetSpeciesBaseHP(species), iv[STAT_HP], ev[STAT_HP], level);
+#else
         s32 n = 2 * GetSpeciesBaseHP(species) + iv[STAT_HP];
         newMaxHP = (((n + ev[STAT_HP] / 4) * level) / 100) + level + 10;
+#endif
     }
 
     gBattleScripting.levelUpHP = newMaxHP - oldMaxHP;
@@ -3464,7 +3479,11 @@ bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, enum PartySlot 
     bool8 isLevelUpItem;
 
     // Determine the EV cap to use
+#if CUSTOM_STATE_EDITOR
+    u32 maxAllowedEVs = !B_EV_ITEMS_CAP ? CustomStateEditor_GetMaxTotalEvs() : GetCurrentEVCap();
+#else
     u32 maxAllowedEVs = !B_EV_ITEMS_CAP ? MAX_TOTAL_EVS : GetCurrentEVCap();
+#endif
 
     // Get item hold effect
     heldItem = GetMonData(mon, MON_DATA_HELD_ITEM);
@@ -3596,7 +3615,11 @@ bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, enum PartySlot 
                                 return TRUE;
 
                             // Ensure the increase does not exceed the max EV per stat (252)
+#if CUSTOM_STATE_EDITOR
+                            evCap = CustomStateEditor_GetItemEvCap((itemEffect[10] & ITEM10_IS_VITAMIN) != 0);
+#else
                             evCap = (itemEffect[10] & ITEM10_IS_VITAMIN) ? EV_ITEM_RAISE_LIMIT : MAX_PER_STAT_EVS;
+#endif
 
                             // Check if the per-stat limit is reached
                             if (dataSigned >= evCap)
@@ -3790,7 +3813,11 @@ bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, enum PartySlot 
                                 return TRUE;
 
                             // Ensure the increase does not exceed the max EV per stat (252)
+#if CUSTOM_STATE_EDITOR
+                            evCap = CustomStateEditor_GetItemEvCap((itemEffect[10] & ITEM10_IS_VITAMIN) != 0);
+#else
                             evCap = (itemEffect[10] & ITEM10_IS_VITAMIN) ? EV_ITEM_RAISE_LIMIT : MAX_PER_STAT_EVS;
+#endif
 
                             // Check if the per-stat limit is reached
                             if (dataSigned >= evCap)
@@ -4992,12 +5019,22 @@ void MonGainEVs(struct Pokemon *mon, enum Species defeatedSpecies)
         if (totalEVs + (s16)evIncrease > currentEVCap)
             evIncrease = ((s16)evIncrease + currentEVCap) - (totalEVs + evIncrease);
 
+#if CUSTOM_STATE_EDITOR
+        {
+            u32 maxPerStatEVs = CustomStateEditor_GetMaxPerStatEvs();
+            if (evs[i] >= maxPerStatEVs)
+                evIncrease = 0;
+            else if (evs[i] + (s16)evIncrease > maxPerStatEVs)
+                evIncrease = maxPerStatEVs - evs[i];
+        }
+#else
         if (evs[i] + (s16)evIncrease > MAX_PER_STAT_EVS)
         {
             int val1 = (s16)evIncrease + MAX_PER_STAT_EVS;
             int val2 = evs[i] + evIncrease;
             evIncrease = val1 - val2;
         }
+#endif
 
         evs[i] += evIncrease;
         totalEVs += evIncrease;
@@ -6841,23 +6878,30 @@ static void ResolveIVs(enum Species species, const u16 *ivsTemplate, u8 *ivs)
 
 void ResolveEVs(const u16 *evsTemplate, u8 *evs, bool32 ignoreTotalEvCheck)
 {
+#if CUSTOM_STATE_EDITOR
+    u32 maxPerStatEvs = CustomStateEditor_GetMaxPerStatEvs();
+    u32 maxTotalEvs = CustomStateEditor_GetMaxTotalEvs();
+#else
+    u32 maxPerStatEvs = MAX_PER_STAT_EVS;
+    u32 maxTotalEvs = MAX_TOTAL_EVS;
+#endif
     u32 evTotal = 0;
     for (u32 i = 0; i < NUM_STATS; i++)
     {
-        if (evsTemplate[i] <= MAX_PER_STAT_EVS)
+        if (evsTemplate[i] <= maxPerStatEvs)
         {
             evs[i] = evsTemplate[i];
         }
         else
         {
-            errorf("invalid ev value of %d above maximum of %d", evs[i], MAX_PER_STAT_EVS);
+            errorf("invalid ev value of %d above maximum of %d", evs[i], maxPerStatEvs);
             evs[i] = 0;
         }
         evTotal += evs[i];
     }
     if (!OW_CHECK_FOR_TOTAL_EVS || ignoreTotalEvCheck)
         return;
-    assertf(evTotal <= MAX_TOTAL_EVS, "invalid total ev value of %d above maximum of %d", evTotal, MAX_TOTAL_EVS)
+    assertf(evTotal <= maxTotalEvs, "invalid total ev value of %d above maximum of %d", evTotal, maxTotalEvs)
     {
         for (u32 i = 0; i < NUM_STATS; i++)
         {
