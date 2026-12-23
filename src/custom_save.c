@@ -34,10 +34,11 @@ void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload (reserved bytes, customFlags, ownedItemFlags) before stamping header.
+    // Zero the entire custom payload before stamping header and enabling default ON mode.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
 }
 
 void CustomSave_OnLoad(void)
@@ -56,13 +57,22 @@ void CustomSave_OnLoad(void)
     switch (data->version)
     {
     case 1:
-        // v1 -> v2: zero ownedItemFlags explicitly so stale RAM or trailing bytes
-        // never leak into the new ownership bitset while preserving customFlags.
-        memset(data->ownedItemFlags, 0, sizeof(data->ownedItemFlags));
+        // v1 -> v2: zero the initial 64-byte ownership range and apply default ON mode
+        // (bit 0 was unallocated in v1) while preserving customFlags bits 1..127.
+        memset(data->ownedItemFlags, 0, CUSTOM_SAVE_OWNED_ITEM_V2_BYTES);
+        CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
         data->version = 2u;
         [[fallthrough]];
+    case 2:
+        // v2 -> v3: preserve customFlags (including saved mode toggle) and v2
+        // ownedItemFlags[0..63], while explicitly zeroing newly appended [64..111].
+        memset(&data->ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_V2_BYTES],
+               0,
+               CUSTOM_SAVE_OWNED_ITEM_BYTES - CUSTOM_SAVE_OWNED_ITEM_V2_BYTES);
+        data->version = 3u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v2); preserve all loaded custom fields intact.
+        // Current schema version (v3); preserve all loaded custom fields intact.
         break;
     case 0:
     default:

@@ -3,9 +3,9 @@
 #include "save.h"
 #include "test/test.h"
 
-TEST("CustomSaveData v2 layout matches ABI and fits sector 0 of SaveBlock3")
+TEST("CustomSaveData v3 layout matches ABI and fits SAVE_LINK sectors of SaveBlock3")
 {
-    EXPECT_EQ(sizeof(struct CustomSaveData), 88);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 136);
     EXPECT_EQ(sizeof(struct CustomSaveData) % 4, 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, magic), 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, version), 4);
@@ -13,15 +13,15 @@ TEST("CustomSaveData v2 layout matches ABI and fits sector 0 of SaveBlock3")
     EXPECT_EQ(offsetof(struct CustomSaveData, customFlags), 8);
     EXPECT_EQ(offsetof(struct CustomSaveData, ownedItemFlags), 24);
 
-    // SaveBlock3 must fit within 14 * 116-byte chunks, stay within sector 0 (116 B)
-    // for SAVE_LINK compatibility, and keep even/4-byte alignment for CpuFill16.
+    // SaveBlock3 must fit within 14 * 116-byte chunks, stay within SAVE_LINK sectors 0..4
+    // (580 B) for full link/frontier persistence, and keep even/4-byte alignment for CpuFill16.
     EXPECT_LE(sizeof(struct SaveBlock3), SAVE_BLOCK_3_CHUNK_SIZE * NUM_SECTORS_PER_SLOT);
-    EXPECT_LE(sizeof(struct SaveBlock3), SAVE_BLOCK_3_CHUNK_SIZE);
+    EXPECT_LE(sizeof(struct SaveBlock3), SAVE_BLOCK_3_CHUNK_SIZE * 5);
     EXPECT_EQ(sizeof(struct SaveBlock3) % 2, 0);
     EXPECT_EQ(sizeof(struct SaveBlock3) % 4, 0);
 }
 
-TEST("CustomSave_InitDefaults and ClearSav3 initialize v2 header and clear both bitsets")
+TEST("CustomSave_InitDefaults and ClearSav3 initialize v3 header, default ON mode, and clear bitsets")
 {
     u16 i;
 
@@ -33,8 +33,10 @@ TEST("CustomSave_InitDefaults and ClearSav3 initialize v2 header and clear both 
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(gSaveBlock3Ptr->custom.reserved, 0);
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE), TRUE);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
-    for (i = 0; i < CUSTOM_SAVE_FLAG_COUNT; i++)
+    for (i = 1; i < CUSTOM_SAVE_FLAG_COUNT; i++)
         EXPECT_EQ(CustomSave_GetFlag(i), FALSE);
 
     // ClearSav3 must clear upstream SaveBlock3 fields and re-stamp CustomSaveData defaults.
@@ -46,12 +48,13 @@ TEST("CustomSave_InitDefaults and ClearSav3 initialize v2 header and clear both 
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(gSaveBlock3Ptr->custom.reserved, 0);
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
-    for (i = 0; i < CUSTOM_SAVE_FLAG_COUNT; i++)
+    for (i = 1; i < CUSTOM_SAVE_FLAG_COUNT; i++)
         EXPECT_EQ(CustomSave_GetFlag(i), FALSE);
 }
 
-TEST("CustomSave_OnLoad preserves valid v2 data")
+TEST("CustomSave_OnLoad preserves valid v3 data across full 896-bit range")
 {
     CustomSave_InitDefaults();
     CustomSave_SetFlag(0);
@@ -62,8 +65,9 @@ TEST("CustomSave_OnLoad preserves valid v2 data")
 
     CustomSave_GrantOwnedItem(0);
     CustomSave_GrantOwnedItem(7);
-    CustomSave_GrantOwnedItem(8);
     CustomSave_GrantOwnedItem(255);
+    CustomSave_GrantOwnedItem(511);
+    CustomSave_GrantOwnedItem(512);
     CustomSave_GrantOwnedItem(CUSTOM_SAVE_OWNED_ITEM_COUNT - 1);
 
     CustomSave_OnLoad();
@@ -82,25 +86,26 @@ TEST("CustomSave_OnLoad preserves valid v2 data")
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COUNT - 2), FALSE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COUNT - 1), TRUE);
 
-    EXPECT_EQ(CustomSave_CountOwnedItems(), 5);
+    EXPECT_EQ(CustomSave_CountOwnedItems(), 6);
     EXPECT_EQ(CustomSave_HasOwnedItem(0), TRUE);
     EXPECT_EQ(CustomSave_HasOwnedItem(1), FALSE);
     EXPECT_EQ(CustomSave_HasOwnedItem(7), TRUE);
-    EXPECT_EQ(CustomSave_HasOwnedItem(8), TRUE);
     EXPECT_EQ(CustomSave_HasOwnedItem(255), TRUE);
-    EXPECT_EQ(CustomSave_HasOwnedItem(256), FALSE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(511), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(512), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(513), FALSE);
     EXPECT_EQ(CustomSave_HasOwnedItem(CUSTOM_SAVE_OWNED_ITEM_COUNT - 2), FALSE);
     EXPECT_EQ(CustomSave_HasOwnedItem(CUSTOM_SAVE_OWNED_ITEM_COUNT - 1), TRUE);
 }
 
-TEST("CustomSave_OnLoad migrates v1 saves to v2 preserving customFlags and clearing ownedItemFlags")
+TEST("CustomSave_OnLoad migrates v1 saves to v3 enabling default ON mode and clearing ownedItemFlags")
 {
     u16 i;
 
     CustomSave_InitDefaults();
-    // Simulate a v1 save with dirty trailing bytes beyond the 24-byte v1 struct.
+    // Simulate a v1 save (bit 0 unset, flags 42 & 127 set) with dirty bytes beyond 24-byte v1 struct.
     gSaveBlock3Ptr->custom.version = 1;
-    CustomSave_SetFlag(0);
+    CustomSave_ClearFlag(0);
     CustomSave_SetFlag(42);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COUNT - 1);
     memset(gSaveBlock3Ptr->custom.ownedItemFlags, 0xFF, sizeof(gSaveBlock3Ptr->custom.ownedItemFlags));
@@ -111,12 +116,42 @@ TEST("CustomSave_OnLoad migrates v1 saves to v2 preserving customFlags and clear
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.magic, CUSTOM_SAVE_MAGIC);
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
-    EXPECT_EQ(CustomSave_GetFlag(0), TRUE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_GetFlag(42), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COUNT - 1), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(1), FALSE);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
     for (i = 0; i < CUSTOM_SAVE_OWNED_ITEM_COUNT; i++)
+        EXPECT_EQ(CustomSave_HasOwnedItem(i), FALSE);
+}
+
+TEST("CustomSave_OnLoad migrates v2 saves to v3 preserving mode and v2 bits while zeroing tail")
+{
+    u16 i;
+
+    CustomSave_InitDefaults();
+    // Simulate a v2 save with explicit OFF mode, v2 owned bits set, and dirty tail [64..111].
+    gSaveBlock3Ptr->custom.version = 2;
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_OFF);
+    CustomSave_SetFlag(17);
+    CustomSave_GrantOwnedItem(3);
+    CustomSave_GrantOwnedItem(511);
+    memset(&gSaveBlock3Ptr->custom.ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_V2_BYTES],
+           0xFF,
+           CUSTOM_SAVE_OWNED_ITEM_BYTES - CUSTOM_SAVE_OWNED_ITEM_V2_BYTES);
+
+    EXPECT_EQ(CustomSave_IsValid(), FALSE);
+    CustomSave_OnLoad();
+
+    EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.magic, CUSTOM_SAVE_MAGIC);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_OFF);
+    EXPECT_EQ(CustomSave_GetFlag(17), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(3), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(511), TRUE);
+    EXPECT_EQ(CustomSave_CountOwnedItems(), 2);
+    for (i = CUSTOM_SAVE_OWNED_ITEM_V2_BYTES * 8u; i < CUSTOM_SAVE_OWNED_ITEM_COUNT; i++)
         EXPECT_EQ(CustomSave_HasOwnedItem(i), FALSE);
 }
 
@@ -130,6 +165,7 @@ TEST("CustomSave_OnLoad safely reinitializes zeroed, corrupt magic, zero version
     EXPECT_EQ(gSaveBlock3Ptr->custom.magic, CUSTOM_SAVE_MAGIC);
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(gSaveBlock3Ptr->custom.reserved, 0);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
 
     // Case 2: Corrupted magic with dirty payload bytes.
@@ -144,6 +180,7 @@ TEST("CustomSave_OnLoad safely reinitializes zeroed, corrupt magic, zero version
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(gSaveBlock3Ptr->custom.reserved, 0);
     EXPECT_EQ(CustomSave_GetFlag(12), FALSE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
 
     // Case 3: Valid magic with uninitialized version 0.
@@ -155,17 +192,19 @@ TEST("CustomSave_OnLoad safely reinitializes zeroed, corrupt magic, zero version
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(CustomSave_GetFlag(33), FALSE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
 
     // Case 4: Valid magic with unsupported future schema version.
     CustomSave_SetFlag(99);
-    CustomSave_GrantOwnedItem(500);
+    CustomSave_GrantOwnedItem(700);
     gSaveBlock3Ptr->custom.version = CUSTOM_SAVE_VERSION + 1;
     EXPECT_EQ(CustomSave_IsValid(), FALSE);
     CustomSave_OnLoad();
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
     EXPECT_EQ(CustomSave_GetFlag(99), FALSE);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
 }
 
@@ -209,14 +248,14 @@ TEST("CustomSave flag API sets, clears, reads in-range bits and guards out-of-ra
     EXPECT_EQ(CustomSave_GetFlag(0), TRUE);
 }
 
-TEST("CustomSave owned-item API handles full 512-bit range, isolation, count, and bounds")
+TEST("CustomSave owned-item API handles full 896-bit range, isolation, count, and bounds")
 {
     u16 i;
 
     CustomSave_InitDefaults();
     CustomSave_SetFlag(5);
 
-    // Grant all 512 slots and confirm count equals CUSTOM_SAVE_OWNED_ITEM_COUNT.
+    // Grant all 896 slots and confirm count equals CUSTOM_SAVE_OWNED_ITEM_COUNT.
     for (i = 0; i < CUSTOM_SAVE_OWNED_ITEM_COUNT; i++)
         CustomSave_GrantOwnedItem(i);
     EXPECT_EQ(CustomSave_CountOwnedItems(), CUSTOM_SAVE_OWNED_ITEM_COUNT);
@@ -255,23 +294,25 @@ TEST("CustomSave owned-item API handles full 512-bit range, isolation, count, an
 TEST("CustomSave owned-item runtime mode toggles cleanly without losing ownedItemFlags")
 {
     CustomSave_InitDefaults();
-    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_OFF);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
 
     CustomSave_GrantOwnedItem(10);
-    CustomSave_GrantOwnedItem(200);
+    CustomSave_GrantOwnedItem(764);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 2);
 
-    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
-    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
-    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE), TRUE);
-    EXPECT_EQ(CustomSave_HasOwnedItem(10), TRUE);
-    EXPECT_EQ(CustomSave_HasOwnedItem(200), TRUE);
-
-    // Turning the mode back OFF must preserve all recorded ownership bits.
+    // Turning the mode OFF must preserve all recorded ownership bits.
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_OFF);
     EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_OFF);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE), FALSE);
     EXPECT_EQ(CustomSave_CountOwnedItems(), 2);
     EXPECT_EQ(CustomSave_HasOwnedItem(10), TRUE);
-    EXPECT_EQ(CustomSave_HasOwnedItem(200), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(764), TRUE);
+
+    // Turning the mode back ON restores ON behavior with bits still intact.
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+    EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_ON);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE), TRUE);
+    EXPECT_EQ(CustomSave_CountOwnedItems(), 2);
+    EXPECT_EQ(CustomSave_HasOwnedItem(10), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(764), TRUE);
 }

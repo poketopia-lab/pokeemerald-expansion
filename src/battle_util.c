@@ -59,6 +59,7 @@
 #include "constants/species.h"
 #include "constants/trainers.h"
 #include "constants/weather.h"
+#include "custom/owned_items.h"
 #include "constants/pokemon.h"
 #include "test/battle.h"
 
@@ -9426,7 +9427,7 @@ void TryRestoreHeldItems(void)
             if (originaItem == ITEM_NONE)
                 continue;
 
-            if (GetItemPocket(originaItem) == POCKET_BERRIES)
+            if (GetItemPocket(originaItem) == POCKET_BERRIES && !CustomOwnedItems_ShouldRestoreBerries())
                 continue;
 
             SetMonData(&gParties[trainer][i], MON_DATA_HELD_ITEM, &originaItem);
@@ -9447,7 +9448,7 @@ void RestoreCaughtWildMonHeldItem(struct Pokemon *mon, enum BattlerId battler)
 
     bool32 shouldRestoreBattleItem = B_RESTORE_HELD_BATTLE_ITEMS >= GEN_9
                                   && itemToRestore != ITEM_NONE
-                                  && GetItemPocket(itemToRestore) != POCKET_BERRIES;
+                                  && (GetItemPocket(itemToRestore) != POCKET_BERRIES || CustomOwnedItems_ShouldRestoreBerries());
 
     if (lostItem->wildItemPending || shouldRestoreBattleItem)
     {

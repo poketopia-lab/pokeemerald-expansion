@@ -81,6 +81,7 @@
 #include "constants/party_menu.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
+#include "custom/owned_items.h"
 
 enum {
     MENU_SUMMARY,
@@ -7283,6 +7284,8 @@ static void DisplayItemMustBeRemovedFirstMessage(u8 taskId)
 // but there always should be, and the return is ignored in all uses
 static bool8 ReturnGiveItemToBagOrPC(enum Item item)
 {
+    if (CustomOwnedItems_IsManagedItem(item))
+        return TRUE;
     if (gPartyMenu.action == PARTY_ACTION_GIVE_ITEM)
         return AddBagItem(item, 1);
     else

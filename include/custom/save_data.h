@@ -14,20 +14,23 @@
  *   Appending new fields at the tail of struct CustomSaveData and incrementing
  *   CUSTOM_SAVE_VERSION preserves prior saves cleanly instead of requiring a
  *   large speculative reserved array in EWRAM.
- * - v2 keeps SaveBlock3 at 92 bytes (<= 116-byte sector 0 chunk) so both
- *   SAVE_NORMAL and SAVE_LINK (sectors 0..4) persist the full container.
- * - ownedItemFlags is indexed by a stable custom ID in [0, 512) rather than
- *   upstream enum Item directly so upstream item reordering never shifts saved
- *   ownership bits.
+ * - v3 expands ownedItemFlags from 64 B (512 bits) to 112 B (896 bits) so every
+ *   Emerald item (ITEMS_COUNT = 874) maps 1:1 by enum Item index without capacity
+ *   exhaustion. SaveBlock3 grows from 92 B to 140 B (sectors 0..1), remaining
+ *   well inside SAVE_LINK's 5-sector budget (580 B) and total SaveBlock3 (1,624 B).
+ * - Because v3 uses direct enum Item bit indexing, any future upstream upgrade
+ *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
+ *   CustomSave_OnLoad().
  */
-#define CUSTOM_SAVE_MAGIC            0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION          2u
+#define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
+#define CUSTOM_SAVE_VERSION             3u
 
-#define CUSTOM_SAVE_FLAG_BYTES       16u
-#define CUSTOM_SAVE_FLAG_COUNT       (CUSTOM_SAVE_FLAG_BYTES * 8u)
+#define CUSTOM_SAVE_FLAG_BYTES          16u
+#define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
 
-#define CUSTOM_SAVE_OWNED_ITEM_BYTES 64u
-#define CUSTOM_SAVE_OWNED_ITEM_COUNT (CUSTOM_SAVE_OWNED_ITEM_BYTES * 8u)
+#define CUSTOM_SAVE_OWNED_ITEM_V2_BYTES 64u
+#define CUSTOM_SAVE_OWNED_ITEM_BYTES    112u
+#define CUSTOM_SAVE_OWNED_ITEM_COUNT    (CUSTOM_SAVE_OWNED_ITEM_BYTES * 8u)
 
 /* Reserved bit index inside customFlags[] storing enum CustomOwnedItemsMode. */
 #define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE 0u
@@ -37,24 +40,26 @@
  * Kept as a runtime enum (backed by customFlags bit 0) while ownedItemFlags[]
  * always stays in struct CustomSaveData so toggling OFF <-> ON never changes
  * SaveBlock3 layout or breaks .sav compatibility.
+ * New Game and v1 migrations default to CUSTOM_OWNED_ITEMS_MODE_ON; v2 -> v3
+ * migrations preserve the previously saved mode bit.
  */
 enum CustomOwnedItemsMode
 {
-    CUSTOM_OWNED_ITEMS_MODE_OFF = 0, /* Vanilla item behavior (default) */
-    CUSTOM_OWNED_ITEMS_MODE_ON = 1,  /* Infinite 1-bit ownership mode */
+    CUSTOM_OWNED_ITEMS_MODE_OFF = 0, /* Vanilla item behavior */
+    CUSTOM_OWNED_ITEMS_MODE_ON = 1,  /* Infinite 1-bit ownership mode (default) */
 };
 
 struct CustomSaveData
 {
     /*0x00*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
     /*0x04*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
-    /*0x06*/ u16 reserved;                                      /* Explicit header padding (0 in v1/v2) */
+    /*0x06*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v3) */
     /*0x08*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
-    /*0x18*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 512 persistent 1-bit infinite-item ownership flags (v2+) */
+    /*0x18*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3: 896) */
 };
 
 #ifdef STATIC_ASSERT
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 88, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 136, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
 
@@ -64,8 +69,8 @@ STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
  * Preconditions:
  *   gSaveBlock3Ptr points to valid SaveBlock3 storage (initialized in EWRAM/IWRAM).
  * Postconditions:
- *   All bytes of gSaveBlock3Ptr->custom are zeroed, magic == CUSTOM_SAVE_MAGIC,
- *   and version == CUSTOM_SAVE_VERSION.
+ *   All bytes of gSaveBlock3Ptr->custom are zeroed except magic == CUSTOM_SAVE_MAGIC,
+ *   version == CUSTOM_SAVE_VERSION, and CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON.
  */
 void CustomSave_InitDefaults(void);
 
@@ -75,8 +80,12 @@ void CustomSave_InitDefaults(void);
  * Behavior:
  *   - Keeps loaded fields intact when magic == CUSTOM_SAVE_MAGIC and
  *     version == CUSTOM_SAVE_VERSION.
- *   - Migrates v1 saves in place to v2 by preserving customFlags[] and zeroing
- *     ownedItemFlags[] before setting version = 2.
+ *   - Migrates v1 saves in place through v2 -> v3: preserves customFlags bits 1..127,
+ *     enables default CUSTOM_OWNED_ITEMS_MODE_ON on bit 0, zeroes ownedItemFlags[0..111],
+ *     and sets version = 3.
+ *   - Migrates v2 saves in place to v3: preserves customFlags[0..15] (including saved
+ *     mode toggle) and ownedItemFlags[0..63], zeroes appended ownedItemFlags[64..111],
+ *     and sets version = 3.
  *   - Resets to clean defaults via CustomSave_InitDefaults() when magic does not
  *     match (including pre-CustomSaveData saves whose SaveBlock3 tail is zeroed),
  *     when version == 0, or when version exceeds CUSTOM_SAVE_VERSION.
@@ -138,7 +147,7 @@ void CustomSave_ClearFlag(u16 flagId);
  * Checks whether an infinite/non-consumable item slot is owned.
  *
  * Params:
- *   ownedItemId - Stable custom item index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
+ *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
  * Returns:
  *   TRUE if ownedItemId is in range and marked owned; FALSE if unowned or out of range.
  * Preconditions:
@@ -150,7 +159,7 @@ bool32 CustomSave_HasOwnedItem(u16 ownedItemId);
  * Marks an infinite/non-consumable item slot as owned.
  *
  * Params:
- *   ownedItemId - Stable custom item index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
+ *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
  *   Out-of-range indices are ignored safely without writing memory.
  * Preconditions:
  *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
@@ -163,7 +172,7 @@ void CustomSave_GrantOwnedItem(u16 ownedItemId);
  * Clears ownership for an infinite/non-consumable item slot.
  *
  * Params:
- *   ownedItemId - Stable custom item index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
+ *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
  *   Out-of-range indices are ignored safely without writing memory.
  * Preconditions:
  *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
