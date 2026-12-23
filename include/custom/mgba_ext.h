@@ -103,6 +103,18 @@ enum CustomMgbaEditorPane
     CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER = 2,
 };
 
+/*
+ * Shared held-item picker category filter used by both HPT2 (Team Editor
+ * item override picker) and HPT3 (Status Editor held-item picker).
+ */
+enum CustomMgbaItemCategory
+{
+    CUSTOM_MGBA_ITEM_CAT_ALL = 0,     /* All eligible held items + berries */
+    CUSTOM_MGBA_ITEM_CAT_BATTLE = 1,  /* Battle / form held items (non-berry) */
+    CUSTOM_MGBA_ITEM_CAT_BERRIES = 2, /* POCKET_BERRIES only */
+    CUSTOM_MGBA_ITEM_CAT_COUNT = 3,
+};
+
 struct CustomMgbaEditorTeamSlot
 {
     u16 species;
@@ -148,7 +160,8 @@ struct CustomMgbaTeamEditorPacket
     u8 itemVisibleCount;  /* entries populated in visibleItems[] (0..10) */
     u8 boxCount;          /* TOTAL_BOXES_COUNT (14) */
     u16 visibleItems[CUSTOM_MGBA_EDITOR_ITEM_VISIBLE];
-    u8 boxNameUtf8[16];
+    u8 boxNameUtf8[15];   /* NUL-terminated ASCII box name (GBA max 8 chars + NUL) */
+    u8 itemCategory;      /* enum CustomMgbaItemCategory (0=All, 1=Battle, 2=Berries) */
     u8 statusUtf8[48];
     struct CustomMgbaEditorTeamSlot teamSlots[6];
     struct CustomMgbaEditorBoxCell boxCells[CUSTOM_MGBA_EDITOR_BOX_SLOTS];
@@ -242,7 +255,16 @@ struct CustomMgbaStatusEditorPacket
     /*0x05F*/ u8 statusCode;           /* enum CustomStateEditorResult */
 
     /*0x060*/ u8 statusUtf8[48];       /* NUL-terminated UTF-8 feedback/error toast */
-    /*0x090*/ u8 reserved[320];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x090*/ u8 itemPickerActive;     /* 0 = 4-tab status view, 1 = Held Item Picker active */
+    /*0x091*/ u8 itemCategory;         /* enum CustomMgbaItemCategory (0=All, 1=Battle, 2=Berries) */
+    /*0x092*/ u8 itemVisibleCount;     /* Populated entries in visibleItems[] (0..10) */
+    /*0x093*/ u8 itemReserved;         /* Explicit alignment padding (0) */
+    /*0x094*/ u16 itemTotalCount;      /* 1 (ITEM_NONE unequip) + eligible owned items in category */
+    /*0x096*/ u16 itemCursor;          /* Absolute index in [0, itemTotalCount) */
+    /*0x098*/ u16 itemScrollOffset;    /* First visible index in visibleItems[] */
+    /*0x09A*/ u16 visibleItems[CUSTOM_MGBA_EDITOR_ITEM_VISIBLE]; /* 10 visible item IDs (0=remove) */
+    /*0x0AE*/ u16 itemReserved2;       /* Explicit 4-byte alignment padding (0) */
+    /*0x0B0*/ u8 reserved[288];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
@@ -254,6 +276,30 @@ enum CustomMgbaMovePane
 {
     CUSTOM_MGBA_MOVE_PANE_SLOTS = 0,      /* Left pane: Pokemon's 4 active move slots */
     CUSTOM_MGBA_MOVE_PANE_CANDIDATES = 1, /* Right pane: Scrollable all-gen learnable list */
+};
+
+/*
+ * Candidate sort order inside the 720x480 HD Move Editor (HPT4 v1).
+ */
+enum CustomMgbaMoveSort
+{
+    CUSTOM_MGBA_MOVE_SORT_DEFAULT = 0,  /* Deterministic Move ID order */
+    CUSTOM_MGBA_MOVE_SORT_POWER = 1,    /* Base power descending, then accuracy desc */
+    CUSTOM_MGBA_MOVE_SORT_TYPE = 2,     /* Move type ascending, then base power desc */
+    CUSTOM_MGBA_MOVE_SORT_CATEGORY = 3, /* Physical -> Special -> Status, power desc */
+    CUSTOM_MGBA_MOVE_SORT_COUNT = 4,
+};
+
+/*
+ * Damage category sub-filter inside the 720x480 HD Move Editor (HPT4 v1).
+ */
+enum CustomMgbaMoveCatFilter
+{
+    CUSTOM_MGBA_MOVE_CAT_ALL = 0,       /* All damage categories */
+    CUSTOM_MGBA_MOVE_CAT_PHYSICAL = 1,  /* Physical moves only */
+    CUSTOM_MGBA_MOVE_CAT_SPECIAL = 2,   /* Special moves only */
+    CUSTOM_MGBA_MOVE_CAT_STATUS = 3,    /* Status moves only */
+    CUSTOM_MGBA_MOVE_CAT_COUNT = 4,
 };
 
 /*
@@ -341,7 +387,11 @@ struct CustomMgbaMoveEditorPacket
     /*0x03C*/ u8 statusUtf8[48];       /* NUL-terminated UTF-8 feedback/error toast */
     /*0x06C*/ struct CustomMgbaMoveSlotView slots[4];
     /*0x09C*/ struct CustomMgbaMoveCandidateView visibleCandidates[CUSTOM_MGBA_MOVE_VISIBLE];
-    /*0x114*/ u8 reserved[188];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x114*/ u8 sortMode;             /* enum CustomMgbaMoveSort (0..3) */
+    /*0x115*/ u8 categoryFilter;       /* enum CustomMgbaMoveCatFilter (0..3) */
+    /*0x116*/ u8 stabOnly;             /* 0 = all types, 1 = matches type1/type2/teraType */
+    /*0x117*/ u8 hasForgetEntry;       /* 1 = candidate index 0 is virtual "forget move" row */
+    /*0x118*/ u8 reserved[184];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);

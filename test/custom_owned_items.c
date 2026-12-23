@@ -312,3 +312,41 @@ WILD_BATTLE_TEST("CustomOwnedItems restores caught wild Pokemon berry only when 
             EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HELD_ITEM), ITEM_NONE);
     }
 }
+
+TEST("CustomOwnedItems_IsHeldItemCandidate filters All, Battle, and Berries across ON/OFF modes")
+{
+    ClearBag();
+    CustomSave_InitDefaults();
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+
+    /* Grant a battle item, Rusted Sword (holdEffect == NONE), berry, medicine, and ball */
+    CustomOwnedItems_GrantItem(ITEM_CLEAR_AMULET);
+    CustomOwnedItems_GrantItem(ITEM_RUSTED_SWORD);
+    CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_POTION);
+    CustomOwnedItems_GrantItem(ITEM_POKE_BALL);
+
+    /* ALL includes POCKET_ITEMS + POCKET_BERRIES, excludes Poke Balls and unowned items */
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_CLEAR_AMULET, CUSTOM_HELD_ITEM_CAT_ALL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_RUSTED_SWORD, CUSTOM_HELD_ITEM_CAT_ALL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_SITRUS_BERRY, CUSTOM_HELD_ITEM_CAT_ALL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_POTION, CUSTOM_HELD_ITEM_CAT_ALL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_POKE_BALL, CUSTOM_HELD_ITEM_CAT_ALL), FALSE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_LIFE_ORB, CUSTOM_HELD_ITEM_CAT_ALL), FALSE);
+
+    /* BATTLE includes battle hold-effect items + Rusted Sword, excludes Potion & Berries */
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_CLEAR_AMULET, CUSTOM_HELD_ITEM_CAT_BATTLE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_RUSTED_SWORD, CUSTOM_HELD_ITEM_CAT_BATTLE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_POTION, CUSTOM_HELD_ITEM_CAT_BATTLE), FALSE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_SITRUS_BERRY, CUSTOM_HELD_ITEM_CAT_BATTLE), FALSE);
+
+    /* BERRIES includes only POCKET_BERRIES */
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_SITRUS_BERRY, CUSTOM_HELD_ITEM_CAT_BERRIES), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_CLEAR_AMULET, CUSTOM_HELD_ITEM_CAT_BERRIES), FALSE);
+
+    /* Mode OFF reads vanilla SaveBlock1.bag instead of ownedItemFlags */
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_OFF);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_CLEAR_AMULET, CUSTOM_HELD_ITEM_CAT_BATTLE), FALSE);
+    EXPECT_EQ(AddBagItem(ITEM_LIFE_ORB, 1), TRUE);
+    EXPECT_EQ(CustomOwnedItems_IsHeldItemCandidate(ITEM_LIFE_ORB, CUSTOM_HELD_ITEM_CAT_BATTLE), TRUE);
+}

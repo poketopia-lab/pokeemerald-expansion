@@ -16,11 +16,16 @@
 #include "constants/species.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
+#include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+
+#define CUSTOM_STATUS_ITEM_MAX_CANDIDATES 512u
+
+STATIC_ASSERT((u32)CUSTOM_MGBA_ITEM_CAT_COUNT == (u32)CUSTOM_HELD_ITEM_CAT_COUNT, StatusEditorItemCatMatch);
 
 /*
  * Maps UI display stat index (0..5: HP, Atk, Def, SpA, SpD, Spe) to pokeemerald's
@@ -91,6 +96,29 @@ static const u8 sMsgSwitchedMon[] = { 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE5, 
 static const u8 sMsgNoOtherMon[] = { 0xE4, 0xBB, 0x96, 0xE3, 0x81, 0xAB, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE5, 0x80, 0x8B, 0xE4, 0xBD, 0x93, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
 /* 技の変更を反映しました (34 B) */
 static const u8 sMsgMovesUpdated[] = { 0xE6, 0x8A, 0x80, 0xE3, 0x81, 0xAE, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* もちものを装備しました (34 B) */
+static const u8 sMsgItemEquipped[] = { 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xA1, 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xAE, 0xE3, 0x82, 0x92, 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* もちものを外しました (31 B) */
+static const u8 sMsgItemRemoved[] = { 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xA1, 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xAE, 0xE3, 0x82, 0x92, 0xE5, 0xA4, 0x96, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* バッグ満杯のため変更できません (46 B) */
+static const u8 sMsgItemBagFull[] = { 0xE3, 0x83, 0x90, 0xE3, 0x83, 0x83, 0xE3, 0x82, 0xB0, 0xE6, 0xBA, 0x80, 0xE6, 0x9D, 0xAF, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0x9F, 0xE3, 0x82, 0x81, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
+/* 装備できる所持品がありません (43 B) */
+static const u8 sMsgItemNoneOwned[] = { 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE6, 0x89, 0x80, 0xE6, 0x8C, 0x81, 0xE5, 0x93, 0x81, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x82, 0xE3, 0x82, 0x8A, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
+/* もちものは装備していません (40 B) */
+static const u8 sMsgItemAlreadyEmpty[] = { 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xA1, 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xAF, 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xA6, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
+/* 分類: すべて (18 B) */
+static const u8 sMsgCatAll[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xB9, 0xE3, 0x81, 0xA6, 0x00 };
+/* 分類: 対戦道具 (21 B) */
+static const u8 sMsgCatBattle[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE9, 0x81, 0x93, 0xE5, 0x85, 0xB7, 0x00 };
+/* 分類: きのみ (18 B) */
+static const u8 sMsgCatBerries[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x8D, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0x00 };
+
+static const u8 *const sItemCatMessages[CUSTOM_MGBA_ITEM_CAT_COUNT] =
+{
+    [CUSTOM_MGBA_ITEM_CAT_ALL]     = sMsgCatAll,
+    [CUSTOM_MGBA_ITEM_CAT_BATTLE]  = sMsgCatBattle,
+    [CUSTOM_MGBA_ITEM_CAT_BERRIES] = sMsgCatBerries,
+};
 
 static const u8 *const sPresetToastMessages[CUSTOM_STAT_PRESET_COUNT] =
 {
@@ -107,18 +135,25 @@ struct CustomStateEditorUiState
     bool8 active;
     bool8 launchedFromScript;
     bool8 editingMoves;
-    u8 sourceKind;  /* enum CustomMgbaStatusSourceKind */
-    u8 sourceBoxId; /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
-    u8 sourceSlot;  /* Party [0..5] or Box [0..29] */
-    u8 activeTab;   /* enum CustomMgbaStatusTab */
+    bool8 embeddedInMoves;
+    bool8 itemPickerActive;
+    u8 itemCategory; /* enum CustomMgbaItemCategory */
+    u8 sourceKind;   /* enum CustomMgbaStatusSourceKind */
+    u8 sourceBoxId;  /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
+    u8 sourceSlot;   /* Party [0..5] or Box [0..29] */
+    u8 activeTab;    /* enum CustomMgbaStatusTab */
     u8 cursorRow;
-    u8 presetIndex; /* enum CustomStatPointPreset */
-    u8 statusCode;  /* enum CustomStateEditorResult */
+    u8 presetIndex;  /* enum CustomStatPointPreset */
+    u8 statusCode;   /* enum CustomStateEditorResult */
+    u16 itemCount;
+    u16 itemCursor;
+    u16 itemScrollOffset;
     u16 prevVkeys;
     u8 statusUtf8[48];
 };
 
 static EWRAM_DATA struct CustomStateEditorUiState sUiState = {0};
+static EWRAM_DATA u16 sStatusItemCandidates[CUSTOM_STATUS_ITEM_MAX_CANDIDATES];
 
 static u8 GetTabRowCount(u8 tab)
 {
@@ -315,6 +350,276 @@ static bool32 SwitchToNextTargetMon(void)
     // Only one editable Pokemon exists in the current container.
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgNoOtherMon);
     return FALSE;
+}
+
+/*
+ * Rebuilds the HPT3 Held Item Picker candidate table under the active category
+ * filter, always reserving index 0 for ITEM_NONE (remove held item).
+ *
+ * Params:
+ *   currentHeld - Currently held item ID to pre-select when present in the list.
+ */
+static void RebuildStatusItemCandidates(enum Item currentHeld)
+{
+    enum Item item;
+    u16 count = 0;
+    u16 selectedIdx = 0;
+
+    // Index 0 always removes the held item cleanly.
+    sStatusItemCandidates[count++] = ITEM_NONE;
+
+    // Scan owned holdable items matching the active category via the shared predicate.
+    for (item = ITEM_NONE + 1; item < ITEMS_COUNT && count < CUSTOM_STATUS_ITEM_MAX_CANDIDATES; item++)
+    {
+        if (!CustomOwnedItems_IsHeldItemCandidate(item, (enum CustomHeldItemCategory)sUiState.itemCategory))
+            continue;
+        if (item == currentHeld)
+            selectedIdx = count;
+        sStatusItemCandidates[count++] = (u16)item;
+    }
+
+    sUiState.itemCount = count;
+    sUiState.itemCursor = selectedIdx;
+    sUiState.itemScrollOffset = (selectedIdx >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+        ? (u16)(selectedIdx - (selectedIdx % CUSTOM_MGBA_EDITOR_ITEM_VISIBLE))
+        : 0u;
+}
+
+/*
+ * Keeps itemScrollOffset aligned to the 2-column, 10-entry HPT3 Held Item Picker grid.
+ */
+static void NormalizeStatusItemScroll(void)
+{
+    u16 visible = CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
+    u16 cur = sUiState.itemCursor;
+    u16 scroll = sUiState.itemScrollOffset;
+
+    if (sUiState.itemCount <= visible)
+    {
+        sUiState.itemScrollOffset = 0;
+        return;
+    }
+
+    if (cur < scroll)
+        scroll = (u16)(cur - (cur % 2u));
+    else if (cur >= scroll + visible)
+        scroll = (u16)((cur - visible + 2u) & ~1u);
+
+    if (scroll + visible > sUiState.itemCount)
+    {
+        u16 maxScroll = (u16)(sUiState.itemCount - visible);
+        if (scroll > maxScroll)
+            scroll = maxScroll;
+    }
+
+    sUiState.itemScrollOffset = scroll;
+}
+
+/*
+ * Attempts to open the right-pane Held Item Picker for `mon`.
+ * Rejects cleanly only when no owned items exist AND `mon` holds nothing.
+ *
+ * Params:
+ *   mon - Live copy of the currently targeted Pokemon.
+ */
+static void TryOpenStatusItemPicker(struct Pokemon *mon)
+{
+    enum Item curHeld;
+
+    // Guard NULL Pokemon copy.
+    if (mon == NULL)
+        return;
+
+    curHeld = (enum Item)GetMonData(mon, MON_DATA_HELD_ITEM);
+    sUiState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
+    RebuildStatusItemCandidates(curHeld);
+
+    // Reject opening an empty picker when there is nothing to equip and nothing to remove.
+    if (sUiState.itemCount <= 1 && curHeld == ITEM_NONE)
+    {
+        SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemNoneOwned);
+        PlaySE(SE_BOO);
+        return;
+    }
+
+    sUiState.itemPickerActive = TRUE;
+    SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+    PlaySE(SE_SELECT);
+}
+
+/*
+ * Processes one input step while the HPT3 Held Item Picker sub-pane has focus.
+ * Controls match the HPT2 Held Item Override Picker identically.
+ *
+ * Params:
+ *   newKeys           - Newly pressed or D-Pad repeated GBA buttons.
+ *   newlyPressedVkeys - Edge-triggered virtual key bitmask.
+ * Returns:
+ *   TRUE while HPT3 remains open; FALSE only if backing Pokemon disappeared.
+ */
+static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
+{
+    // B or [ZL] dismisses the picker without modifying the Pokemon.
+    if ((newKeys & B_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL))
+    {
+        sUiState.itemPickerActive = FALSE;
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
+    // [X] or START cycles the shared item category filter (All -> Battle -> Berries).
+    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    {
+        struct Pokemon mon;
+        enum Item curHeld = ITEM_NONE;
+
+        if (LoadActiveMon(&mon))
+            curHeld = (enum Item)GetMonData(&mon, MON_DATA_HELD_ITEM);
+        sUiState.itemCategory = (u8)((sUiState.itemCategory + 1u) % CUSTOM_MGBA_ITEM_CAT_COUNT);
+        RebuildStatusItemCandidates(curHeld);
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sItemCatMessages[sUiState.itemCategory]);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
+    // SELECT resets category to All and snaps cursor to index 0 (remove item).
+    if (newKeys & SELECT_BUTTON)
+    {
+        sUiState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
+        RebuildStatusItemCandidates(ITEM_NONE);
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgCatAll);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
+    if (sUiState.itemCount == 0)
+        return TRUE;
+
+    // 2-column grid cursor movement and L/R +/-10 page jumps (identical to HPT2).
+    if (newKeys & DPAD_UP)
+    {
+        if (sUiState.itemCursor >= 2)
+            sUiState.itemCursor -= 2;
+        else
+            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & DPAD_DOWN)
+    {
+        if (sUiState.itemCursor + 2 < sUiState.itemCount)
+            sUiState.itemCursor += 2;
+        else
+            sUiState.itemCursor = 0;
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & DPAD_LEFT)
+    {
+        if (sUiState.itemCursor > 0)
+            sUiState.itemCursor--;
+        else
+            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & DPAD_RIGHT)
+    {
+        sUiState.itemCursor = (u16)((sUiState.itemCursor + 1u) % sUiState.itemCount);
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & L_BUTTON)
+    {
+        if (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+            sUiState.itemCursor -= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
+        else
+            sUiState.itemCursor = 0;
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & R_BUTTON)
+    {
+        if (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
+            sUiState.itemCursor += CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
+        else
+            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+        NormalizeStatusItemScroll();
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
+    // A applies the selected held item (or removes it on index 0) via CustomOwnedItems API.
+    if (newKeys & A_BUTTON)
+    {
+        struct Pokemon mon;
+        enum Item chosen = (enum Item)sStatusItemCandidates[sUiState.itemCursor];
+
+        if (!LoadActiveMon(&mon))
+            return FALSE;
+
+        if (chosen == ITEM_NONE)
+        {
+            if (GetMonData(&mon, MON_DATA_HELD_ITEM) == ITEM_NONE)
+            {
+                sUiState.itemPickerActive = FALSE;
+                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemAlreadyEmpty);
+                PlaySE(SE_SELECT);
+            }
+            else if (CustomOwnedItems_TryTakeFromMon(&mon, NULL))
+            {
+                CommitActiveMon(&mon);
+                sUiState.itemPickerActive = FALSE;
+                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemRemoved);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemBagFull);
+                PlaySE(SE_BOO);
+            }
+        }
+        else
+        {
+            if (CustomOwnedItems_TryEquipToMon(&mon, chosen))
+            {
+                CommitActiveMon(&mon);
+                sUiState.itemPickerActive = FALSE;
+                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemEquipped);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemBagFull);
+                PlaySE(SE_BOO);
+            }
+        }
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
+    return TRUE;
 }
 
 static void HandleEvTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPressedVkeys)
@@ -694,6 +999,33 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
             }
         }
         break;
+
+    case CUSTOM_STATUS_ROW_HELD_ITEM:
+        // [X] or START quickly unequips the current held item via CustomOwnedItems.
+        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        {
+            if (GetMonData(mon, MON_DATA_HELD_ITEM) == ITEM_NONE)
+            {
+                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemAlreadyEmpty);
+                PlaySE(SE_BOO);
+            }
+            else if (CustomOwnedItems_TryTakeFromMon(mon, NULL))
+            {
+                CommitActiveMon(mon);
+                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemRemoved);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemBagFull);
+                PlaySE(SE_BOO);
+            }
+            return;
+        }
+        // A / Left / Right open the Held Item Picker on the right pane.
+        if (delta != 0)
+            TryOpenStatusItemPicker(mon);
+        break;
     }
 }
 
@@ -961,6 +1293,25 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     memcpy(outPkt->statusUtf8, sUiState.statusUtf8, sizeof(outPkt->statusUtf8));
     outPkt->statusUtf8[sizeof(outPkt->statusUtf8) - 1] = 0;
 
+    // Populate Held Item Picker metadata and visible slice when picker sub-pane is active.
+    outPkt->itemPickerActive = sUiState.itemPickerActive ? 1u : 0u;
+    outPkt->itemCategory = sUiState.itemCategory;
+    if (sUiState.itemPickerActive)
+    {
+        u8 vis = 0;
+        outPkt->itemTotalCount = sUiState.itemCount;
+        outPkt->itemCursor = sUiState.itemCursor;
+        outPkt->itemScrollOffset = sUiState.itemScrollOffset;
+        for (i = 0; i < CUSTOM_MGBA_EDITOR_ITEM_VISIBLE; i++)
+        {
+            u16 idx = (u16)(sUiState.itemScrollOffset + i);
+            if (idx >= sUiState.itemCount)
+                break;
+            outPkt->visibleItems[vis++] = sStatusItemCandidates[idx];
+        }
+        outPkt->itemVisibleCount = vis;
+    }
+
     // Leave species == 0 when no valid editable Pokemon is loaded.
     if (!LoadActiveMon(&mon))
         return;
@@ -1028,10 +1379,45 @@ void CustomStateEditorUi_Publish(void)
     CustomMgbaExt_PublishStatusEditor(&pkt);
 }
 
+void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded)
+{
+    // Record whether a parent HPT4 Move Editor owns this HPT3 session.
+    sUiState.embeddedInMoves = embedded ? TRUE : FALSE;
+}
+
+bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot)
+{
+    // Validate the tracked slot so parent HPT4 can synchronize after target switches.
+    if (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+    {
+        if (!IsEditablePartySlot(sUiState.sourceSlot))
+            return FALSE;
+    }
+    else
+    {
+        if (!IsEditableBoxSlot(sUiState.sourceBoxId, sUiState.sourceSlot))
+            return FALSE;
+    }
+
+    if (outSourceKind != NULL)
+        *outSourceKind = sUiState.sourceKind;
+    if (outBoxId != NULL)
+        *outBoxId = sUiState.sourceBoxId;
+    if (outSlot != NULL)
+        *outSlot = sUiState.sourceSlot;
+    return TRUE;
+}
+
 bool32 CustomStateEditorUi_IsEditingMoves(void)
 {
     // Report whether embedded HPT4 Move Editor owns input focus.
     return sUiState.editingMoves != FALSE;
+}
+
+bool32 CustomStateEditorUi_IsItemPickerActive(void)
+{
+    // Report whether the right-pane Held Item Picker owns input focus.
+    return sUiState.itemPickerActive != FALSE;
 }
 
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
@@ -1044,11 +1430,26 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         return FALSE;
 
 #if CUSTOM_MOVE_EDITOR
-    // Route all input to embedded HPT4 Move Editor until the player exits with B.
+    // Route all input to embedded HPT4 Move Editor until the player exits with B or flips back with ZL.
     if (sUiState.editingMoves)
     {
         if (!CustomMoveEditorUi_StepInput(newKeys, vkeys))
         {
+            u8 retKind = 0;
+            u8 retBox = 0;
+            u8 retSlot = 0;
+
+            // Synchronize active Pokemon if the player switched targets inside HPT4.
+            if (CustomMoveEditorUi_GetTarget(&retKind, &retBox, &retSlot)
+             && retKind == sUiState.sourceKind)
+            {
+                if (retBox != sUiState.sourceBoxId || retSlot != sUiState.sourceSlot)
+                {
+                    sUiState.sourceBoxId = retBox;
+                    sUiState.sourceSlot = retSlot;
+                    sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
+                }
+            }
             sUiState.editingMoves = FALSE;
             sUiState.prevVkeys = vkeys;
             SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgMovesUpdated);
@@ -1062,31 +1463,54 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     newlyPressedVkeys = (u16)(vkeys & (u16)(~sUiState.prevVkeys));
     sUiState.prevVkeys = vkeys;
 
+    // Route all input to the Held Item Picker sub-pane while active.
+    if (sUiState.itemPickerActive)
+        return HandleStatusItemPickerInput(newKeys, newlyPressedVkeys);
+
     // B saves (all edits are already live) and dismisses the HPT3 overlay.
     if (newKeys & B_BUTTON)
     {
         sUiState.active = FALSE;
-        CustomMgbaExt_HideOverlay();
+        if (!sUiState.embeddedInMoves)
+            CustomMgbaExt_HideOverlay();
         return FALSE;
     }
 
+    // Virtual [ZL] opens the Held Item Picker directly from any tab.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
+    {
+        if (!LoadActiveMon(&mon))
+            return FALSE;
+        TryOpenStatusItemPicker(&mon);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
 #if CUSTOM_MOVE_EDITOR
-    // Virtual [ZR] opens embedded HPT4 Move Editor directly on the current Pokemon.
+    // Virtual [ZR] flips cleanly back to parent HPT4 when embedded, or launches embedded HPT4.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
     {
-        bool32 opened = (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-            ? CustomMoveEditorUi_InitForParty(sUiState.sourceSlot)
-            : CustomMoveEditorUi_InitForBox(sUiState.sourceBoxId, sUiState.sourceSlot);
-        if (opened)
+        if (sUiState.embeddedInMoves)
         {
-            sUiState.editingMoves = TRUE;
-            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
-            PlaySE(SE_SELECT);
-            CustomMoveEditorUi_Publish();
+            sUiState.active = FALSE;
+            return FALSE;
         }
-        else
         {
-            PlaySE(SE_BOO);
+            bool32 opened = (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+                ? CustomMoveEditorUi_InitForParty(sUiState.sourceSlot)
+                : CustomMoveEditorUi_InitForBox(sUiState.sourceBoxId, sUiState.sourceSlot);
+            if (opened)
+            {
+                sUiState.editingMoves = TRUE;
+                CustomMoveEditorUi_SetEmbeddedInStatus(TRUE);
+                CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+                PlaySE(SE_SELECT);
+                CustomMoveEditorUi_Publish();
+            }
+            else
+            {
+                PlaySE(SE_BOO);
+            }
         }
         return TRUE;
     }
@@ -1192,35 +1616,67 @@ static void SeedSandboxPartyIfEmpty(void)
         { SPECIES_INCINEROAR, 50, 2, NATURE_CAREFUL, ITEM_SITRUS_BERRY, TYPE_GRASS, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_PARTING_SHOT, MOVE_PROTECT } },
         { SPECIES_OGERPON_WELLSPRING, 50, 0, NATURE_ADAMANT, ITEM_WELLSPRING_MASK, TYPE_WATER, { MOVE_IVY_CUDGEL, MOVE_HORN_LEECH, MOVE_FOLLOW_ME, MOVE_SPIKY_SHIELD } },
     };
+    static const enum Item sSeedItems[] = {
+        ITEM_CLEAR_AMULET,
+        ITEM_FOCUS_SASH,
+        ITEM_SITRUS_BERRY,
+        ITEM_WELLSPRING_MASK,
+        ITEM_ASSAULT_VEST,
+        ITEM_CHOICE_SCARF,
+        ITEM_CHOICE_BAND,
+        ITEM_CHOICE_SPECS,
+        ITEM_LIFE_ORB,
+        ITEM_LEFTOVERS,
+        ITEM_ROCKY_HELMET,
+        ITEM_COVERT_CLOAK,
+        ITEM_LUM_BERRY,
+        ITEM_BOOSTER_ENERGY,
+    };
     u32 i;
+    bool32 hasEditableParty = FALSE;
 
-    // Leave existing party intact when at least one editable Pokemon is already present.
+    // Preserve existing player party whenever at least one editable Pokemon is present.
     for (i = 0; i < PARTY_SIZE; i++)
     {
         if (IsEditablePartySlot((u8)i))
-            return;
+        {
+            hasEditableParty = TRUE;
+            break;
+        }
     }
 
     // Populate 3 representative competitive Pokemon (genderless, dual-gender, forced-Tera).
-    for (i = 0; i < ARRAY_COUNT(sSeedParty); i++)
+    if (!hasEditableParty)
     {
-        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
-        u8 abNum = sSeedParty[i].abilityNum;
-        u8 tera = (u8)sSeedParty[i].teraType;
-        u8 nat = sSeedParty[i].nature;
-        u32 m;
+        for (i = 0; i < ARRAY_COUNT(sSeedParty); i++)
+        {
+            struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+            u8 abNum = sSeedParty[i].abilityNum;
+            u8 tera = (u8)sSeedParty[i].teraType;
+            u8 nat = sSeedParty[i].nature;
+            u32 m;
 
-        CreateMonWithIVs(mon, sSeedParty[i].species, sSeedParty[i].level, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
-        SetMonData(mon, MON_DATA_ABILITY_NUM, &abNum);
-        SetMonData(mon, MON_DATA_HIDDEN_NATURE, &nat);
-        SetMonData(mon, MON_DATA_HELD_ITEM, &sSeedParty[i].item);
-        if (CustomStateEditor_CanEditTeraType(sSeedParty[i].species))
-            SetMonData(mon, MON_DATA_TERA_TYPE, &tera);
-        for (m = 0; m < MAX_MON_MOVES; m++)
-            SetMonMoveSlot(mon, sSeedParty[i].moves[m], m);
-        CalculateMonStats(mon);
+            CreateMonWithIVs(mon, sSeedParty[i].species, sSeedParty[i].level, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+            SetMonData(mon, MON_DATA_ABILITY_NUM, &abNum);
+            SetMonData(mon, MON_DATA_HIDDEN_NATURE, &nat);
+            SetMonData(mon, MON_DATA_HELD_ITEM, &sSeedParty[i].item);
+            if (CustomStateEditor_CanEditTeraType(sSeedParty[i].species))
+                SetMonData(mon, MON_DATA_TERA_TYPE, &tera);
+            for (m = 0; m < MAX_MON_MOVES; m++)
+                SetMonMoveSlot(mon, sSeedParty[i].moves[m], m);
+            CalculateMonStats(mon);
+        }
+        CalculatePlayerPartyCount();
     }
-    CalculatePlayerPartyCount();
+
+    // Seed core competitive items in infinite-owned mode only when no held items are unlocked yet.
+    if (CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON
+     && !CustomOwnedItems_HasAnyInPocket(POCKET_ITEMS)
+     && !CustomOwnedItems_HasAnyInPocket(POCKET_BERRIES))
+    {
+        for (i = 0; i < ARRAY_COUNT(sSeedItems); i++)
+            CustomOwnedItems_GrantItem(sSeedItems[i]);
+    }
 }
 
 static void Task_CustomStateEditorUi(u8 taskId)
@@ -1292,7 +1748,10 @@ void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys) { (void)vkeys; }
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
 void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt) { (void)outPkt; }
 void CustomStateEditorUi_Publish(void) {}
+void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded) { (void)embedded; }
+bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
+bool32 CustomStateEditorUi_IsItemPickerActive(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
