@@ -465,4 +465,6 @@
 #define B_POOL_RULE_MEGA_STONE_CLAUSE       FALSE    // Pick only 1 Pokémon with a Mega Stone.
 #define B_POOL_RULE_Z_CRYSTAL_CLAUSE        FALSE    // Pick only 1 Pokémon with a Z-Crystal.
 
+#include "custom/battle_overrides.h"
+
 #endif // GUARD_CONFIG_BATTLE_H

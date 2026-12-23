@@ -87,4 +87,6 @@
 #define SKIP_ALL_GAPS                    3              // Skips all gaps in the Pokédex.
 #define P_SKIP_POKEDEX_GAPS              DONT_SKIP_GAPS // Pokémon SV skip large gaps in the Pokédex.
 
+#include "custom/pokemon_overrides.h"
+
 #endif // GUARD_CONFIG_POKEMON_H

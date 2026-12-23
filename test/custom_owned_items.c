@@ -56,7 +56,7 @@ TEST("CustomOwnedItems mapping covers all non-Key non-Mail Emerald items without
         }
     }
 
-    EXPECT_EQ(keyItemCount, 73);
+    EXPECT_EQ(keyItemCount, 74);
     EXPECT_EQ(mailItemCount, 12);
     EXPECT_EQ(eligibleCount, ITEMS_COUNT - 1 - keyItemCount - mailItemCount);
 

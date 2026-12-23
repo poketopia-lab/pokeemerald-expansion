@@ -1,4 +1,5 @@
 #include "global.h"
+#include "config/overworld.h"
 #include "malloc.h"
 #include "bg.h"
 #include "data.h"
@@ -6621,6 +6622,10 @@ struct
 
 static void GetRestrictedReleaseMoves(u16 *moves)
 {
+#if CUSTOM_FIELD_MOVE_MODERNIZATION
+    *moves = MOVES_COUNT;
+    return;
+#else
     s32 i;
 
     for (i = 0; i < ARRAY_COUNT(sRestrictedReleaseMoves); i++)
@@ -6634,6 +6639,7 @@ static void GetRestrictedReleaseMoves(u16 *moves)
         }
     }
     *moves = MOVES_COUNT;
+#endif
 }
 
 static void InitCanReleaseMonVars(void)
