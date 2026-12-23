@@ -1008,8 +1008,12 @@ void CustomTeamPreview_ScriptLaunchDemo6v4(struct ScriptContext *ctx)
     rules.maxPartySize = PARTY_SIZE;
     rules.normalizeLevel = 50;
 
+    u8 teamId = CustomBattleTeams_GetLastViewedTeam();
+
     SeedDemoTeam0AndOpponents(opponents);
-    if (!CustomTeamPreview_InitFromBattleTeam(0, &rules, opponents, PARTY_SIZE, 4, &result))
+    if (CustomBattleTeams_GetRegisteredCount(teamId) < 4)
+        teamId = 0;
+    if (!CustomTeamPreview_InitFromBattleTeam(teamId, &rules, opponents, PARTY_SIZE, 4, &result))
     {
         gSpecialVar_Result = FALSE;
         gSpecialVar_0x8004 = 0;
@@ -1040,8 +1044,12 @@ void CustomTeamPreview_ScriptLaunchBattle6v4(struct ScriptContext *ctx)
     rules.maxPartySize = PARTY_SIZE;
     rules.normalizeLevel = 50;
 
+    u8 teamId = CustomBattleTeams_GetLastViewedTeam();
+
     SeedDemoTeam0AndOpponents(opponents);
-    if (!CustomTeamPreview_InitFromBattleTeam(0, &rules, opponents, PARTY_SIZE, 4, &result))
+    if (CustomBattleTeams_GetRegisteredCount(teamId) < 4)
+        teamId = 0;
+    if (!CustomTeamPreview_InitFromBattleTeam(teamId, &rules, opponents, PARTY_SIZE, 4, &result))
     {
         gSpecialVar_Result = 0;
         return;

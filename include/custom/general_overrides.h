@@ -25,4 +25,12 @@
 #define CUSTOM_OPTION_MENU TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Battle Team Preset Editor (HPT2) accessible from the
+ * Start Menu on Poketopia-extended mGBA and via Debug Scripts.
+ */
+#ifndef CUSTOM_TEAM_EDITOR
+#define CUSTOM_TEAM_EDITOR TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

@@ -10,22 +10,14 @@
 #if CUSTOM_MGBA_EXT
 
 static EWRAM_DATA struct CustomMgbaExtPacket sCustomMgbaExtPacket = {0};
+static EWRAM_DATA struct CustomMgbaTeamEditorPacket sCustomMgbaEditorPacket = {0};
 
-/* UTF-8 title byte array (stored raw to avoid preproc charmap translation). */
+/* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
-    /* "ポケトピア対戦施設  選出画面（6→4）" in UTF-8 */
+    /* "ポケトピア対戦施設  選出画面" in UTF-8 (counts are shown dynamically in column headers) */
     0xE3, 0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0x88, 0xE3, 0x83, 0x94, 0xE3, 0x82, 0xA2,
     0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE6, 0x96, 0xBD, 0xE8, 0xA8, 0xAD, 0x20, 0x20,
-    0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2,
-    0xEF, 0xBC, 0x88, 0x36, 0xE2, 0x86, 0x92, 0x34, 0xEF, 0xBC, 0x89, 0x00
-};
-
-static const u8 sTitleSinglesUtf8[] = {
-    /* "ポケトピア対戦施設  選出画面（6→3）" in UTF-8 */
-    0xE3, 0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0x88, 0xE3, 0x83, 0x94, 0xE3, 0x82, 0xA2,
-    0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE6, 0x96, 0xBD, 0xE8, 0xA8, 0xAD, 0x20, 0x20,
-    0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2,
-    0xEF, 0xBC, 0x88, 0x36, 0xE2, 0x86, 0x92, 0x33, 0xEF, 0xBC, 0x89, 0x00
+    0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2, 0x00
 };
 
 static bool32 IsArceusSpecies(enum Species species)
@@ -142,7 +134,7 @@ void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerPar
 
     resolvedTitle = titleUtf8;
     if (resolvedTitle == NULL)
-        resolvedTitle = (pickCount == 3) ? sTitleSinglesUtf8 : sPocTitleUtf8;
+        resolvedTitle = sPocTitleUtf8;
 
     sCustomMgbaExtPacket.magic = CUSTOM_MGBA_EXT_PKT_MAGIC;
     sCustomMgbaExtPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
@@ -391,6 +383,30 @@ const struct CustomMgbaExtPacket *CustomMgbaExt_GetLastPacket(void)
 {
     // Returns pointer to static EWRAM buffer populated by PublishTeamPreviewDemo / HideOverlay.
     return &sCustomMgbaExtPacket;
+}
+
+void CustomMgbaExt_PublishTeamEditor(const struct CustomMgbaTeamEditorPacket *pkt)
+{
+    u32 nextSeq;
+
+    if (pkt == NULL)
+        return;
+
+    nextSeq = sCustomMgbaEditorPacket.sequence + 1u;
+    sCustomMgbaEditorPacket = *pkt;
+    sCustomMgbaEditorPacket.magic = CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC;
+    sCustomMgbaEditorPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaEditorPacket.screenId = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
+    sCustomMgbaEditorPacket.sequence = nextSeq;
+
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaEditorPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
+}
+
+const struct CustomMgbaTeamEditorPacket *CustomMgbaExt_GetLastEditorPacket(void)
+{
+    return &sCustomMgbaEditorPacket;
 }
 
 #endif // CUSTOM_MGBA_EXT

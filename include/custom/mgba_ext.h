@@ -20,10 +20,15 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_PROBE_MAGIC       0x5054u /* 'P','T' written by ROM */
 #define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
 #define CUSTOM_MGBA_EXT_PKT_MAGIC         0x31545048u /* "HPT1" */
+#define CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC  0x32545048u /* "HPT2" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
 #define CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4   0x0001u
+#define CUSTOM_MGBA_CMD_TEAM_EDITOR_V1    0x0002u
+
+#define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
+#define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 
 /* Virtual button bitmasks exposed at REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808). */
 #define CUSTOM_MGBA_VKEY_X                (1u << 0)
@@ -81,6 +86,69 @@ struct CustomMgbaExtPacket
 
 STATIC_ASSERT(sizeof(struct CustomMgbaPreviewMon) == 32, CustomMgbaPreviewMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaExtPacket) == 464, CustomMgbaExtPacketAbiSize);
+
+enum CustomMgbaEditorPane
+{
+    CUSTOM_MGBA_EDITOR_PANE_TEAM = 0,
+    CUSTOM_MGBA_EDITOR_PANE_BOX = 1,
+    CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER = 2,
+};
+
+struct CustomMgbaEditorTeamSlot
+{
+    u16 species;
+    u16 effectiveItem;
+    u16 overrideItem;
+    u8 level;
+    u8 boxId;
+    u8 boxPos;
+    u8 teraType;
+    u8 type1;
+    u8 type2;
+};
+
+struct CustomMgbaEditorBoxCell
+{
+    u16 species;
+    u16 heldItem;
+    u8 teamMask;
+    u8 flags; /* bit 0 = isEgg, bit 1 = registered in activeTeam */
+    u16 reserved; /* explicit 8-byte stride matching ARM7TDMI struct alignment */
+};
+
+struct CustomMgbaTeamEditorPacket
+{
+    u32 magic;            /* CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC ("HPT2") */
+    u16 version;          /* CUSTOM_MGBA_EXT_ABI_VERSION */
+    u16 screenId;         /* CUSTOM_MGBA_CMD_TEAM_EDITOR_V1 */
+    u32 sequence;         /* Monotonic update counter */
+    u8 activeTeam;        /* 0..5 */
+    u8 pane;              /* enum CustomMgbaEditorPane */
+    u8 teamCursor;        /* 0..5 */
+    u8 boxId;             /* 0..TOTAL_BOXES_COUNT-1 */
+    u8 boxCursor;         /* 0..29 */
+    u8 swapSourceSlot;    /* 0xFF = none, 0..5 = grabbed slot */
+    u8 ruleCode;          /* 0=OK, 1=dupItem, 2=dupSpecies, 3=egg, 4=incomplete */
+    u8 ruleSlotA;         /* 0xFF = none, 0..5 */
+    u8 ruleSlotB;         /* 0xFF = none, 0..5 */
+    u8 boxOccupiedCount;  /* 0..30 */
+    u8 teamCounts[6];     /* member count [0..6] per team */
+    u16 itemTotalCount;   /* 1 (clear) + eligible owned held items */
+    u16 itemCursor;       /* absolute index in [0, itemTotalCount) */
+    u16 itemScrollOffset; /* first visible index */
+    u8 itemVisibleCount;  /* entries populated in visibleItems[] (0..10) */
+    u8 boxCount;          /* TOTAL_BOXES_COUNT (14) */
+    u16 visibleItems[CUSTOM_MGBA_EDITOR_ITEM_VISIBLE];
+    u8 boxNameUtf8[16];
+    u8 statusUtf8[48];
+    struct CustomMgbaEditorTeamSlot teamSlots[6];
+    struct CustomMgbaEditorBoxCell boxCells[CUSTOM_MGBA_EDITOR_BOX_SLOTS];
+    struct CustomMgbaPreviewMon focusedMon;
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaEditorTeamSlot) == 12, CustomMgbaEditorTeamSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaEditorBoxCell) == 8, CustomMgbaEditorBoxCellAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaTeamEditorPacket) == 464, CustomMgbaTeamEditorPacketAbiSize);
 
 #if CUSTOM_MGBA_EXT
 
@@ -153,6 +221,19 @@ void CustomMgbaExt_HideOverlay(void);
  *   Non-NULL pointer to static EWRAM packet buffer (valid for inspection and unit tests).
  */
 const struct CustomMgbaExtPacket *CustomMgbaExt_GetLastPacket(void);
+
+/*
+ * Copies a populated HPT2 Battle Team Editor packet into the static EWRAM
+ * transfer buffer, increments its monotonic sequence, and notifies the host.
+ * No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishTeamEditor(const struct CustomMgbaTeamEditorPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT2 Team Editor
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaTeamEditorPacket *CustomMgbaExt_GetLastEditorPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
