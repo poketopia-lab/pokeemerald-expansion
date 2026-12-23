@@ -199,4 +199,10 @@
 #undef FLAG_ITEM_MOSSDEEP_STEVENS_HOUSE_HM08
 #define FLAG_ITEM_MOSSDEEP_STEVENS_HOUSE_HM08 0
 
+// System flag alias for WE_FLAG_NO_ENCOUNTER (step-only wild encounter toggle)
+#ifndef FLAG_UNUSED_0x8E5
+#error "FLAG_UNUSED_0x8E5 was renamed or removed upstream"
+#endif
+#define FLAG_NO_ENCOUNTER FLAG_UNUSED_0x8E5
+
 #endif // GUARD_CUSTOM_FLAG_OVERRIDES_H

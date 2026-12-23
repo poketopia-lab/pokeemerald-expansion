@@ -11,4 +11,12 @@
 #undef B_CATCH_SWAP_CHECK_HMS
 #define B_CATCH_SWAP_CHECK_HMS FALSE
 
+/*
+ * Enable automatic party healing after victorious standard trainer battles
+ * (runtime toggleable via CustomSaveData.customFlags bit 1).
+ */
+#ifndef CUSTOM_TRAINER_BATTLE_AFTERCARE
+#define CUSTOM_TRAINER_BATTLE_AFTERCARE TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H

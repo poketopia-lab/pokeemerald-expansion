@@ -893,7 +893,7 @@ static void Task_DisplayMainMenu(u8 taskId)
             break;
         }
         gTasks[taskId].func = Task_HighlightSelectedMainMenuItem;
-#if CUSTOM_MGBA_EXT
+#if CUSTOM_MGBA_EXT && CUSTOM_MGBA_EXT_MAIN_MENU_DEMO
         CustomMgbaExt_PublishTeamPreviewDemo(0, 0, CUSTOM_MGBA_TAB_MOVES);
 #endif
     }
@@ -911,6 +911,9 @@ static bool8 HandleMainMenuInput(u8 taskId)
 
     if (JOY_NEW(A_BUTTON))
     {
+#if CUSTOM_MGBA_EXT && CUSTOM_MGBA_EXT_MAIN_MENU_DEMO
+        CustomMgbaExt_HideOverlay();
+#endif
         PlaySE(SE_SELECT);
         IsWirelessAdapterConnected();   // why bother calling this here? debug? Task_HandleMainMenuAPressed will check too
         BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 0x10, RGB_BLACK);
@@ -918,6 +921,9 @@ static bool8 HandleMainMenuInput(u8 taskId)
     }
     else if (JOY_NEW(B_BUTTON))
     {
+#if CUSTOM_MGBA_EXT && CUSTOM_MGBA_EXT_MAIN_MENU_DEMO
+        CustomMgbaExt_HideOverlay();
+#endif
         PlaySE(SE_SELECT);
         BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 0x10, RGB_WHITEALPHA);
         SetGpuReg(REG_OFFSET_WIN0H, WIN_RANGE(0, DISPLAY_WIDTH));

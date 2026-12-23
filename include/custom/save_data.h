@@ -34,8 +34,9 @@
 #define CUSTOM_SAVE_OWNED_ITEM_BYTES    112u
 #define CUSTOM_SAVE_OWNED_ITEM_COUNT    (CUSTOM_SAVE_OWNED_ITEM_BYTES * 8u)
 
-/* Reserved bit index inside customFlags[] storing enum CustomOwnedItemsMode. */
-#define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE 0u
+/* Reserved bit indices inside customFlags[]. */
+#define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE       0u
+#define CUSTOM_SAVE_FLAG_TRAINER_AFTERCARE_OFF  1u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
