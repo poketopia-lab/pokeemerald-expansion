@@ -1,5 +1,6 @@
 #include "global.h"
 #include "event_data.h"
+#include "item.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "constants/abilities.h"
@@ -10,6 +11,7 @@
 #include "constants/species.h"
 #include "custom/battle_teams.h"
 #include "custom/mgba_ext.h"
+#include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -399,6 +401,87 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     gSpecialVar_Result = TRUE;
     CustomStateEditorUi_ScriptLaunch(NULL);
     EXPECT_EQ(gSpecialVar_Result, FALSE);
+}
+
+TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filter, and ON/OFF ownership modes")
+{
+    struct CustomMgbaStatusEditorPacket pkt;
+    struct Pokemon *koraidon;
+
+    ClearBag();
+    ResetStatusUiTestState();
+    koraidon = &gParties[B_TRAINER_PLAYER][0];
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+    CustomOwnedItems_GrantItem(ITEM_CLEAR_AMULET);
+    CustomOwnedItems_GrantItem(ITEM_LIFE_ORB);
+    CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_POTION);
+
+    /* 1. Open Held Item Picker directly from Tab 0 via [ZL] shortcut */
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemPickerActive, 1);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
+    EXPECT_EQ(pkt.itemTotalCount, 5); /* ITEM_NONE + 4 granted */
+    EXPECT_EQ(pkt.visibleItems[0], ITEM_NONE);
+
+    /* Cycle category ALL -> BATTLE -> BERRIES, pick Sitrus Berry, verify equip without bag mutation */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BATTLE);
+    EXPECT_EQ(pkt.itemTotalCount, 3); /* ITEM_NONE + Clear Amulet + Life Orb */
+
+    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BERRIES);
+    EXPECT_EQ(pkt.itemTotalCount, 2); /* ITEM_NONE + Sitrus Berry */
+    EXPECT_EQ(pkt.visibleItems[1], ITEM_SITRUS_BERRY);
+
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), FALSE);
+    EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_SITRUS_BERRY);
+    EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_CLEAR_AMULET), 0); /* Managed mode never duplicates into physical bag */
+    EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_SITRUS_BERRY), 0);
+
+    /* 2. Switch to Tab 2 Row 4 (Held Item): [X] quick-removes held item cleanly */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE); /* Tab 1 */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE); /* Tab 2 */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_UP, 0), TRUE);  /* Wrap row 0 -> row 4 (HELD_ITEM) */
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.cursorRow, CUSTOM_STATUS_ROW_HELD_ITEM);
+
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
+    EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_SITRUS_BERRY), 0); /* Still never duplicated into physical bag */
+
+    /* 3. Switch to Vanilla mode OFF: picker reads SaveBlock1.bag and swaps safely */
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_OFF);
+    /* Empty bag + no held item rejects opening picker cleanly */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), FALSE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE);
+
+    /* Add Choice Scarf to bag -> open picker from Row 4 via A -> equip consumes 1 copy from bag */
+    EXPECT_EQ(AddBagItem(ITEM_CHOICE_SCARF, 1), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemTotalCount, 2);
+    EXPECT_EQ(pkt.visibleItems[1], ITEM_CHOICE_SCARF);
+
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_CHOICE_SCARF);
+    EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), FALSE);
+
+    /* Removing in vanilla mode returns Choice Scarf back to SaveBlock1.bag */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
+    EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), TRUE);
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

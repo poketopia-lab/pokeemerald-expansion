@@ -100,6 +100,38 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt);
 void CustomMoveEditorUi_Publish(void);
 
 /*
+ * Marks whether this HPT4 session was launched embedded inside HPT3 via [ZR].
+ * When embedded, [ZL] flips cleanly back to the parent HPT3 session without
+ * recursive nesting or emitting an intermediate HIDE doorbell.
+ *
+ * Params:
+ *   embedded - TRUE when owned by parent HPT3; FALSE when standalone or under HPT2.
+ */
+void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded);
+
+/*
+ * Retrieves the currently targeted container and slot so a parent HPT3 session
+ * can stay synchronized if the player cycled Pokemon via [ZR] inside HPT4.
+ *
+ * Params:
+ *   outSourceKind - Optional output receiving enum CustomMgbaStatusSourceKind.
+ *   outBoxId      - Optional output receiving box index (or 0xFF for Party).
+ *   outSlot       - Optional output receiving Party [0..5] or Box [0..29] slot.
+ * Returns:
+ *   TRUE if a valid target was populated; FALSE otherwise.
+ */
+bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot);
+
+/*
+ * Reports whether an embedded HPT3 Status Editor sub-screen (launched via [ZL]
+ * from a top-level HPT4 session) is currently active.
+ *
+ * Returns:
+ *   TRUE while HPT3 is active inside HPT4; FALSE otherwise.
+ */
+bool32 CustomMoveEditorUi_IsEditingStatus(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Move Editor HD):
  * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
  * On Poketopia-extended mGBA, seeds a representative sample party (including

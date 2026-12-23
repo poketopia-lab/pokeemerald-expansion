@@ -107,6 +107,21 @@ static const u8 sMsgMovesUpdated[] = {
     0xE6, 0x8A, 0x80, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6,
     0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00
 };
+/* 分類: すべて (18 B) */
+static const u8 sMsgCatAll[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xB9, 0xE3, 0x81, 0xA6, 0x00 };
+/* 分類: 対戦道具 (21 B) */
+static const u8 sMsgCatBattle[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE9, 0x81, 0x93, 0xE5, 0x85, 0xB7, 0x00 };
+/* 分類: きのみ (18 B) */
+static const u8 sMsgCatBerries[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x8D, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0x00 };
+
+static const u8 *const sItemCatMessages[CUSTOM_MGBA_ITEM_CAT_COUNT] =
+{
+    [CUSTOM_MGBA_ITEM_CAT_ALL]     = sMsgCatAll,
+    [CUSTOM_MGBA_ITEM_CAT_BATTLE]  = sMsgCatBattle,
+    [CUSTOM_MGBA_ITEM_CAT_BERRIES] = sMsgCatBerries,
+};
+
+STATIC_ASSERT((u32)CUSTOM_MGBA_ITEM_CAT_COUNT == (u32)CUSTOM_HELD_ITEM_CAT_COUNT, TeamEditorItemCatMatch);
 
 struct CustomTeamEditorState
 {
@@ -116,6 +131,7 @@ struct CustomTeamEditorState
     u8 boxId;
     u8 boxCursor;
     u8 swapSourceSlot;
+    u8 itemCategory;
     u16 prevVkeys;
     u16 itemCount;
     u16 itemCursor;
@@ -192,22 +208,8 @@ static void DecodeGbaBoxNameToAscii(const u8 *gbaStr, u8 *outAscii, u32 maxBytes
 
 static bool32 IsEligibleHeldOverrideCandidate(enum Item item)
 {
-    enum Pocket pocket;
-
-    if (item == ITEM_NONE || item >= ITEMS_COUNT)
-        return FALSE;
-    if (GetItemImportance(item) != 0 || ItemIsMail(item))
-        return FALSE;
-
-    // Limit picker to held/battle items and berries so TMs and Poke Balls do not clutter selection.
-    pocket = GetItemPocket(item);
-    if (pocket != POCKET_ITEMS && pocket != POCKET_BERRIES)
-        return FALSE;
-
-    if (CustomOwnedItems_IsManagedItem(item))
-        return CustomOwnedItems_HasItem(item);
-
-    return CheckBagHasItem(item, 1);
+    // Delegate to the shared owned-items held-item category predicate used by HPT2 and HPT3.
+    return CustomOwnedItems_IsHeldItemCandidate(item, (enum CustomHeldItemCategory)sEditorState.itemCategory);
 }
 
 static void RebuildItemCandidates(enum Item currentOverride)
@@ -464,6 +466,7 @@ void CustomTeamEditor_BuildPacket(struct CustomMgbaTeamEditorPacket *outPkt)
     if (sEditorState.pane == CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER)
     {
         u8 vis = 0;
+        outPkt->itemCategory = sEditorState.itemCategory;
         outPkt->itemTotalCount = sEditorState.itemCount;
         outPkt->itemCursor = sEditorState.itemCursor;
         outPkt->itemScrollOffset = sEditorState.itemScrollOffset;
@@ -669,6 +672,7 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
             CustomTeamEditor_Publish();
             return TRUE;
         }
+        sEditorState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
         RebuildItemCandidates(slot.heldItemOverride);
         if (sEditorState.itemCount <= 1 && slot.heldItemOverride == ITEM_NONE)
         {
@@ -842,12 +846,39 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     return TRUE;
 }
 
-static bool32 HandleItemPickerInput(u16 newKeys)
+static bool32 HandleItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
 {
     if (newKeys & B_BUTTON)
     {
         sEditorState.pane = CUSTOM_MGBA_EDITOR_PANE_TEAM;
         SetStatusMessage(NULL);
+        PlaySE(SE_SELECT);
+        CustomTeamEditor_Publish();
+        return TRUE;
+    }
+
+    // [X] or START cycles the shared item category filter (All -> Battle -> Berries).
+    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    {
+        struct CustomBattleTeamSlot slot;
+        enum Item curOverride = ITEM_NONE;
+
+        if (CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
+            curOverride = slot.heldItemOverride;
+        sEditorState.itemCategory = (u8)((sEditorState.itemCategory + 1u) % CUSTOM_MGBA_ITEM_CAT_COUNT);
+        RebuildItemCandidates(curOverride);
+        SetStatusMessage(sItemCatMessages[sEditorState.itemCategory]);
+        PlaySE(SE_SELECT);
+        CustomTeamEditor_Publish();
+        return TRUE;
+    }
+
+    // SELECT resets category to All and jumps directly to index 0 (Clear Override).
+    if (newKeys & SELECT_BUTTON)
+    {
+        sEditorState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
+        RebuildItemCandidates(ITEM_NONE);
+        SetStatusMessage(sMsgCatAll);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -993,7 +1024,7 @@ bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
     case CUSTOM_MGBA_EDITOR_PANE_BOX:
         return HandleBoxPaneInput(newKeys, newlyPressedVkeys, vkeys);
     case CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER:
-        return HandleItemPickerInput(newKeys);
+        return HandleItemPickerInput(newKeys, newlyPressedVkeys);
     case CUSTOM_MGBA_EDITOR_PANE_TEAM:
     default:
         return HandleTeamPaneInput(newKeys, newlyPressedVkeys, vkeys);
@@ -1013,7 +1044,8 @@ static void Task_CustomTeamEditor(u8 taskId)
         return;
     }
 
-    inputKeys = (sEditorState.editingStatus || sEditorState.editingMoves)
+    inputKeys = (sEditorState.editingStatus || sEditorState.editingMoves
+              || sEditorState.pane == CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER)
         ? (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY))
         : gMain.newKeys;
 

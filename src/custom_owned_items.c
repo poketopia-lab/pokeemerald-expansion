@@ -1,5 +1,6 @@
 #include "global.h"
 #include "custom/owned_items.h"
+#include "constants/hold_effects.h"
 #include "item.h"
 #include "mail.h"
 #include "pokemon.h"
@@ -227,6 +228,44 @@ bool32 CustomOwnedItems_ShouldRestoreBerries(void)
 {
     // Berries are restored after battle and on wild capture iff infinite mode is ON.
     return CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON;
+}
+
+bool32 CustomOwnedItems_IsHeldItemCandidate(enum Item item, enum CustomHeldItemCategory category)
+{
+    enum Pocket pocket;
+
+    // Reject empty/out-of-range IDs, Key/important items, and Mail.
+    if (item == ITEM_NONE || item >= ITEMS_COUNT)
+        return FALSE;
+    if (GetItemImportance(item) != 0 || ItemIsMail(item))
+        return FALSE;
+
+    // Limit held-item pickers to Items and Berries pockets so TMs and Poke Balls never clutter selection.
+    pocket = GetItemPocket(item);
+    if (pocket != POCKET_ITEMS && pocket != POCKET_BERRIES)
+        return FALSE;
+
+    // Apply requested category filter (Battle covers all non-berry hold-effect items plus Rusted Sword/Shield).
+    if (category == CUSTOM_HELD_ITEM_CAT_BATTLE)
+    {
+        if (pocket != POCKET_ITEMS)
+            return FALSE;
+        if (GetItemHoldEffect(item) == HOLD_EFFECT_NONE
+         && item != ITEM_RUSTED_SWORD
+         && item != ITEM_RUSTED_SHIELD)
+            return FALSE;
+    }
+    else if (category == CUSTOM_HELD_ITEM_CAT_BERRIES)
+    {
+        if (pocket != POCKET_BERRIES)
+            return FALSE;
+    }
+
+    // Check active ownership source (infinite 1-bit pool when ON, vanilla SaveBlock1.bag when OFF).
+    if (CustomOwnedItems_IsManagedItem(item))
+        return CustomOwnedItems_HasItem(item);
+
+    return CheckBagHasItem(item, 1);
 }
 
 void CustomOwnedItems_OnClearBag(void)

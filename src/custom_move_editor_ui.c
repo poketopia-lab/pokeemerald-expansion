@@ -16,8 +16,10 @@
 #include "custom/mgba_ext.h"
 #include "custom/move_editor.h"
 #include "custom/move_editor_ui.h"
+#include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
+#include "custom/state_editor_ui.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
 
@@ -52,11 +54,51 @@ static const u8 sMsgErrNoCandidates[] = { 0xE8, 0xA9, 0xB2, 0xE5, 0xBD, 0x93, 0x
 static const u8 sMsgSwitchedMon[] = { 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE5, 0xAF, 0xBE, 0xE8, 0xB1, 0xA1, 0xE3, 0x82, 0x92, 0xE5, 0x88, 0x87, 0xE3, 0x82, 0x8A, 0xE6, 0x9B, 0xBF, 0xE3, 0x81, 0x88, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* 他に編集できる個体がいません (43 B) */
 static const u8 sMsgNoOtherMon[] = { 0xE4, 0xBB, 0x96, 0xE3, 0x81, 0xAB, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE5, 0x80, 0x8B, 0xE4, 0xBD, 0x93, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
+/* ステータス編集を反映しました (43 B) */
+static const u8 sMsgStatusSynced[] = { 0xE3, 0x82, 0xB9, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xBC, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xB9, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* 並替: 標準(ID順) (22 B) */
+static const u8 sMsgSortDefault[] = { 0xE4, 0xB8, 0xA6, 0xE6, 0x9B, 0xBF, 0x3A, 0x20, 0xE6, 0xA8, 0x99, 0xE6, 0xBA, 0x96, 0x28, 0x49, 0x44, 0xE9, 0xA0, 0x86, 0x29, 0x00 };
+/* 並替: 威力が高い順 (27 B) */
+static const u8 sMsgSortPower[] = { 0xE4, 0xB8, 0xA6, 0xE6, 0x9B, 0xBF, 0x3A, 0x20, 0xE5, 0xA8, 0x81, 0xE5, 0x8A, 0x9B, 0xE3, 0x81, 0x8C, 0xE9, 0xAB, 0x98, 0xE3, 0x81, 0x84, 0xE9, 0xA0, 0x86, 0x00 };
+/* 並替: タイプ順 (21 B) */
+static const u8 sMsgSortType[] = { 0xE4, 0xB8, 0xA6, 0xE6, 0x9B, 0xBF, 0x3A, 0x20, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE9, 0xA0, 0x86, 0x00 };
+/* 並替: 分類順 (18 B) */
+static const u8 sMsgSortCategory[] = { 0xE4, 0xB8, 0xA6, 0xE6, 0x9B, 0xBF, 0x3A, 0x20, 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE9, 0xA0, 0x86, 0x00 };
+/* 分類絞込: すべて (24 B) */
+static const u8 sMsgMoveCatAll[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xB9, 0xE3, 0x81, 0xA6, 0x00 };
+/* 分類絞込: 物理技 (24 B) */
+static const u8 sMsgMoveCatPhys[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE7, 0x89, 0xA9, 0xE7, 0x90, 0x86, 0xE6, 0x8A, 0x80, 0x00 };
+/* 分類絞込: 特殊技 (24 B) */
+static const u8 sMsgMoveCatSpec[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE7, 0x89, 0xB9, 0xE6, 0xAE, 0x8A, 0xE6, 0x8A, 0x80, 0x00 };
+/* 分類絞込: 変化技 (24 B) */
+static const u8 sMsgMoveCatStat[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE5, 0xA4, 0x89, 0xE5, 0x8C, 0x96, 0xE6, 0x8A, 0x80, 0x00 };
+/* タイプ一致(テラス含む)のみ表示 (45 B) */
+static const u8 sMsgStabOn[] = { 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE4, 0xB8, 0x80, 0xE8, 0x87, 0xB4, 0x28, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xA9, 0xE3, 0x82, 0xB9, 0xE5, 0x90, 0xAB, 0xE3, 0x82, 0x80, 0x29, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
+/* 全タイプの技を表示 (28 B) */
+static const u8 sMsgStabOff[] = { 0xE5, 0x85, 0xA8, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE3, 0x81, 0xAE, 0xE6, 0x8A, 0x80, 0xE3, 0x82, 0x92, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
+
+static const u8 *const sSortToastMessages[CUSTOM_MGBA_MOVE_SORT_COUNT] =
+{
+    [CUSTOM_MGBA_MOVE_SORT_DEFAULT]  = sMsgSortDefault,
+    [CUSTOM_MGBA_MOVE_SORT_POWER]    = sMsgSortPower,
+    [CUSTOM_MGBA_MOVE_SORT_TYPE]     = sMsgSortType,
+    [CUSTOM_MGBA_MOVE_SORT_CATEGORY] = sMsgSortCategory,
+};
+
+static const u8 *const sMoveCatToastMessages[CUSTOM_MGBA_MOVE_CAT_COUNT] =
+{
+    [CUSTOM_MGBA_MOVE_CAT_ALL]      = sMsgMoveCatAll,
+    [CUSTOM_MGBA_MOVE_CAT_PHYSICAL] = sMsgMoveCatPhys,
+    [CUSTOM_MGBA_MOVE_CAT_SPECIAL]  = sMsgMoveCatSpec,
+    [CUSTOM_MGBA_MOVE_CAT_STATUS]   = sMsgMoveCatStat,
+};
 
 struct CustomMoveEditorUiState
 {
     bool8 active;
     bool8 launchedFromScript;
+    bool8 embeddedInStatus;
+    bool8 editingStatus;
     u8 sourceKind;        /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;       /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
     u8 sourceSlot;        /* Party [0..5] or Box [0..29] */
@@ -64,8 +106,12 @@ struct CustomMoveEditorUiState
     u8 slotCursor;        /* 0..3 */
     u8 swapSourceSlot;    /* CUSTOM_MOVE_SWAP_NONE (0xFF) or 0..3 */
     u8 activeFilter;      /* enum CustomMoveFilter */
+    u8 sortMode;          /* enum CustomMgbaMoveSort */
+    u8 categoryFilter;    /* enum CustomMgbaMoveCatFilter */
+    u8 stabOnly;          /* 0 or 1 */
+    u8 hasForgetEntry;    /* 1 when candidate index 0 is MOVE_NONE forget action */
     u8 statusCode;        /* enum CustomMoveEditorResult */
-    u16 candidateCount;   /* Cached candidates matching activeFilter */
+    u16 candidateCount;   /* Cached rows including optional index-0 Forget entry */
     u16 allCandidateCount;/* Cached total learnable moves across all sources */
     u16 candidateCursor;  /* Absolute index in [0, candidateCount) */
     u16 candidateScroll;  /* First visible index in candidate list */
@@ -74,8 +120,8 @@ struct CustomMoveEditorUiState
 };
 
 static EWRAM_DATA struct CustomMoveEditorUiState sMoveUiState = {0};
-/* Kept in static EWRAM (4 KiB) to avoid large GBA stack frames when listing Smeargle/Mew pools. */
-static EWRAM_DATA struct CustomMoveCandidate sMoveCandidates[CUSTOM_MOVE_EDITOR_MAX_CANDIDATES];
+/* Kept in static EWRAM (~4 KiB) to avoid large GBA stack frames when listing Smeargle/Mew pools. */
+static EWRAM_DATA struct CustomMoveCandidate sMoveCandidates[CUSTOM_MOVE_EDITOR_MAX_CANDIDATES + 1u];
 
 static void SetStatusFeedback(enum CustomMoveEditorResult code, const u8 *utf8)
 {
@@ -258,42 +304,231 @@ static void NormalizeCandidateScroll(void)
     }
 }
 
+/*
+ * Compares two learnable move candidates according to `sortMode` for deterministic
+ * in-place ordering on GBA hardware.
+ *
+ * Params:
+ *   a        - Left candidate.
+ *   b        - Right candidate.
+ *   sortMode - Active enum CustomMgbaMoveSort.
+ * Returns:
+ *   Negative if `a` precedes `b`, positive if `b` precedes `a`, 0 if equal.
+ */
+static s32 CompareMoveCandidates(const struct CustomMoveCandidate *a,
+                                 const struct CustomMoveCandidate *b,
+                                 u8 sortMode)
+{
+    enum Move ma = (enum Move)a->move;
+    enum Move mb = (enum Move)b->move;
+
+    if (sortMode == CUSTOM_MGBA_MOVE_SORT_POWER)
+    {
+        u32 pa = GetMovePower(ma);
+        u32 pb = GetMovePower(mb);
+        u32 aa;
+        u32 ab;
+        u32 ca;
+        u32 cb;
+
+        if (pa != pb)
+            return (pa > pb) ? -1 : 1;
+        aa = GetMoveAccuracy(ma);
+        ab = GetMoveAccuracy(mb);
+        if (aa == 0)
+            aa = 101u;
+        if (ab == 0)
+            ab = 101u;
+        if (aa != ab)
+            return (aa > ab) ? -1 : 1;
+        ca = GetMoveCategory(ma);
+        cb = GetMoveCategory(mb);
+        if (ca != cb)
+            return (ca < cb) ? -1 : 1;
+    }
+    else if (sortMode == CUSTOM_MGBA_MOVE_SORT_TYPE)
+    {
+        u32 ta = GetMoveType(ma);
+        u32 tb = GetMoveType(mb);
+        u32 pa;
+        u32 pb;
+
+        if (ta != tb)
+            return (ta < tb) ? -1 : 1;
+        pa = GetMovePower(ma);
+        pb = GetMovePower(mb);
+        if (pa != pb)
+            return (pa > pb) ? -1 : 1;
+    }
+    else if (sortMode == CUSTOM_MGBA_MOVE_SORT_CATEGORY)
+    {
+        u32 ca = GetMoveCategory(ma);
+        u32 cb = GetMoveCategory(mb);
+        u32 pa;
+        u32 pb;
+
+        if (ca != cb)
+            return (ca < cb) ? -1 : 1;
+        pa = GetMovePower(ma);
+        pb = GetMovePower(mb);
+        if (pa != pb)
+            return (pa > pb) ? -1 : 1;
+    }
+
+    if (ma == mb)
+        return 0;
+    return (ma < mb) ? -1 : 1;
+}
+
+/*
+ * Non-recursive in-place Shell sort (Ciura gap sequence) so sorting ~850 Smeargle
+ * candidates stays well under 1 GBA frame with O(1) stack.
+ */
+static void SortMoveCandidates(struct CustomMoveCandidate *arr, u16 count, u8 sortMode)
+{
+    static const u16 sCiuraGaps[] = { 701, 301, 132, 57, 23, 10, 4, 1 };
+    u32 g;
+
+    // Default Move ID order is already emitted sorted by CustomMoveEditor_CollectCandidates.
+    if (count <= 1 || sortMode == CUSTOM_MGBA_MOVE_SORT_DEFAULT)
+        return;
+
+    for (g = 0; g < ARRAY_COUNT(sCiuraGaps); g++)
+    {
+        u16 gap = sCiuraGaps[g];
+        u16 i;
+
+        if (gap >= count)
+            continue;
+        for (i = gap; i < count; i++)
+        {
+            struct CustomMoveCandidate temp = arr[i];
+            u16 j = i;
+
+            while (j >= gap && CompareMoveCandidates(&temp, &arr[j - gap], sortMode) < 0)
+            {
+                arr[j] = arr[j - gap];
+                j = (u16)(j - gap);
+            }
+            arr[j] = temp;
+        }
+    }
+}
+
+/*
+ * Places the candidate cursor on the first learnable move (index 1 when row 0 is
+ * the virtual Forget action and at least one learnable move exists) while keeping
+ * row 0 visible at candidateScroll == 0 so double-tapping A never deletes a move.
+ */
+static void ResetCandidateCursorDefault(void)
+{
+    sMoveUiState.candidateScroll = 0;
+    if (sMoveUiState.hasForgetEntry && sMoveUiState.candidateCount > 1)
+        sMoveUiState.candidateCursor = 1;
+    else
+        sMoveUiState.candidateCursor = 0;
+    NormalizeCandidateScroll();
+}
+
 static void RebuildCandidateCache(bool32 resetCursor)
 {
     struct Pokemon mon;
+    enum Species species;
+    enum Type type1;
+    enum Type type2;
+    enum Type teraType;
     u8 filterMask;
-    u16 collected;
-
-    // Reset cursor/scroll on filter or species change.
-    if (resetCursor)
-    {
-        sMoveUiState.candidateCursor = 0;
-        sMoveUiState.candidateScroll = 0;
-    }
+    u16 rawCount;
+    u16 filteredCount = 0;
+    u16 i;
+    bool32 slotOccupied;
+    bool32 includeForget;
 
     // Clear cache cleanly if target mon cannot be loaded.
     if (!LoadActiveMon(&mon))
     {
         sMoveUiState.candidateCount = 0;
         sMoveUiState.allCandidateCount = 0;
+        sMoveUiState.hasForgetEntry = 0;
         sMoveUiState.candidateCursor = 0;
         sMoveUiState.candidateScroll = 0;
         return;
     }
 
-    // Collect candidates under active filter and total count across all sources via core API.
+    // Collect raw candidates under source filter into [1..rawCount], reserving index 0 for Forget.
     filterMask = CustomMoveEditor_GetFilterMask((enum CustomMoveFilter)sMoveUiState.activeFilter);
-    collected = CustomMoveEditor_CollectCandidates(&mon, filterMask, sMoveCandidates, CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
-    if (collected > CUSTOM_MOVE_EDITOR_MAX_CANDIDATES)
-        collected = CUSTOM_MOVE_EDITOR_MAX_CANDIDATES;
-    sMoveUiState.candidateCount = collected;
+    rawCount = CustomMoveEditor_CollectCandidates(&mon, filterMask, &sMoveCandidates[1], CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    if (rawCount > CUSTOM_MOVE_EDITOR_MAX_CANDIDATES)
+        rawCount = CUSTOM_MOVE_EDITOR_MAX_CANDIDATES;
 
     if (sMoveUiState.activeFilter == CUSTOM_MOVE_FILTER_ALL)
-        sMoveUiState.allCandidateCount = collected;
+        sMoveUiState.allCandidateCount = rawCount;
     else
         sMoveUiState.allCandidateCount = CustomMoveEditor_CollectCandidates(&mon, CUSTOM_MOVE_SRC_ALL, NULL, 0);
 
-    NormalizeCandidateScroll();
+    // Filter in-place by active damage category and STAB (species types + Tera type).
+    species = GetMonData(&mon, MON_DATA_SPECIES);
+    type1 = gSpeciesInfo[species].types[0];
+    type2 = gSpeciesInfo[species].types[1];
+    teraType = (enum Type)GetMonData(&mon, MON_DATA_TERA_TYPE);
+
+    for (i = 0; i < rawCount; i++)
+    {
+        struct CustomMoveCandidate cand = sMoveCandidates[1u + i];
+        enum Move mv = (enum Move)cand.move;
+
+        if (sMoveUiState.categoryFilter == CUSTOM_MGBA_MOVE_CAT_PHYSICAL
+         && GetMoveCategory(mv) != DAMAGE_CATEGORY_PHYSICAL)
+            continue;
+        if (sMoveUiState.categoryFilter == CUSTOM_MGBA_MOVE_CAT_SPECIAL
+         && GetMoveCategory(mv) != DAMAGE_CATEGORY_SPECIAL)
+            continue;
+        if (sMoveUiState.categoryFilter == CUSTOM_MGBA_MOVE_CAT_STATUS
+         && GetMoveCategory(mv) != DAMAGE_CATEGORY_STATUS)
+            continue;
+
+        if (sMoveUiState.stabOnly)
+        {
+            enum Type mvType = GetMoveType(mv);
+            if (mvType != type1 && mvType != type2 && mvType != teraType)
+                continue;
+        }
+
+        sMoveCandidates[1u + filteredCount] = cand;
+        filteredCount++;
+    }
+
+    // Sort filtered learnable moves in-place before deciding whether to pin Forget at index 0.
+    SortMoveCandidates(&sMoveCandidates[1], filteredCount, sMoveUiState.sortMode);
+
+    // Pin virtual "Forget move" action at index 0 whenever focused slot is occupied and list is usable.
+    slotOccupied = (GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor) != MOVE_NONE);
+    includeForget = slotOccupied
+        && (filteredCount > 0
+            || (sMoveUiState.activeFilter == CUSTOM_MOVE_FILTER_ALL
+             && sMoveUiState.categoryFilter == CUSTOM_MGBA_MOVE_CAT_ALL
+             && !sMoveUiState.stabOnly));
+
+    if (includeForget)
+    {
+        sMoveCandidates[0].move = MOVE_NONE;
+        sMoveCandidates[0].sourceMask = 0;
+        sMoveCandidates[0].knownSlot = CUSTOM_MOVE_SLOT_NONE;
+        sMoveUiState.hasForgetEntry = 1;
+        sMoveUiState.candidateCount = (u16)(filteredCount + 1u);
+    }
+    else
+    {
+        if (filteredCount > 0)
+            memmove(&sMoveCandidates[0], &sMoveCandidates[1], filteredCount * sizeof(sMoveCandidates[0]));
+        sMoveUiState.hasForgetEntry = 0;
+        sMoveUiState.candidateCount = filteredCount;
+    }
+
+    if (resetCursor)
+        ResetCandidateCursorDefault();
+    else
+        NormalizeCandidateScroll();
 }
 
 static bool32 SwitchToNextTargetMon(void)
@@ -483,6 +718,18 @@ static void HandleSwapButtonOrConfirm(void)
     }
 }
 
+static void SyncSlotForgetEntry(void)
+{
+    struct Pokemon mon;
+    bool32 nowOccupied;
+
+    if (!LoadActiveMon(&mon))
+        return;
+    nowOccupied = (GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor) != MOVE_NONE);
+    if ((nowOccupied ? 1u : 0u) != sMoveUiState.hasForgetEntry)
+        RebuildCandidateCache(TRUE);
+}
+
 static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 {
     // B cancels pending swap if active; otherwise dismisses HPT4 overlay cleanly.
@@ -497,7 +744,8 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
             return TRUE;
         }
         sMoveUiState.active = FALSE;
-        CustomMgbaExt_HideOverlay();
+        if (!sMoveUiState.embeddedInStatus)
+            CustomMgbaExt_HideOverlay();
         return FALSE;
     }
 
@@ -507,6 +755,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         sMoveUiState.slotCursor = (sMoveUiState.slotCursor == 0)
             ? (u8)(MAX_MON_MOVES - 1u)
             : (u8)(sMoveUiState.slotCursor - 1u);
+        SyncSlotForgetEntry();
         if (sMoveUiState.swapSourceSlot == CUSTOM_MOVE_SWAP_NONE)
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
         PlaySE(SE_SELECT);
@@ -516,6 +765,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
     if (newKeys & DPAD_DOWN)
     {
         sMoveUiState.slotCursor = (u8)((sMoveUiState.slotCursor + 1u) % MAX_MON_MOVES);
+        SyncSlotForgetEntry();
         if (sMoveUiState.swapSourceSlot == CUSTOM_MOVE_SWAP_NONE)
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
         PlaySE(SE_SELECT);
@@ -574,14 +824,6 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [ZL] forgets the focused move (guarded against removing the last move).
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
-    {
-        HandleForgetSlotMove();
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
-
     // A (or Right when not swapping) confirms swap or enters the Candidate pane.
     if ((newKeys & A_BUTTON)
      || ((newKeys & DPAD_RIGHT) && sMoveUiState.swapSourceSlot == CUSTOM_MOVE_SWAP_NONE))
@@ -600,6 +842,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
             return TRUE;
         }
         sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_CANDIDATES;
+        ResetCandidateCursorDefault();
         SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
         PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
@@ -622,7 +865,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // L / R switch filter tab and reset candidate cursor to top.
+    // L / R switch filter tab and reset candidate cursor to default top position.
     if (newKeys & L_BUTTON)
     {
         SwitchFilterTab(-1);
@@ -649,16 +892,37 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] / START and SELECT still allow quick PP Max on the target slot.
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    // Virtual [Y] cycles candidate sort mode (Default -> Power -> Type -> Category).
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
-        HandleToggleSlotPpMax();
+        sMoveUiState.sortMode = (u8)((sMoveUiState.sortMode + 1u) % CUSTOM_MGBA_MOVE_SORT_COUNT);
+        RebuildCandidateCache(TRUE);
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, sSortToastMessages[sMoveUiState.sortMode]);
+        PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
+
+    // Virtual [X] or START cycles damage category sub-filter (All -> Physical -> Special -> Status).
+    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    {
+        sMoveUiState.categoryFilter = (u8)((sMoveUiState.categoryFilter + 1u) % CUSTOM_MGBA_MOVE_CAT_COUNT);
+        RebuildCandidateCache(TRUE);
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK,
+            (sMoveUiState.candidateCount == 0) ? sMsgErrNoCandidates : sMoveCatToastMessages[sMoveUiState.categoryFilter]);
+        PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    // SELECT toggles STAB-only filter (matches species type1/type2 or effective Tera type).
     if (newKeys & SELECT_BUTTON)
     {
-        HandleMaxAllPp();
+        sMoveUiState.stabOnly = sMoveUiState.stabOnly ? 0u : 1u;
+        RebuildCandidateCache(TRUE);
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK,
+            (sMoveUiState.candidateCount == 0) ? sMsgErrNoCandidates : (sMoveUiState.stabOnly ? sMsgStabOn : sMsgStabOff));
+        PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
@@ -723,7 +987,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // A teaches the focused candidate into slotCursor via core API and returns to Slots pane.
+    // A executes index-0 Forget action or teaches the focused candidate into slotCursor.
     if (newKeys & A_BUTTON)
     {
         struct Pokemon mon;
@@ -731,6 +995,16 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         enum Move prevSlotMove;
         u8 prevCount;
         enum CustomMoveEditorResult res;
+
+        // Virtual row 0 (MOVE_NONE) forgets the focused slot safely with last-move guard.
+        if (chosenMove == MOVE_NONE)
+        {
+            HandleForgetSlotMove();
+            if (sMoveUiState.statusCode == CUSTOM_MOVE_EDIT_OK)
+                sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+            CustomMoveEditorUi_Publish();
+            return TRUE;
+        }
 
         if (!LoadActiveMon(&mon))
             return FALSE;
@@ -797,9 +1071,16 @@ static void FillMoveCandidateView(struct CustomMgbaMoveCandidateView *outView, c
 {
     enum Move move;
 
-    // Zero-initialize candidate entry before populating live metadata.
+    // Zero-initialize candidate entry; MOVE_NONE encodes the virtual row-0 Forget action.
     memset(outView, 0, sizeof(*outView));
-    if (cand == NULL || cand->move == MOVE_NONE || cand->move >= MOVES_COUNT)
+    if (cand == NULL)
+        return;
+    if (cand->move == MOVE_NONE)
+    {
+        outView->knownSlot = CUSTOM_MOVE_SLOT_NONE;
+        return;
+    }
+    if (cand->move >= MOVES_COUNT)
         return;
 
     move = (enum Move)cand->move;
@@ -919,6 +1200,10 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->slotCursor = sMoveUiState.slotCursor;
     outPkt->swapSourceSlot = sMoveUiState.swapSourceSlot;
     outPkt->activeFilter = sMoveUiState.activeFilter;
+    outPkt->sortMode = sMoveUiState.sortMode;
+    outPkt->categoryFilter = sMoveUiState.categoryFilter;
+    outPkt->stabOnly = sMoveUiState.stabOnly;
+    outPkt->hasForgetEntry = sMoveUiState.hasForgetEntry;
     outPkt->sourceKind = sMoveUiState.sourceKind;
     outPkt->sourceSlot = sMoveUiState.sourceSlot;
     outPkt->sourceBoxId = sMoveUiState.sourceBoxId;
@@ -981,15 +1266,117 @@ void CustomMoveEditorUi_Publish(void)
     CustomMgbaExt_PublishMoveEditor(&pkt);
 }
 
+void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded)
+{
+    // Record whether a parent HPT3 Status Editor owns this HPT4 session.
+    sMoveUiState.embeddedInStatus = embedded ? TRUE : FALSE;
+}
+
+bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot)
+{
+    // Validate tracked target so parent HPT3 can synchronize after [ZR] target switches.
+    if (sMoveUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+    {
+        if (!IsEditablePartySlot(sMoveUiState.sourceSlot))
+            return FALSE;
+    }
+    else
+    {
+        if (!IsEditableBoxSlot(sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
+            return FALSE;
+    }
+
+    if (outSourceKind != NULL)
+        *outSourceKind = sMoveUiState.sourceKind;
+    if (outBoxId != NULL)
+        *outBoxId = sMoveUiState.sourceBoxId;
+    if (outSlot != NULL)
+        *outSlot = sMoveUiState.sourceSlot;
+    return TRUE;
+}
+
+bool32 CustomMoveEditorUi_IsEditingStatus(void)
+{
+    // Report whether embedded HPT3 Status Editor owns input focus inside HPT4.
+    return sMoveUiState.editingStatus != FALSE;
+}
+
 bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
-    u16 newlyPressedVkeys = (u16)(vkeys & (u16)(~sMoveUiState.prevVkeys));
-
-    sMoveUiState.prevVkeys = vkeys;
+    u16 newlyPressedVkeys;
 
     // Guard inactive state cleanly.
     if (!sMoveUiState.active)
         return FALSE;
+
+#if CUSTOM_STATE_EDITOR
+    // Forward all input to embedded HPT3 Status Editor until player exits (B) or flips back (ZR).
+    if (sMoveUiState.editingStatus)
+    {
+        if (!CustomStateEditorUi_StepInput(newKeys, vkeys))
+        {
+            u8 retKind = 0;
+            u8 retBox = 0;
+            u8 retSlot = 0;
+
+            // Synchronize active Pokemon if the player cycled targets via [Y] inside HPT3.
+            if (CustomStateEditorUi_GetTarget(&retKind, &retBox, &retSlot)
+             && retKind == sMoveUiState.sourceKind)
+            {
+                if (retBox != sMoveUiState.sourceBoxId || retSlot != sMoveUiState.sourceSlot)
+                {
+                    sMoveUiState.sourceBoxId = retBox;
+                    sMoveUiState.sourceSlot = retSlot;
+                    sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+                    sMoveUiState.slotCursor = 0;
+                }
+            }
+            sMoveUiState.editingStatus = FALSE;
+            sMoveUiState.prevVkeys = vkeys;
+            RebuildCandidateCache(FALSE);
+            if (sMoveUiState.candidateCount == 0 && sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
+                sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, sMsgStatusSynced);
+            PlaySE(SE_SELECT);
+            CustomMoveEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
+    newlyPressedVkeys = (u16)(vkeys & (u16)(~sMoveUiState.prevVkeys));
+    sMoveUiState.prevVkeys = vkeys;
+
+#if CUSTOM_STATE_EDITOR
+    // Virtual [ZL] flips seamlessly to HPT3 Status Editor from either pane (matching HPT2 [ZL] Status / [ZR] Moves).
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
+    {
+        if (sMoveUiState.embeddedInStatus)
+        {
+            sMoveUiState.active = FALSE;
+            return FALSE;
+        }
+        {
+            bool32 opened = (sMoveUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+                ? CustomStateEditorUi_InitForParty(sMoveUiState.sourceSlot)
+                : CustomStateEditorUi_InitForBox(sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot);
+            if (opened)
+            {
+                sMoveUiState.editingStatus = TRUE;
+                sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+                CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
+                CustomStateEditorUi_SyncInitialVkeys(vkeys);
+                PlaySE(SE_SELECT);
+                CustomStateEditorUi_Publish();
+            }
+            else
+            {
+                PlaySE(SE_BOO);
+            }
+        }
+        return TRUE;
+    }
+#endif
 
     // Route input based on active focus pane (Slots vs Candidate List).
     if (sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
@@ -1015,35 +1402,66 @@ static void SeedMoveSandboxPartyIfEmpty(void)
         { SPECIES_ROTOM_WASH, 50, 0, NATURE_MODEST, ITEM_SITRUS_BERRY, TYPE_STEEL, { MOVE_HYDRO_PUMP, MOVE_VOLT_SWITCH, MOVE_WILL_O_WISP, MOVE_PROTECT } },
         { SPECIES_KORAIDON, 50, 0, NATURE_JOLLY, ITEM_CLEAR_AMULET, TYPE_FIRE, { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
     };
+    static const enum Item sSeedItems[] = {
+        ITEM_CLEAR_AMULET,
+        ITEM_FOCUS_SASH,
+        ITEM_SITRUS_BERRY,
+        ITEM_ASSAULT_VEST,
+        ITEM_CHOICE_SCARF,
+        ITEM_CHOICE_BAND,
+        ITEM_CHOICE_SPECS,
+        ITEM_LIFE_ORB,
+        ITEM_LEFTOVERS,
+        ITEM_ROCKY_HELMET,
+        ITEM_COVERT_CLOAK,
+        ITEM_LUM_BERRY,
+        ITEM_BOOSTER_ENERGY,
+    };
     u32 i;
+    bool32 hasEditableParty = FALSE;
 
     // Preserve any existing player party with at least one editable Pokemon.
     for (i = 0; i < PARTY_SIZE; i++)
     {
         if (IsEditablePartySlot((u8)i))
-            return;
+        {
+            hasEditableParty = TRUE;
+            break;
+        }
     }
 
     // Seed 4 diverse Pokemon (Egg/TM, Smeargle Sketch, Form signature, Legendary).
-    for (i = 0; i < ARRAY_COUNT(sSeedParty); i++)
+    if (!hasEditableParty)
     {
-        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
-        u8 abNum = sSeedParty[i].abilityNum;
-        u8 tera = (u8)sSeedParty[i].teraType;
-        u8 nat = sSeedParty[i].nature;
-        u32 m;
+        for (i = 0; i < ARRAY_COUNT(sSeedParty); i++)
+        {
+            struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+            u8 abNum = sSeedParty[i].abilityNum;
+            u8 tera = (u8)sSeedParty[i].teraType;
+            u8 nat = sSeedParty[i].nature;
+            u32 m;
 
-        CreateMonWithIVs(mon, sSeedParty[i].species, sSeedParty[i].level, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
-        SetMonData(mon, MON_DATA_ABILITY_NUM, &abNum);
-        SetMonData(mon, MON_DATA_HIDDEN_NATURE, &nat);
-        SetMonData(mon, MON_DATA_HELD_ITEM, &sSeedParty[i].item);
-        if (CustomStateEditor_CanEditTeraType(sSeedParty[i].species))
-            SetMonData(mon, MON_DATA_TERA_TYPE, &tera);
-        for (m = 0; m < MAX_MON_MOVES; m++)
-            SetMonMoveSlot(mon, sSeedParty[i].moves[m], m);
-        CalculateMonStats(mon);
+            CreateMonWithIVs(mon, sSeedParty[i].species, sSeedParty[i].level, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+            SetMonData(mon, MON_DATA_ABILITY_NUM, &abNum);
+            SetMonData(mon, MON_DATA_HIDDEN_NATURE, &nat);
+            SetMonData(mon, MON_DATA_HELD_ITEM, &sSeedParty[i].item);
+            if (CustomStateEditor_CanEditTeraType(sSeedParty[i].species))
+                SetMonData(mon, MON_DATA_TERA_TYPE, &tera);
+            for (m = 0; m < MAX_MON_MOVES; m++)
+                SetMonMoveSlot(mon, sSeedParty[i].moves[m], m);
+            CalculateMonStats(mon);
+        }
+        CalculatePlayerPartyCount();
     }
-    CalculatePlayerPartyCount();
+
+    // Seed core competitive items in infinite-owned mode only when no held items are unlocked yet.
+    if (CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON
+     && !CustomOwnedItems_HasAnyInPocket(POCKET_ITEMS)
+     && !CustomOwnedItems_HasAnyInPocket(POCKET_BERRIES))
+    {
+        for (i = 0; i < ARRAY_COUNT(sSeedItems); i++)
+            CustomOwnedItems_GrantItem(sSeedItems[i]);
+    }
 }
 
 static void Task_CustomMoveEditorUi(u8 taskId)
@@ -1115,6 +1533,9 @@ void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys) { (void)vkeys; }
 bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
 void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt) { (void)outPkt; }
 void CustomMoveEditorUi_Publish(void) {}
+void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded) { (void)embedded; }
+bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
+bool32 CustomMoveEditorUi_IsEditingStatus(void) { return FALSE; }
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

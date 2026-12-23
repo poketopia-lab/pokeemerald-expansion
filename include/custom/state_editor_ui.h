@@ -54,7 +54,8 @@ enum CustomStatusTraitsRow
     CUSTOM_STATUS_ROW_ABILITY = 1,
     CUSTOM_STATUS_ROW_GENDER = 2,
     CUSTOM_STATUS_ROW_BALL = 3,
-    CUSTOM_STATUS_ROW_TRAITS_COUNT = 4,
+    CUSTOM_STATUS_ROW_HELD_ITEM = 4,
+    CUSTOM_STATUS_ROW_TRAITS_COUNT = 5,
 };
 
 /* Row indices for Tab 3 (CUSTOM_MGBA_STATUS_TAB_GIMMICK). */
@@ -146,6 +147,29 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
 void CustomStateEditorUi_Publish(void);
 
 /*
+ * Marks whether this HPT3 session was launched embedded inside HPT4 via [ZL].
+ * When embedded, [ZR] flips cleanly back to the parent HPT4 session without
+ * recursive nesting or emitting an intermediate HIDE doorbell.
+ *
+ * Params:
+ *   embedded - TRUE when owned by parent HPT4; FALSE when standalone or under HPT2.
+ */
+void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded);
+
+/*
+ * Retrieves the currently targeted container and slot so a parent HPT4 session
+ * can stay synchronized if the player cycled Pokemon via [Y] inside HPT3.
+ *
+ * Params:
+ *   outSourceKind - Optional output receiving enum CustomMgbaStatusSourceKind.
+ *   outBoxId      - Optional output receiving box index (or 0xFF for Party).
+ *   outSlot       - Optional output receiving Party [0..5] or Box [0..29] slot.
+ * Returns:
+ *   TRUE if a valid target was populated; FALSE otherwise.
+ */
+bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot);
+
+/*
  * Reports whether the embedded HPT4 Move Editor sub-screen (launched via ZR
  * from HPT3) is currently active and receiving forwarded input.
  *
@@ -153,6 +177,14 @@ void CustomStateEditorUi_Publish(void);
  *   TRUE while HPT4 is active inside HPT3; FALSE otherwise.
  */
 bool32 CustomStateEditorUi_IsEditingMoves(void);
+
+/*
+ * Reports whether the HPT3 Held Item Picker sub-pane is currently active.
+ *
+ * Returns:
+ *   TRUE while the held-item picker owns right-pane focus; FALSE otherwise.
+ */
+bool32 CustomStateEditorUi_IsItemPickerActive(void);
 
 /*
  * Debug script entry point (Debug -> Scripts... -> Status Editor HD):

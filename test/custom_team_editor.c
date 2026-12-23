@@ -157,6 +157,36 @@ TEST("CustomTeamEditor Held Item Override picker sets and clears overrides witho
     EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &slot), TRUE);
     EXPECT_EQ(slot.heldItemOverride, ITEM_NONE);
+
+    /* Verify unified category cycling (All -> Battle -> Berries) and SELECT reset inside HPT2 picker */
+    CustomOwnedItems_GrantItem(ITEM_POTION);
+    CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
+    EXPECT_EQ(pkt.itemTotalCount, 7); /* ITEM_NONE + 4 battle + Potion + Sitrus Berry */
+
+    /* [X] cycles ALL -> BATTLE (release X first so edge-trigger fires cleanly) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BATTLE);
+    EXPECT_EQ(pkt.itemTotalCount, 5); /* ITEM_NONE + 4 battle items */
+
+    /* START cycles BATTLE -> BERRIES (only ITEM_NONE + Sitrus Berry) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BERRIES);
+    EXPECT_EQ(pkt.itemTotalCount, 2);
+    EXPECT_EQ(pkt.visibleItems[1], ITEM_SITRUS_BERRY);
+
+    /* SELECT resets category back to ALL and snaps cursor to index 0 */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
+    EXPECT_EQ(pkt.itemCursor, 0);
 }
 
 TEST("CustomTeamEditor maps sparse-slot Species and Item Clause violations and tracks team switches")

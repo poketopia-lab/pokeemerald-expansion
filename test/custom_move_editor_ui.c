@@ -91,7 +91,9 @@ TEST("CustomMoveEditorUi HPT4 packet ABI is 464 bytes and serializes live move m
     EXPECT_EQ(pkt.targetOrdinal, 1);
     EXPECT_EQ(pkt.targetTotal, 3);
     EXPECT_GT(pkt.candidateTotal, 80);
-    EXPECT_EQ(pkt.allCandidateTotal, pkt.candidateTotal);
+    EXPECT_EQ(pkt.hasForgetEntry, 1);
+    EXPECT_EQ(pkt.candidateTotal, pkt.allCandidateTotal + 1);
+    EXPECT_EQ(pkt.visibleCandidates[0].move, MOVE_NONE);
     EXPECT_EQ(pkt.candidateVisibleCount, CUSTOM_MGBA_MOVE_VISIBLE);
 
     /* Verify slot 0 (Fake Out) metadata matches gMovesInfo */
@@ -156,21 +158,31 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.swapSourceSlot, CUSTOM_MOVE_SWAP_NONE);
 
-    /* [ZL] forgets slot 1 (Fake Out) and left-compacts slots 2/3 */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    /* Candidate row 0 forgets slot 1 (Fake Out) safely and left-compacts slots 2/3 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);  /* enter Candidates (cursor defaults to row 1) */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.hasForgetEntry, 1);
+    EXPECT_EQ(pkt.candidateCursor, 1); /* Anti-misclick: lands on first learnable move, row 0 Forget visible above */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);   /* Deliberately move to row 0 (Forget) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);  /* Confirm Forget */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
     EXPECT_EQ(CustomMoveEditor_CountMoves(incin), 3);
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE1), MOVE_FLARE_BLITZ);
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE2), MOVE_PARTING_SHOT);
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE3), MOVE_PROTECT);
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE4), MOVE_NONE);
 
-    /* Switch to Smeargle (slot 1, knows only Sketch) via [ZR] -> [ZL] must reject last-move deletion */
+    /* Switch to Smeargle (slot 1, knows only Sketch) via [ZR] -> row 0 Forget must reject last-move deletion */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.species, SPECIES_SMEARGLE);
     EXPECT_EQ(pkt.sourceSlot, 1);
 
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);  /* enter Candidates (cursor=1) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);   /* move to row 0 (Forget) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);  /* blocked by last-move guard */
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_ERR_LAST_MOVE);
     EXPECT_NE(pkt.statusUtf8[0], 0);
@@ -433,6 +445,140 @@ TEST("CustomTeamEditor HPT2 launches HPT4 directly via ZR from Team and Box pane
     EXPECT_EQ(teamPkt.pane, CUSTOM_MGBA_EDITOR_PANE_BOX);
     EXPECT_EQ(teamPkt.boxCursor, 1);
     EXPECT_EQ(teamPkt.focusedMon.moves[2], boxTaughtMove);
+}
+
+TEST("CustomMoveEditorUi Candidates pane supports Power/Type/Category sort, category filter, and STAB filter")
+{
+    struct CustomMgbaMoveEditorPacket pkt;
+    u8 grassTera = TYPE_GRASS;
+    u32 i;
+
+    ResetMoveUiTestState();
+    /* Incineroar (Fire/Dark) with Grass Tera tests both native and Tera STAB matching */
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_TERA_TYPE, &grassTera);
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+
+    /* Enter Candidates on occupied slot 0: row 0 is Forget, cursor starts at row 1 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_DEFAULT);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
+    EXPECT_EQ(pkt.stabOnly, 0);
+
+    /* [Y] switches to POWER descending: row 0 remains Forget, rows 1..9 are non-increasing power */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_POWER);
+    EXPECT_EQ(pkt.visibleCandidates[0].move, MOVE_NONE);
+    EXPECT_GE(pkt.visibleCandidates[1].power, 120);
+    for (i = 2; i < pkt.candidateVisibleCount; i++)
+        EXPECT_GE(pkt.visibleCandidates[i - 1].power, pkt.visibleCandidates[i].power);
+
+    /* [Y] -> TYPE, [Y] -> CATEGORY (release virtual keys between consecutive [Y] presses) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_TYPE);
+    for (i = 2; i < pkt.candidateVisibleCount; i++)
+        EXPECT_LE(pkt.visibleCandidates[i - 1].type, pkt.visibleCandidates[i].type);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_CATEGORY);
+
+    /* [X] filters to PHYSICAL only; START filters to SPECIAL only; check every visible learnable row */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_PHYSICAL);
+    EXPECT_GT(pkt.candidateVisibleCount, 1);
+    for (i = 1; i < pkt.candidateVisibleCount; i++)
+        EXPECT_EQ(pkt.visibleCandidates[i].category, DAMAGE_CATEGORY_PHYSICAL);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_SPECIAL);
+    EXPECT_GT(pkt.candidateVisibleCount, 1);
+    for (i = 1; i < pkt.candidateVisibleCount; i++)
+        EXPECT_EQ(pkt.visibleCandidates[i].category, DAMAGE_CATEGORY_SPECIAL);
+
+    /* SELECT toggles STAB-only: every visible move matches Fire, Dark, or Grass (Tera) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.stabOnly, 1);
+    EXPECT_GT(pkt.candidateVisibleCount, 1);
+    for (i = 1; i < pkt.candidateVisibleCount; i++)
+    {
+        u8 t = pkt.visibleCandidates[i].type;
+        EXPECT(t == TYPE_FIRE || t == TYPE_DARK || t == TYPE_GRASS);
+    }
+}
+
+TEST("CustomMoveEditorUi and CustomStateEditorUi switch bidirectionally via ZL/ZR with target sync")
+{
+    static const enum Move sKoraidonMoves[4] = { MOVE_COLLISION_COURSE, MOVE_PROTECT, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaStatusEditorPacket statusPkt;
+    struct CustomMgbaMoveEditorPacket movePkt;
+    struct CustomMgbaTeamEditorPacket teamPkt;
+
+    ResetMoveUiTestState();
+
+    /* Path A: Start in standalone HPT4 (slot 0 Incineroar) -> [ZL] HPT3 -> [Y] slot 1 Smeargle -> [ZR] HPT4 */
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), FALSE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), TRUE);
+    CustomStateEditorUi_BuildPacket(&statusPkt);
+    EXPECT_EQ(statusPkt.species, SPECIES_INCINEROAR);
+
+    /* Switch mon inside embedded HPT3 via [Y] to Smeargle (slot 1), then flip back via [ZR] */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomStateEditorUi_BuildPacket(&statusPkt);
+    EXPECT_EQ(statusPkt.species, SPECIES_SMEARGLE);
+    EXPECT_EQ(statusPkt.sourceSlot, 1);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), FALSE);
+    CustomMoveEditorUi_BuildPacket(&movePkt);
+    EXPECT_EQ(movePkt.species, SPECIES_SMEARGLE);
+    EXPECT_EQ(movePkt.sourceSlot, 1);
+    EXPECT_GE(movePkt.allCandidateTotal, 800);
+
+    /* Path B: Start in standalone HPT3 (slot 0) -> [ZR] HPT4 -> release -> [ZR] slot 1 Smeargle -> [ZL] HPT3 */
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsEditingMoves(), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);                   /* Release ZR before second press */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* Inside HPT4: switch mon to Smeargle */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* Flip cleanly back to HPT3 */
+    EXPECT_EQ(CustomStateEditorUi_IsEditingMoves(), FALSE);
+    CustomStateEditorUi_BuildPacket(&statusPkt);
+    EXPECT_EQ(statusPkt.species, SPECIES_SMEARGLE);
+    EXPECT_EQ(statusPkt.sourceSlot, 1);
+
+    /* Path C: HPT2 -> [ZR] HPT4 -> [ZL] HPT3 (apply preset) -> [ZR] HPT4 -> B -> HPT2 reflects updated stats */
+    PutMoveBoxMon(0, 0, SPECIES_KORAIDON, 50, 0, NATURE_JOLLY, ITEM_CLEAR_AMULET, sKoraidonMoves);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE);
+    CustomTeamEditor_Init(0);
+    {
+        u16 atkBefore;
+        CustomTeamEditor_BuildPacket(&teamPkt);
+        atkBefore = teamPkt.focusedMon.stats[1];
+
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* HPT2 -> HPT4 */
+        EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), TRUE);
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* HPT4 -> HPT3 */
+        EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), TRUE);
+        EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);        /* Apply AS preset in HPT3 */
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* HPT3 -> HPT4 */
+        EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), FALSE);
+        CustomMoveEditorUi_BuildPacket(&movePkt);
+        EXPECT_GT(movePkt.stats[1], atkBefore);
+        EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);            /* HPT4 -> HPT2 */
+        EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), FALSE);
+        CustomTeamEditor_BuildPacket(&teamPkt);
+        EXPECT_GT(teamPkt.focusedMon.stats[1], atkBefore);
+    }
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

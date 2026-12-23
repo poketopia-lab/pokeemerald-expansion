@@ -178,6 +178,32 @@ bool32 CustomOwnedItems_TryTakeFromMon(struct Pokemon *mon, enum Item *outItem);
 bool32 CustomOwnedItems_ShouldRestoreBerries(void);
 
 /*
+ * Category filter values for held-item pickers (shared by HPT2 and HPT3).
+ */
+enum CustomHeldItemCategory
+{
+    CUSTOM_HELD_ITEM_CAT_ALL = 0,     /* All owned eligible POCKET_ITEMS + POCKET_BERRIES */
+    CUSTOM_HELD_ITEM_CAT_BATTLE = 1,  /* Battle / form held items in POCKET_ITEMS */
+    CUSTOM_HELD_ITEM_CAT_BERRIES = 2, /* Owned berries in POCKET_BERRIES */
+    CUSTOM_HELD_ITEM_CAT_COUNT = 3,
+};
+
+/*
+ * Checks whether an item is an owned, holdable candidate matching `category`
+ * under the active Owned Items mode (infinite bitset ON vs vanilla bag OFF).
+ *
+ * Params:
+ *   item     - Candidate enum Item ID.
+ *   category - enum CustomHeldItemCategory filter (0=ALL, 1=BATTLE, 2=BERRIES).
+ * Returns:
+ *   TRUE if item can be offered in HPT2/HPT3 held-item pickers under category;
+ *   FALSE otherwise.
+ * Preconditions:
+ *   CustomSaveData and gBagPockets are initialized.
+ */
+bool32 CustomOwnedItems_IsHeldItemCandidate(enum Item item, enum CustomHeldItemCategory category);
+
+/*
  * Synchronizes ownedItemFlags when ClearBag() is invoked (for example New Game,
  * debug bag clear, or test runner inventory reset).
  *
