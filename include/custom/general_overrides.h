@@ -49,4 +49,12 @@
 #define CUSTOM_MOVE_EDITOR TRUE
 #endif
 
+/*
+ * Enable the 720x480 in-battle Field State HD HUD (HPT5) toggled via [ZL]
+ * during player action/move/target selection on Poketopia-extended mGBA.
+ */
+#ifndef CUSTOM_BATTLE_HUD
+#define CUSTOM_BATTLE_HUD TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

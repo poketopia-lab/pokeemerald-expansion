@@ -58,6 +58,9 @@
 #include "task.h"
 #include "test/battle.h"
 #include "test_runner.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -1757,6 +1760,9 @@ void BattleMainCB2(void)
 
 static void FreeRestoreBattleData(void)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_Reset();
+#endif
     gMain.callback1 = gPreBattleCallback1;
     gScanlineEffect.state = 3;
     gMain.inBattle = FALSE;
