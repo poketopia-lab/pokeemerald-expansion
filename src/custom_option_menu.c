@@ -19,6 +19,7 @@
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
+#include "custom/state_editor.h"
 #include "custom/team_preview.h"
 
 /*
@@ -244,6 +245,12 @@ static const u8 *const sButtonModeChoices[3] =
     [OPTIONS_BUTTON_MODE_L_EQUALS_A] = COMPOUND_STRING("L=A"),
 };
 
+static const u8 *const sEvModeChoices[2] =
+{
+    [CUSTOM_EV_MODE_CHAMPIONS] = COMPOUND_STRING("CHAMPIONS"),
+    [CUSTOM_EV_MODE_VANILLA]   = COMPOUND_STRING("VANILLA"),
+};
+
 static const u8 *const sCategoryTabNames[CUSTOM_OPTION_CAT_COUNT] =
 {
     [CUSTOM_OPTION_CAT_ALL]    = sText_TabAll,
@@ -327,6 +334,27 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .category = CUSTOM_OPTION_CAT_CUSTOM,
         .label = COMPOUND_STRING("INFINITE ITEMS"),
         .description = COMPOUND_STRING("Keep unlocked items without consuming."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_EV_MODE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("EV SYSTEM"),
+        .description = COMPOUND_STRING("Champions 0-32/66 pts or Vanilla EVs."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_IV_FIXED,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("IV 31 LOCK"),
+        .description = COMPOUND_STRING("Lock all IVs to 31 or allow 0-31 edits."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_LEVEL_FIXED,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("LV50 LOCK"),
+        .description = COMPOUND_STRING("Lock battle level to 50 or allow 1-100."),
         .choiceCount = 2,
     },
     {
@@ -514,6 +542,11 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->ownedItemsMode = (CustomSave_GetOwnedItemsMode() != CUSTOM_OWNED_ITEMS_MODE_OFF)
         ? CUSTOM_OWNED_ITEMS_MODE_ON
         : CUSTOM_OWNED_ITEMS_MODE_OFF;
+    draft->evMode = (CustomStateEditor_GetEvMode() == CUSTOM_EV_MODE_VANILLA)
+        ? CUSTOM_EV_MODE_VANILLA
+        : CUSTOM_EV_MODE_CHAMPIONS;
+    draft->ivFixed = CustomStateEditor_IsIvFixedMode() ? TRUE : FALSE;
+    draft->levelFixed = CustomStateEditor_IsLevelFixedMode() ? TRUE : FALSE;
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -561,6 +594,11 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     CustomSave_SetOwnedItemsMode(draft->ownedItemsMode != CUSTOM_OWNED_ITEMS_MODE_OFF
         ? CUSTOM_OWNED_ITEMS_MODE_ON
         : CUSTOM_OWNED_ITEMS_MODE_OFF);
+    CustomStateEditor_SetEvMode(draft->evMode == CUSTOM_EV_MODE_VANILLA
+        ? CUSTOM_EV_MODE_VANILLA
+        : CUSTOM_EV_MODE_CHAMPIONS);
+    CustomStateEditor_SetIvFixedMode(draft->ivFixed != FALSE);
+    CustomStateEditor_SetLevelFixedMode(draft->levelFixed != FALSE);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -590,6 +628,12 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->noEncounter ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_INFINITE_ITEMS:
         return (draft->ownedItemsMode != CUSTOM_OWNED_ITEMS_MODE_OFF) ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_EV_MODE:
+        return (draft->evMode == CUSTOM_EV_MODE_VANILLA) ? 1u : 0u; /* 0 = CHAMPIONS, 1 = VANILLA */
+    case CUSTOM_OPT_IV_FIXED:
+        return draft->ivFixed ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_LEVEL_FIXED:
+        return draft->levelFixed ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -632,6 +676,15 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_INFINITE_ITEMS:
         draft->ownedItemsMode = (choice == 0) ? CUSTOM_OWNED_ITEMS_MODE_ON : CUSTOM_OWNED_ITEMS_MODE_OFF;
+        break;
+    case CUSTOM_OPT_EV_MODE:
+        draft->evMode = (choice != 0) ? CUSTOM_EV_MODE_VANILLA : CUSTOM_EV_MODE_CHAMPIONS;
+        break;
+    case CUSTOM_OPT_IV_FIXED:
+        draft->ivFixed = (choice == 0);
+        break;
+    case CUSTOM_OPT_LEVEL_FIXED:
+        draft->levelFixed = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -799,7 +852,12 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_AFTERCARE_HEAL:
     case CUSTOM_OPT_NO_ENCOUNTER:
     case CUSTOM_OPT_INFINITE_ITEMS:
+    case CUSTOM_OPT_IV_FIXED:
+    case CUSTOM_OPT_LEVEL_FIXED:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
+        break;
+    case CUSTOM_OPT_EV_MODE:
+        DrawCarouselChoice(y, sEvModeChoices[choice]);
         break;
     case CUSTOM_OPT_BATTLE_STYLE:
         DrawBinaryChoices(y, sBattleStyleChoices[0], sBattleStyleChoices[1], choice);

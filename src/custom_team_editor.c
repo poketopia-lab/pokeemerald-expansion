@@ -9,6 +9,7 @@
 #include "overworld.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "random.h"
 #include "script.h"
 #include "sound.h"
 #include "task.h"
@@ -25,6 +26,7 @@
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
+#include "custom/state_editor_ui.h"
 #include "custom/team_editor.h"
 
 #if CUSTOM_MGBA_EXT
@@ -87,6 +89,18 @@ static const u8 sMsgEmptySlotAction[] = {
     0x83, 0xB3, 0xE3, 0x82, 0x92, 0xE7, 0x99, 0xBB, 0xE9, 0x8C, 0xB2, 0xE3, 0x81, 0x97, 0xE3, 0x81,
     0xA6, 0xE3, 0x81, 0x8F, 0xE3, 0x81, 0xA0, 0xE3, 0x81, 0x95, 0xE3, 0x81, 0x84, 0x00
 };
+/* ステータス編集を反映しました (43 B) */
+static const u8 sMsgStatusUpdated[] = {
+    0xE3, 0x82, 0xB9, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xBC, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xB9, 0xE7,
+    0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81,
+    0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00
+};
+/* 編集できるポケモンがいません (43 B) */
+static const u8 sMsgEditInvalidSlot[] = {
+    0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE3,
+    0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0xA2, 0xE3, 0x83, 0xB3, 0xE3, 0x81, 0x8C, 0xE3, 0x81,
+    0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00
+};
 
 struct CustomTeamEditorState
 {
@@ -103,6 +117,7 @@ struct CustomTeamEditorState
     u16 itemCandidates[CUSTOM_TEAM_EDITOR_MAX_ITEMS];
     u8 statusUtf8[48];
     bool8 launchedFromScript;
+    bool8 editingStatus;
 };
 
 static EWRAM_DATA struct CustomTeamEditorState sEditorState = {0};
@@ -467,7 +482,25 @@ void CustomTeamEditor_Publish(void)
     CustomMgbaExt_PublishTeamEditor(&pkt);
 }
 
-static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys)
+static bool32 TryLaunchStatusEditorForBox(u8 boxId, u8 boxPos, u16 rawVkeys)
+{
+    if (!CustomStateEditorUi_InitForBox(boxId, boxPos))
+    {
+        SetStatusMessage(sMsgEditInvalidSlot);
+        PlaySE(SE_BOO);
+        CustomTeamEditor_Publish();
+        return FALSE;
+    }
+
+    sEditorState.editingStatus = TRUE;
+    sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
+    CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+    PlaySE(SE_SELECT);
+    CustomStateEditorUi_Publish();
+    return TRUE;
+}
+
+static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     // B cancels swap mode if active; otherwise saves (already live in SaveBlock3) and closes editor.
     if (newKeys & B_BUTTON)
@@ -500,8 +533,21 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // L/R (or ZL/ZR) switch active Battle Team (1..6) and cancel any pending swap.
-    if ((newKeys & L_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL))
+    // L/R (or ZR) switch active Battle Team (1..6); ZL opens HPT3 Status Editor on the focused member.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
+    {
+        struct CustomBattleTeamSlot slot;
+        if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
+        {
+            SetStatusMessage(sMsgEditInvalidSlot);
+            PlaySE(SE_BOO);
+            CustomTeamEditor_Publish();
+            return TRUE;
+        }
+        TryLaunchStatusEditorForBox(slot.boxId, slot.boxPosition, rawVkeys);
+        return TRUE;
+    }
+    if (newKeys & L_BUTTON)
     {
         sEditorState.activeTeam = (sEditorState.activeTeam == 0) ? (CUSTOM_BATTLE_TEAM_COUNT - 1) : (u8)(sEditorState.activeTeam - 1);
         sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
@@ -634,7 +680,7 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys)
     return TRUE;
 }
 
-static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys)
+static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     u8 row = (u8)(sEditorState.boxCursor / 6u);
     u8 col = (u8)(sEditorState.boxCursor % 6u);
@@ -688,8 +734,15 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
+    // ZL, X, or START opens HPT3 Status Editor directly for the focused Box Pokemon.
+    if ((newlyPressedVkeys & (CUSTOM_MGBA_VKEY_ZL | CUSTOM_MGBA_VKEY_X)) || (newKeys & START_BUTTON))
+    {
+        TryLaunchStatusEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
+        return TRUE;
+    }
+
     // L/R switch PC Box (1..14).
-    if ((newKeys & L_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL))
+    if (newKeys & L_BUTTON)
     {
         sEditorState.boxId = (sEditorState.boxId == 0) ? (TOTAL_BOXES_COUNT - 1) : (u8)(sEditorState.boxId - 1);
         PlaySE(SE_SELECT);
@@ -836,27 +889,48 @@ static bool32 HandleItemPickerInput(u16 newKeys)
     return TRUE;
 }
 
+bool32 CustomTeamEditor_IsEditingStatus(void)
+{
+    return sEditorState.editingStatus != FALSE;
+}
+
 bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
 {
-    u16 newlyPressedVkeys = (u16)(vkeys & (u16)(~sEditorState.prevVkeys));
+    u16 newlyPressedVkeys;
 
+    // Route all input to embedded HPT3 Status Editor until the player exits with B.
+    if (sEditorState.editingStatus)
+    {
+        if (!CustomStateEditorUi_StepInput(newKeys, vkeys))
+        {
+            sEditorState.editingStatus = FALSE;
+            sEditorState.prevVkeys = vkeys;
+            SetStatusMessage(sMsgStatusUpdated);
+            PlaySE(SE_SELECT);
+            CustomTeamEditor_Publish();
+        }
+        return TRUE;
+    }
+
+    newlyPressedVkeys = (u16)(vkeys & (u16)(~sEditorState.prevVkeys));
     sEditorState.prevVkeys = vkeys;
 
     switch (sEditorState.pane)
     {
     case CUSTOM_MGBA_EDITOR_PANE_BOX:
-        return HandleBoxPaneInput(newKeys, newlyPressedVkeys);
+        return HandleBoxPaneInput(newKeys, newlyPressedVkeys, vkeys);
     case CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER:
         return HandleItemPickerInput(newKeys);
     case CUSTOM_MGBA_EDITOR_PANE_TEAM:
     default:
-        return HandleTeamPaneInput(newKeys, newlyPressedVkeys);
+        return HandleTeamPaneInput(newKeys, newlyPressedVkeys, vkeys);
     }
 }
 
 static void Task_CustomTeamEditor(u8 taskId)
 {
     u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+    u16 inputKeys;
 
     // Debounce opening frame so the A press that opened the menu does not immediately trigger Box pane.
     if (gTasks[taskId].data[0] != 0)
@@ -866,7 +940,11 @@ static void Task_CustomTeamEditor(u8 taskId)
         return;
     }
 
-    if (!CustomTeamEditor_StepInput(gMain.newKeys, vkeys))
+    inputKeys = sEditorState.editingStatus
+        ? (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY))
+        : gMain.newKeys;
+
+    if (!CustomTeamEditor_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sEditorState.launchedFromScript;
 
@@ -962,7 +1040,7 @@ static void SeedSandboxBoxAndItemsIfEmpty(void)
             u8 tera = (u8)sSeedMons[i].teraType;
             u32 m;
 
-            CreateMon(&mon, sSeedMons[i].species, sSeedMons[i].level, 31, OTID_STRUCT_PLAYER_ID);
+            CreateMonWithIVs(&mon, sSeedMons[i].species, sSeedMons[i].level, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
             SetMonData(&mon, MON_DATA_ABILITY_NUM, &abNum);
             SetMonData(&mon, MON_DATA_HELD_ITEM, &sSeedMons[i].item);
             SetMonData(&mon, MON_DATA_TERA_TYPE, &tera);
@@ -1009,6 +1087,7 @@ void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
 
 void CustomTeamEditor_Init(u8 initialTeamId) { (void)initialTeamId; }
 bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
+bool32 CustomTeamEditor_IsEditingStatus(void) { return FALSE; }
 bool32 CustomTeamEditor_StartFromOverworld(void) { return FALSE; }
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 

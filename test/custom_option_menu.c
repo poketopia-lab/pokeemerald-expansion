@@ -3,6 +3,7 @@
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
+#include "custom/state_editor.h"
 #include "custom/team_preview.h"
 #include "event_data.h"
 #include "text.h"
@@ -32,7 +33,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 5); /* 4 Poketopia QoL options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 8); /* 7 Poketopia QoL/rule options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -115,7 +116,7 @@ TEST("CustomOptionMenu StepChoice wraps across binary, 4-way, and 20-way options
     EXPECT_EQ(CustomOptionMenu_StepChoice(0, 0, 1), 0);
 }
 
-TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text speed and CustomSave flags")
+TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text speed and CustomSave flags")
 {
     struct CustomOptionDraft draft;
     struct CustomOptionDraft reloaded;
@@ -134,10 +135,16 @@ TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text s
     EXPECT_EQ(draft.trainerAftercare, TRUE);
     EXPECT_EQ(draft.noEncounter, FALSE);
     EXPECT_EQ(draft.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_ON);
+    EXPECT_EQ(draft.evMode, CUSTOM_EV_MODE_CHAMPIONS);
+    EXPECT_EQ(draft.ivFixed, TRUE);
+    EXPECT_EQ(draft.levelFixed, TRUE);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_NO_ENCOUNTER), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_EV_MODE), 0);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED), 0);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 0);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -150,6 +157,9 @@ TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_AFTERCARE_HEAL, 1); /* OFF */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_NO_ENCOUNTER, 0);   /* ON */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_INFINITE_ITEMS, 1); /* OFF */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_EV_MODE, 1);        /* VANILLA */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);       /* OFF (unlocked) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);    /* OFF (unlocked) */
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -164,6 +174,12 @@ TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text s
     EXPECT_EQ(CustomFieldQoL_IsTrainerAftercareEnabled(), FALSE);
     EXPECT_EQ(CustomFieldQoL_IsNoEncounterEnabled(), TRUE);
     EXPECT_EQ(CustomSave_GetOwnedItemsMode(), CUSTOM_OWNED_ITEMS_MODE_OFF);
+    EXPECT_EQ(CustomStateEditor_GetEvMode(), CUSTOM_EV_MODE_VANILLA);
+    EXPECT_EQ(CustomStateEditor_IsIvFixedMode(), FALSE);
+    EXPECT_EQ(CustomStateEditor_IsLevelFixedMode(), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_VANILLA_EV_MODE), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
 
     /* Reload into a fresh draft and confirm full round-trip fidelity */
     memset(&reloaded, 0, sizeof(reloaded));
@@ -178,6 +194,53 @@ TEST("CustomOptionMenu loads and commits all 10 options including INSTANT text s
     EXPECT_EQ(reloaded.trainerAftercare, FALSE);
     EXPECT_EQ(reloaded.noEncounter, TRUE);
     EXPECT_EQ(reloaded.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_OFF);
+    EXPECT_EQ(reloaded.evMode, CUSTOM_EV_MODE_VANILLA);
+    EXPECT_EQ(reloaded.ivFixed, FALSE);
+    EXPECT_EQ(reloaded.levelFixed, FALSE);
+
+    ResetOptionTestState();
+}
+
+TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionally with customFlags bits 8..10")
+{
+    struct CustomOptionDraft draft;
+    const struct CustomOptionEntry *entry;
+
+    ResetOptionTestState();
+    EXPECT_EQ(sizeof(struct SaveBlock3), 288);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 284);
+
+    /* Confirm the 3 rows sit in CUSTOM category ahead of SAVE & EXIT */
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 4);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_EV_MODE);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 5);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_IV_FIXED);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 6);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
+
+    /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
+    CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
+    CustomStateEditor_SetIvFixedMode(TRUE);
+    CustomStateEditor_SetLevelFixedMode(FALSE);
+    CustomOptionMenu_LoadDraft(&draft);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_EV_MODE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED), 0);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 1);
+
+    /* Invert through the Option Menu choice adapter and verify customFlags bits 8..10 */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_EV_MODE, 0);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 0);
+    CustomOptionMenu_CommitDraft(&draft);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_VANILLA_EV_MODE), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), FALSE);
+    EXPECT_EQ(CustomStateEditor_IsChampionsEvMode(), TRUE);
+    EXPECT_EQ(CustomStateEditor_IsIvFixedMode(), FALSE);
+    EXPECT_EQ(CustomStateEditor_IsLevelFixedMode(), TRUE);
 
     ResetOptionTestState();
 }
@@ -195,6 +258,9 @@ TEST("CustomOptionMenu LoadDraft safely initializes uninitialized CustomSaveData
     EXPECT_EQ(draft.teamPreviewEnabled, TRUE);
     EXPECT_EQ(draft.trainerAftercare, TRUE);
     EXPECT_EQ(draft.ownedItemsMode, CUSTOM_OWNED_ITEMS_MODE_ON);
+    EXPECT_EQ(draft.evMode, CUSTOM_EV_MODE_CHAMPIONS);
+    EXPECT_EQ(draft.ivFixed, TRUE);
+    EXPECT_EQ(draft.levelFixed, TRUE);
 
     ResetOptionTestState();
 }
