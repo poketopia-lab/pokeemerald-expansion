@@ -1,4 +1,5 @@
 #include "global.h"
+#include "pokemon.h"
 #include "constants/abilities.h"
 #include "constants/items.h"
 #include "constants/moves.h"
@@ -17,6 +18,14 @@ static const u8 sPocTitleUtf8[] = {
     0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE6, 0x96, 0xBD, 0xE8, 0xA8, 0xAD, 0x20, 0x20,
     0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2,
     0xEF, 0xBC, 0x88, 0x36, 0xE2, 0x86, 0x92, 0x34, 0xEF, 0xBC, 0x89, 0x00
+};
+
+static const u8 sTitleSinglesUtf8[] = {
+    /* "ポケトピア対戦施設  選出画面（6→3）" in UTF-8 */
+    0xE3, 0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0x88, 0xE3, 0x83, 0x94, 0xE3, 0x82, 0xA2,
+    0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE6, 0x96, 0xBD, 0xE8, 0xA8, 0xAD, 0x20, 0x20,
+    0xE9, 0x81, 0xB8, 0xE5, 0x87, 0xBA, 0xE7, 0x94, 0xBB, 0xE9, 0x9D, 0xA2,
+    0xEF, 0xBC, 0x88, 0x36, 0xE2, 0x86, 0x92, 0x33, 0xEF, 0xBC, 0x89, 0x00
 };
 
 static bool32 IsArceusSpecies(enum Species species)
@@ -68,6 +77,98 @@ bool32 CustomMgbaExt_Probe(void)
     // Write probe magic; only a Poketopia-extended mGBA replies with ACK magic.
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_EXT_PROBE_MAGIC;
     return (*REG_CUSTOM_MGBA_EXT_CTRL == CUSTOM_MGBA_EXT_ACK_MAGIC);
+}
+
+u16 CustomMgbaExt_ReadVirtualKeys(void)
+{
+    if (!CustomMgbaExt_Probe())
+        return 0;
+    return *REG_CUSTOM_MGBA_EXT_VKEYS;
+}
+
+void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder)
+{
+    struct Pokemon copy;
+    enum Species species;
+
+    if (outMon == NULL)
+        return;
+
+    memset(outMon, 0, sizeof(*outMon));
+    if (mon == NULL)
+        return;
+
+    copy = *mon;
+    species = GetMonData(&copy, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+        return;
+
+    outMon->species = (u16)species;
+    outMon->item = (u16)GetMonData(&copy, MON_DATA_HELD_ITEM);
+    outMon->ability = (u16)GetMonAbility(&copy);
+    outMon->moves[0] = (u16)GetMonData(&copy, MON_DATA_MOVE1);
+    outMon->moves[1] = (u16)GetMonData(&copy, MON_DATA_MOVE2);
+    outMon->moves[2] = (u16)GetMonData(&copy, MON_DATA_MOVE3);
+    outMon->moves[3] = (u16)GetMonData(&copy, MON_DATA_MOVE4);
+    outMon->level = (u8)GetMonData(&copy, MON_DATA_LEVEL);
+    outMon->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
+    outMon->type1 = gSpeciesInfo[species].types[0];
+    outMon->type2 = gSpeciesInfo[species].types[1];
+    outMon->typeDisplayPolicy = (u8)(isOpponent ? CustomMgbaExt_GetTypeDisplayPolicy(species) : TYPE_DISPLAY_PUBLIC);
+    outMon->selectionOrder = isOpponent ? 0 : selectionOrder;
+    outMon->stats[0] = (u16)GetMonData(&copy, MON_DATA_MAX_HP);
+    outMon->stats[1] = (u16)GetMonData(&copy, MON_DATA_ATK);
+    outMon->stats[2] = (u16)GetMonData(&copy, MON_DATA_DEF);
+    outMon->stats[3] = (u16)GetMonData(&copy, MON_DATA_SPATK);
+    outMon->stats[4] = (u16)GetMonData(&copy, MON_DATA_SPDEF);
+    outMon->stats[5] = (u16)GetMonData(&copy, MON_DATA_SPEED);
+}
+
+void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, const u8 *playerSelectionOrder, u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab, u8 pickCount, const u8 *titleUtf8)
+{
+    u32 i;
+    const u8 *resolvedTitle;
+
+    if (playerCount > PARTY_SIZE)
+        playerCount = PARTY_SIZE;
+    if (opponentCount > PARTY_SIZE)
+        opponentCount = PARTY_SIZE;
+    if (focusSide > 1)
+        focusSide = 0;
+    if (focusSlot >= PARTY_SIZE)
+        focusSlot = PARTY_SIZE - 1;
+    if (pickCount == 0 || pickCount > PARTY_SIZE)
+        pickCount = 4;
+
+    resolvedTitle = titleUtf8;
+    if (resolvedTitle == NULL)
+        resolvedTitle = (pickCount == 3) ? sTitleSinglesUtf8 : sPocTitleUtf8;
+
+    sCustomMgbaExtPacket.magic = CUSTOM_MGBA_EXT_PKT_MAGIC;
+    sCustomMgbaExtPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaExtPacket.screenId = CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4;
+    sCustomMgbaExtPacket.sequence++;
+    sCustomMgbaExtPacket.focusSide = focusSide;
+    sCustomMgbaExtPacket.focusSlot = focusSlot;
+    sCustomMgbaExtPacket.detailTab = (u8)tab;
+    sCustomMgbaExtPacket.pickCount = pickCount;
+    CopyUtf8Bounded(sCustomMgbaExtPacket.titleUtf8, resolvedTitle, sizeof(sCustomMgbaExtPacket.titleUtf8));
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u8 order = (playerSelectionOrder != NULL) ? playerSelectionOrder[i] : 0;
+        if (playerParty != NULL && i < playerCount)
+            CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.playerParty[i], &playerParty[i], FALSE, order);
+        else
+            memset(&sCustomMgbaExtPacket.playerParty[i], 0, sizeof(sCustomMgbaExtPacket.playerParty[i]));
+
+        if (opponentParty != NULL && i < opponentCount)
+            CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.opponentParty[i], &opponentParty[i], TRUE, 0);
+        else
+            memset(&sCustomMgbaExtPacket.opponentParty[i], 0, sizeof(sCustomMgbaExtPacket.opponentParty[i]));
+    }
+
+    CommitPacketToIo(CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4);
 }
 
 enum TypeDisplayPolicy CustomMgbaExt_GetTypeDisplayPolicy(enum Species species)

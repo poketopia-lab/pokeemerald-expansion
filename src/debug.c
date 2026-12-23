@@ -691,7 +691,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Scripts[] =
     { COMPOUND_STRING("Field Kit Clear"),  DebugAction_ExecuteScript, Debug_EventScript_Script_4 },
     { COMPOUND_STRING("Toggle No Enc."),   DebugAction_ExecuteScript, Debug_EventScript_Script_5 },
     { COMPOUND_STRING("Toggle Aftercare"), DebugAction_ExecuteScript, Debug_EventScript_Script_6 },
-    { COMPOUND_STRING("Script 7"),         DebugAction_ExecuteScript, Debug_EventScript_Script_7 },
+    { COMPOUND_STRING("Team Preview 6->4"), DebugAction_ExecuteScript, Debug_EventScript_Script_7 },
     { COMPOUND_STRING("Script 8"),         DebugAction_ExecuteScript, Debug_EventScript_Script_8 },
     { NULL }
 };

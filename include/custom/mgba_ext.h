@@ -4,6 +4,8 @@
 #include "config/general.h"
 #include "constants/species.h"
 
+struct Pokemon;
+
 /*
  * Unused GBA I/O register block reserved for Poketopia <-> mGBA host extension.
  * Placed at 0x04FFF800..0x04FFF80F directly after mGBA's stock debug registers
@@ -22,6 +24,12 @@
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
 #define CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4   0x0001u
+
+/* Virtual button bitmasks exposed at REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808). */
+#define CUSTOM_MGBA_VKEY_X                (1u << 0)
+#define CUSTOM_MGBA_VKEY_Y                (1u << 1)
+#define CUSTOM_MGBA_VKEY_ZL               (1u << 2)
+#define CUSTOM_MGBA_VKEY_ZR               (1u << 3)
 
 /*
  * Runtime type-disclosure policy for Team Preview (see HD UI design rules).
@@ -85,6 +93,26 @@ STATIC_ASSERT(sizeof(struct CustomMgbaExtPacket) == 464, CustomMgbaExtPacketAbiS
  *   Performs one 16-bit write and one 16-bit read on 0x04FFF800 (harmless open-bus on stock).
  */
 bool32 CustomMgbaExt_Probe(void);
+
+/*
+ * Reads the live virtual button bitmask from REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808).
+ *
+ * Returns:
+ *   Bitmask of CUSTOM_MGBA_VKEY_* bits on modified mGBA, or 0 on stock mGBA / real GBA.
+ */
+u16 CustomMgbaExt_ReadVirtualKeys(void);
+
+/*
+ * Serializes a real struct Pokemon into the 32-byte HPT1 CustomMgbaPreviewMon ABI
+ * without mutating the source Pokemon.
+ */
+void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder);
+
+/*
+ * Populates the v4 horizontal Team Preview HPT1 packet from real player/opponent
+ * struct Pokemon arrays and commits it to the mGBA host via unused I/O registers.
+ */
+void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, const u8 *playerSelectionOrder, u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab, u8 pickCount, const u8 *titleUtf8);
 
 /*
  * Resolves the opponent type-disclosure policy for a given species.

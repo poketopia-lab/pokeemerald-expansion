@@ -259,6 +259,14 @@ Debug_EventScript_AftercareOn:
 	end
 
 Debug_EventScript_Script_7::
+	callnative CustomTeamPreview_ScriptLaunchDemo6v4
+	goto_if_eq VAR_RESULT, TRUE, Debug_EventScript_TeamPreviewConfirmed
+	msgbox Debug_Text_TeamPreviewCancelled, MSGBOX_DEFAULT
+	release
+	end
+
+Debug_EventScript_TeamPreviewConfirmed:
+	msgbox Debug_Text_TeamPreviewConfirmed, MSGBOX_DEFAULT
 	release
 	end
 
@@ -338,6 +346,13 @@ Debug_Text_AftercareOn:
 
 Debug_Text_AftercareOff:
 	.string "Trainer battle aftercare: OFF.$"
+
+Debug_Text_TeamPreviewConfirmed:
+	.string "Battle entry party confirmed\n"
+	.string "and loaded into your party.$"
+
+Debug_Text_TeamPreviewCancelled:
+	.string "Team Preview cancelled.$"
 
 Debug_CheckSaveBlock::
 	callnative CheckSaveBlock1Size
