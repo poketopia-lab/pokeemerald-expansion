@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle.h"
+#include "battle_controllers.h"
 #include "battle_gimmick.h"
 #include "battle_terastal.h"
 #include "main.h"
@@ -7,6 +8,8 @@
 #include "palette.h"
 #include "pokemon.h"
 #include "sound.h"
+#include "sprite.h"
+#include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/items.h"
 #include "constants/moves.h"
@@ -25,7 +28,30 @@ struct CustomBattleHudState
     u16 prevVkeys;
 };
 
+/*
+ * Isolated player-observed opponent history ledger.
+ * Populated strictly from live combat popups/triggers and executed attacks —
+ * NEVER copied from gAiPartyData / gBattleHistory omniscient AI structures.
+ */
+struct CustomBattlePublicLedger
+{
+    u16 partyAbility[MAX_BATTLE_TRAINERS][PARTY_SIZE];
+    u16 partyMoves[MAX_BATTLE_TRAINERS][PARTY_SIZE][MAX_MON_MOVES];
+    u16 activeAbility[MAX_BATTLERS_COUNT];
+    u16 activeMoves[MAX_BATTLERS_COUNT][MAX_MON_MOVES];
+};
+
+struct CustomBattleLiveCache
+{
+    bool8 hasPublished;
+    u8 active;
+    u8 isDoubles;
+    struct CustomMgbaBattleLiveBadge oppBadges[2];
+};
+
 static EWRAM_DATA struct CustomBattleHudState sBattleHud = {0};
+static EWRAM_DATA struct CustomBattlePublicLedger sPublicLedger = {0};
+static EWRAM_DATA struct CustomBattleLiveCache sLiveCache = {0};
 
 static enum BattlerPosition SlotToPosition(u8 slot)
 {
@@ -90,6 +116,110 @@ static u8 ClampU8(u32 value)
 {
     // Saturate wider timer counters to uint8_t ABI width without wraparound.
     return (value > 0xFFu) ? 0xFFu : (u8)value;
+}
+
+static bool32 IsOpponentIllusionActive(enum BattlerId battler)
+{
+    // Treat active Illusion on an opponent battler as concealed identity.
+    if (gBattleStruct == NULL || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    return (GetBattlerSide(battler) == B_SIDE_OPPONENT
+         && gBattleStruct->illusion[battler].state == ILLUSION_ON
+         && gBattleStruct->illusion[battler].mon != NULL);
+}
+
+static void AppendUniqueMove(u16 list[MAX_MON_MOVES], enum Move move)
+{
+    u32 i;
+
+    // Ignore empty/unavailable sentinel moves.
+    if (move == MOVE_NONE || move >= MOVES_COUNT_ALL)
+        return;
+
+    // Insert move into first empty slot without duplicating an existing entry.
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        if (list[i] == (u16)move)
+            return;
+        if (list[i] == MOVE_NONE)
+        {
+            list[i] = (u16)move;
+            return;
+        }
+    }
+}
+
+/*
+ * Computes the public type-chart effectiveness of a player's move against a
+ * redacted CustomMgbaBattleMonView. Never inspects opponent abilities, Plates,
+ * Memories, unrevealed Tera, or hidden Illusion species.
+ */
+static enum CustomMgbaTypeEffCode ComputePublicTypeEff(enum Move move, enum Type moveType, const struct CustomMgbaBattleMonView *defMon)
+{
+    enum Type defTypes[3];
+    uq4_12_t totalMod = UQ_4_12(1.0);
+    u32 i;
+    u32 j;
+
+    // Status moves, absent targets, and masked-type opponents report N/A (NONE).
+    if (move == MOVE_NONE || GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
+        return CUSTOM_MGBA_EFF_NONE;
+    if (defMon == NULL || (defMon->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0 || defMon->species == SPECIES_NONE)
+        return CUSTOM_MGBA_EFF_NONE;
+    if (defMon->typeDisplayPolicy != TYPE_DISPLAY_PUBLIC)
+        return CUSTOM_MGBA_EFF_NONE;
+
+    // Stellar attacks hit Terastallized targets for 2x and non-Tera targets for 1x.
+    if (moveType == TYPE_STELLAR)
+        return (defMon->activeGimmick == GIMMICK_TERA) ? CUSTOM_MGBA_EFF_SUPER : CUSTOM_MGBA_EFF_NEUTRAL;
+
+    defTypes[0] = (enum Type)defMon->type1;
+    defTypes[1] = (enum Type)defMon->type2;
+    defTypes[2] = (enum Type)defMon->type3;
+
+    // Multiply public chart modifiers across distinct defender types.
+    for (i = 0; i < 3u; i++)
+    {
+        enum Type t = defTypes[i];
+        bool32 duplicate = FALSE;
+        uq4_12_t mod;
+
+        if (t == TYPE_NONE || t == TYPE_MYSTERY || t >= NUMBER_OF_MON_TYPES)
+            continue;
+        for (j = 0; j < i; j++)
+        {
+            if (defTypes[j] == t)
+            {
+                duplicate = TRUE;
+                break;
+            }
+        }
+        if (duplicate)
+            continue;
+
+        mod = GetTypeModifier(moveType, t);
+        if (move == MOVE_FREEZE_DRY && t == TYPE_WATER)
+            mod = UQ_4_12(2.0);
+        else if (move == MOVE_THOUSAND_ARROWS && t == TYPE_FLYING)
+            mod = UQ_4_12(1.0);
+        if (move == MOVE_FLYING_PRESS)
+            mod = uq4_12_multiply(mod, GetTypeModifier(TYPE_FLYING, t));
+
+        totalMod = uq4_12_multiply(totalMod, mod);
+    }
+
+    // Bucket fixed-point multiplier into compact 0..6 UI display codes.
+    if (totalMod == UQ_4_12(0.0))
+        return CUSTOM_MGBA_EFF_IMMUNE;
+    if (totalMod <= UQ_4_12(0.25))
+        return CUSTOM_MGBA_EFF_QUARTER;
+    if (totalMod < UQ_4_12(1.0))
+        return CUSTOM_MGBA_EFF_HALF;
+    if (totalMod == UQ_4_12(1.0))
+        return CUSTOM_MGBA_EFF_NEUTRAL;
+    if (totalMod >= UQ_4_12(4.0))
+        return CUSTOM_MGBA_EFF_QUAD;
+    return CUSTOM_MGBA_EFF_SUPER;
 }
 
 /*
@@ -400,6 +530,50 @@ static void PopulateSideState(struct CustomMgbaBattleSideState *outSide, enum Ba
     outSide->alivePartyCount = (u8)alive;
 }
 
+static void PopulateOpponentPublicMemory(struct CustomMgbaBattleHudPacket *pkt, u8 oppIdx, enum BattlerId battler, bool32 illusionActive)
+{
+    const struct BattlePokemon *mon = &gBattleMons[battler];
+    enum BattleTrainer trainer = GetBattlerTrainer(battler);
+    enum PartySlot partySlot = gBattlerPartyIndexes[battler];
+    u16 observedAbility = ABILITY_NONE;
+    u16 mergedMoves[MAX_MON_MOVES] = {0};
+    u32 i;
+
+    // Never expose observed history while an opponent Illusion disguise is active.
+    if (illusionActive || oppIdx >= 2u || battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Prefer active-slot observed ability; fall back to party-slot memory when not transformed/suppressed.
+    if (sPublicLedger.activeAbility[battler] != ABILITY_NONE)
+        observedAbility = sPublicLedger.activeAbility[battler];
+    else if (!mon->volatiles.transformed
+          && !mon->volatiles.gastroAcid
+          && mon->volatiles.overwrittenAbility == ABILITY_NONE
+          && trainer < MAX_BATTLE_TRAINERS
+          && partySlot < PARTY_SIZE)
+        observedAbility = sPublicLedger.partyAbility[trainer][partySlot];
+
+    pkt->oppKnownAbility[oppIdx] = observedAbility;
+
+    // Merge player-observed moves from active slot and (when untransformed) party-slot memory.
+    for (i = 0; i < MAX_MON_MOVES; i++)
+        AppendUniqueMove(mergedMoves, (enum Move)sPublicLedger.activeMoves[battler][i]);
+
+    if (!mon->volatiles.transformed && trainer < MAX_BATTLE_TRAINERS && partySlot < PARTY_SIZE)
+    {
+        for (i = 0; i < MAX_MON_MOVES; i++)
+            AppendUniqueMove(mergedMoves, (enum Move)sPublicLedger.partyMoves[trainer][partySlot][i]);
+    }
+
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        pkt->oppKnownMoves[oppIdx][i] = mergedMoves[i];
+        pkt->oppKnownMoveTypes[oppIdx][i] = (mergedMoves[i] != MOVE_NONE)
+            ? (u8)GetMoveType((enum Move)mergedMoves[i])
+            : (u8)TYPE_NONE;
+    }
+}
+
 static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, enum BattlerId battler)
 {
     struct CustomMgbaBattleMonView *out = &pkt->battlers[slot];
@@ -535,6 +709,8 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
             {
                 pkt->playerMoveMaxPp[slot][i] = CalculatePPWithBonus(move, mon->ppBonuses, i);
                 pkt->playerMoveTypes[slot][i] = (u8)GetMoveType(move);
+                pkt->playerMovePower[slot][i] = (u16)GetMovePower(move);
+                pkt->playerMoveCategory[slot][i] = (u8)GetMoveCategory(move);
             }
         }
     }
@@ -552,6 +728,9 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
         out->teraType = (activeGimmick == GIMMICK_TERA && gBattleStruct != NULL)
             ? (u8)GetBattlerTeraType(battler)
             : (u8)TYPE_NONE;
+
+        if (slot >= 2u && slot < 4u)
+            PopulateOpponentPublicMemory(pkt, (u8)(slot - 2u), battler, illusionActive);
     }
 }
 
@@ -615,20 +794,84 @@ static u8 CycleFocusSlot(u8 curSlot, s32 delta)
 void CustomBattleHud_Reset(void)
 {
     bool32 wasOpen = sBattleHud.isOpen;
+    bool32 hadLive = sLiveCache.hasPublished && sLiveCache.active;
 
-    // Clear state first so re-entrant callers observe the HUD as closed.
+    // Clear HUD state, player-observed opponent ledger, and live badge cache.
     memset(&sBattleHud, 0, sizeof(sBattleHud));
     sBattleHud.actingSlot = 0xFFu;
+    memset(&sPublicLedger, 0, sizeof(sPublicLedger));
+    memset(&sLiveCache, 0, sizeof(sLiveCache));
 
-    // Notify host to drop the HPT5 overlay if it was currently displayed.
+    // Notify host to drop active HPT5 overlay or HPT6 live badges cleanly.
     if (wasOpen)
         CustomMgbaExt_HideOverlay();
+    if (hadLive && CustomMgbaExt_Probe())
+    {
+        struct CustomMgbaBattleLivePacket emptyLive;
+        memset(&emptyLive, 0, sizeof(emptyLive));
+        CustomMgbaExt_PublishBattleLive(&emptyLive);
+    }
 }
 
 bool32 CustomBattleHud_IsOpen(void)
 {
     // Return live active flag for controller gating and tests.
     return sBattleHud.isOpen;
+}
+
+void CustomBattleHud_RecordPublicMove(enum BattlerId battler, enum Move move)
+{
+    enum BattleTrainer trainer;
+    enum PartySlot partySlot;
+
+    // Validate bounds and ignore empty moves or Illusion-disguised opponents.
+    if (battler >= MAX_BATTLERS_COUNT || move == MOVE_NONE || move >= MOVES_COUNT_ALL)
+        return;
+    if (IsOpponentIllusionActive(battler))
+        return;
+
+    // Record on active slot and (when untransformed) persist on backing party slot.
+    AppendUniqueMove(sPublicLedger.activeMoves[battler], move);
+    if (!gBattleMons[battler].volatiles.transformed)
+    {
+        trainer = GetBattlerTrainer(battler);
+        partySlot = gBattlerPartyIndexes[battler];
+        if (trainer < MAX_BATTLE_TRAINERS && partySlot < PARTY_SIZE)
+            AppendUniqueMove(sPublicLedger.partyMoves[trainer][partySlot], move);
+    }
+}
+
+void CustomBattleHud_RecordPublicAbility(enum BattlerId battler, enum Ability ability)
+{
+    enum BattleTrainer trainer;
+    enum PartySlot partySlot;
+
+    // Validate bounds and ignore empty abilities or Illusion-disguised opponents.
+    if (battler >= MAX_BATTLERS_COUNT || ability == ABILITY_NONE || ability >= ABILITIES_COUNT)
+        return;
+    if (IsOpponentIllusionActive(battler))
+        return;
+
+    // Record on active slot and (when unaltered) persist on backing party slot.
+    sPublicLedger.activeAbility[battler] = (u16)ability;
+    if (!gBattleMons[battler].volatiles.transformed
+     && !gBattleMons[battler].volatiles.gastroAcid
+     && gBattleMons[battler].volatiles.overwrittenAbility == ABILITY_NONE)
+    {
+        trainer = GetBattlerTrainer(battler);
+        partySlot = gBattlerPartyIndexes[battler];
+        if (trainer < MAX_BATTLE_TRAINERS && partySlot < PARTY_SIZE)
+            sPublicLedger.partyAbility[trainer][partySlot] = (u16)ability;
+    }
+}
+
+void CustomBattleHud_ClearActiveAbility(enum BattlerId battler)
+{
+    // Reset per-field-slot observed ability and active move scratchpad on switch.
+    if (battler >= MAX_BATTLERS_COUNT)
+        return;
+    sPublicLedger.activeAbility[battler] = ABILITY_NONE;
+    memset(sPublicLedger.activeMoves[battler], 0, sizeof(sPublicLedger.activeMoves[battler]));
 }
 
 void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys)
@@ -656,6 +899,7 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
     bool32 isDoubles;
     enum BattleWeather weather;
     u8 slot;
+    u32 m;
 
     // Guard against NULL destination buffer.
     if (outPkt == NULL)
@@ -754,12 +998,27 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
     if (gBattleStruct != NULL && IsNeutralizingGasOnField())
         outPkt->fieldFlags |= CUSTOM_MGBA_BATTLE_FIELD_NEUTRALIZING_GAS;
 
-    // Populate active battlers before side summaries so fallback alive counts see them.
+    // Populate active battlers before side summaries and public type matchups.
     for (slot = 0; slot < 4u; slot++)
     {
         enum BattlerId battler = B_BATTLER_0;
         if (TryResolveSlotBattler(slot, isDoubles, &battler))
             PopulateBattlerView(outPkt, slot, battler);
+    }
+
+    // Compute public type matchups for player moves strictly from redacted opponent types.
+    for (slot = 0; slot < 2u; slot++)
+    {
+        if ((outPkt->battlers[slot].flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0)
+            continue;
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            enum Move move = (enum Move)outPkt->battlers[slot].moves[m];
+            enum Type mvType = (enum Type)outPkt->playerMoveTypes[slot][m];
+            u8 eff0 = (u8)ComputePublicTypeEff(move, mvType, &outPkt->battlers[2]);
+            u8 eff1 = isDoubles ? (u8)ComputePublicTypeEff(move, mvType, &outPkt->battlers[3]) : 0u;
+            outPkt->playerMoveEffVsOpp[slot][m] = (u8)((eff0 & 0x0Fu) | ((eff1 & 0x0Fu) << 4));
+        }
     }
 
     // Populate per-side screens, Tailwind, pledges, hazards, and remaining party counts.
@@ -774,6 +1033,96 @@ void CustomBattleHud_Publish(void)
     // Build fresh live battle snapshot and ring the HPT5 host doorbell.
     CustomBattleHud_BuildPacket(&pkt);
     CustomMgbaExt_PublishBattleHud(&pkt);
+}
+
+void CustomBattleHud_BuildLivePacket(struct CustomMgbaBattleLivePacket *outPkt)
+{
+    bool32 isDoubles;
+    u8 k;
+
+    // Guard against NULL destination buffer.
+    if (outPkt == NULL)
+        return;
+
+    // Zero packet and stamp HPT6 header invariants.
+    memset(outPkt, 0, sizeof(*outPkt));
+    isDoubles = IsDoubleBattle();
+    outPkt->magic = CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->screenId = CUSTOM_MGBA_CMD_BATTLE_LIVE_V1;
+    outPkt->isDoubles = isDoubles ? 1u : 0u;
+
+    // Show live Doubles % badges only on settled, unobscured battle frames.
+    if (!isDoubles
+     || !gMain.inBattle
+     || gMain.callback2 != BattleMainCB2
+     || gPaletteFade.active
+     || gDoingBattleAnim
+     || sBattleHud.isOpen
+     || gBattleStruct == NULL
+     || gBattleSpritesDataPtr == NULL
+     || gBattleSpritesDataPtr->battlerData == NULL
+     || HasAnyBattleFlags(BATTLE_TYPE_SAFARI | BATTLE_TYPE_CATCH_TUTORIAL | BATTLE_TYPE_POKEDUDE))
+    {
+        return;
+    }
+
+    // Populate visible opponent healthbox badges using live sprite coordinates.
+    for (k = 0; k < 2u; k++)
+    {
+        enum BattlerId battler = B_BATTLER_0;
+        u8 hbId;
+        s16 sx;
+        s16 sy;
+
+        if (!TryResolveSlotBattler((u8)(2u + k), TRUE, &battler))
+            continue;
+        if (gBattleSpritesDataPtr->battlerData[battler].hpNumbersNoBars)
+            continue;
+
+        hbId = gHealthboxSpriteIds[battler];
+        if (hbId >= MAX_SPRITES || !gSprites[hbId].inUse || gSprites[hbId].invisible)
+            continue;
+        if (gSprites[hbId].callback != SpriteCallbackDummy)
+            continue;
+
+        sx = (s16)(gSprites[hbId].x + gSprites[hbId].x2);
+        sy = (s16)(gSprites[hbId].y + gSprites[hbId].y2);
+        if (sx <= 0 || sx >= DISPLAY_WIDTH || sy <= 0 || sy >= DISPLAY_HEIGHT)
+            continue;
+
+        outPkt->oppBadges[k].visible = 1u;
+        outPkt->oppBadges[k].hpPercent = ComputeHpPercent(gBattleMons[battler].hp, gBattleMons[battler].maxHP);
+        outPkt->oppBadges[k].gbaX = sx;
+        outPkt->oppBadges[k].gbaY = sy;
+        outPkt->active = 1u;
+    }
+}
+
+void CustomBattleHud_SyncLiveOverlay(void)
+{
+    struct CustomMgbaBattleLivePacket pkt;
+
+    // Bypass completely on stock mGBA / real GBA hardware.
+    if (!CustomMgbaExt_Probe())
+        return;
+
+    CustomBattleHud_BuildLivePacket(&pkt);
+
+    // Publish only when badge visibility, percentage, or coordinates changed.
+    if (sLiveCache.hasPublished
+     && sLiveCache.active == pkt.active
+     && sLiveCache.isDoubles == pkt.isDoubles
+     && memcmp(sLiveCache.oppBadges, pkt.oppBadges, sizeof(pkt.oppBadges)) == 0)
+    {
+        return;
+    }
+
+    sLiveCache.hasPublished = TRUE;
+    sLiveCache.active = pkt.active;
+    sLiveCache.isDoubles = pkt.isDoubles;
+    memcpy(sLiveCache.oppBadges, pkt.oppBadges, sizeof(pkt.oppBadges));
+    CustomMgbaExt_PublishBattleLive(&pkt);
 }
 
 bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys)
