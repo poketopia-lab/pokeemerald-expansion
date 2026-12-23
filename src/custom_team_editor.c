@@ -24,6 +24,7 @@
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/mgba_ext.h"
+#include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor_ui.h"
@@ -101,6 +102,11 @@ static const u8 sMsgEditInvalidSlot[] = {
     0x83, 0x9D, 0xE3, 0x82, 0xB1, 0xE3, 0x83, 0xA2, 0xE3, 0x83, 0xB3, 0xE3, 0x81, 0x8C, 0xE3, 0x81,
     0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00
 };
+/* 技編集を反映しました (31 B) */
+static const u8 sMsgMovesUpdated[] = {
+    0xE6, 0x8A, 0x80, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6,
+    0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00
+};
 
 struct CustomTeamEditorState
 {
@@ -118,6 +124,7 @@ struct CustomTeamEditorState
     u8 statusUtf8[48];
     bool8 launchedFromScript;
     bool8 editingStatus;
+    bool8 editingMoves;
 };
 
 static EWRAM_DATA struct CustomTeamEditorState sEditorState = {0};
@@ -500,6 +507,28 @@ static bool32 TryLaunchStatusEditorForBox(u8 boxId, u8 boxPos, u16 rawVkeys)
     return TRUE;
 }
 
+#if CUSTOM_MOVE_EDITOR
+static bool32 TryLaunchMoveEditorForBox(u8 boxId, u8 boxPos, u16 rawVkeys)
+{
+    // Reject empty/Egg Box slots with clear feedback before switching screens.
+    if (!CustomMoveEditorUi_InitForBox(boxId, boxPos))
+    {
+        SetStatusMessage(sMsgEditInvalidSlot);
+        PlaySE(SE_BOO);
+        CustomTeamEditor_Publish();
+        return FALSE;
+    }
+
+    // Enter embedded HPT4 Move Editor directly on the focused Box Pokemon.
+    sEditorState.editingMoves = TRUE;
+    sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
+    CustomMoveEditorUi_SyncInitialVkeys(rawVkeys);
+    PlaySE(SE_SELECT);
+    CustomMoveEditorUi_Publish();
+    return TRUE;
+}
+#endif
+
 static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     // B cancels swap mode if active; otherwise saves (already live in SaveBlock3) and closes editor.
@@ -533,7 +562,7 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
         return TRUE;
     }
 
-    // L/R (or ZR) switch active Battle Team (1..6); ZL opens HPT3 Status Editor on the focused member.
+    // ZL opens HPT3 Status Editor; ZR opens HPT4 Move Editor directly on the focused member.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
         struct CustomBattleTeamSlot slot;
@@ -547,6 +576,21 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
         TryLaunchStatusEditorForBox(slot.boxId, slot.boxPosition, rawVkeys);
         return TRUE;
     }
+#if CUSTOM_MOVE_EDITOR
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
+    {
+        struct CustomBattleTeamSlot slot;
+        if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
+        {
+            SetStatusMessage(sMsgEditInvalidSlot);
+            PlaySE(SE_BOO);
+            CustomTeamEditor_Publish();
+            return TRUE;
+        }
+        TryLaunchMoveEditorForBox(slot.boxId, slot.boxPosition, rawVkeys);
+        return TRUE;
+    }
+#endif
     if (newKeys & L_BUTTON)
     {
         sEditorState.activeTeam = (sEditorState.activeTeam == 0) ? (CUSTOM_BATTLE_TEAM_COUNT - 1) : (u8)(sEditorState.activeTeam - 1);
@@ -557,7 +601,7 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
         CustomTeamEditor_Publish();
         return TRUE;
     }
-    if ((newKeys & R_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR))
+    if (newKeys & R_BUTTON)
     {
         sEditorState.activeTeam = (u8)((sEditorState.activeTeam + 1) % CUSTOM_BATTLE_TEAM_COUNT);
         sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
@@ -734,12 +778,19 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
         return TRUE;
     }
 
-    // ZL, X, or START opens HPT3 Status Editor directly for the focused Box Pokemon.
+    // ZL, X, or START opens HPT3 Status Editor; ZR opens HPT4 Move Editor directly on the focused Box Pokemon.
     if ((newlyPressedVkeys & (CUSTOM_MGBA_VKEY_ZL | CUSTOM_MGBA_VKEY_X)) || (newKeys & START_BUTTON))
     {
         TryLaunchStatusEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
         return TRUE;
     }
+#if CUSTOM_MOVE_EDITOR
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
+    {
+        TryLaunchMoveEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
+        return TRUE;
+    }
+#endif
 
     // L/R switch PC Box (1..14).
     if (newKeys & L_BUTTON)
@@ -749,7 +800,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
         CustomTeamEditor_Publish();
         return TRUE;
     }
-    if ((newKeys & R_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR))
+    if (newKeys & R_BUTTON)
     {
         sEditorState.boxId = (u8)((sEditorState.boxId + 1) % TOTAL_BOXES_COUNT);
         PlaySE(SE_SELECT);
@@ -894,6 +945,12 @@ bool32 CustomTeamEditor_IsEditingStatus(void)
     return sEditorState.editingStatus != FALSE;
 }
 
+bool32 CustomTeamEditor_IsEditingMoves(void)
+{
+    // Report whether embedded HPT4 Move Editor owns input focus inside HPT2.
+    return sEditorState.editingMoves != FALSE;
+}
+
 bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
@@ -911,6 +968,22 @@ bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
         }
         return TRUE;
     }
+
+#if CUSTOM_MOVE_EDITOR
+    // Route all input to embedded HPT4 Move Editor until the player exits with B.
+    if (sEditorState.editingMoves)
+    {
+        if (!CustomMoveEditorUi_StepInput(newKeys, vkeys))
+        {
+            sEditorState.editingMoves = FALSE;
+            sEditorState.prevVkeys = vkeys;
+            SetStatusMessage(sMsgMovesUpdated);
+            PlaySE(SE_SELECT);
+            CustomTeamEditor_Publish();
+        }
+        return TRUE;
+    }
+#endif
 
     newlyPressedVkeys = (u16)(vkeys & (u16)(~sEditorState.prevVkeys));
     sEditorState.prevVkeys = vkeys;
@@ -940,7 +1013,7 @@ static void Task_CustomTeamEditor(u8 taskId)
         return;
     }
 
-    inputKeys = sEditorState.editingStatus
+    inputKeys = (sEditorState.editingStatus || sEditorState.editingMoves)
         ? (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY))
         : gMain.newKeys;
 
@@ -1088,6 +1161,7 @@ void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
 void CustomTeamEditor_Init(u8 initialTeamId) { (void)initialTeamId; }
 bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
 bool32 CustomTeamEditor_IsEditingStatus(void) { return FALSE; }
+bool32 CustomTeamEditor_IsEditingMoves(void) { return FALSE; }
 bool32 CustomTeamEditor_StartFromOverworld(void) { return FALSE; }
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 

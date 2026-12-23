@@ -356,4 +356,83 @@ TEST("CustomMoveEditorUi round-trips seamlessly through HPT2 -> ZL -> HPT3 -> ZR
     EXPECT_EQ(gSpecialVar_Result, FALSE);
 }
 
+TEST("CustomTeamEditor HPT2 launches HPT4 directly via ZR from Team and Box panes and guards empty slots")
+{
+    static const enum Move sKoraidonMoves[4] = { MOVE_COLLISION_COURSE, MOVE_PROTECT, MOVE_NONE, MOVE_NONE };
+    static const enum Move sIncinMoves[4] = { MOVE_FAKE_OUT, MOVE_PROTECT, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaTeamEditorPacket teamPkt;
+    struct CustomMgbaMoveEditorPacket movePkt;
+    enum Move teamTaughtMove;
+    enum Move boxTaughtMove;
+
+    ResetMoveUiTestState();
+    PutMoveBoxMon(0, 0, SPECIES_KORAIDON, 50, 0, NATURE_JOLLY, ITEM_CLEAR_AMULET, sKoraidonMoves);
+    PutMoveBoxMon(0, 1, SPECIES_INCINEROAR, 50, 2, NATURE_CAREFUL, ITEM_SITRUS_BERRY, sIncinMoves);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE);
+
+    /* Start in HPT2 Team pane on occupied slot 0 (Koraidon) */
+    CustomTeamEditor_Init(0);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), FALSE);
+
+    /* Press ZR on empty Team slot 1 -> stays in HPT2 with error toast */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), FALSE);
+    CustomTeamEditor_BuildPacket(&teamPkt);
+    EXPECT_NE(teamPkt.statusUtf8[0], 0);
+
+    /* Return to slot 0 and press ZR -> opens HPT4 directly without going through HPT3 */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingStatus(), FALSE);
+    CustomMoveEditorUi_BuildPacket(&movePkt);
+    EXPECT_EQ(movePkt.species, SPECIES_KORAIDON);
+    EXPECT_EQ(movePkt.sourceKind, CUSTOM_MGBA_STATUS_SOURCE_BOX);
+    EXPECT_EQ(movePkt.sourceBoxId, 0);
+    EXPECT_EQ(movePkt.sourceSlot, 0);
+
+    /* Teach candidate 0 into empty slot 2, exit HPT4 with B -> returns directly to HPT2 Team pane */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&movePkt);
+    teamTaughtMove = (enum Move)movePkt.visibleCandidates[0].move;
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), FALSE);
+    CustomTeamEditor_BuildPacket(&teamPkt);
+    EXPECT_EQ(teamPkt.pane, CUSTOM_MGBA_EDITOR_PANE_TEAM);
+    EXPECT_EQ(teamPkt.focusedMon.moves[2], teamTaughtMove);
+
+    /* Confirm L/R still switch active Battle Team cleanly */
+    EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&teamPkt);
+    EXPECT_EQ(teamPkt.activeTeam, 1);
+    EXPECT_EQ(CustomTeamEditor_StepInput(L_BUTTON, 0), TRUE);
+
+    /* Enter Box pane, move to Box 0 pos 1 (Incineroar), press ZR -> opens HPT4 directly */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* TEAM -> BOX (pos 0) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* pos 1 (Incineroar) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), TRUE);
+    CustomMoveEditorUi_BuildPacket(&movePkt);
+    EXPECT_EQ(movePkt.species, SPECIES_INCINEROAR);
+    EXPECT_EQ(movePkt.sourceSlot, 1);
+
+    /* Teach candidate 0 into slot 2, exit HPT4 -> returns directly to HPT2 Box pane at pos 1 */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&movePkt);
+    boxTaughtMove = (enum Move)movePkt.visibleCandidates[0].move;
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), FALSE);
+    CustomTeamEditor_BuildPacket(&teamPkt);
+    EXPECT_EQ(teamPkt.pane, CUSTOM_MGBA_EDITOR_PANE_BOX);
+    EXPECT_EQ(teamPkt.boxCursor, 1);
+    EXPECT_EQ(teamPkt.focusedMon.moves[2], boxTaughtMove);
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

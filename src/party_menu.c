@@ -84,6 +84,11 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "custom/owned_items.h"
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+#include "custom/mgba_ext.h"
+#include "custom/state_editor_ui.h"
+#include "custom/move_editor_ui.h"
+#endif
 
 enum {
     MENU_SUMMARY,
@@ -114,6 +119,12 @@ enum {
     MENU_CATALOG_MOWER,
     MENU_CHANGE_FORM,
     MENU_CHANGE_ABILITY,
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+    MENU_CUSTOM_STATUS,
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
+    MENU_CUSTOM_MOVES,
+#endif
     MENU_FIELD_MOVES
 };
 
@@ -226,6 +237,9 @@ static EWRAM_DATA enum Item sPartyMenuItemId = 0;
 EWRAM_DATA u8 gBattlePartyCurrentOrder[PARTY_SIZE / 2] = {0}; // bits 0-3 are the current pos of Slot 1, 4-7 are Slot 2, and so on
 static EWRAM_DATA u8 sInitialLevel = 0;
 static EWRAM_DATA u8 sFinalLevel = 0;
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+static EWRAM_DATA u16 sPartyCustomPrevVkeys = 0;
+#endif
 
 // IWRAM common
 COMMON_DATA void (*gItemUseCB)(u8, TaskFunc) = NULL;
@@ -486,6 +500,16 @@ static void CursorCb_CatalogFan(u8);
 static void CursorCb_CatalogMower(u8);
 static void CursorCb_ChangeForm(u8);
 static void CursorCb_ChangeAbility(u8);
+#if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
+static void CursorCb_CustomStatus(u8);
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
+static void CursorCb_CustomMoves(u8);
+#endif
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+static bool32 CanOpenCustomHdEditorFromPartyMenu(s8 slot);
+static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openMoves, u16 rawVkeys);
+#endif
 void TryItemHoldFormChange(struct Pokemon *mon, s8 slotId, enum BattleTrainer trainer);
 static void ShowMoveSelectWindow(u8 slot);
 static void Task_HandleWhichMoveInput(u8 taskId);
@@ -538,6 +562,9 @@ static void InitPartyMenu(enum PartyMenuType menuType, enum PartyMenuLayout layo
         sPartyMenuInternal->lastSelectedSlot = 0;
         sPartyMenuInternal->spriteIdConfirmPokeball = 0x7F;
         sPartyMenuInternal->spriteIdCancelPokeball = 0x7F;
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+        sPartyCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+#endif
 
         if (menuType == PARTY_MENU_TYPE_CHOOSE_NUMBER)
             sPartyMenuInternal->chooseNumber = TRUE;
@@ -1483,6 +1510,37 @@ void Task_HandleChooseMonInput(u8 taskId)
     if (!gPaletteFade.active && MenuHelpers_ShouldWaitForLinkRecv() != TRUE)
     {
         s8 *slotPtr = GetCurrentPartySlotPtr();
+
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+        if (CanOpenCustomHdEditorFromPartyMenu(*slotPtr))
+        {
+            u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+            u16 newVkeys = (u16)(vkeys & (u16)(~sPartyCustomPrevVkeys));
+            sPartyCustomPrevVkeys = vkeys;
+#if CUSTOM_STATE_EDITOR
+            if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
+            {
+                PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, FALSE, vkeys))
+                    return;
+                DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+            }
+#endif
+#if CUSTOM_MOVE_EDITOR
+            if (newVkeys & CUSTOM_MGBA_VKEY_ZR)
+            {
+                PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, TRUE, vkeys))
+                    return;
+                DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+            }
+#endif
+        }
+        else if (CustomMgbaExt_Probe())
+        {
+            sPartyCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+        }
+#endif
 
         switch (PartyMenuButtonHandler(slotPtr))
         {
@@ -2971,11 +3029,26 @@ static void SetPartyMonFieldSelectionActions(struct Pokemon *mons, u8 slotId)
     sPartyMenuInternal->numActions = 0;
     AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, MENU_SUMMARY);
 
-    // Add field moves to action list
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+    if (CanOpenCustomHdEditorFromPartyMenu((s8)slotId))
+    {
+#if CUSTOM_STATE_EDITOR
+        AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, MENU_CUSTOM_STATUS);
+#endif
+#if CUSTOM_MOVE_EDITOR
+        AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, MENU_CUSTOM_MOVES);
+#endif
+    }
+#endif
+
+    // Add field moves to action list (reserve slots for SWITCH, ITEM/MAIL, CANCEL)
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
         for (j = 0; j != FIELD_MOVES_COUNT; j++)
         {
+            if (sPartyMenuInternal->numActions + 3 >= ARRAY_COUNT(sPartyMenuInternal->actions))
+                break;
+
             if (!FieldMove_IsVisible(j) || CustomFieldMove_ShouldHideInPartyMenu(j))
                 continue;
 
@@ -3146,6 +3219,142 @@ static void CursorCb_Summary(u8 taskId)
     sPartyMenuInternal->exitCallback = CB2_ShowPokemonSummaryScreen;
     Task_ClosePartyMenu(taskId);
 }
+
+#if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
+static bool32 CanOpenCustomHdEditorFromPartyMenu(s8 slot)
+{
+    // Restrict normal-play HD editors to field Party Menu on Poketopia mGBA outside restricted facilities.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (gPartyMenu.menuType != PARTY_MENU_TYPE_FIELD || gPartyMenu.action != PARTY_ACTION_CHOOSE_MON)
+        return FALSE;
+    if (InBattlePike() || InBattlePyramid() || InMultiPartnerRoom() || MenuHelpers_IsLinkActive() || InUnionRoom())
+        return FALSE;
+    if (slot < 0 || slot >= PARTY_SIZE)
+        return FALSE;
+    if (GetMonData(&gParties[B_TRAINER_PLAYER][slot], MON_DATA_SPECIES) == SPECIES_NONE
+     || GetMonData(&gParties[B_TRAINER_PLAYER][slot], MON_DATA_IS_EGG))
+        return FALSE;
+
+    // Eligible normal-play party Pokemon.
+    return TRUE;
+}
+
+static void Task_PartyMenuCustomHdEditor(u8 taskId)
+{
+    u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+    u16 inputKeys;
+    bool32 keepOpen = FALSE;
+
+    // Debounce opening frame so the A/ZL/ZR button that launched the overlay does not immediately act.
+    if (gTasks[taskId].data[0] != 0)
+    {
+        gTasks[taskId].data[0] = 0;
+        if (gTasks[taskId].data[1] == 0)
+            CustomStateEditorUi_SyncInitialVkeys(vkeys);
+        else
+            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+        return;
+    }
+
+    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    if (gTasks[taskId].data[1] == 0)
+        keepOpen = CustomStateEditorUi_StepInput(inputKeys, vkeys);
+    else
+        keepOpen = CustomMoveEditorUi_StepInput(inputKeys, vkeys);
+
+    if (!keepOpen)
+    {
+        u32 i;
+
+        // Refresh all occupied party slots in place (zero fade) so HP, Max HP, Lv, and gender stay live.
+        PlaySE(SE_PC_OFF);
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) != SPECIES_NONE)
+            {
+                DisplayPartyPokemonData((u8)i);
+                CopyWindowToVram(sPartyMenuBoxes[i].windowId, COPYWIN_GFX);
+            }
+        }
+        ScheduleBgCopyTilemapToVram(0);
+        DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+        sPartyCustomPrevVkeys = vkeys;
+        gTasks[taskId].func = Task_HandleChooseMonInput;
+    }
+}
+
+static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openMoves, u16 rawVkeys)
+{
+    bool32 ok = FALSE;
+
+    // Initialize requested HD editor directly on the selected party slot.
+    if (!openMoves)
+    {
+#if CUSTOM_STATE_EDITOR
+        ok = CustomStateEditorUi_InitForParty(slot);
+        if (ok)
+        {
+            CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+            CustomStateEditorUi_Publish();
+        }
+#endif
+    }
+    else
+    {
+#if CUSTOM_MOVE_EDITOR
+        ok = CustomMoveEditorUi_InitForParty(slot);
+        if (ok)
+        {
+            CustomMoveEditorUi_SyncInitialVkeys(rawVkeys);
+            CustomMoveEditorUi_Publish();
+        }
+#endif
+    }
+
+    if (!ok)
+    {
+        PlaySE(SE_BOO);
+        return FALSE;
+    }
+
+    PlaySE(SE_SELECT);
+    gTasks[taskId].data[0] = 1;
+    gTasks[taskId].data[1] = openMoves ? 1 : 0;
+    gTasks[taskId].func = Task_PartyMenuCustomHdEditor;
+    return TRUE;
+}
+
+#if CUSTOM_STATE_EDITOR
+static void CursorCb_CustomStatus(u8 taskId)
+{
+    u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+
+    PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[0]);
+    PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, FALSE, vkeys))
+    {
+        DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+        gTasks[taskId].func = Task_HandleChooseMonInput;
+    }
+}
+#endif
+
+#if CUSTOM_MOVE_EDITOR
+static void CursorCb_CustomMoves(u8 taskId)
+{
+    u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+
+    PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[0]);
+    PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, TRUE, vkeys))
+    {
+        DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+        gTasks[taskId].func = Task_HandleChooseMonInput;
+    }
+}
+#endif
+#endif
 
 static void CB2_ShowPokemonSummaryScreen(void)
 {
