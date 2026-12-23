@@ -294,6 +294,11 @@ Debug_EventScript_BattleTeamPreviewOn:
 	release
 	end
 
+Debug_EventScript_Script_10::
+	callnative CustomTeamEditor_ScriptLaunch
+	release
+	end
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH
