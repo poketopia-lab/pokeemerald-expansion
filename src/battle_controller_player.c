@@ -52,6 +52,9 @@
 #include "type_icons.h"
 #include "pokedex.h"
 #include "test/battle.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 
 static void PlayerHandleLoadMonSprite(enum BattlerId battler);
 static void PlayerHandleDrawTrainerPic(enum BattlerId battler);
@@ -243,6 +246,11 @@ static void HandleInputChooseAction(enum BattlerId battler)
 
     DoBounceEffect(battler, BOUNCE_HEALTHBOX, 7, 1);
     DoBounceEffect(battler, BOUNCE_MON, 7, 1);
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
 
     if (JOY_REPEAT(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
@@ -466,6 +474,11 @@ void HandleInputChooseTarget(enum BattlerId battler)
         if (i != gMultiUsePlayerCursor)
             EndBounceEffect(i, BOUNCE_HEALTHBOX);
     }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
 
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
@@ -715,6 +728,11 @@ void HandleInputChooseMove(enum BattlerId battler)
 {
     u32 canSelectTarget = 0;
     struct ChooseMoveStruct *moveInfo = (struct ChooseMoveStruct *)(&gBattleResources->bufferA[battler][4]);
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
 
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;

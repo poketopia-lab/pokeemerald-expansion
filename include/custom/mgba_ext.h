@@ -23,6 +23,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC  0x32545048u /* "HPT2" */
 #define CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC  0x33545048u /* "HPT3" */
 #define CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC    0x34545048u /* "HPT4" */
+#define CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC  0x35545048u /* "HPT5" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -30,6 +31,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_TEAM_EDITOR_V1    0x0002u
 #define CUSTOM_MGBA_CMD_STATUS_EDITOR_V1  0x0003u
 #define CUSTOM_MGBA_CMD_MOVE_EDITOR_V1    0x0004u
+#define CUSTOM_MGBA_CMD_BATTLE_HUD_V1     0x0005u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
@@ -344,6 +346,183 @@ STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotVie
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveCandidateView) == 12, CustomMgbaMoveCandidateViewAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveEditorPacket) == 464, CustomMgbaMoveEditorPacketAbiSize);
 
+/*
+ * Compact non-volatile status codes for the 720x480 Battle Field HUD (HPT5 v1).
+ */
+enum CustomMgbaBattleStatus1
+{
+    CUSTOM_MGBA_BATTLE_STATUS_NONE = 0,
+    CUSTOM_MGBA_BATTLE_STATUS_SLP  = 1,
+    CUSTOM_MGBA_BATTLE_STATUS_PSN  = 2,
+    CUSTOM_MGBA_BATTLE_STATUS_TOX  = 3,
+    CUSTOM_MGBA_BATTLE_STATUS_BRN  = 4,
+    CUSTOM_MGBA_BATTLE_STATUS_PAR  = 5,
+    CUSTOM_MGBA_BATTLE_STATUS_FRZ  = 6,
+    CUSTOM_MGBA_BATTLE_STATUS_FRB  = 7,
+};
+
+/* Global field extra flags (CustomMgbaBattleHudPacket.fieldFlags). */
+#define CUSTOM_MGBA_BATTLE_FIELD_ION_DELUGE       (1u << 0)
+#define CUSTOM_MGBA_BATTLE_FIELD_NEUTRALIZING_GAS (1u << 1)
+#define CUSTOM_MGBA_BATTLE_FIELD_WEATHER_PERM     (1u << 2)
+#define CUSTOM_MGBA_BATTLE_FIELD_TERRAIN_PERM     (1u << 3)
+#define CUSTOM_MGBA_BATTLE_FIELD_TRICK_ROOM_PERM  (1u << 4)
+#define CUSTOM_MGBA_BATTLE_FIELD_GRAVITY_PERM     (1u << 5)
+#define CUSTOM_MGBA_BATTLE_FIELD_MAGIC_ROOM_PERM  (1u << 6)
+#define CUSTOM_MGBA_BATTLE_FIELD_WONDER_ROOM_PERM (1u << 7)
+
+/* Side entry hazard flags (low nibble of CustomMgbaBattleSideState.hazardFlags; high nibble = totalPartyCount). */
+#define CUSTOM_MGBA_BATTLE_HAZARD_STEALTH_ROCK    (1u << 0)
+#define CUSTOM_MGBA_BATTLE_HAZARD_STICKY_WEB      (1u << 1)
+#define CUSTOM_MGBA_BATTLE_HAZARD_STEELSURGE      (1u << 2)
+
+/* Public per-battler volatile bitflags (CustomMgbaBattleMonView.volatileFlags). */
+#define CUSTOM_MGBA_BATTLE_VOL_SUBSTITUTE         (1u << 0)
+#define CUSTOM_MGBA_BATTLE_VOL_CONFUSED           (1u << 1)
+#define CUSTOM_MGBA_BATTLE_VOL_LEECH_SEED         (1u << 2)
+#define CUSTOM_MGBA_BATTLE_VOL_TAUNT              (1u << 3)
+#define CUSTOM_MGBA_BATTLE_VOL_ENCORE             (1u << 4)
+#define CUSTOM_MGBA_BATTLE_VOL_TORMENT            (1u << 5)
+#define CUSTOM_MGBA_BATTLE_VOL_DISABLED           (1u << 6)
+#define CUSTOM_MGBA_BATTLE_VOL_YAWN               (1u << 7)
+#define CUSTOM_MGBA_BATTLE_VOL_PERISH_SONG        (1u << 8)
+#define CUSTOM_MGBA_BATTLE_VOL_CURSED             (1u << 9)
+#define CUSTOM_MGBA_BATTLE_VOL_INFATUATED         (1u << 10)
+#define CUSTOM_MGBA_BATTLE_VOL_TRAPPED            (1u << 11)
+#define CUSTOM_MGBA_BATTLE_VOL_HEAL_BLOCK         (1u << 12)
+#define CUSTOM_MGBA_BATTLE_VOL_THROAT_CHOP        (1u << 13)
+#define CUSTOM_MGBA_BATTLE_VOL_AQUA_RING          (1u << 14)
+#define CUSTOM_MGBA_BATTLE_VOL_INGRAIN            (1u << 15)
+#define CUSTOM_MGBA_BATTLE_VOL_MAGNET_RISE        (1u << 16)
+#define CUSTOM_MGBA_BATTLE_VOL_GASTRO_ACID        (1u << 17)
+#define CUSTOM_MGBA_BATTLE_VOL_SALT_CURE          (1u << 18)
+#define CUSTOM_MGBA_BATTLE_VOL_FOCUS_ENERGY       (1u << 19)
+#define CUSTOM_MGBA_BATTLE_VOL_DESTINY_BOND       (1u << 20)
+#define CUSTOM_MGBA_BATTLE_VOL_CHARGE             (1u << 21)
+#define CUSTOM_MGBA_BATTLE_VOL_FLASH_FIRE         (1u << 22)
+#define CUSTOM_MGBA_BATTLE_VOL_UNBURDEN           (1u << 23)
+#define CUSTOM_MGBA_BATTLE_VOL_BOOSTER_ENERGY     (1u << 24)
+#define CUSTOM_MGBA_BATTLE_VOL_SMACK_DOWN         (1u << 25)
+#define CUSTOM_MGBA_BATTLE_VOL_EMBARGO            (1u << 26)
+#define CUSTOM_MGBA_BATTLE_VOL_TELEKINESIS        (1u << 27)
+#define CUSTOM_MGBA_BATTLE_VOL_IMPRISON           (1u << 28)
+#define CUSTOM_MGBA_BATTLE_VOL_RUIN_AURA          (1u << 29)
+#define CUSTOM_MGBA_BATTLE_VOL_GLAIVE_RUSH        (1u << 30)
+#define CUSTOM_MGBA_BATTLE_VOL_SYRUP_BOMB         (1u << 31)
+
+/* Per-battler visibility & status flags (CustomMgbaBattleMonView.flags). */
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT       (1u << 0)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE         (1u << 1)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_OPPONENT      (1u << 2)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_SHINY         (1u << 3)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_ACTING        (1u << 4)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_TRANSFORMED   (1u << 5)
+#define CUSTOM_MGBA_BATTLE_MON_FLAG_SEMI_INVULN   (1u << 6)
+
+/*
+ * 16-byte per-side field condition summary for HPT5 (2-byte aligned).
+ */
+struct CustomMgbaBattleSideState
+{
+    /*0x00*/ u16 sideStatusMask;    /* Active SIDE_STATUS_* bits (0..10) */
+    /*0x02*/ u8 reflectTurns;       /* Remaining turns (masked for opponent Light Clay) */
+    /*0x03*/ u8 reflectTotal;       /* Displayed total (5/8, or 0 if permanent) */
+    /*0x04*/ u8 lightScreenTurns;   /* Remaining turns (masked for opponent Light Clay) */
+    /*0x05*/ u8 lightScreenTotal;   /* Displayed total (5/8, or 0 if permanent) */
+    /*0x06*/ u8 auroraVeilTurns;    /* Remaining turns (masked for opponent Light Clay) */
+    /*0x07*/ u8 auroraVeilTotal;    /* Displayed total (5/8, or 0 if permanent) */
+    /*0x08*/ u8 tailwindTurns;      /* Remaining Tailwind turns (0 if inactive/permanent) */
+    /*0x09*/ u8 safeguardTurns;     /* Remaining Safeguard turns */
+    /*0x0A*/ u8 mistTurns;          /* Remaining Mist turns */
+    /*0x0B*/ u8 pledgeTurns;        /* Remaining Pledge turns */
+    /*0x0C*/ u8 spikesLayers;       /* Spikes layers [0..3] */
+    /*0x0D*/ u8 toxicSpikesLayers;  /* Toxic Spikes layers [0..2] */
+    /*0x0E*/ u8 hazardFlags;        /* Low nibble: CUSTOM_MGBA_BATTLE_HAZARD_*; High nibble: totalPartyCount */
+    /*0x0F*/ u8 alivePartyCount;    /* Remaining non-fainted mons on this side */
+};
+
+/*
+ * 48-byte active battler snapshot for HPT5 (4-byte aligned).
+ * Hidden opponent info (raw HP, ability, item, moves, PP, unrevealed Tera) is
+ * strictly zeroed by ROM before writing to EWRAM.
+ * statStages[] order: [0]Atk, [1]Def, [2]SpA, [3]SpD, [4]Spe, [5]Acc, [6]Eva.
+ */
+struct CustomMgbaBattleMonView
+{
+    /*0x00*/ u32 volatileFlags;     /* Bitmask of CUSTOM_MGBA_BATTLE_VOL_* */
+    /*0x04*/ u16 species;           /* Visual species (respects Illusion; 0 = empty) */
+    /*0x06*/ u16 hp;                /* Player exact HP; ALWAYS 0 for opponent */
+    /*0x08*/ u16 maxHp;             /* Player exact Max HP; ALWAYS 0 for opponent */
+    /*0x0A*/ u16 ability;           /* Player active ability; ALWAYS 0 for opponent */
+    /*0x0C*/ u16 heldItem;          /* Player held item; ALWAYS 0 for opponent */
+    /*0x0E*/ u16 moves[4];          /* Player moves; ALWAYS 0 for opponent */
+    /*0x16*/ u8 movePp[4];          /* Player current PP; ALWAYS 0 for opponent */
+    /*0x1A*/ u8 hpPercent;          /* 0..100 (minimum 1 while alive) */
+    /*0x1B*/ u8 level;              /* 1..100 */
+    /*0x1C*/ u8 status1Code;        /* enum CustomMgbaBattleStatus1 (0..7) */
+    /*0x1D*/ u8 type1;              /* Effective type 1 */
+    /*0x1E*/ u8 type2;              /* Effective type 2 */
+    /*0x1F*/ u8 type3;              /* 3rd type (Trick-or-Treat / Forest's Curse), else TYPE_MYSTERY/0 */
+    /*0x20*/ u8 teraType;           /* Player effective Tera; Opponent ONLY if Terastallized, else 0 */
+    /*0x21*/ u8 activeGimmick;      /* enum Gimmick (0..5) */
+    /*0x22*/ u8 typeDisplayPolicy;  /* enum TypeDisplayPolicy (0..2) */
+    /*0x23*/ u8 flags;              /* Bitmask of CUSTOM_MGBA_BATTLE_MON_FLAG_* */
+    /*0x24*/ s8 statStages[7];      /* Relative stages [-6..+6]: Atk, Def, SpA, SpD, Spe, Acc, Eva */
+    /*0x2B*/ u8 perishTurns;        /* Perish Song remaining turns */
+    /*0x2C*/ u8 tauntTurns;         /* Taunt remaining turns */
+    /*0x2D*/ u8 encoreTurns;        /* Encore remaining turns */
+    /*0x2E*/ u8 wishTurns;          /* Wish remaining turns */
+    /*0x2F*/ u8 futureSightTurns;   /* Future Sight / Doom Desire remaining turns */
+};
+
+/*
+ * 464-byte HPT5 v1 In-Battle Field State HUD packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ *
+ * Fixed battler slot layout:
+ *   [0] Player Left  (Singles Player)
+ *   [1] Player Right (Doubles Player ally; empty in Singles)
+ *   [2] Opponent Left (Singles Opponent)
+ *   [3] Opponent Right (Doubles Opponent ally; empty in Singles)
+ */
+struct CustomMgbaBattleHudPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC ("HPT5") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_BATTLE_HUD_V1 (0x0005) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+
+    /*0x00C*/ u16 turnNumber;          /* 1-based current battle turn */
+    /*0x00E*/ u8 isDoubles;            /* 0 = Singles, 1 = Doubles */
+    /*0x00F*/ u8 focusSlot;            /* Highlighted slot in battlers[0..3] */
+    /*0x010*/ u8 actingSlot;           /* Currently acting player slot [0..1], or 0xFF */
+    /*0x011*/ u8 weather;              /* enum BattleWeather (0..10) */
+    /*0x012*/ u8 weatherTurns;         /* Remaining weather turns (masked for opponent Rock) */
+    /*0x013*/ u8 weatherTotal;         /* Displayed weather total (5/8, or 0 if permanent) */
+    /*0x014*/ u8 terrain;              /* enum BattleTerrain (0..4) */
+    /*0x015*/ u8 terrainTurns;         /* Remaining terrain turns (masked for opponent Extender) */
+    /*0x016*/ u8 terrainTotal;         /* Displayed terrain total (5/8, or 0 if permanent) */
+    /*0x017*/ u8 trickRoomTurns;       /* Remaining Trick Room turns */
+    /*0x018*/ u8 gravityTurns;         /* Remaining Gravity turns */
+    /*0x019*/ u8 magicRoomTurns;       /* Remaining Magic Room turns */
+    /*0x01A*/ u8 wonderRoomTurns;      /* Remaining Wonder Room turns */
+    /*0x01B*/ u8 mudSportTurns;        /* Remaining Mud Sport turns */
+    /*0x01C*/ u8 waterSportTurns;      /* Remaining Water Sport turns */
+    /*0x01D*/ u8 fairyLockTurns;       /* Remaining Fairy Lock turns */
+    /*0x01E*/ u8 fieldFlags;           /* Bitmask of CUSTOM_MGBA_BATTLE_FIELD_* */
+    /*0x01F*/ u8 headerReserved;       /* Explicit alignment padding (0) */
+
+    /*0x020*/ struct CustomMgbaBattleSideState sides[2];   /* [0] Player, [1] Opponent */
+    /*0x040*/ struct CustomMgbaBattleMonView battlers[4];  /* [0..1] Player, [2..3] Opponent */
+    /*0x100*/ u8 playerMoveMaxPp[2][4];                    /* Max PP for battlers[0..1] */
+    /*0x108*/ u8 playerMoveTypes[2][4];                    /* Move types for battlers[0..1] */
+    /*0x110*/ u8 reserved[192];                            /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleSideState) == 16, CustomMgbaBattleSideStateAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleMonView) == 48, CustomMgbaBattleMonViewAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleHudPacket) == 464, CustomMgbaBattleHudPacketAbiSize);
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -474,6 +653,29 @@ void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pk
  *   Non-NULL pointer to static EWRAM packet buffer.
  */
 const struct CustomMgbaMoveEditorPacket *CustomMgbaExt_GetLastMoveEditorPacket(void);
+
+/*
+ * Copies a populated HPT5 Battle Field HUD packet into the static EWRAM transfer
+ * buffer, increments its monotonic sequence, stamps header invariants, and rings
+ * the host doorbell (CUSTOM_MGBA_CMD_BATTLE_HUD_V1).
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ * Preconditions:
+ *   EWRAM is initialized.
+ * Postconditions:
+ *   sCustomMgbaBattleHudPacket holds valid HPT5 v1 metadata and CTRL doorbell fired.
+ */
+void CustomMgbaExt_PublishBattleHud(const struct CustomMgbaBattleHudPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT5 Battle Field
+ * HUD packet buffer in EWRAM (valid for inspection and unit tests).
+ *
+ * Returns:
+ *   Non-NULL pointer to static EWRAM packet buffer.
+ */
+const struct CustomMgbaBattleHudPacket *CustomMgbaExt_GetLastBattleHudPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
