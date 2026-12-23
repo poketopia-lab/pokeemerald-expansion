@@ -146,6 +146,15 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
 void CustomStateEditorUi_Publish(void);
 
 /*
+ * Reports whether the embedded HPT4 Move Editor sub-screen (launched via ZR
+ * from HPT3) is currently active and receiving forwarded input.
+ *
+ * Returns:
+ *   TRUE while HPT4 is active inside HPT3; FALSE otherwise.
+ */
+bool32 CustomStateEditorUi_IsEditingMoves(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Status Editor HD):
  * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
  * On Poketopia-extended mGBA, seeds sample competitive Pokemon into gParties[B_TRAINER_PLAYER]

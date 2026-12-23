@@ -12,6 +12,7 @@
 static EWRAM_DATA struct CustomMgbaExtPacket sCustomMgbaExtPacket = {0};
 static EWRAM_DATA struct CustomMgbaTeamEditorPacket sCustomMgbaEditorPacket = {0};
 static EWRAM_DATA struct CustomMgbaStatusEditorPacket sCustomMgbaStatusPacket = {0};
+static EWRAM_DATA struct CustomMgbaMoveEditorPacket sCustomMgbaMovePacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -436,6 +437,34 @@ const struct CustomMgbaStatusEditorPacket *CustomMgbaExt_GetLastStatusEditorPack
 {
     // Returns static EWRAM HPT3 buffer for host inspection and unit tests.
     return &sCustomMgbaStatusPacket;
+}
+
+void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy packet into EWRAM transfer buffer and enforce HPT4 v1 header invariants.
+    nextSeq = sCustomMgbaMovePacket.sequence + 1u;
+    sCustomMgbaMovePacket = *pkt;
+    sCustomMgbaMovePacket.magic = CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC;
+    sCustomMgbaMovePacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaMovePacket.screenId = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
+    sCustomMgbaMovePacket.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaMovePacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
+}
+
+const struct CustomMgbaMoveEditorPacket *CustomMgbaExt_GetLastMoveEditorPacket(void)
+{
+    // Returns static EWRAM HPT4 buffer for host inspection and unit tests.
+    return &sCustomMgbaMovePacket;
 }
 
 #endif // CUSTOM_MGBA_EXT
