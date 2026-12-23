@@ -1,0 +1,156 @@
+#ifndef GUARD_CUSTOM_OPTION_MENU_H
+#define GUARD_CUSTOM_OPTION_MENU_H
+
+#include "global.h"
+
+/*
+ * Vertically scrollable, data-driven Option Menu for Poketopia.
+ *
+ * Design goals:
+ * - Decouples option declarations from fixed GBA screen coordinates so future
+ *   settings (databox styles, field-state HUD toggles, button shortcuts) can be
+ *   appended to the registry table without rewriting layout or scroll math.
+ * - Exposes vanilla SaveBlock2 options (including native OPTIONS_TEXT_SPEED_INSTANT)
+ *   alongside runtime Poketopia QoL toggles in a single 6-row scrolling viewport
+ *   with category tabs (ALL / GAME / CUSTOM), scrollbar, and description bar.
+ * - Keeps pure scroll, choice-cycling, and draft load/commit helpers public so
+ *   automated tests can verify state transitions without driving GPU registers.
+ */
+
+#define CUSTOM_OPTION_VISIBLE_ROWS 6u
+
+enum CustomOptionCategory
+{
+    CUSTOM_OPTION_CAT_ALL = 0,
+    CUSTOM_OPTION_CAT_GAME,
+    CUSTOM_OPTION_CAT_CUSTOM,
+    CUSTOM_OPTION_CAT_COUNT,
+};
+
+enum CustomOptionId
+{
+    CUSTOM_OPT_TEXT_SPEED = 0,
+    CUSTOM_OPT_BATTLE_SCENE,
+    CUSTOM_OPT_BATTLE_STYLE,
+    CUSTOM_OPT_SOUND,
+    CUSTOM_OPT_BUTTON_MODE,
+    CUSTOM_OPT_FRAME_TYPE,
+    CUSTOM_OPT_TEAM_PREVIEW,
+    CUSTOM_OPT_AFTERCARE_HEAL,
+    CUSTOM_OPT_NO_ENCOUNTER,
+    CUSTOM_OPT_INFINITE_ITEMS,
+    CUSTOM_OPT_CLOSE,
+    CUSTOM_OPT_COUNT,
+};
+
+/*
+ * Mutable working copy of all Option Menu values edited during a single menu
+ * session. Kept intact across category tab switches and written back atomically
+ * on save/exit.
+ */
+struct CustomOptionDraft
+{
+    u8 textSpeed;               /* OPTIONS_TEXT_SPEED_SLOW..OPTIONS_TEXT_SPEED_INSTANT (0..3) */
+    u8 battleSceneOff;          /* 0 = ON, 1 = OFF */
+    u8 battleStyle;             /* OPTIONS_BATTLE_STYLE_SHIFT / SET (0..1) */
+    u8 sound;                   /* OPTIONS_SOUND_MONO / STEREO (0..1) */
+    u8 buttonMode;              /* OPTIONS_BUTTON_MODE_NORMAL / LR / L_EQUALS_A (0..2) */
+    u8 windowFrameType;         /* 0..WINDOW_FRAMES_COUNT - 1 */
+    bool8 teamPreviewEnabled;   /* TRUE = auto pre-battle HPT1 Team Preview ON */
+    bool8 trainerAftercare;     /* TRUE = auto party heal after trainer victories ON */
+    bool8 noEncounter;          /* TRUE = step-only wild encounter suppression ON */
+    u8 ownedItemsMode;          /* enum CustomOwnedItemsMode (OFF=0 / ON=1) */
+};
+
+/*
+ * Static descriptor for one row in the Option Menu registry.
+ * choiceCount == 0 marks an action row (e.g. SAVE & EXIT) rather than a value selector.
+ */
+struct CustomOptionEntry
+{
+    enum CustomOptionId id;
+    enum CustomOptionCategory category; /* CUSTOM_OPTION_CAT_ALL means shown in every tab */
+    const u8 *label;
+    const u8 *description;
+    u8 choiceCount;
+};
+
+/*
+ * MainCallback2 entry point delegated from CB2_InitOptionMenu() when
+ * CUSTOM_OPTION_MENU is TRUE.
+ *
+ * Preconditions:
+ *   gMain.savedCallback has been set by the caller (Main Menu or Start Menu).
+ * Postconditions:
+ *   Initializes BGs, windows, palettes, and option draft state, then transitions
+ *   to the interactive scrolling Option Menu loop and restores gMain.savedCallback
+ *   upon exit.
+ */
+void CustomOptionMenu_Init(void);
+
+/*
+ * Returns the number of entries visible under the requested category tab,
+ * always including the trailing CUSTOM_OPT_CLOSE action row.
+ * Returns 0 if category >= CUSTOM_OPTION_CAT_COUNT.
+ */
+u8 CustomOptionMenu_GetVisibleCount(enum CustomOptionCategory category);
+
+/*
+ * Returns the registry entry at zero-based position `index` within `category`.
+ * Returns NULL when category is invalid or index >= CustomOptionMenu_GetVisibleCount(category).
+ */
+const struct CustomOptionEntry *CustomOptionMenu_GetEntryAt(enum CustomOptionCategory category, u8 index);
+
+/*
+ * Advances a vertical list cursor by `delta` (-1 or +1) with wrap-around at both
+ * ends and keeps `scrollOffset` clamped so the cursor stays inside `visibleRows`.
+ *
+ * Preconditions:
+ *   cursor and scrollOffset are non-NULL.
+ * Behavior:
+ *   No-op when itemCount == 0, visibleRows == 0, or delta == 0.
+ *   When itemCount <= visibleRows, scrollOffset is always normalized to 0.
+ */
+void CustomOptionMenu_MoveCursor(s16 *cursor, s16 *scrollOffset, u8 itemCount, u8 visibleRows, s8 delta);
+
+/*
+ * Steps an option choice value in [0, choiceCount - 1] by `delta` with wrap-around.
+ * Returns 0 when choiceCount <= 1.
+ */
+u8 CustomOptionMenu_StepChoice(u8 current, u8 choiceCount, s8 delta);
+
+/*
+ * Populates `draft` from live SaveBlock2, SaveBlock1 flags, and CustomSaveData.
+ *
+ * Behavior:
+ *   If CustomSave_IsValid() is FALSE (e.g. cold boot before New Game), calls
+ *   CustomSave_InitDefaults() first so custom flags are always read cleanly.
+ *   Clamps any out-of-range persisted bitfields into valid menu ranges.
+ *   No-op if draft is NULL.
+ */
+void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft);
+
+/*
+ * Persists all values in `draft` back into SaveBlock2, SaveBlock1 flags, and
+ * CustomSaveData, and applies immediate audio stereo state via SetPokemonCryStereo().
+ *
+ * Preconditions:
+ *   draft is non-NULL; out-of-range fields are clamped before writing.
+ */
+void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft);
+
+/*
+ * Reads the UI choice index [0, choiceCount - 1] for `id` from `draft`.
+ * For ON/OFF toggles, choice 0 is always ON and choice 1 is always OFF so
+ * left/right direction stays uniform across every boolean option.
+ * Returns 0 when draft is NULL or id is an action/unknown entry.
+ */
+u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id);
+
+/*
+ * Writes a UI choice index [0, choiceCount - 1] for `id` into `draft`.
+ * No-op when draft is NULL or id has no editable value.
+ */
+void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum CustomOptionId id, u8 choice);
+
+#endif // GUARD_CUSTOM_OPTION_MENU_H

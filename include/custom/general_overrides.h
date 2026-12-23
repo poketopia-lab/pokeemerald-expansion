@@ -17,4 +17,12 @@
 #define CUSTOM_MGBA_EXT_MAIN_MENU_DEMO FALSE
 #endif
 
+/*
+ * Enable the extensible, vertically scrollable Option Menu with category tabs,
+ * live frame preview, and runtime Poketopia QoL toggles.
+ */
+#ifndef CUSTOM_OPTION_MENU
+#define CUSTOM_OPTION_MENU TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
