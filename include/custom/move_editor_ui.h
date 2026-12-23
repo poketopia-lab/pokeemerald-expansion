@@ -1,0 +1,114 @@
+#ifndef GUARD_CUSTOM_MOVE_EDITOR_UI_H
+#define GUARD_CUSTOM_MOVE_EDITOR_UI_H
+
+#include "global.h"
+#include "custom/mgba_ext.h"
+
+struct ScriptContext;
+
+/*
+ * 720x480 HD Move Editor (HPT4 v1) ROM-side state machine and entry points.
+ *
+ * Design contract:
+ * - All learnability queries, duplicate/last-move guards, left-compaction,
+ *   slot swaps, and PP Max toggles are delegated strictly to
+ *   include/custom/move_editor.h so validation rules are never duplicated.
+ * - Edits persist immediately to gParties[B_TRAINER_PLAYER][slot] (Party mode)
+ *   or gPokemonStoragePtr->boxes[box][slot] (Box mode), so exiting with B keeps
+ *   every change without an extra confirmation step.
+ * - Pure state machine entry points (InitForParty / InitForBox / StepInput /
+ *   BuildPacket) are public for automated unit tests and HPT3 ZR embedding.
+ */
+
+#define CUSTOM_MOVE_AUTO_SLOT 0xFFu
+#define CUSTOM_MOVE_SWAP_NONE 0xFFu
+
+/*
+ * Initializes the HPT4 Move Editor targeting a Pokemon in gParties[B_TRAINER_PLAYER].
+ *
+ * Params:
+ *   partySlot - Zero-based slot [0..PARTY_SIZE-1], or CUSTOM_MOVE_AUTO_SLOT (0xFF)
+ *               to select the first editable non-egg Pokemon in the player party.
+ * Returns:
+ *   TRUE when a valid editable Party Pokemon was selected; FALSE if partySlot is
+ *   out of range, empty, an Egg, a Bad Egg, or (for auto) party has no valid mon.
+ * Preconditions:
+ *   gParties[B_TRAINER_PLAYER] is initialized.
+ * Postconditions:
+ *   On TRUE, editor starts on SLOTS pane (slotCursor 0), ALL filter, clean status.
+ */
+bool32 CustomMoveEditorUi_InitForParty(u8 partySlot);
+
+/*
+ * Initializes the HPT4 Move Editor targeting a BoxPokemon in PC storage.
+ *
+ * Params:
+ *   boxId   - Box index in [0..TOTAL_BOXES_COUNT-1].
+ *   boxSlot - Slot index in [0..IN_BOX_COUNT-1].
+ * Returns:
+ *   TRUE when the target Box slot contains a valid editable non-egg Pokemon;
+ *   FALSE if gPokemonStoragePtr is NULL, indices are out of range, or slot is
+ *   empty / Egg / Bad Egg.
+ * Preconditions:
+ *   gPokemonStoragePtr is initialized.
+ * Postconditions:
+ *   On TRUE, editor starts on SLOTS pane (slotCursor 0), ALL filter, bound to (boxId, boxSlot).
+ */
+bool32 CustomMoveEditorUi_InitForBox(u8 boxId, u8 boxSlot);
+
+/*
+ * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
+ * right after opening from another HD screen (such as HPT3 via ZR) so held launch
+ * buttons do not fire a spurious action on the first HPT4 frame.
+ *
+ * Params:
+ *   vkeys - Current virtual key bitmask.
+ */
+void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys);
+
+/*
+ * Advances the HPT4 Move Editor state machine by one input step.
+ *
+ * Params:
+ *   newKeys - Newly pressed (or D-Pad repeated) GBA button bitmask.
+ *   vkeys   - Live modified-mGBA virtual button bitmask (REG_CUSTOM_MGBA_EXT_VKEYS).
+ * Returns:
+ *   TRUE while the editor remains open; FALSE when the player exits from the
+ *   SLOTS pane via B (after sending CUSTOM_MGBA_CMD_HIDE via CustomMgbaExt_HideOverlay()).
+ * Preconditions:
+ *   CustomMoveEditorUi_InitForParty() or InitForBox() succeeded.
+ * Postconditions:
+ *   Every mutation is persisted immediately to gParties[B_TRAINER_PLAYER] or
+ *   gPokemonStoragePtr and published to the host as an HPT4 packet.
+ */
+bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys);
+
+/*
+ * Serializes the currently targeted Pokemon, 4 active move slots, visible
+ * candidate window, and editor state into `outPkt` (HPT4 v1, exact 464 B ABI).
+ *
+ * Params:
+ *   outPkt - Destination packet buffer (no-op if NULL).
+ * Preconditions:
+ *   CustomMoveEditorUi_InitForParty() or InitForBox() was called.
+ */
+void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt);
+
+/*
+ * Rebuilds the HPT4 packet from live state and publishes it to the mGBA host.
+ */
+void CustomMoveEditorUi_Publish(void);
+
+/*
+ * Debug script entry point (Debug -> Scripts... -> Move Editor HD):
+ * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
+ * On Poketopia-extended mGBA, seeds a representative sample party (including
+ * Incineroar, Smeargle, Rotom-Wash, and Koraidon) when the party has no editable
+ * Pokemon, opens the interactive HPT4 editor, and resumes script execution on B exit.
+ *
+ * Params:
+ *   ctx - Active script context (waitAfterCallNative set when non-NULL).
+ */
+void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx);
+
+#endif // GUARD_CUSTOM_MOVE_EDITOR_UI_H

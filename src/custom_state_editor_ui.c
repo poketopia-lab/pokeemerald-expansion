@@ -15,6 +15,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/mgba_ext.h"
+#include "custom/move_editor_ui.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -88,6 +89,8 @@ static const u8 sMsgDynamaxOff[] = { 0xE3, 0x83, 0x80, 0xE3, 0x82, 0xA4, 0xE3, 0
 static const u8 sMsgSwitchedMon[] = { 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE5, 0xAF, 0xBE, 0xE8, 0xB1, 0xA1, 0xE3, 0x82, 0x92, 0xE5, 0x88, 0x87, 0xE3, 0x82, 0x8A, 0xE6, 0x9B, 0xBF, 0xE3, 0x81, 0x88, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* 他に編集できる個体がいません (43 B) */
 static const u8 sMsgNoOtherMon[] = { 0xE4, 0xBB, 0x96, 0xE3, 0x81, 0xAB, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE5, 0x80, 0x8B, 0xE4, 0xBD, 0x93, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
+/* 技の変更を反映しました (34 B) */
+static const u8 sMsgMovesUpdated[] = { 0xE6, 0x8A, 0x80, 0xE3, 0x81, 0xAE, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 
 static const u8 *const sPresetToastMessages[CUSTOM_STAT_PRESET_COUNT] =
 {
@@ -103,6 +106,7 @@ struct CustomStateEditorUiState
 {
     bool8 active;
     bool8 launchedFromScript;
+    bool8 editingMoves;
     u8 sourceKind;  /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId; /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
     u8 sourceSlot;  /* Party [0..5] or Box [0..29] */
@@ -1024,16 +1028,39 @@ void CustomStateEditorUi_Publish(void)
     CustomMgbaExt_PublishStatusEditor(&pkt);
 }
 
+bool32 CustomStateEditorUi_IsEditingMoves(void)
+{
+    // Report whether embedded HPT4 Move Editor owns input focus.
+    return sUiState.editingMoves != FALSE;
+}
+
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
-    u16 newlyPressedVkeys = (u16)(vkeys & (u16)(~sUiState.prevVkeys));
+    u16 newlyPressedVkeys;
     struct Pokemon mon;
-
-    sUiState.prevVkeys = vkeys;
 
     // Guard inactive state cleanly.
     if (!sUiState.active)
         return FALSE;
+
+#if CUSTOM_MOVE_EDITOR
+    // Route all input to embedded HPT4 Move Editor until the player exits with B.
+    if (sUiState.editingMoves)
+    {
+        if (!CustomMoveEditorUi_StepInput(newKeys, vkeys))
+        {
+            sUiState.editingMoves = FALSE;
+            sUiState.prevVkeys = vkeys;
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgMovesUpdated);
+            PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
+    newlyPressedVkeys = (u16)(vkeys & (u16)(~sUiState.prevVkeys));
+    sUiState.prevVkeys = vkeys;
 
     // B saves (all edits are already live) and dismisses the HPT3 overlay.
     if (newKeys & B_BUTTON)
@@ -1042,6 +1069,28 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         CustomMgbaExt_HideOverlay();
         return FALSE;
     }
+
+#if CUSTOM_MOVE_EDITOR
+    // Virtual [ZR] opens embedded HPT4 Move Editor directly on the current Pokemon.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
+    {
+        bool32 opened = (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+            ? CustomMoveEditorUi_InitForParty(sUiState.sourceSlot)
+            : CustomMoveEditorUi_InitForBox(sUiState.sourceBoxId, sUiState.sourceSlot);
+        if (opened)
+        {
+            sUiState.editingMoves = TRUE;
+            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+            PlaySE(SE_SELECT);
+            CustomMoveEditorUi_Publish();
+        }
+        else
+        {
+            PlaySE(SE_BOO);
+        }
+        return TRUE;
+    }
+#endif
 
     // L/R switch across the 4 editor tabs with wrap-around and reset row cursor to 0.
     if (newKeys & L_BUTTON)
@@ -1243,6 +1292,7 @@ void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys) { (void)vkeys; }
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
 void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt) { (void)outPkt; }
 void CustomStateEditorUi_Publish(void) {}
+bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

@@ -304,6 +304,11 @@ Debug_EventScript_Script_11::
 	release
 	end
 
+Debug_EventScript_Script_12::
+	callnative CustomMoveEditorUi_ScriptLaunch
+	release
+	end
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH

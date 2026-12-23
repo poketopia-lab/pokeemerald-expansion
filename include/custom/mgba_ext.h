@@ -22,15 +22,18 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_PKT_MAGIC         0x31545048u /* "HPT1" */
 #define CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC  0x32545048u /* "HPT2" */
 #define CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC  0x33545048u /* "HPT3" */
+#define CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC    0x34545048u /* "HPT4" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
 #define CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4   0x0001u
 #define CUSTOM_MGBA_CMD_TEAM_EDITOR_V1    0x0002u
 #define CUSTOM_MGBA_CMD_STATUS_EDITOR_V1  0x0003u
+#define CUSTOM_MGBA_CMD_MOVE_EDITOR_V1    0x0004u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
+#define CUSTOM_MGBA_MOVE_VISIBLE          10u
 
 /* Virtual button bitmasks exposed at REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808). */
 #define CUSTOM_MGBA_VKEY_X                (1u << 0)
@@ -240,6 +243,107 @@ struct CustomMgbaStatusEditorPacket
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
 
+/*
+ * Active focus pane inside the 720x480 HD Move Editor (HPT4 v1).
+ */
+enum CustomMgbaMovePane
+{
+    CUSTOM_MGBA_MOVE_PANE_SLOTS = 0,      /* Left pane: Pokemon's 4 active move slots */
+    CUSTOM_MGBA_MOVE_PANE_CANDIDATES = 1, /* Right pane: Scrollable all-gen learnable list */
+};
+
+/*
+ * 12-byte view of one active move slot in HPT4 (naturally 2-byte aligned).
+ */
+struct CustomMgbaMoveSlotView
+{
+    u16 move;      /* enum Move (0 = empty) */
+    u16 power;     /* Base power (0 = variable / status) */
+    u8 type;       /* enum Type */
+    u8 category;   /* enum DamageCategory (1=Physical, 2=Special, 3=Status) */
+    u8 accuracy;   /* Accuracy 1..100, or 0 for guaranteed-hit / N/A */
+    u8 pp;         /* Current PP */
+    u8 maxPp;      /* Effective maximum PP including PP Up bonuses */
+    u8 ppBonus;    /* PP Up count in [0..3] (3 = PP Max) */
+    s8 priority;   /* Move priority in [-7..+5] */
+    u8 flags;      /* Reserved for future display flags (0) */
+};
+
+/*
+ * 12-byte view of one visible learnable candidate row in HPT4 (naturally 2-byte aligned).
+ */
+struct CustomMgbaMoveCandidateView
+{
+    u16 move;       /* enum Move ID */
+    u16 power;      /* Base power (0 = variable / status) */
+    u8 type;        /* enum Type */
+    u8 category;    /* enum DamageCategory (1=Physical, 2=Special, 3=Status) */
+    u8 accuracy;    /* Accuracy 1..100, or 0 for guaranteed-hit / N/A */
+    u8 basePp;      /* Unboosted base PP */
+    u8 sourceMask;  /* Bitmask of CUSTOM_MOVE_SRC_* flags */
+    u8 knownSlot;   /* 0..3 if currently known on target mon, else 0xFF */
+    s8 priority;    /* Move priority in [-7..+5] */
+    u8 reserved;    /* Explicit alignment padding (0) */
+};
+
+/*
+ * 464-byte HPT4 v1 Move Editor packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ *
+ * Stat array order matches HPT1/HPT3 UI display order:
+ *   [0] HP, [1] Atk, [2] Def, [3] SpA, [4] SpD, [5] Spe.
+ * All multi-byte fields are naturally aligned with explicit trailing padding so
+ * ARM7TDMI and host x86_64/ARM64 layouts agree with zero hidden padding.
+ */
+struct CustomMgbaMoveEditorPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC ("HPT4") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_MOVE_EDITOR_V1 (0x0004) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+
+    /*0x00C*/ u16 species;             /* Active species ID (0 = none) */
+    /*0x00E*/ u16 heldItem;            /* Held item ID (context) */
+    /*0x010*/ u16 ability;             /* Active ability ID (context) */
+    /*0x012*/ u8 level;                /* 1..100 */
+    /*0x013*/ u8 gender;               /* MON_MALE (0), MON_FEMALE (0xFE), MON_GENDERLESS (0xFF) */
+    /*0x014*/ u8 isShiny;              /* 0 or 1 */
+    /*0x015*/ u8 type1;                /* Primary species type */
+    /*0x016*/ u8 type2;                /* Secondary species type */
+    /*0x017*/ u8 teraType;             /* Effective enum Type */
+
+    /*0x018*/ u16 candidateTotal;      /* Total candidates under activeFilter */
+    /*0x01A*/ u16 candidateCursor;     /* Absolute cursor in [0, candidateTotal) */
+    /*0x01C*/ u16 candidateScroll;     /* First visible candidate index */
+    /*0x01E*/ u16 allCandidateTotal;   /* Total learnable candidates across all sources */
+
+    /*0x020*/ u8 candidateVisibleCount;/* Populated entries in visibleCandidates[] (0..10) */
+    /*0x021*/ u8 pane;                 /* enum CustomMgbaMovePane (0=Slots, 1=Candidates) */
+    /*0x022*/ u8 slotCursor;           /* Focused move slot [0..3] */
+    /*0x023*/ u8 swapSourceSlot;       /* 0xFF = none, 0..3 = grabbed slot */
+    /*0x024*/ u8 activeFilter;         /* enum CustomMoveFilter (0..3) */
+    /*0x025*/ u8 moveCount;            /* Known non-empty moves [0..4] */
+    /*0x026*/ u8 sourceKind;           /* enum CustomMgbaStatusSourceKind (0=Party, 1=Box) */
+    /*0x027*/ u8 sourceSlot;           /* Party [0..5] or Box pos [0..29] */
+    /*0x028*/ u8 sourceBoxId;          /* Box ID [0..13], or 0xFF for Party */
+    /*0x029*/ u8 targetOrdinal;        /* 1-based ordinal among editable targets in source */
+    /*0x02A*/ u8 targetTotal;          /* Total editable targets in source */
+    /*0x02B*/ u8 statusCode;           /* enum CustomMoveEditorResult */
+    /*0x02C*/ u8 nature;               /* Active hidden nature (0..24) */
+    /*0x02D*/ u8 abilitySlot;          /* 0, 1, or 2 (Hidden) */
+    /*0x02E*/ u16 headerReserved;      /* Explicit alignment padding (0) */
+
+    /*0x030*/ u16 stats[6];            /* Real stats [HP, Atk, Def, SpA, SpD, Spe] */
+    /*0x03C*/ u8 statusUtf8[48];       /* NUL-terminated UTF-8 feedback/error toast */
+    /*0x06C*/ struct CustomMgbaMoveSlotView slots[4];
+    /*0x09C*/ struct CustomMgbaMoveCandidateView visibleCandidates[CUSTOM_MGBA_MOVE_VISIBLE];
+    /*0x114*/ u8 reserved[188];        /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaMoveCandidateView) == 12, CustomMgbaMoveCandidateViewAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaMoveEditorPacket) == 464, CustomMgbaMoveEditorPacketAbiSize);
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -347,6 +451,29 @@ void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket
  *   Non-NULL pointer to static EWRAM packet buffer.
  */
 const struct CustomMgbaStatusEditorPacket *CustomMgbaExt_GetLastStatusEditorPacket(void);
+
+/*
+ * Copies a populated HPT4 Move Editor packet into the static EWRAM transfer
+ * buffer, increments its monotonic sequence, stamps header invariants, and rings
+ * the host doorbell (CUSTOM_MGBA_CMD_MOVE_EDITOR_V1).
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ * Preconditions:
+ *   EWRAM is initialized.
+ * Postconditions:
+ *   sCustomMgbaMovePacket holds valid HPT4 v1 metadata and CTRL doorbell fired.
+ */
+void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT4 Move Editor
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ *
+ * Returns:
+ *   Non-NULL pointer to static EWRAM packet buffer.
+ */
+const struct CustomMgbaMoveEditorPacket *CustomMgbaExt_GetLastMoveEditorPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
