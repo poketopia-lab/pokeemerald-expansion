@@ -1,4 +1,5 @@
 #include "global.h"
+#include "custom/field_qol.h"
 #include "data.h"
 #include "main.h"
 #include "battle.h"
@@ -1598,6 +1599,8 @@ static void CB2_EndTrainerBattle(void)
          || FlagGet(FNPC_FLAG_HEAL_AFTER_FOLLOWER_BATTLE)))
             HealPlayerParty();
     }
+
+    CustomFieldQoL_ApplyTrainerBattleAftercare();
 
     if (TRAINER_BATTLE_PARAM.earlyRival)
     {

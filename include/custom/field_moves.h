@@ -27,6 +27,7 @@ bool32 CustomFieldMove_HasKitAndFlag(enum FieldMove fieldMove);
 bool32 CustomFieldMove_IsUnlocked(enum FieldMove fieldMove);
 bool32 CustomFieldMove_ShouldHideInPartyMenu(enum FieldMove fieldMove);
 const u8 *CustomFieldMove_GetLockedMessage(enum FieldMove fieldMove);
+bool32 CustomFieldMove_CanPokeRiderFly(void);
 void CustomFieldMove_TryAutoFlashOnMapLoad(void);
 
 #endif // GUARD_CUSTOM_FIELD_MOVES_H

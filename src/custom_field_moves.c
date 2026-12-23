@@ -184,6 +184,20 @@ const u8 *CustomFieldMove_GetLockedMessage(enum FieldMove fieldMove)
 }
 
 /*
+ * Return TRUE when Town Map / PokeNav Region Map R-button Fly should be enabled.
+ * Tracks CustomFieldMove_IsUnlocked(FIELD_MOVE_FLY) so both 6-badge and Field Kit
+ * unlocks work seamlessly on the region map.
+ */
+bool32 CustomFieldMove_CanPokeRiderFly(void)
+{
+#if CUSTOM_FIELD_MOVE_MODERNIZATION && CUSTOM_POKE_RIDER_FOLLOWS_FIELD_KIT
+    return CustomFieldMove_IsUnlocked(FIELD_MOVE_FLY);
+#else
+    return FlagGet(OW_FLAG_POKE_RIDER);
+#endif
+}
+
+/*
  * Enable FLAG_SYS_USE_FLASH automatically during cave map load once Flash is
  * unlocked, avoiding manual field-effect fade collisions.
  */

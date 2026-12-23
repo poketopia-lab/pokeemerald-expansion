@@ -31,4 +31,16 @@
 #define CUSTOM_FIELD_MOVE_DIVE_CONFIRM TRUE
 #endif
 
+/* Suppress repeated map name popups when crossing same-MapSec borders. */
+#ifndef OW_HIDE_REPEAT_MAP_POPUP
+#error "Upstream OW_HIDE_REPEAT_MAP_POPUP macro was renamed or removed"
+#endif
+#undef OW_HIDE_REPEAT_MAP_POPUP
+#define OW_HIDE_REPEAT_MAP_POPUP TRUE
+
+/* Allow R-button Fly from Town Map and PokeNav Region Map whenever Fly is unlocked. */
+#ifndef CUSTOM_POKE_RIDER_FOLLOWS_FIELD_KIT
+#define CUSTOM_POKE_RIDER_FOLLOWS_FIELD_KIT TRUE
+#endif
+
 #endif // GUARD_CUSTOM_OVERWORLD_OVERRIDES_H

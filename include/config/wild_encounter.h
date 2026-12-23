@@ -38,4 +38,6 @@
 #define WE_OWE_DESPAWN_ON_ENTER_TOWN            TRUE    // If TRUE, despawns all OWEs upon entering a city (MAP_TYPE_CITY) or town (MAP_TYPE_TOWN).
 #define WE_OWE_NO_REPEL_DEXNAV_COLLISION        FALSE   // If TRUE, OWEs cannot be triggered by a collision if a Repel or the DexNav is active.
 
+#include "custom/wild_encounter_overrides.h"
+
 #endif // GUARD_CONFIG_WILD_ENCOUNTER_H
