@@ -21,6 +21,7 @@
 #include "constants/moves.h"
 #include "constants/item_effects.h"
 #include "constants/hold_effects.h"
+#include "custom/owned_items.h"
 
 #define DUMMY_PC_BAG_POCKET                 \
 {                                           \
@@ -191,7 +192,7 @@ bool32 IsBagPocketNonEmpty(enum Pocket pocketId)
         if (GetBagItemId(pocketId, i) != ITEM_NONE)
             return TRUE;
     }
-    return FALSE;
+    return CustomOwnedItems_HasAnyInPocket(pocketId);
 }
 
 static bool32 NONNULL BagPocket_CheckHasItem(struct BagPocket *pocket, enum Item itemId, u16 count)
@@ -215,6 +216,8 @@ bool32 CheckBagHasItem(enum Item itemId, u16 count)
         return FALSE;
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || FlagGet(FLAG_STORING_ITEMS_IN_PYRAMID_BAG) == TRUE)
         return CheckPyramidBagHasItem(itemId, count);
+    if (CustomOwnedItems_IsManagedItem(itemId))
+        return count == 0 || CustomOwnedItems_HasItem(itemId);
 
     return BagPocket_CheckHasItem(&gBagPockets[GetItemPocket(itemId)], itemId, count);
 }
@@ -247,6 +250,8 @@ bool32 CheckBagHasSpace(enum Item itemId, u16 count)
 
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || FlagGet(FLAG_STORING_ITEMS_IN_PYRAMID_BAG) == TRUE)
         return CheckPyramidBagHasSpace(itemId, count);
+    if (CustomOwnedItems_IsManagedItem(itemId))
+        return TRUE;
 
     return GetFreeSpaceForItemInBag(itemId) >= count;
 }
@@ -349,6 +354,11 @@ bool32 AddBagItem(enum Item itemId, u16 count)
     // check Battle Pyramid Bag
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || FlagGet(FLAG_STORING_ITEMS_IN_PYRAMID_BAG) == TRUE)
         return AddPyramidBagItem(itemId, count);
+    if (CustomOwnedItems_IsManagedItem(itemId))
+    {
+        CustomOwnedItems_GrantItem(itemId);
+        return TRUE;
+    }
 
     return BagPocket_AddItem(&gBagPockets[GetItemPocket(itemId)], itemId, count);
 }
@@ -406,6 +416,8 @@ bool32 RemoveBagItem(enum Item itemId, u16 count)
     // check Battle Pyramid Bag
     if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || FlagGet(FLAG_STORING_ITEMS_IN_PYRAMID_BAG) == TRUE)
         return RemovePyramidBagItem(itemId, count);
+    if (CustomOwnedItems_IsManagedItem(itemId))
+        return count == 0 || CustomOwnedItems_HasItem(itemId);
 
     return BagPocket_RemoveItem(&gBagPockets[GetItemPocket(itemId)], itemId, count);
 }
@@ -553,6 +565,7 @@ void MoveItemSlotInPC(struct ItemSlot *itemSlots, u32 from, u32 to)
 void ClearBag(void)
 {
     CpuFastFill(0, &gSaveBlock1Ptr->bag, sizeof(struct Bag));
+    CustomOwnedItems_OnClearBag();
 }
 
 static inline u16 NONNULL BagPocket_CountTotalItemQuantity(struct BagPocket *pocket, enum Item itemId)
