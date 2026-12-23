@@ -14,16 +14,18 @@
  *   Appending new fields at the tail of struct CustomSaveData and incrementing
  *   CUSTOM_SAVE_VERSION preserves prior saves cleanly instead of requiring a
  *   large speculative reserved array in EWRAM.
- * - v3 expands ownedItemFlags from 64 B (512 bits) to 112 B (896 bits) so every
- *   Emerald item (ITEMS_COUNT = 874) maps 1:1 by enum Item index without capacity
- *   exhaustion. SaveBlock3 grows from 92 B to 140 B (sectors 0..1), remaining
- *   well inside SAVE_LINK's 5-sector budget (580 B) and total SaveBlock3 (1,624 B).
- * - Because v3 uses direct enum Item bit indexing, any future upstream upgrade
+ * - v3 expanded ownedItemFlags to 112 B (896 bits, 1:1 by enum Item).
+ * - v4 appends struct CustomBattleTeamRegistry (148 B: 6 teams x 6 slots with
+ *   boxId, boxPosition, and per-team heldItemOverride). CustomSaveData grows
+ *   from 136 B to 284 B and SaveBlock3 from 140 B to 288 B (sectors 0..2),
+ *   staying well inside SAVE_LINK's 5-sector budget (580 B) and total
+ *   SaveBlock3 capacity (1,624 B).
+ * - Because v3/v4 uses direct enum Item bit indexing, any future upstream upgrade
  *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
  *   CustomSave_OnLoad().
  */
 #define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION             3u
+#define CUSTOM_SAVE_VERSION             4u
 
 #define CUSTOM_SAVE_FLAG_BYTES          16u
 #define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
@@ -35,12 +37,16 @@
 /* Reserved bit index inside customFlags[] storing enum CustomOwnedItemsMode. */
 #define CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE 0u
 
+#define CUSTOM_BATTLE_TEAM_COUNT          6u
+#define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
+#define CUSTOM_BATTLE_TEAM_SLOT_NONE      0xFFu
+
 /*
  * Runtime toggle controlling whether infinite owned-item behavior is active.
  * Kept as a runtime enum (backed by customFlags bit 0) while ownedItemFlags[]
  * always stays in struct CustomSaveData so toggling OFF <-> ON never changes
  * SaveBlock3 layout or breaks .sav compatibility.
- * New Game and v1 migrations default to CUSTOM_OWNED_ITEMS_MODE_ON; v2 -> v3
+ * New Game and v1 migrations default to CUSTOM_OWNED_ITEMS_MODE_ON; v2+
  * migrations preserve the previously saved mode bit.
  */
 enum CustomOwnedItemsMode
@@ -49,17 +55,42 @@ enum CustomOwnedItemsMode
     CUSTOM_OWNED_ITEMS_MODE_ON = 1,  /* Infinite 1-bit ownership mode (default) */
 };
 
+/*
+ * Single member reference inside a persistent Battle Team preset.
+ * Empty slots use boxId == CUSTOM_BATTLE_TEAM_SLOT_NONE and
+ * boxPosition == CUSTOM_BATTLE_TEAM_SLOT_NONE because (0, 0) is a valid Box 1 slot.
+ */
+struct CustomBattleTeamSlot
+{
+    /*0x00*/ u8 boxId;
+    /*0x01*/ u8 boxPosition;
+    /*0x02*/ u16 heldItemOverride; /* ITEM_NONE (0) uses box mon's item; else override enum Item */
+};
+
+/*
+ * Persistent 6-team battle preset registry embedded in CustomSaveData (v4+).
+ */
+struct CustomBattleTeamRegistry
+{
+    /*0x00*/ u8 lastViewedTeam;
+    /*0x01*/ u8 reserved[3];
+    /*0x04*/ struct CustomBattleTeamSlot teams[CUSTOM_BATTLE_TEAM_COUNT][CUSTOM_BATTLE_TEAM_MEMBER_COUNT];
+};
+
 struct CustomSaveData
 {
     /*0x00*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
     /*0x04*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
-    /*0x06*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v3) */
+    /*0x06*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v4) */
     /*0x08*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
-    /*0x18*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3: 896) */
+    /*0x18*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3+: 896) */
+    /*0x88*/ struct CustomBattleTeamRegistry battleTeams;       /* 6x6 persistent battle team presets with held-item overrides (v4+) */
 };
 
 #ifdef STATIC_ASSERT
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 136, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomBattleTeamSlot) == 4, CustomBattleTeamSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomBattleTeamRegistry) == 148, CustomBattleTeamRegistryAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 284, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
 
@@ -69,8 +100,9 @@ STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
  * Preconditions:
  *   gSaveBlock3Ptr points to valid SaveBlock3 storage (initialized in EWRAM/IWRAM).
  * Postconditions:
- *   All bytes of gSaveBlock3Ptr->custom are zeroed except magic == CUSTOM_SAVE_MAGIC,
- *   version == CUSTOM_SAVE_VERSION, and CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON.
+ *   magic == CUSTOM_SAVE_MAGIC, version == CUSTOM_SAVE_VERSION,
+ *   CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON,
+ *   ownedItemFlags[] zeroed, and all battleTeams slots initialized to empty (0xFF).
  */
 void CustomSave_InitDefaults(void);
 
@@ -79,16 +111,12 @@ void CustomSave_InitDefaults(void);
  *
  * Behavior:
  *   - Keeps loaded fields intact when magic == CUSTOM_SAVE_MAGIC and
- *     version == CUSTOM_SAVE_VERSION.
- *   - Migrates v1 saves in place through v2 -> v3: preserves customFlags bits 1..127,
- *     enables default CUSTOM_OWNED_ITEMS_MODE_ON on bit 0, zeroes ownedItemFlags[0..111],
- *     and sets version = 3.
- *   - Migrates v2 saves in place to v3: preserves customFlags[0..15] (including saved
- *     mode toggle) and ownedItemFlags[0..63], zeroes appended ownedItemFlags[64..111],
- *     and sets version = 3.
+ *     version == CUSTOM_SAVE_VERSION (clamping out-of-range lastViewedTeam to 0).
+ *   - Migrates v1 -> v2 -> v3 -> v4, v2 -> v3 -> v4, and v3 -> v4 in place:
+ *     v3 -> v4 preserves customFlags[0..15] and ownedItemFlags[0..111] while
+ *     initializing appended battleTeams to clean empty (0xFF) slots.
  *   - Resets to clean defaults via CustomSave_InitDefaults() when magic does not
- *     match (including pre-CustomSaveData saves whose SaveBlock3 tail is zeroed),
- *     when version == 0, or when version exceeds CUSTOM_SAVE_VERSION.
+ *     match, when version == 0, or when version exceeds CUSTOM_SAVE_VERSION.
  * Preconditions:
  *   SaveBlock3 bytes from a valid save slot have been copied into gSaveblock3.
  * Postconditions:
@@ -96,134 +124,16 @@ void CustomSave_InitDefaults(void);
  */
 void CustomSave_OnLoad(void);
 
-/*
- * Checks whether gSaveBlock3Ptr->custom holds the expected magic and current version.
- *
- * Returns:
- *   TRUE if magic == CUSTOM_SAVE_MAGIC and version == CUSTOM_SAVE_VERSION;
- *   FALSE otherwise (uninitialized, legacy unmigrated, or corrupted header).
- */
 bool32 CustomSave_IsValid(void);
-
-/*
- * Reads a persistent custom bit flag stored in gSaveBlock3Ptr->custom.customFlags.
- *
- * Params:
- *   flagId - Zero-based flag index in [0, CUSTOM_SAVE_FLAG_COUNT).
- * Returns:
- *   TRUE if flagId is in range and its bit is set; FALSE if unset or out of range.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- */
 bool32 CustomSave_GetFlag(u16 flagId);
-
-/*
- * Sets a persistent custom bit flag in gSaveBlock3Ptr->custom.customFlags.
- *
- * Params:
- *   flagId - Zero-based flag index in [0, CUSTOM_SAVE_FLAG_COUNT).
- *   Out-of-range indices are ignored safely without writing memory.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   If flagId < CUSTOM_SAVE_FLAG_COUNT, CustomSave_GetFlag(flagId) == TRUE.
- */
 void CustomSave_SetFlag(u16 flagId);
-
-/*
- * Clears a persistent custom bit flag in gSaveBlock3Ptr->custom.customFlags.
- *
- * Params:
- *   flagId - Zero-based flag index in [0, CUSTOM_SAVE_FLAG_COUNT).
- *   Out-of-range indices are ignored safely without writing memory.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   If flagId < CUSTOM_SAVE_FLAG_COUNT, CustomSave_GetFlag(flagId) == FALSE.
- */
 void CustomSave_ClearFlag(u16 flagId);
-
-/*
- * Checks whether an infinite/non-consumable item slot is owned.
- *
- * Params:
- *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
- * Returns:
- *   TRUE if ownedItemId is in range and marked owned; FALSE if unowned or out of range.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- */
 bool32 CustomSave_HasOwnedItem(u16 ownedItemId);
-
-/*
- * Marks an infinite/non-consumable item slot as owned.
- *
- * Params:
- *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
- *   Out-of-range indices are ignored safely without writing memory.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   If ownedItemId < CUSTOM_SAVE_OWNED_ITEM_COUNT, CustomSave_HasOwnedItem(ownedItemId) == TRUE.
- */
 void CustomSave_GrantOwnedItem(u16 ownedItemId);
-
-/*
- * Clears ownership for an infinite/non-consumable item slot.
- *
- * Params:
- *   ownedItemId - Bit index in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT).
- *   Out-of-range indices are ignored safely without writing memory.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   If ownedItemId < CUSTOM_SAVE_OWNED_ITEM_COUNT, CustomSave_HasOwnedItem(ownedItemId) == FALSE.
- */
 void CustomSave_RevokeOwnedItem(u16 ownedItemId);
-
-/*
- * Clears every bit in gSaveBlock3Ptr->custom.ownedItemFlags without touching customFlags.
- *
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   CustomSave_CountOwnedItems() == 0; magic, version, and customFlags are unchanged.
- */
 void CustomSave_ClearAllOwnedItems(void);
-
-/*
- * Counts how many infinite/non-consumable item slots are currently marked owned.
- *
- * Returns:
- *   Number of set bits across gSaveBlock3Ptr->custom.ownedItemFlags in [0, CUSTOM_SAVE_OWNED_ITEM_COUNT].
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- */
 u16 CustomSave_CountOwnedItems(void);
-
-/*
- * Returns the runtime infinite-item mode stored in customFlags bit 0.
- *
- * Returns:
- *   CUSTOM_OWNED_ITEMS_MODE_ON if enabled; CUSTOM_OWNED_ITEMS_MODE_OFF otherwise.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- */
 enum CustomOwnedItemsMode CustomSave_GetOwnedItemsMode(void);
-
-/*
- * Sets the runtime infinite-item mode in customFlags bit 0 without altering
- * ownedItemFlags[] contents or SaveBlock3 layout.
- *
- * Params:
- *   mode - CUSTOM_OWNED_ITEMS_MODE_OFF (0) or CUSTOM_OWNED_ITEMS_MODE_ON (1).
- *          Any non-zero value enables the mode; 0 disables it.
- * Preconditions:
- *   CustomSave_InitDefaults() or CustomSave_OnLoad() has initialized custom data.
- * Postconditions:
- *   CustomSave_GetOwnedItemsMode() reflects the requested mode while preserving
- *   all bits inside ownedItemFlags[].
- */
 void CustomSave_SetOwnedItemsMode(enum CustomOwnedItemsMode mode);
 
 #endif // GUARD_CUSTOM_SAVE_DATA_H

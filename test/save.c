@@ -6,7 +6,7 @@
 // Please note that this simple check is not 100% foolproof, but should be able to catch most unintended shifts.
 #define T_SAVEBLOCK1_SIZE 13152
 #define T_SAVEBLOCK2_SIZE 2544
-#define T_SAVEBLOCK3_SIZE 140
+#define T_SAVEBLOCK3_SIZE 288
 #define T_POKEMONSTORAGE_SIZE 34144
 
 TEST("SaveBlock1 is backwards compatible")

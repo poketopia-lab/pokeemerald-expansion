@@ -3,18 +3,51 @@
 
 #include "gba/types.h"
 #include "constants/items.h"
+#include "constants/species.h"
 
 struct Pokemon;
 
+#define CUSTOM_RULE_SLOT_NONE 0xFFu
+
+/*
+ * Specific reason a party failed CustomBattleRules_ValidateParty().
+ */
+enum CustomBattleRuleViolation
+{
+    CUSTOM_RULE_OK = 0,
+    CUSTOM_RULE_ERR_INVALID_PARTY,
+    CUSTOM_RULE_ERR_TOO_FEW_MONS,
+    CUSTOM_RULE_ERR_TOO_MANY_MONS,
+    CUSTOM_RULE_ERR_EMPTY_OR_EGG_SLOT,
+    CUSTOM_RULE_ERR_DUPLICATE_ITEM,
+    CUSTOM_RULE_ERR_DUPLICATE_SPECIES,
+};
+
+/*
+ * Structured validation outcome returned by CustomBattleRules_ValidateParty().
+ */
+struct CustomBattleRuleResult
+{
+    enum CustomBattleRuleViolation violation;
+    u8 slotA;                /* First offending slot index, or CUSTOM_RULE_SLOT_NONE */
+    u8 slotB;                /* Second offending slot index for duplicate errors, or CUSTOM_RULE_SLOT_NONE */
+    enum Item dupItem;       /* Offending item when CUSTOM_RULE_ERR_DUPLICATE_ITEM; else ITEM_NONE */
+    enum Species dupSpecies; /* Offending species when CUSTOM_RULE_ERR_DUPLICATE_SPECIES; else SPECIES_NONE */
+};
+
 /*
  * Battle entry / team-selection rule set evaluated separately from the inventory
- * layer. Under infinite owned-item mode, multiple party or box Pokemon may hold
- * identical items freely; duplicate restrictions are enforced only at battle entry
- * or selection time via these rules.
+ * and team-storage layers. Zero-initialization yields strict Item/Species/Egg
+ * clauses with no party-size bounds and no level normalization.
  */
 struct CustomBattleRules
 {
     bool8 allowDuplicateHeldItems; /* FALSE enforces Item Clause; TRUE permits duplicates */
+    bool8 allowDuplicateSpecies;   /* FALSE enforces Species Clause by National Dex number */
+    bool8 allowEggs;               /* FALSE rejects empty slots, Eggs, and Bad Eggs */
+    u8 minPartySize;               /* 0 disables minimum check; e.g. 3 (Singles) or 4 (Doubles) */
+    u8 maxPartySize;               /* 0 disables maximum check; e.g. 6 */
+    u8 normalizeLevel;             /* 0 keeps original level; e.g. 50 normalizes battle copies to Lv50 */
 };
 
 /*
@@ -46,5 +79,48 @@ bool32 CustomBattleRules_HasDuplicateHeldItems(const struct Pokemon *party, u8 c
  *   held item is detected.
  */
 bool32 CustomBattleRules_ValidatePartyHeldItems(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, enum Item *outDupItem);
+
+/*
+ * Scans a party or selected team slice for duplicate National Dex species.
+ * Different forms sharing a National Dex number (for example Rotom-Wash and
+ * Rotom-Heat) are treated as duplicates under competitive Species Clause.
+ *
+ * Params:
+ *   party         - Pointer to an array of at least count Pokemon (not mutated).
+ *   count         - Number of party entries to inspect.
+ *   outDupSpecies - Optional output receiving the first offending enum Species,
+ *                   or SPECIES_NONE when no duplicates exist.
+ * Returns:
+ *   TRUE if two or more non-egg entries share a National Dex number; FALSE otherwise.
+ */
+bool32 CustomBattleRules_HasDuplicateSpecies(const struct Pokemon *party, u8 count, enum Species *outDupSpecies);
+
+/*
+ * Evaluates full battle-entry rules (party size bounds, empty/egg slots, Species
+ * Clause, and Item Clause) against party[0..count-1] without mutating party.
+ *
+ * Params:
+ *   party     - Pointer to an array of at least count Pokemon.
+ *   count     - Number of party entries to validate.
+ *   rules     - Rule configuration; NULL defaults to strict Item/Species/Egg clauses
+ *               with no size bounds.
+ *   outResult - Optional detailed violation output.
+ * Returns:
+ *   TRUE iff violation == CUSTOM_RULE_OK; FALSE on the first violated rule.
+ */
+bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleResult *outResult);
+
+/*
+ * Normalizes a battle-copy Pokemon to targetLevel (for example Lv50 fixed rules),
+ * recalculating stats, restoring HP to new max HP, and clearing primary status.
+ * Never call directly on permanent storage data; apply only to battle copies.
+ *
+ * Params:
+ *   mon         - Battle-copy Pokemon to normalize in place.
+ *   targetLevel - Target level in [1, MAX_LEVEL]. Values outside range are no-ops.
+ * Preconditions:
+ *   mon is a valid non-egg Pokemon copy.
+ */
+void CustomBattleRules_NormalizeMonLevel(struct Pokemon *mon, u8 targetLevel);
 
 #endif // GUARD_CUSTOM_BATTLE_RULES_H

@@ -30,15 +30,34 @@ static void ClearBit(u8 *bitset, u16 bitCount, u16 index)
     bitset[index >> 3] &= (u8)(~(1u << (index & 7u)));
 }
 
+static void ResetBattleTeamsPayload(struct CustomBattleTeamRegistry *registry)
+{
+    u32 teamId;
+    u32 pos;
+
+    // Zero header/reserved bytes first, then stamp 0xFF empty markers because (0, 0) is valid Box 1 slot 1.
+    memset(registry, 0, sizeof(*registry));
+    for (teamId = 0; teamId < CUSTOM_BATTLE_TEAM_COUNT; teamId++)
+    {
+        for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
+        {
+            registry->teams[teamId][pos].boxId = CUSTOM_BATTLE_TEAM_SLOT_NONE;
+            registry->teams[teamId][pos].boxPosition = CUSTOM_BATTLE_TEAM_SLOT_NONE;
+            registry->teams[teamId][pos].heldItemOverride = 0;
+        }
+    }
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header and enabling default ON mode.
+    // Zero the entire custom payload before stamping header, default ON mode, and empty team slots.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+    ResetBattleTeamsPayload(&data->battleTeams);
 }
 
 void CustomSave_OnLoad(void)
@@ -71,8 +90,16 @@ void CustomSave_OnLoad(void)
                CUSTOM_SAVE_OWNED_ITEM_BYTES - CUSTOM_SAVE_OWNED_ITEM_V2_BYTES);
         data->version = 3u;
         [[fallthrough]];
+    case 3:
+        // v3 -> v4: preserve customFlags and full 896-bit ownedItemFlags, while
+        // initializing appended battleTeams to explicit 0xFF empty markers.
+        ResetBattleTeamsPayload(&data->battleTeams);
+        data->version = 4u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v3); preserve all loaded custom fields intact.
+        // Current schema version (v4): clamp corrupted lastViewedTeam safely.
+        if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
+            data->battleTeams.lastViewedTeam = 0;
         break;
     case 0:
     default:
@@ -128,7 +155,7 @@ void CustomSave_RevokeOwnedItem(u16 ownedItemId)
 
 void CustomSave_ClearAllOwnedItems(void)
 {
-    // Clear only ownedItemFlags so customFlags and header remain intact.
+    // Clear only ownedItemFlags so customFlags, header, and battleTeams remain intact.
     memset(gSaveBlock3Ptr->custom.ownedItemFlags, 0, sizeof(gSaveBlock3Ptr->custom.ownedItemFlags));
 }
 
@@ -164,7 +191,7 @@ enum CustomOwnedItemsMode CustomSave_GetOwnedItemsMode(void)
 
 void CustomSave_SetOwnedItemsMode(enum CustomOwnedItemsMode mode)
 {
-    // Toggle only the mode bit; ownedItemFlags[] is preserved across OFF <-> ON switches.
+    // Toggle only the mode bit; ownedItemFlags[] and battleTeams are preserved across switches.
     if (mode != CUSTOM_OWNED_ITEMS_MODE_OFF)
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE);
     else
