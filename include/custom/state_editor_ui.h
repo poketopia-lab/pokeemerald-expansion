@@ -1,0 +1,160 @@
+#ifndef GUARD_CUSTOM_STATE_EDITOR_UI_H
+#define GUARD_CUSTOM_STATE_EDITOR_UI_H
+
+#include "global.h"
+#include "custom/mgba_ext.h"
+
+struct ScriptContext;
+
+/*
+ * 720x480 HD Status Editor (HPT3 v1) ROM-side state machine and entry points.
+ *
+ * Design contract:
+ * - All stat calculations, bounds checks, mode locks, and species locks are
+ *   delegated strictly to include/custom/state_editor.h so validation rules are
+ *   never duplicated in UI code.
+ * - Edits apply immediately to the backing Pokemon (gParties[B_TRAINER_PLAYER][slot] for
+ *   Party mode, or written straight back into gPokemonStoragePtr->boxes[box][slot]
+ *   for Box mode) so exiting with B preserves every change with zero extra step.
+ * - Pure state machine entry points (InitForParty / InitForBox / StepInput /
+ *   BuildPacket) are public so automated unit tests can exercise all 4 tabs,
+ *   lock notifications, quick actions, target switching, and HPT2 round-trips
+ *   without running a task loop.
+ */
+
+/* Row indices for Tab 0 (CUSTOM_MGBA_STATUS_TAB_EV): UI display order. */
+enum CustomStatusEvRow
+{
+    CUSTOM_STATUS_ROW_EV_HP = 0,
+    CUSTOM_STATUS_ROW_EV_ATK = 1,
+    CUSTOM_STATUS_ROW_EV_DEF = 2,
+    CUSTOM_STATUS_ROW_EV_SPA = 3,
+    CUSTOM_STATUS_ROW_EV_SPD = 4,
+    CUSTOM_STATUS_ROW_EV_SPE = 5,
+    CUSTOM_STATUS_ROW_EV_COUNT = 6,
+};
+
+/* Row indices for Tab 1 (CUSTOM_MGBA_STATUS_TAB_IV_LV). */
+enum CustomStatusIvLvRow
+{
+    CUSTOM_STATUS_ROW_IV_HP = 0,
+    CUSTOM_STATUS_ROW_IV_ATK = 1,
+    CUSTOM_STATUS_ROW_IV_DEF = 2,
+    CUSTOM_STATUS_ROW_IV_SPA = 3,
+    CUSTOM_STATUS_ROW_IV_SPD = 4,
+    CUSTOM_STATUS_ROW_IV_SPE = 5,
+    CUSTOM_STATUS_ROW_LEVEL = 6,
+    CUSTOM_STATUS_ROW_IV_LV_COUNT = 7,
+};
+
+/* Row indices for Tab 2 (CUSTOM_MGBA_STATUS_TAB_TRAITS). */
+enum CustomStatusTraitsRow
+{
+    CUSTOM_STATUS_ROW_NATURE = 0,
+    CUSTOM_STATUS_ROW_ABILITY = 1,
+    CUSTOM_STATUS_ROW_GENDER = 2,
+    CUSTOM_STATUS_ROW_BALL = 3,
+    CUSTOM_STATUS_ROW_TRAITS_COUNT = 4,
+};
+
+/* Row indices for Tab 3 (CUSTOM_MGBA_STATUS_TAB_GIMMICK). */
+enum CustomStatusGimmickRow
+{
+    CUSTOM_STATUS_ROW_TERA_TYPE = 0,
+    CUSTOM_STATUS_ROW_DYNAMAX = 1,
+    CUSTOM_STATUS_ROW_GMAX = 2,
+    CUSTOM_STATUS_ROW_FRIENDSHIP = 3,
+    CUSTOM_STATUS_ROW_GIMMICK_COUNT = 4,
+};
+
+#define CUSTOM_STATUS_AUTO_SLOT 0xFFu
+
+/*
+ * Initializes the HPT3 Status Editor targeting a Pokemon in gParties[B_TRAINER_PLAYER].
+ *
+ * Params:
+ *   partySlot - Zero-based slot [0..PARTY_SIZE-1], or CUSTOM_STATUS_AUTO_SLOT (0xFF)
+ *               to select the first editable non-egg Pokemon in the player party.
+ * Returns:
+ *   TRUE when a valid editable Party Pokemon was selected; FALSE if partySlot is
+ *   out of range, empty, an Egg, a Bad Egg, or (for auto) party has no valid mon.
+ * Preconditions:
+ *   gParties[B_TRAINER_PLAYER] and gSaveBlock3Ptr are initialized.
+ * Postconditions:
+ *   On TRUE, editor starts at Tab 0 (EV), cursorRow 0, with clean status feedback.
+ */
+bool32 CustomStateEditorUi_InitForParty(u8 partySlot);
+
+/*
+ * Initializes the HPT3 Status Editor targeting a BoxPokemon in PC storage.
+ *
+ * Params:
+ *   boxId   - Box index in [0..TOTAL_BOXES_COUNT-1].
+ *   boxSlot - Slot index in [0..IN_BOX_COUNT-1].
+ * Returns:
+ *   TRUE when the target Box slot contains a valid editable non-egg Pokemon;
+ *   FALSE if gPokemonStoragePtr is NULL, indices are out of range, or slot is
+ *   empty / Egg / Bad Egg.
+ * Preconditions:
+ *   gPokemonStoragePtr and gSaveBlock3Ptr are initialized.
+ * Postconditions:
+ *   On TRUE, editor starts at Tab 0 (EV), cursorRow 0, bound to (boxId, boxSlot).
+ */
+bool32 CustomStateEditorUi_InitForBox(u8 boxId, u8 boxSlot);
+
+/*
+ * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
+ * right after opening from another HD screen (such as HPT2 via ZL/X) so held
+ * launch buttons do not fire a spurious action on the first HPT3 frame.
+ *
+ * Params:
+ *   vkeys - Current virtual key bitmask.
+ */
+void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys);
+
+/*
+ * Advances the HPT3 Status Editor state machine by one input step.
+ *
+ * Params:
+ *   newKeys - Newly pressed (or D-Pad repeated) GBA button bitmask.
+ *   vkeys   - Live modified-mGBA virtual button bitmask (REG_CUSTOM_MGBA_EXT_VKEYS).
+ * Returns:
+ *   TRUE while the editor remains open; FALSE when the user presses B to exit
+ *   (after sending CUSTOM_MGBA_CMD_HIDE via CustomMgbaExt_HideOverlay()).
+ * Preconditions:
+ *   CustomStateEditorUi_InitForParty() or InitForBox() succeeded.
+ * Postconditions:
+ *   Every mutation is persisted immediately to gParties[B_TRAINER_PLAYER] or gPokemonStoragePtr
+ *   and published to the host as an HPT3 packet.
+ */
+bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys);
+
+/*
+ * Serializes the currently targeted Pokemon and editor state into `outPkt`
+ * (HPT3 v1, exact 464 B ABI).
+ *
+ * Params:
+ *   outPkt - Destination packet buffer (no-op if NULL).
+ * Preconditions:
+ *   CustomStateEditorUi_InitForParty() or InitForBox() was called.
+ */
+void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt);
+
+/*
+ * Rebuilds the HPT3 packet from live state and publishes it to the mGBA host.
+ */
+void CustomStateEditorUi_Publish(void);
+
+/*
+ * Debug script entry point (Debug -> Scripts... -> Status Editor HD):
+ * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
+ * On Poketopia-extended mGBA, seeds sample competitive Pokemon into gParties[B_TRAINER_PLAYER]
+ * when the party has no editable Pokemon, opens the interactive HPT3 editor,
+ * and resumes script execution when the player exits with B.
+ *
+ * Params:
+ *   ctx - Active script context (waitAfterCallNative set when non-NULL).
+ */
+void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx);
+
+#endif // GUARD_CUSTOM_STATE_EDITOR_UI_H

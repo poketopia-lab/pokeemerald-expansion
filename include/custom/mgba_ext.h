@@ -21,11 +21,13 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
 #define CUSTOM_MGBA_EXT_PKT_MAGIC         0x31545048u /* "HPT1" */
 #define CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC  0x32545048u /* "HPT2" */
+#define CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC  0x33545048u /* "HPT3" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
 #define CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4   0x0001u
 #define CUSTOM_MGBA_CMD_TEAM_EDITOR_V1    0x0002u
+#define CUSTOM_MGBA_CMD_STATUS_EDITOR_V1  0x0003u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
@@ -150,6 +152,94 @@ STATIC_ASSERT(sizeof(struct CustomMgbaEditorTeamSlot) == 12, CustomMgbaEditorTea
 STATIC_ASSERT(sizeof(struct CustomMgbaEditorBoxCell) == 8, CustomMgbaEditorBoxCellAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaTeamEditorPacket) == 464, CustomMgbaTeamEditorPacketAbiSize);
 
+/*
+ * Active tab selector inside the 720x480 HD Status Editor (HPT3 v1).
+ */
+enum CustomMgbaStatusTab
+{
+    CUSTOM_MGBA_STATUS_TAB_EV = 0,      /* Ability points / EVs (0..32/66 or 0..252/510) */
+    CUSTOM_MGBA_STATUS_TAB_IV_LV = 1,   /* IVs (0..31) & Level (mode-locked or free) */
+    CUSTOM_MGBA_STATUS_TAB_TRAITS = 2,  /* Hidden nature, ability slot, gender, ball */
+    CUSTOM_MGBA_STATUS_TAB_GIMMICK = 3, /* Tera type, Dynamax Lv (0/10), G-Max, friendship */
+    CUSTOM_MGBA_STATUS_TAB_COUNT = 4,
+};
+
+/*
+ * Backing storage container for the Pokemon currently edited in HPT3.
+ */
+enum CustomMgbaStatusSourceKind
+{
+    CUSTOM_MGBA_STATUS_SOURCE_PARTY = 0,
+    CUSTOM_MGBA_STATUS_SOURCE_BOX = 1,
+};
+
+/*
+ * 464-byte HPT3 v1 Status Editor packet mirrored identically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ *
+ * Stat array order matches HPT1 UI display order:
+ *   [0] HP, [1] Atk, [2] Def, [3] SpA, [4] SpD, [5] Spe.
+ * All multi-byte fields are naturally aligned with explicit trailing padding so
+ * ARM7TDMI and host x86_64/ARM64 layouts agree with zero hidden padding.
+ */
+struct CustomMgbaStatusEditorPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC ("HPT3") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_STATUS_EDITOR_V1 (0x0003) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+
+    /*0x00C*/ u16 species;             /* Active species ID (0 = none) */
+    /*0x00E*/ u16 heldItem;            /* Held item ID (read-only context) */
+    /*0x010*/ u16 ability;             /* Active ability ID */
+    /*0x012*/ u16 speciesAbilities[3]; /* Species ability IDs for slots 0, 1, 2 (0 = none) */
+
+    /*0x018*/ u16 stats[6];            /* Calculated real stats: HP, Atk, Def, SpA, SpD, Spe */
+    /*0x024*/ u16 evTotal;             /* Sum of all 6 ability-point / EV fields */
+    /*0x026*/ u16 evMaxPerStat;        /* 32 (Champions) or 252 (Vanilla) */
+    /*0x028*/ u16 evMaxTotal;          /* 66 (Champions) or 510 (Vanilla) */
+    /*0x02A*/ u16 moves[4];            /* Current 4 moves (read-only context) */
+
+    /*0x032*/ u8 baseStats[6];         /* Species base stats: HP, Atk, Def, SpA, SpD, Spe */
+    /*0x038*/ u8 evs[6];               /* Ability points / EVs: HP, Atk, Def, SpA, SpD, Spe */
+    /*0x03E*/ u8 ivs[6];               /* IVs (0..31): HP, Atk, Def, SpA, SpD, Spe */
+
+    /*0x044*/ u8 abilitySlot;          /* 0, 1, or 2 (Hidden) */
+    /*0x045*/ u8 nature;               /* Active hidden nature (0..24) */
+    /*0x046*/ u8 originalNature;       /* Personality nature (0..24) */
+    /*0x047*/ u8 ball;                 /* enum PokeBall (BALL_POKE..BALL_CHERISH) */
+    /*0x048*/ u8 gender;               /* MON_MALE (0), MON_FEMALE (0xFE), MON_GENDERLESS (0xFF) */
+    /*0x049*/ u8 genderLocked;         /* 1 if fixed-gender or genderless species */
+    /*0x04A*/ u8 level;                /* 1..100 */
+    /*0x04B*/ u8 maxEditableLevel;     /* 50 if levelFixed, else cap/100 */
+    /*0x04C*/ u8 teraType;             /* Effective enum Type */
+    /*0x04D*/ u8 teraLocked;           /* 1 if species has forceTeraType */
+    /*0x04E*/ u8 dynamaxLevel;         /* 0 or 10 */
+    /*0x04F*/ u8 gmaxFactor;           /* 0 or 1 */
+    /*0x050*/ u8 friendship;           /* 0..255 */
+    /*0x051*/ u8 isShiny;              /* 0 or 1 */
+    /*0x052*/ u8 type1;                /* Primary species type */
+    /*0x053*/ u8 type2;                /* Secondary species type */
+
+    /*0x054*/ u8 evMode;               /* 0 = Champions, 1 = Vanilla */
+    /*0x055*/ u8 ivFixed;              /* 1 = IV 31 Lock ON, 0 = Unlocked */
+    /*0x056*/ u8 levelFixed;           /* 1 = Lv50 Lock ON, 0 = Unlocked */
+    /*0x057*/ u8 activeTab;            /* enum CustomMgbaStatusTab (0..3) */
+    /*0x058*/ u8 cursorRow;            /* Focused row inside activeTab */
+    /*0x059*/ u8 presetIndex;          /* Active ability-point preset [0..5] */
+    /*0x05A*/ u8 sourceKind;           /* enum CustomMgbaStatusSourceKind (0=Party, 1=Box) */
+    /*0x05B*/ u8 sourceSlot;           /* Party [0..5] or Box pos [0..29] */
+    /*0x05C*/ u8 sourceBoxId;          /* Box ID [0..13], or 0xFF when sourceKind == PARTY */
+    /*0x05D*/ u8 targetOrdinal;        /* 1-based ordinal among editable targets in source */
+    /*0x05E*/ u8 targetTotal;          /* Total editable targets in source (Party or Box) */
+    /*0x05F*/ u8 statusCode;           /* enum CustomStateEditorResult */
+
+    /*0x060*/ u8 statusUtf8[48];       /* NUL-terminated UTF-8 feedback/error toast */
+    /*0x090*/ u8 reserved[320];        /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -234,6 +324,29 @@ void CustomMgbaExt_PublishTeamEditor(const struct CustomMgbaTeamEditorPacket *pk
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaTeamEditorPacket *CustomMgbaExt_GetLastEditorPacket(void);
+
+/*
+ * Copies a populated HPT3 Status Editor packet into the static EWRAM transfer
+ * buffer, increments its monotonic sequence, stamps header invariants, and rings
+ * the host doorbell (CUSTOM_MGBA_CMD_STATUS_EDITOR_V1).
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ * Preconditions:
+ *   EWRAM is initialized.
+ * Postconditions:
+ *   sCustomMgbaStatusPacket holds valid HPT3 v1 metadata and CTRL doorbell fired.
+ */
+void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT3 Status Editor
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ *
+ * Returns:
+ *   Non-NULL pointer to static EWRAM packet buffer.
+ */
+const struct CustomMgbaStatusEditorPacket *CustomMgbaExt_GetLastStatusEditorPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

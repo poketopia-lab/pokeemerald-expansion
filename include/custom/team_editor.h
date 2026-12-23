@@ -72,6 +72,15 @@ void CustomTeamEditor_Publish(void);
 bool32 CustomTeamEditor_StartFromOverworld(void);
 
 /*
+ * Reports whether the embedded HPT3 Status Editor sub-screen is currently active
+ * inside the Battle Team Editor session.
+ *
+ * Returns:
+ *   TRUE while inputs are routed to HPT3; FALSE when HPT2 panes have focus.
+ */
+bool32 CustomTeamEditor_IsEditingStatus(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Team Editor HD):
  * Ensures Box 0 contains sample competitive Pokemon and unlocked battle items
  * when Box 0 is completely empty, then launches the interactive HPT2 editor
