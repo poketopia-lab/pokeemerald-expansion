@@ -14,6 +14,7 @@ static EWRAM_DATA struct CustomMgbaTeamEditorPacket sCustomMgbaEditorPacket = {0
 static EWRAM_DATA struct CustomMgbaStatusEditorPacket sCustomMgbaStatusPacket = {0};
 static EWRAM_DATA struct CustomMgbaMoveEditorPacket sCustomMgbaMovePacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleHudPacket sCustomMgbaBattleHudPacket = {0};
+static EWRAM_DATA struct CustomMgbaBattleLivePacket sCustomMgbaBattleLivePacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -494,6 +495,34 @@ const struct CustomMgbaBattleHudPacket *CustomMgbaExt_GetLastBattleHudPacket(voi
 {
     // Returns static EWRAM HPT5 buffer for host inspection and unit tests.
     return &sCustomMgbaBattleHudPacket;
+}
+
+void CustomMgbaExt_PublishBattleLive(const struct CustomMgbaBattleLivePacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy packet into EWRAM transfer buffer and enforce HPT6 v1 header invariants.
+    nextSeq = sCustomMgbaBattleLivePacket.sequence + 1u;
+    sCustomMgbaBattleLivePacket = *pkt;
+    sCustomMgbaBattleLivePacket.magic = CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC;
+    sCustomMgbaBattleLivePacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaBattleLivePacket.screenId = CUSTOM_MGBA_CMD_BATTLE_LIVE_V1;
+    sCustomMgbaBattleLivePacket.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleLivePacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_LIVE_V1;
+}
+
+const struct CustomMgbaBattleLivePacket *CustomMgbaExt_GetLastBattleLivePacket(void)
+{
+    // Returns static EWRAM HPT6 buffer for host inspection and unit tests.
+    return &sCustomMgbaBattleLivePacket;
 }
 
 #endif // CUSTOM_MGBA_EXT

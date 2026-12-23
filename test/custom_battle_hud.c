@@ -2,7 +2,10 @@
 #include "battle.h"
 #include "battle_gimmick.h"
 #include "battle_terastal.h"
+#include "main.h"
+#include "palette.h"
 #include "pokemon.h"
+#include "sprite.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/items.h"
@@ -140,6 +143,8 @@ TEST("CustomBattleHud: HPT5 packet ABI is exactly 464 B")
     EXPECT_EQ(sizeof(struct CustomMgbaBattleSideState), 16u);
     EXPECT_EQ(sizeof(struct CustomMgbaBattleMonView), 48u);
     EXPECT_EQ(sizeof(struct CustomMgbaBattleHudPacket), 464u);
+    EXPECT_EQ(sizeof(struct CustomMgbaBattleLiveBadge), 8u);
+    EXPECT_EQ(sizeof(struct CustomMgbaBattleLivePacket), 32u);
 }
 
 TEST("CustomBattleHud: Doubles snapshot encodes field, sides, stats, and redacts opponent secrets")
@@ -378,6 +383,156 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     EXPECT(!CustomBattleHud_IsOpen());
     EXPECT_EQ(CustomMgbaExt_GetLastPacket()->screenId, CUSTOM_MGBA_CMD_HIDE);
 
+    EndBattleHudFixture();
+}
+
+TEST("CustomBattleHud: Public move matchups and isolated opponent observed history")
+{
+    static const enum Move sP0Moves[4] = { MOVE_CLOSE_COMBAT, MOVE_FREEZE_DRY, MOVE_EARTHQUAKE, MOVE_PROTECT };
+    static const enum Move sO0Moves[4] = { MOVE_JUDGMENT, MOVE_RECOVER, MOVE_EXTREME_SPEED, MOVE_PROTECT };
+    static const enum Move sO1Moves[4] = { MOVE_SCALD, MOVE_DRAGON_PULSE, MOVE_PROTECT, MOVE_NONE };
+    struct CustomMgbaBattleHudPacket pkt;
+
+    BeginBattleHudFixture(TRUE);
+    SeedBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 176, 176, ABILITY_ORICHALCUM_PULSE, ITEM_NONE, TYPE_FIRE, sP0Moves);
+    SeedBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_INCINEROAR, 202, 202, ABILITY_INTIMIDATE, ITEM_NONE, TYPE_GRASS, sP0Moves);
+    /* Opponent 0: Arceus-Fairy (TYPE_DISPLAY_HIDDEN -> matchup MUST be NONE, never leaking Fairy resistance) */
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_ARCEUS_FAIRY, 227, 227, ABILITY_MULTITYPE, ITEM_PIXIE_PLATE, TYPE_FAIRY, sO0Moves);
+    /* Opponent 1: Swampert (Water/Ground -> Freeze-Dry 4x, Close Combat 1x, Earthquake 1x, Protect NONE) */
+    SeedBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_SWAMPERT, 207, 207, ABILITY_TORRENT, ITEM_LEFTOVERS, TYPE_WATER, sO1Moves);
+
+    /* Before any public observation, opponent known moves & ability MUST be 0. */
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.playerMovePower[0][0], 120u);
+    EXPECT_EQ(pkt.playerMoveCategory[0][0], DAMAGE_CATEGORY_PHYSICAL);
+    EXPECT_EQ(pkt.playerMovePower[0][1], 70u);
+    EXPECT_EQ(pkt.playerMoveCategory[0][1], DAMAGE_CATEGORY_SPECIAL);
+    EXPECT_EQ(pkt.playerMoveCategory[0][3], DAMAGE_CATEGORY_STATUS);
+
+    /* Low nibble = vs Opponent 0 (Arceus hidden -> NONE), High nibble = vs Opponent 1 (Swampert). */
+    EXPECT_EQ(pkt.playerMoveEffVsOpp[0][0] & 0x0Fu, CUSTOM_MGBA_EFF_NONE);
+    EXPECT_EQ((pkt.playerMoveEffVsOpp[0][0] >> 4) & 0x0Fu, CUSTOM_MGBA_EFF_NEUTRAL);
+    EXPECT_EQ(pkt.playerMoveEffVsOpp[0][1] & 0x0Fu, CUSTOM_MGBA_EFF_NONE);
+    EXPECT_EQ((pkt.playerMoveEffVsOpp[0][1] >> 4) & 0x0Fu, CUSTOM_MGBA_EFF_QUAD); /* Freeze-Dry 4x vs Water/Ground */
+    EXPECT_EQ(pkt.playerMoveEffVsOpp[0][3], 0u); /* Status move -> NONE vs both */
+
+    EXPECT_EQ(pkt.oppKnownAbility[0], ABILITY_NONE);
+    EXPECT_EQ(pkt.oppKnownAbility[1], ABILITY_NONE);
+    EXPECT_EQ(pkt.oppKnownMoves[1][0], MOVE_NONE);
+
+    /* Record public observation for Opponent 1 (Swampert): Torrent + Scald + Protect. */
+    CustomBattleHud_RecordPublicAbility(B_BATTLER_3, ABILITY_TORRENT);
+    CustomBattleHud_RecordPublicMove(B_BATTLER_3, MOVE_SCALD);
+    CustomBattleHud_RecordPublicMove(B_BATTLER_3, MOVE_SCALD); /* Duplicate must not consume slot 1 */
+    CustomBattleHud_RecordPublicMove(B_BATTLER_3, MOVE_PROTECT);
+
+    /* Simulate switch-out/in (active slot cleared) — party ledger must retain observed ability & moves! */
+    CustomBattleHud_ClearActiveAbility(B_BATTLER_3);
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.oppKnownAbility[1], ABILITY_TORRENT);
+    EXPECT_EQ(pkt.oppKnownMoves[1][0], MOVE_SCALD);
+    EXPECT_EQ(pkt.oppKnownMoveTypes[1][0], TYPE_WATER);
+    EXPECT_EQ(pkt.oppKnownMoves[1][1], MOVE_PROTECT);
+    EXPECT_EQ(pkt.oppKnownMoves[1][2], MOVE_NONE);
+
+    /* Disguising Opponent 1 with Illusion must immediately hide observed memory and block new leaks. */
+    gBattleStruct->illusion[B_BATTLER_3].state = ILLUSION_ON;
+    gBattleStruct->illusion[B_BATTLER_3].mon = &gParties[B_TRAINER_OPPONENT_A][0];
+    CustomBattleHud_RecordPublicMove(B_BATTLER_3, MOVE_DRAGON_PULSE);
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.oppKnownAbility[1], ABILITY_NONE);
+    EXPECT_EQ(pkt.oppKnownMoves[1][0], MOVE_NONE);
+
+    EndBattleHudFixture();
+}
+
+TEST("CustomBattleHud: HPT6 live Doubles opponent HP% badges follow visibility and START toggle")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaBattleLivePacket live;
+    struct BattleSpriteData savedSpriteData;
+    struct BattleSpriteData *prevSpriteDataPtr;
+    struct BattleSpriteInfo testBattlerData[MAX_BATTLERS_COUNT];
+    bool8 prevInBattle = gMain.inBattle;
+    MainCallback prevCb2 = gMain.callback2;
+    bool8 prevDoingAnim = gDoingBattleAnim;
+    u8 prevFadeActive = gPaletteFade.active;
+    u8 prevHbIds[MAX_BATTLERS_COUNT];
+    struct Sprite prevSprites[2];
+
+    BeginBattleHudFixture(TRUE);
+    prevSpriteDataPtr = gBattleSpritesDataPtr;
+    memset(&savedSpriteData, 0, sizeof(savedSpriteData));
+    memset(testBattlerData, 0, sizeof(testBattlerData));
+    savedSpriteData.battlerData = testBattlerData;
+    gBattleSpritesDataPtr = &savedSpriteData;
+    memcpy(prevHbIds, gHealthboxSpriteIds, sizeof(prevHbIds));
+    prevSprites[0] = gSprites[10];
+    prevSprites[1] = gSprites[11];
+
+    SeedBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 176, 176, ABILITY_ORICHALCUM_PULSE, ITEM_NONE, TYPE_FIRE, sMoves);
+    SeedBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_INCINEROAR, 202, 202, ABILITY_INTIMIDATE, ITEM_NONE, TYPE_GRASS, sMoves);
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_ARCEUS_FAIRY, 113, 227, ABILITY_MULTITYPE, ITEM_PIXIE_PLATE, TYPE_FAIRY, sMoves);
+    SeedBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_FLUTTER_MANE, 1, 131, ABILITY_PROTOSYNTHESIS, ITEM_FOCUS_SASH, TYPE_FAIRY, sMoves);
+
+    gMain.inBattle = TRUE;
+    gMain.callback2 = BattleMainCB2;
+    gDoingBattleAnim = FALSE;
+    gPaletteFade.active = FALSE;
+    gHealthboxSpriteIds[B_BATTLER_1] = 10;
+    gHealthboxSpriteIds[B_BATTLER_3] = 11;
+    memset(&gSprites[10], 0, sizeof(gSprites[10]));
+    memset(&gSprites[11], 0, sizeof(gSprites[11]));
+    gSprites[10].inUse = TRUE;
+    gSprites[10].x = 44;
+    gSprites[10].y = 19;
+    gSprites[10].callback = SpriteCallbackDummy;
+    gSprites[11].inUse = TRUE;
+    gSprites[11].x = 32;
+    gSprites[11].y = 44;
+    gSprites[11].callback = SpriteCallbackDummy;
+
+    /* Settled Doubles battle: both opponent % badges visible with exact coords & clamped %. */
+    CustomBattleHud_BuildLivePacket(&live);
+    EXPECT_EQ(live.magic, CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC);
+    EXPECT_EQ(live.active, 1u);
+    EXPECT_EQ(live.isDoubles, 1u);
+    EXPECT_EQ(live.oppBadges[0].visible, 1u);
+    EXPECT_EQ(live.oppBadges[0].hpPercent, 49u);
+    EXPECT_EQ(live.oppBadges[0].gbaX, 44);
+    EXPECT_EQ(live.oppBadges[0].gbaY, 19);
+    EXPECT_EQ(live.oppBadges[1].visible, 1u);
+    EXPECT_EQ(live.oppBadges[1].hpPercent, 1u);
+    EXPECT_EQ(live.oppBadges[1].gbaX, 32);
+    EXPECT_EQ(live.oppBadges[1].gbaY, 44);
+
+    /* Pressing START native HP% toggle (hpNumbersNoBars) hides the corresponding live badge. */
+    testBattlerData[B_BATTLER_1].hpNumbersNoBars = 1;
+    CustomBattleHud_BuildLivePacket(&live);
+    EXPECT_EQ(live.oppBadges[0].visible, 0u);
+    EXPECT_EQ(live.oppBadges[1].visible, 1u);
+    testBattlerData[B_BATTLER_1].hpNumbersNoBars = 0;
+
+    /* Move animation or palette fade hides all live badges cleanly. */
+    gDoingBattleAnim = TRUE;
+    CustomBattleHud_BuildLivePacket(&live);
+    EXPECT_EQ(live.active, 0u);
+    gDoingBattleAnim = FALSE;
+
+    /* Singles battle disables HPT6 live badges because native B_HP_PERCENTAGE_DISPLAY renders below bar. */
+    gBattleTypeFlags &= ~BATTLE_TYPE_DOUBLE;
+    CustomBattleHud_BuildLivePacket(&live);
+    EXPECT_EQ(live.active, 0u);
+    EXPECT_EQ(live.isDoubles, 0u);
+
+    gSprites[10] = prevSprites[0];
+    gSprites[11] = prevSprites[1];
+    memcpy(gHealthboxSpriteIds, prevHbIds, sizeof(prevHbIds));
+    gBattleSpritesDataPtr = prevSpriteDataPtr;
+    gMain.inBattle = prevInBattle;
+    gMain.callback2 = prevCb2;
+    gDoingBattleAnim = prevDoingAnim;
+    gPaletteFade.active = prevFadeActive;
     EndBattleHudFixture();
 }
 

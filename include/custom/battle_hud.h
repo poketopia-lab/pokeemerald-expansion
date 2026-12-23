@@ -2,17 +2,21 @@
 #define GUARD_CUSTOM_BATTLE_HUD_H
 
 #include "global.h"
+#include "constants/abilities.h"
 #include "constants/battle.h"
+#include "constants/moves.h"
 #include "custom/mgba_ext.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 
 /*
- * Resets the in-battle Field State HD HUD (HPT5) state machine and dismisses
- * the host overlay if it was open.
+ * Resets the in-battle Field State HD HUD (HPT5) state machine, clears the
+ * player-observed public opponent ledger, and dismisses active HPT5 / HPT6
+ * host overlays.
  *
  * Side effects:
- *   Clears EWRAM HUD state and calls CustomMgbaExt_HideOverlay() when closing.
+ *   Clears EWRAM HUD state, calls CustomMgbaExt_HideOverlay() when HPT5 was
+ *   open, and publishes an inactive HPT6 packet when live badges were active.
  */
 void CustomBattleHud_Reset(void);
 
@@ -52,11 +56,10 @@ void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys);
 bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys);
 
 /*
- * Serializes the live battle field, side conditions, and active battlers into
- * a 464-byte HPT5 v1 packet while redacting hidden opponent information
- * (raw HP, ability, held item, moves, PP, unrevealed Tera, Illusion identity,
- * Arceus/Silvally form types, and unrevealed opponent Rock/Extender/Light Clay
- * turn extensions).
+ * Serializes the live battle field, side conditions, active battlers, player
+ * move power/category/public type matchups, and strictly player-observed
+ * opponent moves/abilities into a 464-byte HPT5 v1 packet while redacting
+ * hidden opponent information.
  *
  * Params:
  *   outPkt - Destination packet buffer (no-op if NULL).
@@ -67,6 +70,54 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt);
  * Rebuilds the HPT5 packet from live battle state and commits it to the host.
  */
 void CustomBattleHud_Publish(void);
+
+/*
+ * Records a move genuinely executed on screen by battler into the isolated
+ * player-observed public ledger (never contaminated by omniscient AI structs,
+ * and skipped while opponent Illusion is active).
+ *
+ * Params:
+ *   battler - Battler that executed the move.
+ *   move    - Move ID executed in combat.
+ */
+void CustomBattleHud_RecordPublicMove(enum BattlerId battler, enum Move move);
+
+/*
+ * Records an ability genuinely triggered or popped up on screen for battler
+ * into the isolated player-observed public ledger (skipped while opponent
+ * Illusion is active).
+ *
+ * Params:
+ *   battler - Battler whose ability activated publicly.
+ *   ability - Revealed enum Ability value.
+ */
+void CustomBattleHud_RecordPublicAbility(enum BattlerId battler, enum Ability ability);
+
+/*
+ * Clears the per-active-slot observed ability override when a battler leaves
+ * or enters the field while preserving party-slot memory for normal abilities.
+ *
+ * Params:
+ *   battler - Active battler slot being reset.
+ */
+void CustomBattleHud_ClearActiveAbility(enum BattlerId battler);
+
+/*
+ * Builds the 32-byte HPT6 non-modal live battle HUD packet describing live
+ * Doubles opponent HP percentage badges (only visible when Doubles healthboxes
+ * are settled, visible, not faded, and not toggled to native START % text).
+ *
+ * Params:
+ *   outPkt - Destination 32-byte HPT6 buffer (no-op if NULL).
+ */
+void CustomBattleHud_BuildLivePacket(struct CustomMgbaBattleLivePacket *outPkt);
+
+/*
+ * Dirty-checked per-frame synchronizer called from BattleMainCB2().
+ * Publishes HPT6 to Poketopia mGBA ONLY when badge state or coordinates change;
+ * complete no-op on stock mGBA / real GBA.
+ */
+void CustomBattleHud_SyncLiveOverlay(void);
 
 /*
  * Per-frame input interceptor for player battle decision screens

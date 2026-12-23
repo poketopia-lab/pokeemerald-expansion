@@ -24,6 +24,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC  0x33545048u /* "HPT3" */
 #define CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC    0x34545048u /* "HPT4" */
 #define CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC  0x35545048u /* "HPT5" */
+#define CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC 0x36545048u /* "HPT6" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -32,6 +33,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_STATUS_EDITOR_V1  0x0003u
 #define CUSTOM_MGBA_CMD_MOVE_EDITOR_V1    0x0004u
 #define CUSTOM_MGBA_CMD_BATTLE_HUD_V1     0x0005u
+#define CUSTOM_MGBA_CMD_BATTLE_LIVE_V1    0x0006u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
@@ -516,12 +518,66 @@ struct CustomMgbaBattleHudPacket
     /*0x040*/ struct CustomMgbaBattleMonView battlers[4];  /* [0..1] Player, [2..3] Opponent */
     /*0x100*/ u8 playerMoveMaxPp[2][4];                    /* Max PP for battlers[0..1] */
     /*0x108*/ u8 playerMoveTypes[2][4];                    /* Move types for battlers[0..1] */
-    /*0x110*/ u8 reserved[192];                            /* Explicit zero-filled padding to exact 464 B */
+    /*0x110*/ u16 playerMovePower[2][4];                   /* Base power for battlers[0..1] (0/1 = variable/status) */
+    /*0x120*/ u8 playerMoveCategory[2][4];                 /* enum DamageCategory for battlers[0..1] */
+    /*0x128*/ u8 playerMoveEffVsOpp[2][4];                 /* Packed public type matchup: lo=vs Opp0, hi=vs Opp1 (0..6) */
+    /*0x130*/ u16 oppKnownAbility[2];                      /* Strictly player-observed opponent ability (0=unrevealed) */
+    /*0x134*/ u16 oppKnownMoves[2][4];                     /* Strictly player-observed opponent moves (0=unknown) */
+    /*0x144*/ u8 oppKnownMoveTypes[2][4];                  /* Move types for oppKnownMoves[0..1][0..3] */
+    /*0x14C*/ u8 reserved[132];                            /* Explicit zero-filled padding to exact 464 B */
+};
+
+/*
+ * Packed 4-bit public type-matchup codes stored in playerMoveEffVsOpp[slot][move].
+ * Computed strictly from redacted public opponent types (never leaks hidden
+ * abilities, Plates, Memories, Illusion, or unrevealed Tera).
+ */
+enum CustomMgbaTypeEffCode
+{
+    CUSTOM_MGBA_EFF_NONE = 0,     /* Status move, empty foe, or hidden/masked foe type */
+    CUSTOM_MGBA_EFF_IMMUNE = 1,   /* 0x */
+    CUSTOM_MGBA_EFF_QUARTER = 2,  /* 0.25x */
+    CUSTOM_MGBA_EFF_HALF = 3,     /* 0.5x */
+    CUSTOM_MGBA_EFF_NEUTRAL = 4,  /* 1x */
+    CUSTOM_MGBA_EFF_SUPER = 5,    /* 2x */
+    CUSTOM_MGBA_EFF_QUAD = 6,     /* 4x */
+};
+
+/*
+ * 8-byte live opponent HP percentage badge descriptor for HPT6 (2-byte aligned).
+ * Never carries raw HP/MaxHP; exposes only Champions-style integer percentage
+ * and live GBA healthbox sprite coordinates for 3x overlay anchoring.
+ */
+struct CustomMgbaBattleLiveBadge
+{
+    /*0x00*/ u8 visible;   /* 1 = draw live % badge on 3x Doubles battle frame */
+    /*0x01*/ u8 hpPercent; /* 0..100 (100 full, 1..99 damaged, 0 fainted) */
+    /*0x02*/ s16 gbaX;     /* Live GBA healthbox left-sprite center X */
+    /*0x04*/ s16 gbaY;     /* Live GBA healthbox left-sprite center Y */
+    /*0x06*/ u16 reserved; /* Explicit alignment padding (0) */
+};
+
+/*
+ * 32-byte HPT6 v1 non-modal live battle HUD packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaBattleLivePacket
+{
+    /*0x00*/ u32 magic;    /* CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC ("HPT6") */
+    /*0x04*/ u16 version;  /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x06*/ u16 screenId; /* CUSTOM_MGBA_CMD_BATTLE_LIVE_V1 (0x0006) */
+    /*0x08*/ u32 sequence; /* Monotonic update counter */
+    /*0x0C*/ u8 active;    /* 1 = live battle HUD active, 0 = inactive */
+    /*0x0D*/ u8 isDoubles; /* 1 = Doubles battle, 0 = Singles */
+    /*0x0E*/ u16 reserved; /* Explicit alignment padding (0) */
+    /*0x10*/ struct CustomMgbaBattleLiveBadge oppBadges[2]; /* [0]=Opp Left, [1]=Opp Right */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleSideState) == 16, CustomMgbaBattleSideStateAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleMonView) == 48, CustomMgbaBattleMonViewAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleHudPacket) == 464, CustomMgbaBattleHudPacketAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleLiveBadge) == 8, CustomMgbaBattleLiveBadgeAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleLivePacket) == 32, CustomMgbaBattleLivePacketAbiSize);
 
 #if CUSTOM_MGBA_EXT
 
@@ -676,6 +732,21 @@ void CustomMgbaExt_PublishBattleHud(const struct CustomMgbaBattleHudPacket *pkt)
  *   Non-NULL pointer to static EWRAM packet buffer.
  */
 const struct CustomMgbaBattleHudPacket *CustomMgbaExt_GetLastBattleHudPacket(void);
+
+/*
+ * Copies a populated 32-byte HPT6 non-modal live battle HUD packet into EWRAM,
+ * stamps header invariants, and rings CUSTOM_MGBA_CMD_BATTLE_LIVE_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishBattleLive(const struct CustomMgbaBattleLivePacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT6 live battle
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaBattleLivePacket *CustomMgbaExt_GetLastBattleLivePacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

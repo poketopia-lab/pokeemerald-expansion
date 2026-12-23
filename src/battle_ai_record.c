@@ -7,6 +7,9 @@
 #include "constants/abilities.h"
 #include "constants/hold_effects.h"
 #include "constants/battle_ai.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 
 void RecordLastUsedMoveBy(enum BattlerId battlerId, enum Move move)
 {
@@ -43,6 +46,9 @@ void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)
 {
     gBattleHistory->abilities[battlerId] = abilityId;
     GetRecordedPartyMonData(battlerId)->ability = abilityId;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_RecordPublicAbility(battlerId, abilityId);
+#endif
 }
 
 void RecordItemEffectBattle(enum BattlerId battlerId, enum HoldEffect itemEffect)
@@ -54,6 +60,9 @@ void RecordItemEffectBattle(enum BattlerId battlerId, enum HoldEffect itemEffect
 void ClearBattlerAbilityHistory(enum BattlerId battlerId)
 {
     gBattleHistory->abilities[battlerId] = ABILITY_NONE;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_ClearActiveAbility(battlerId);
+#endif
 }
 
 void ClearBattlerMoveHistory(enum BattlerId battlerId)

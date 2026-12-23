@@ -18,6 +18,9 @@
 #include "overworld.h"
 #include "constants/battle_move_resolution.h"
 #include "constants/songs.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 
 static void ValidateBattlers(void);
 static enum Move GetOriginallyUsedMove(enum Move chosenMove);
@@ -679,6 +682,9 @@ static enum CancelerResult CancelerAttackstring(struct BattleCalcValues *cv)
         gBattleStruct->battlerState[gBattlerAttacker].lastMoveTarget = gBattlerTarget;
         gLastPrintedMoves[gBattlerAttacker] = gChosenMove;
         RecordKnownMove(gBattlerAttacker, gChosenMove);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        CustomBattleHud_RecordPublicMove(gBattlerAttacker, gChosenMove);
+#endif
     }
     return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
 }

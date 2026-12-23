@@ -35,6 +35,9 @@
 #include "constants/songs.h"
 #include "constants/items.h"
 #include "caps.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 
 #define HEALTHBOX_BG_INDEX 2
 
@@ -2657,6 +2660,10 @@ void CreateAbilityPopUp(enum BattlerId battler, enum Ability ability, bool32 isD
 
     if (gBattleScripting.abilityPopupOverwrite)
         ability = gBattleScripting.abilityPopupOverwrite;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_RecordPublicAbility(battler, ability);
+#endif
 
     if (gTestRunnerEnabled)
     {

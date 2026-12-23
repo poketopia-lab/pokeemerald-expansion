@@ -12,6 +12,17 @@
 #define B_CATCH_SWAP_CHECK_HMS FALSE
 
 /*
+ * Display opponent remaining HP percentage (100% / 1..99% / 0%) on native
+ * GBA healthboxes (always visible below HP bar in Singles, START-toggled in
+ * Doubles; paired with live 720x480 Doubles badges on Poketopia mGBA).
+ */
+#ifndef B_HP_PERCENTAGE_DISPLAY
+#error "Upstream B_HP_PERCENTAGE_DISPLAY macro was renamed or removed"
+#endif
+#undef B_HP_PERCENTAGE_DISPLAY
+#define B_HP_PERCENTAGE_DISPLAY TRUE
+
+/*
  * Enable automatic party healing after victorious standard trainer battles
  * (runtime toggleable via CustomSaveData.customFlags bit 1).
  */

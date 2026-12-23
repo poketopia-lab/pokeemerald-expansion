@@ -1747,6 +1747,9 @@ void BattleMainCB2(void)
     RunTextPrinters();
     UpdatePaletteFade();
     RunTasks();
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_SyncLiveOverlay();
+#endif
 
     if (JOY_HELD(B_BUTTON) && HasAnyBattleFlags(BATTLE_TYPE_RECORDED) && RecordedBattle_CanStopPlayback())
     {
