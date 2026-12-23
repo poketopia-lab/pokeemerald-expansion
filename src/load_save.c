@@ -64,6 +64,7 @@ void ClearSav3(void)
 {
     CpuFill16(0, &gSaveblock3, sizeof(struct SaveBlock3));
     FakeRtc_Reset();
+    CustomSave_InitDefaults();
 }
 
 void ClearSav2(void)
