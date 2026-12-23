@@ -2,6 +2,18 @@
 #include "custom/battle_rules.h"
 #include "pokemon.h"
 
+static void InitRuleResult(struct CustomBattleRuleResult *outResult)
+{
+    if (outResult == NULL)
+        return;
+
+    outResult->violation = CUSTOM_RULE_OK;
+    outResult->slotA = CUSTOM_RULE_SLOT_NONE;
+    outResult->slotB = CUSTOM_RULE_SLOT_NONE;
+    outResult->dupItem = ITEM_NONE;
+    outResult->dupSpecies = SPECIES_NONE;
+}
+
 static enum Item ReadMonHeldItemConstSafe(const struct Pokemon *mon)
 {
     // Copy BoxPokemon to local stack because GetBoxMonData decrypts/re-encrypts in place;
@@ -10,6 +22,33 @@ static enum Item ReadMonHeldItemConstSafe(const struct Pokemon *mon)
 
     // Return the decrypted held item ID for this party entry.
     return GetBoxMonData(&boxCopy, MON_DATA_HELD_ITEM);
+}
+
+static bool32 IsMonEmptyOrEggConstSafe(const struct Pokemon *mon)
+{
+    struct BoxPokemon boxCopy = mon->box;
+
+    // Empty slots, Eggs, and Bad Eggs are rejected unless allowEggs is explicitly enabled.
+    if (!GetBoxMonData(&boxCopy, MON_DATA_SANITY_HAS_SPECIES))
+        return TRUE;
+    if (GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_EGG)
+     || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_BAD_EGG))
+        return TRUE;
+
+    return GetBoxMonData(&boxCopy, MON_DATA_SPECIES) == SPECIES_NONE;
+}
+
+static enum Species ReadMonSpeciesConstSafe(const struct Pokemon *mon)
+{
+    struct BoxPokemon boxCopy = mon->box;
+
+    // Treat empty/egg entries as SPECIES_NONE so they do not trigger false Species Clause hits.
+    if (!GetBoxMonData(&boxCopy, MON_DATA_SANITY_HAS_SPECIES)
+     || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_EGG)
+     || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_BAD_EGG))
+        return SPECIES_NONE;
+
+    return GetBoxMonData(&boxCopy, MON_DATA_SPECIES);
 }
 
 bool32 CustomBattleRules_HasDuplicateHeldItems(const struct Pokemon *party, u8 count, enum Item *outDupItem)
@@ -62,4 +101,191 @@ bool32 CustomBattleRules_ValidatePartyHeldItems(const struct Pokemon *party, u8 
 
     // Enforce Item Clause: valid iff no duplicate non-empty held item exists.
     return !CustomBattleRules_HasDuplicateHeldItems(party, count, outDupItem);
+}
+
+bool32 CustomBattleRules_HasDuplicateSpecies(const struct Pokemon *party, u8 count, enum Species *outDupSpecies)
+{
+    u8 i;
+    u8 j;
+
+    // Always clear optional output before scanning.
+    if (outDupSpecies != NULL)
+        *outDupSpecies = SPECIES_NONE;
+
+    // Fewer than two entries (or NULL party) cannot contain duplicate species.
+    if (party == NULL || count <= 1)
+        return FALSE;
+
+    // Pairwise check by National Dex number so alternate forms (e.g. Rotom-Wash/Heat) collide.
+    for (i = 0; i < count; i++)
+    {
+        enum Species speciesA = ReadMonSpeciesConstSafe(&party[i]);
+        enum NationalDexOrder dexA;
+
+        if (speciesA == SPECIES_NONE)
+            continue;
+
+        dexA = SpeciesToNationalPokedexNum(speciesA);
+        for (j = i + 1; j < count; j++)
+        {
+            enum Species speciesB = ReadMonSpeciesConstSafe(&party[j]);
+
+            if (speciesB == SPECIES_NONE)
+                continue;
+
+            if (dexA == SpeciesToNationalPokedexNum(speciesB))
+            {
+                if (outDupSpecies != NULL)
+                    *outDupSpecies = speciesA;
+                return TRUE;
+            }
+        }
+    }
+
+    // No duplicate National Dex species found.
+    return FALSE;
+}
+
+bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleResult *outResult)
+{
+    struct CustomBattleRules effectiveRules = { 0 };
+    u8 i;
+    u8 j;
+
+    InitRuleResult(outResult);
+    if (rules != NULL)
+        effectiveRules = *rules;
+
+    // Reject NULL pointer whenever any entries are expected or requested.
+    if (party == NULL && (count > 0 || effectiveRules.minPartySize > 0))
+    {
+        if (outResult != NULL)
+            outResult->violation = CUSTOM_RULE_ERR_INVALID_PARTY;
+        return FALSE;
+    }
+
+    // Enforce party size lower bound.
+    if (effectiveRules.minPartySize > 0 && count < effectiveRules.minPartySize)
+    {
+        if (outResult != NULL)
+            outResult->violation = CUSTOM_RULE_ERR_TOO_FEW_MONS;
+        return FALSE;
+    }
+
+    // Enforce party size upper bound.
+    if (effectiveRules.maxPartySize > 0 && count > effectiveRules.maxPartySize)
+    {
+        if (outResult != NULL)
+            outResult->violation = CUSTOM_RULE_ERR_TOO_MANY_MONS;
+        return FALSE;
+    }
+
+    // Enforce non-empty / non-egg slot requirement when allowEggs == FALSE.
+    if (!effectiveRules.allowEggs)
+    {
+        for (i = 0; i < count; i++)
+        {
+            if (IsMonEmptyOrEggConstSafe(&party[i]))
+            {
+                if (outResult != NULL)
+                {
+                    outResult->violation = CUSTOM_RULE_ERR_EMPTY_OR_EGG_SLOT;
+                    outResult->slotA = i;
+                }
+                return FALSE;
+            }
+        }
+    }
+
+    // Enforce Species Clause (National Dex number) when allowDuplicateSpecies == FALSE.
+    if (!effectiveRules.allowDuplicateSpecies && count > 1)
+    {
+        for (i = 0; i < count; i++)
+        {
+            enum Species speciesA = ReadMonSpeciesConstSafe(&party[i]);
+            enum NationalDexOrder dexA;
+
+            if (speciesA == SPECIES_NONE)
+                continue;
+
+            dexA = SpeciesToNationalPokedexNum(speciesA);
+            for (j = i + 1; j < count; j++)
+            {
+                enum Species speciesB = ReadMonSpeciesConstSafe(&party[j]);
+
+                if (speciesB == SPECIES_NONE)
+                    continue;
+
+                if (dexA == SpeciesToNationalPokedexNum(speciesB))
+                {
+                    if (outResult != NULL)
+                    {
+                        outResult->violation = CUSTOM_RULE_ERR_DUPLICATE_SPECIES;
+                        outResult->slotA = i;
+                        outResult->slotB = j;
+                        outResult->dupSpecies = speciesA;
+                    }
+                    return FALSE;
+                }
+            }
+        }
+    }
+
+    // Enforce Item Clause when allowDuplicateHeldItems == FALSE.
+    if (!effectiveRules.allowDuplicateHeldItems && count > 1)
+    {
+        for (i = 0; i < count; i++)
+        {
+            enum Item itemA = ReadMonHeldItemConstSafe(&party[i]);
+
+            if (itemA == ITEM_NONE)
+                continue;
+
+            for (j = i + 1; j < count; j++)
+            {
+                enum Item itemB = ReadMonHeldItemConstSafe(&party[j]);
+
+                if (itemA == itemB)
+                {
+                    if (outResult != NULL)
+                    {
+                        outResult->violation = CUSTOM_RULE_ERR_DUPLICATE_ITEM;
+                        outResult->slotA = i;
+                        outResult->slotB = j;
+                        outResult->dupItem = itemA;
+                    }
+                    return FALSE;
+                }
+            }
+        }
+    }
+
+    // All enabled entry clauses passed.
+    return TRUE;
+}
+
+void CustomBattleRules_NormalizeMonLevel(struct Pokemon *mon, u8 targetLevel)
+{
+    enum Species species;
+    u32 exp;
+    u32 maxHp;
+    u32 status = STATUS1_NONE;
+
+    // Guard invalid pointer, out-of-range level, or empty/egg battle copies.
+    if (mon == NULL || targetLevel == 0 || targetLevel > MAX_LEVEL)
+        return;
+    if (IsMonEmptyOrEggConstSafe(mon))
+        return;
+
+    species = GetMonData(mon, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return;
+
+    // Set exact experience threshold for targetLevel and recalculate battle-ready stats/HP.
+    exp = gExperienceTables[gSpeciesInfo[species].growthRate][targetLevel];
+    SetMonData(mon, MON_DATA_EXP, &exp);
+    CalculateMonStats(mon);
+    maxHp = GetMonData(mon, MON_DATA_MAX_HP);
+    SetMonData(mon, MON_DATA_HP, &maxHp);
+    SetMonData(mon, MON_DATA_STATUS, &status);
 }
