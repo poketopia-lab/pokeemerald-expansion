@@ -118,6 +118,7 @@ struct CustomMoveEditorUiState
     u8 categoryFilter;    /* enum CustomMgbaMoveCatFilter */
     u8 stabOnly;          /* 0 or 1 */
     u8 hasForgetEntry;    /* 1 when candidate index 0 is MOVE_NONE forget action */
+    u8 detailOpen;        /* 0 = normal editor, 1 = Champions move detail modal */
     u8 statusCode;        /* enum CustomMoveEditorResult */
     u16 candidateCount;   /* Cached rows including optional index-0 Forget entry */
     u16 allCandidateCount;/* Cached total learnable moves across all sources */
@@ -557,6 +558,7 @@ static bool32 SwitchToNextTargetMon(void)
         {
             sMoveUiState.sourceSlot = cand;
             sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+            sMoveUiState.detailOpen = 0;
             sMoveUiState.slotCursor = 0;
             RebuildCandidateCache(TRUE);
             if (sMoveUiState.candidateCount == 0 && sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
@@ -809,8 +811,30 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] or START toggles PP Max (0 <-> 3) on focused slot.
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    // Virtual [X] opens Champions move detail modal for the focused occupied slot.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        struct Pokemon mon;
+
+        if (LoadActiveMon(&mon)
+         && GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor) != MOVE_NONE)
+        {
+            sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+            sMoveUiState.detailOpen = 1;
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
+            PlaySE(SE_SELECT);
+        }
+        else
+        {
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_EMPTY_SLOT, sMsgErrEmptySlot);
+            PlaySE(SE_BOO);
+        }
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    // START toggles PP Max (0 <-> 3) on focused slot.
+    if (newKeys & START_BUTTON)
     {
         HandleToggleSlotPpMax();
         CustomMoveEditorUi_Publish();
@@ -859,6 +883,159 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
     }
 
     // Editor stays open awaiting input.
+    return TRUE;
+}
+
+/*
+ * Executes the focused candidate row (either virtual row-0 Forget or teaching
+ * the selected learnable move into `slotCursor`) and publishes the new packet.
+ *
+ * Precondition: `sMoveUiState.candidateCount > 0` and `candidateCursor` is in range.
+ * Postcondition: Returns FALSE only if the active Pokemon can no longer be loaded.
+ */
+static bool32 HandleExecuteFocusedCandidate(void)
+{
+    struct Pokemon mon;
+    enum Move chosenMove;
+    enum Move prevSlotMove;
+    u8 prevCount;
+    enum CustomMoveEditorResult res;
+
+    // Reject empty pool cleanly before indexing sMoveCandidates.
+    if (sMoveUiState.candidateCount == 0
+     || sMoveUiState.candidateCursor >= sMoveUiState.candidateCount)
+    {
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_OUT_OF_RANGE, sMsgErrNoCandidates);
+        PlaySE(SE_BOO);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    chosenMove = (enum Move)sMoveCandidates[sMoveUiState.candidateCursor].move;
+
+    // Virtual row 0 (MOVE_NONE) forgets the focused slot safely with last-move guard.
+    if (chosenMove == MOVE_NONE)
+    {
+        HandleForgetSlotMove();
+        if (sMoveUiState.statusCode == CUSTOM_MOVE_EDIT_OK)
+            sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    // Abort if backing Pokemon disappeared unexpectedly.
+    if (!LoadActiveMon(&mon))
+        return FALSE;
+
+    // Apply move write-back via core API and auto-return to Slots pane on success.
+    prevCount = CustomMoveEditor_CountMoves(&mon);
+    prevSlotMove = (enum Move)GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor);
+    res = CustomMoveEditor_SetMoveSlot(&mon, sMoveUiState.slotCursor, chosenMove);
+    if (res == CUSTOM_MOVE_EDIT_OK)
+    {
+        CommitActiveMon(&mon);
+        // Mirror left-compaction target index when teaching into a trailing empty slot.
+        if (sMoveUiState.slotCursor > prevCount && prevCount < MAX_MON_MOVES)
+            sMoveUiState.slotCursor = prevCount;
+        RebuildCandidateCache(FALSE);
+        sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+        SetStatusFeedback(res, (prevSlotMove == chosenMove) ? sMsgMoveRefreshed : sMsgMoveTaught);
+        PlaySE(SE_SELECT);
+    }
+    else if (res == CUSTOM_MOVE_EDIT_ERR_DUPLICATE_MOVE)
+    {
+        SetStatusFeedback(res, sMsgErrDuplicate);
+        PlaySE(SE_BOO);
+    }
+    else
+    {
+        SetStatusFeedback(res, sMsgErrNotLearnable);
+        PlaySE(SE_BOO);
+    }
+    CustomMoveEditorUi_Publish();
+
+    // Editor stays open after teaching or reporting validation failure.
+    return TRUE;
+}
+
+/*
+ * Handles all input while the Champions Move Detail modal (`detailOpen == 1`) is
+ * displayed over either the Slots pane or Candidates pane.
+ *
+ * Precondition: `sMoveUiState.detailOpen != 0`.
+ * Postcondition: Modal consumes navigation and dismiss inputs so pressing B never
+ * exits HPT4 directly; pressing A in Candidates closes the modal and teaches.
+ */
+static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
+{
+    bool32 inCandidates = (sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+
+    // B, [X], or (in Candidates) START dismisses the detail modal without leaving the current pane.
+    if ((newKeys & B_BUTTON)
+     || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+     || (inCandidates && (newKeys & START_BUTTON)))
+    {
+        sMoveUiState.detailOpen = 0;
+        PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    // Up / Down cycle live across valid non-empty moves (skipping empty slots and row-0 Forget).
+    if (newKeys & (DPAD_UP | DPAD_DOWN))
+    {
+        s32 step = (newKeys & DPAD_UP) ? -1 : 1;
+
+        if (!inCandidates)
+        {
+            struct Pokemon mon;
+            u8 i;
+
+            if (LoadActiveMon(&mon))
+            {
+                for (i = 1; i < MAX_MON_MOVES; i++)
+                {
+                    u8 nextSlot = (u8)((sMoveUiState.slotCursor + MAX_MON_MOVES + step * (s32)i) % MAX_MON_MOVES);
+                    if (GetMonData(&mon, MON_DATA_MOVE1 + nextSlot) != MOVE_NONE)
+                    {
+                        sMoveUiState.slotCursor = nextSlot;
+                        SyncSlotForgetEntry();
+                        PlaySE(SE_SELECT);
+                        CustomMoveEditorUi_Publish();
+                        break;
+                    }
+                }
+            }
+        }
+        else if (sMoveUiState.candidateCount > 1)
+        {
+            u16 total = sMoveUiState.candidateCount;
+            u16 i;
+
+            for (i = 1; i < total; i++)
+            {
+                u16 nextIdx = (u16)((sMoveUiState.candidateCursor + total + (step < 0 ? (total - i) : i)) % total);
+                if (sMoveCandidates[nextIdx].move != MOVE_NONE)
+                {
+                    sMoveUiState.candidateCursor = nextIdx;
+                    NormalizeCandidateScroll();
+                    PlaySE(SE_SELECT);
+                    CustomMoveEditorUi_Publish();
+                    break;
+                }
+            }
+        }
+        return TRUE;
+    }
+
+    // In Candidates detail, A confirms learning the inspected move and closes the modal.
+    if (inCandidates && (newKeys & A_BUTTON))
+    {
+        sMoveUiState.detailOpen = 0;
+        return HandleExecuteFocusedCandidate();
+    }
+
+    // Modal stays open while ignoring unrelated background buttons.
     return TRUE;
 }
 
@@ -912,14 +1089,23 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] or START cycles damage category sub-filter (All -> Physical -> Special -> Status).
+    // Virtual [X] or START opens Champions move detail modal for the focused candidate move.
     if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
     {
-        sMoveUiState.categoryFilter = (u8)((sMoveUiState.categoryFilter + 1u) % CUSTOM_MGBA_MOVE_CAT_COUNT);
-        RebuildCandidateCache(TRUE);
-        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK,
-            (sMoveUiState.candidateCount == 0) ? sMsgErrNoCandidates : sMoveCatToastMessages[sMoveUiState.categoryFilter]);
-        PlaySE(SE_SELECT);
+        if (sMoveUiState.candidateCount > 0
+         && sMoveUiState.candidateCursor < sMoveUiState.candidateCount
+         && sMoveCandidates[sMoveUiState.candidateCursor].move != MOVE_NONE)
+        {
+            sMoveUiState.detailOpen = 1;
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
+            PlaySE(SE_SELECT);
+        }
+        else
+        {
+            if (sMoveUiState.candidateCount == 0)
+                SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_OUT_OF_RANGE, sMsgErrNoCandidates);
+            PlaySE(SE_BOO);
+        }
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
@@ -998,53 +1184,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 
     // A executes index-0 Forget action or teaches the focused candidate into slotCursor.
     if (newKeys & A_BUTTON)
-    {
-        struct Pokemon mon;
-        enum Move chosenMove = (enum Move)sMoveCandidates[sMoveUiState.candidateCursor].move;
-        enum Move prevSlotMove;
-        u8 prevCount;
-        enum CustomMoveEditorResult res;
-
-        // Virtual row 0 (MOVE_NONE) forgets the focused slot safely with last-move guard.
-        if (chosenMove == MOVE_NONE)
-        {
-            HandleForgetSlotMove();
-            if (sMoveUiState.statusCode == CUSTOM_MOVE_EDIT_OK)
-                sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
-            CustomMoveEditorUi_Publish();
-            return TRUE;
-        }
-
-        if (!LoadActiveMon(&mon))
-            return FALSE;
-
-        prevCount = CustomMoveEditor_CountMoves(&mon);
-        prevSlotMove = (enum Move)GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor);
-        res = CustomMoveEditor_SetMoveSlot(&mon, sMoveUiState.slotCursor, chosenMove);
-        if (res == CUSTOM_MOVE_EDIT_OK)
-        {
-            CommitActiveMon(&mon);
-            // Mirror left-compaction target index when teaching into a trailing empty slot.
-            if (sMoveUiState.slotCursor > prevCount && prevCount < MAX_MON_MOVES)
-                sMoveUiState.slotCursor = prevCount;
-            RebuildCandidateCache(FALSE);
-            sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
-            SetStatusFeedback(res, (prevSlotMove == chosenMove) ? sMsgMoveRefreshed : sMsgMoveTaught);
-            PlaySE(SE_SELECT);
-        }
-        else if (res == CUSTOM_MOVE_EDIT_ERR_DUPLICATE_MOVE)
-        {
-            SetStatusFeedback(res, sMsgErrDuplicate);
-            PlaySE(SE_BOO);
-        }
-        else
-        {
-            SetStatusFeedback(res, sMsgErrNotLearnable);
-            PlaySE(SE_BOO);
-        }
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
+        return HandleExecuteFocusedCandidate();
 
     // Editor stays open awaiting input.
     return TRUE;
@@ -1215,6 +1355,7 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->categoryFilter = sMoveUiState.categoryFilter;
     outPkt->stabOnly = sMoveUiState.stabOnly;
     outPkt->hasForgetEntry = sMoveUiState.hasForgetEntry;
+    outPkt->detailOpen = sMoveUiState.detailOpen;
     outPkt->sourceKind = sMoveUiState.sourceKind;
     outPkt->sourceSlot = sMoveUiState.sourceSlot;
     outPkt->sourceBoxId = sMoveUiState.sourceBoxId;
@@ -1358,12 +1499,17 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
     newlyPressedVkeys = (u16)(vkeys & (u16)(~sMoveUiState.prevVkeys));
     sMoveUiState.prevVkeys = vkeys;
 
+    // Champions Move Detail modal intercepts navigation/dismiss input cleanly above both panes.
+    if (sMoveUiState.detailOpen)
+        return HandleDetailOverlayInput(newKeys, newlyPressedVkeys);
+
 #if CUSTOM_STATE_EDITOR
     // Virtual [ZL] flips seamlessly to HPT3 Status Editor from either pane (matching HPT2 [ZL] Status / [ZR] Moves).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
         if (sMoveUiState.embeddedInStatus)
         {
+            sMoveUiState.detailOpen = 0;
             sMoveUiState.active = FALSE;
             return FALSE;
         }
@@ -1375,6 +1521,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             {
                 sMoveUiState.editingStatus = TRUE;
                 sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+                sMoveUiState.detailOpen = 0;
                 CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
                 CustomStateEditorUi_SyncInitialVkeys(vkeys);
                 PlaySE(SE_SELECT);

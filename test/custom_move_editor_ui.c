@@ -124,8 +124,8 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     smeargle = &gParties[B_TRAINER_PLAYER][1];
     EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
 
-    /* [X] toggles slot 0 PP Max (0 -> 3 -> 0) */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* START toggles slot 0 PP Max (0 -> 3 -> 0) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomMoveEditor_GetSlotPpBonus(incin, 0), 3);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.slots[0].ppBonus, 3);
@@ -487,15 +487,15 @@ TEST("CustomMoveEditorUi Candidates pane supports Power/Type/Category sort, cate
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_TYPE);
 
-    /* [X] filters to PHYSICAL only; START filters to SPECIAL only; check every visible learnable row */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* R switches category tabs (ALL -> PHYSICAL -> SPECIAL); check every visible learnable row */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_PHYSICAL);
     EXPECT_GT(pkt.candidateVisibleCount, 1);
     for (i = 1; i < pkt.candidateVisibleCount; i++)
         EXPECT_EQ(pkt.visibleCandidates[i].category, DAMAGE_CATEGORY_PHYSICAL);
 
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_SPECIAL);
     EXPECT_GT(pkt.candidateVisibleCount, 1);
@@ -579,6 +579,123 @@ TEST("CustomMoveEditorUi and CustomStateEditorUi switch bidirectionally via ZL/Z
         CustomTeamEditor_BuildPacket(&teamPkt);
         EXPECT_GT(teamPkt.focusedMon.stats[1], atkBefore);
     }
+}
+
+TEST("CustomMoveEditorUi [X] opens Champions move detail modal in Slots and Candidates with live navigation and teach")
+{
+    struct CustomMgbaMoveEditorPacket pkt;
+    struct Pokemon *incin;
+    enum Move expectedCandidate;
+
+    ResetMoveUiTestState();
+    incin = &gParties[B_TRAINER_PLAYER][0];
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+
+    /* Starts closed on Slots pane */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 0);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
+    EXPECT_EQ(pkt.slotCursor, 0);
+
+    /* [Y] swap grab then [X] cancels pending swap and opens move detail */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.swapSourceSlot, CUSTOM_MOVE_SWAP_NONE);
+
+    /* UP / DOWN cycle across occupied move slots live while keeping detailOpen == 1 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.slotCursor, 1);
+    EXPECT_EQ(pkt.slots[1].move, MOVE_FLARE_BLITZ);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.slotCursor, 0);
+
+    /* B closes detail modal without exiting HPT4 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 0);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
+
+    /* On Smeargle (only slot 0 occupied), empty slot 1 rejects [X] detail cleanly */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE); /* empty slot 1 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.species, SPECIES_SMEARGLE);
+    EXPECT_EQ(pkt.detailOpen, 0);
+    EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_ERR_EMPTY_SLOT);
+
+    /* Occupied slot 0 opens detail, DOWN skips empty slots 1..3, [X] closes */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE); /* release [X] */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.slotCursor, 0);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.slotCursor, 0);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 0);
+
+    /* Return to Incineroar (slot 0) and enter Candidates pane */
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.candidateCursor, 1);
+
+    /* Virtual row 0 (Forget) rejects [X] detail cleanly */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidateCursor, 0);
+    EXPECT_EQ(pkt.detailOpen, 0);
+
+    /* Move back to row 1, open detail via [X], UP wraps skipping row 0 Forget, DOWN returns to row 1 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.candidateCursor, 1);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_UP, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.candidateCursor, pkt.candidateTotal - 1);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.candidateCursor, 1);
+
+    /* START toggles detail closed and open in Candidates pane; A teaches directly and closes modal */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 0);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    expectedCandidate = (enum Move)pkt.visibleCandidates[pkt.candidateCursor - pkt.candidateScroll].move;
+    EXPECT_NE(expectedCandidate, MOVE_NONE);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 0);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE1), expectedCandidate);
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
