@@ -151,6 +151,62 @@ bool32 CustomBattleUi_CanUseBagInCurrentBattle(void);
 bool32 CustomBattleUi_CanForfeitInCurrentBattle(void);
 
 /*
+ * Reports whether vanilla GBA battle healthboxes, gimmick indicators, weather
+ * popup, and L-button hint banners should be suppressed because Poketopia mGBA
+ * renders full-time HD healthbar plates and HUD strips instead.
+ *
+ * Returns:
+ *   TRUE when Poketopia mGBA is attached during a supported live battle;
+ *   FALSE on stock mGBA / real GBA or unsupported special battle types.
+ */
+bool32 CustomBattleUi_ShouldHideVanillaHud(void);
+
+/*
+ * Records a battler's logical healthbox visibility transition driven by
+ * battle_interface.c (SetHealthboxSpriteVisible / SetHealthboxSpriteInvisible)
+ * while the physical GBA sprites remain hidden on Poketopia mGBA.
+ *
+ * Params:
+ *   battler - Battler whose healthbox changed logical visibility.
+ *   visible - TRUE when shown (send-out / reshow), FALSE when hidden (faint / withdraw).
+ * Side effects:
+ *   Updates sBattleUi.logicalHealthboxMask and clears screenClosed on visible == TRUE.
+ */
+void CustomBattleUi_NotifyHealthboxVisibility(enum BattlerId battler, bool32 visible);
+
+/*
+ * Marks the battle screen closed when transitioning to Party / Bag / Status
+ * submenus and immediately drops any active HPT8 overlay on the host.
+ *
+ * Side effects:
+ *   Sets sBattleUi.screenClosed = TRUE, clears logicalHealthboxMask, and sends
+ *   an inactive HPT8 packet if currently visible.
+ */
+void CustomBattleUi_OnCloseBattleScreen(void);
+
+/*
+ * Returns the 4-bit logical healthbox visibility mask (bits 0..3 = slots 0..3).
+ *
+ * Returns:
+ *   Bitmask of slots whose healthboxes are logically visible.
+ */
+u8 CustomBattleUi_GetLogicalHealthboxMask(void);
+
+/*
+ * Pure deterministic evaluator for 1-button direct Action Select shortcuts:
+ * rising edge of [Y] emits B_ACTION_SWITCH unconditionally; rising edge of [X]
+ * emits B_ACTION_USE_ITEM strictly when bagEnabled is TRUE (Normal Mode).
+ *
+ * Params:
+ *   vkeys      - Live virtual key mask (CUSTOM_MGBA_VKEY_*).
+ *   bagEnabled - FALSE for Battle Mode (Bag OFF), TRUE for Normal Mode (Bag ON).
+ *   outAction  - Optional output set to B_ACTION_SWITCH or B_ACTION_USE_ITEM.
+ * Returns:
+ *   TRUE if a shortcut fired on this rising edge; FALSE otherwise.
+ */
+bool32 CustomBattleUi_StepActionShortcut(u16 vkeys, bool32 bagEnabled, u8 *outAction);
+
+/*
  * Cancels any in-progress surrender hold charge or open confirmation dialog and
  * latches the current virtual key bitmask so resuming HPT8 after HPT5, fades, or
  * animations never carries over stale holdFrames or fires a false rising edge.

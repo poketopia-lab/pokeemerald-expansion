@@ -38,6 +38,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 #define HEALTHBOX_BG_INDEX 2
 
@@ -785,6 +788,9 @@ void SetBattleBarStruct(enum BattlerId battler, u8 healthboxSpriteId, s32 maxVal
 
 void SetHealthboxSpriteInvisible(u8 healthboxSpriteId)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_NotifyHealthboxVisibility(gSprites[healthboxSpriteId].hMain_Battler, FALSE);
+#endif
     gSprites[healthboxSpriteId].invisible = TRUE;
     gSprites[gSprites[healthboxSpriteId].hMain_HealthBarSpriteId].invisible = TRUE;
     gSprites[gSprites[healthboxSpriteId].oam.affineParam].invisible = TRUE;
@@ -793,6 +799,17 @@ void SetHealthboxSpriteInvisible(u8 healthboxSpriteId)
 
 void SetHealthboxSpriteVisible(u8 healthboxSpriteId)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_NotifyHealthboxVisibility(gSprites[healthboxSpriteId].hMain_Battler, TRUE);
+    if (CustomBattleUi_ShouldHideVanillaHud())
+    {
+        gSprites[healthboxSpriteId].invisible = TRUE;
+        gSprites[gSprites[healthboxSpriteId].hMain_HealthBarSpriteId].invisible = TRUE;
+        gSprites[gSprites[healthboxSpriteId].oam.affineParam].invisible = TRUE;
+        UpdateIndicatorVisibilityAndType(healthboxSpriteId, TRUE);
+        return;
+    }
+#endif
     gSprites[healthboxSpriteId].invisible = FALSE;
     gSprites[gSprites[healthboxSpriteId].hMain_HealthBarSpriteId].invisible = FALSE;
     gSprites[gSprites[healthboxSpriteId].oam.affineParam].invisible = FALSE;
@@ -818,6 +835,11 @@ static void TryToggleHealboxVisibility(u32 priority, u32 healthboxLeftSpriteId, 
         invisible = TRUE;
     else if (priority == 1) // end of anim -> make visible
         invisible = FALSE;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        invisible = TRUE;
+#endif
 
     gSprites[healthboxLeftSpriteId].invisible = invisible;
     gSprites[healthboxRightSpriteId].invisible = invisible;
@@ -3115,6 +3137,10 @@ void TryToAddMoveInfoWindow(void)
 {
     if (!B_SHOW_MOVE_DESCRIPTION)
         return;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        return;
+#endif
 
     if (B_MOVE_DESCRIPTION_BUTTON == L_BUTTON && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         return;
@@ -3139,6 +3165,10 @@ void TryToAddBattleStatusHint(void)
 {
     if (!B_INFO_ENABLED)
         return;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        return;
+#endif
 
     if (B_BATTLE_INFO_BUTTON == L_BUTTON && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         return;
@@ -3567,6 +3597,10 @@ void ShowWeatherIndicator(bool32 instant)
 {
     if (TESTING || !B_SHOW_WEATHER_INDICATOR)
         return;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        return;
+#endif
 
     u32 weather = GetWeather();
     if (weather == B_WEATHER_NONE)

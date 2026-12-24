@@ -7,6 +7,9 @@
 #include "sprite.h"
 #include "constants/rgb.h"
 #include "custom/gimmick_select.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 #if CUSTOM_GIMMICK_SELECT
 
@@ -170,6 +173,11 @@ static void SpriteCb_CustomGimmickCandidate(struct Sprite *sprite)
     s32 y2Healthbox = gSprites[gHealthboxSpriteIds[sprite->tBattler]].y2;
     s32 targetX;
     s32 yOffset;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        sprite->invisible = TRUE;
+#endif
 
     if (GetBattlerCoordsIndex(sprite->tBattler) == BATTLE_COORDS_DOUBLES)
     {

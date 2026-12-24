@@ -105,9 +105,12 @@ struct CustomBattleUiState
     u8 surrenderCursor;            /* enum CustomSurrenderCursor (0=NONE, 1=YES, 2=NO) */
     u8 holdFrames;                 /* 0..CUSTOM_SURRENDER_HOLD_FRAMES */
     bool8 holdRequireRelease;      /* Blocks re-trigger until surrender key released */
-    u16 prevVkeys;                 /* Latched host virtual keys for rising-edge detection */
+    u16 prevVkeys;                 /* Latched host virtual keys for surrender edge detection */
+    u16 prevShortcutVkeys;         /* Latched host virtual keys for [X]/[Y] shortcut edges */
     u8 preConfirmedSurrenderMask;  /* Bit per battler that already confirmed surrender in HD UI */
     u8 pendingSurrenderMask;       /* Bit per battler unwinding Move/Target -> Action -> Run */
+    u8 logicalHealthboxMask;       /* Bit 0..3 = slot logical healthbox visible while GBA hidden */
+    bool8 screenClosed;            /* TRUE after CloseMainBattleScreen() until reshow */
     u8 framePhase;                 /* Active enum CustomMgbaBattleUiPhase observed in CB1 */
     u8 frameBattler;               /* Active player battler observed in CB1 */
     bool8 hasPublished;
@@ -217,6 +220,149 @@ static u8 ComputeHpPercent(u16 hp, u16 maxHp)
     if (pct > 99u)
         pct = 99u;
     return (u8)pct;
+}
+
+static u8 ComputeHpFrac(u16 hp, u16 maxHp)
+{
+    u32 frac;
+
+    if (hp == 0 || maxHp == 0)
+        return 0;
+    if (hp >= maxHp)
+        return 255u;
+
+    frac = ((u32)hp * 255u) / (u32)maxHp;
+    if (frac == 0)
+        frac = 1u;
+    if (frac > 254u)
+        frac = 254u;
+    return (u8)frac;
+}
+
+static u8 ClampU8(u32 value)
+{
+    return (value > 255u) ? 255u : (u8)value;
+}
+
+static s8 RelativeStatStage(s8 rawStage)
+{
+    s32 rel = (s32)rawStage - (s32)DEFAULT_STAT_STAGE;
+
+    if (rel < -6)
+        rel = -6;
+    else if (rel > 6)
+        rel = 6;
+    return (s8)rel;
+}
+
+/*
+ * Applies fair-play duration masking matching vanilla Battle Info and HPT5 so
+ * opponent extender items (Weather Rocks, Terrain Extender, Light Clay) never
+ * leak before the effect persists past baseTotal turns.
+ */
+static u8 MaskExtendedRemaining(enum BattleSide setterSide, u32 remaining, u32 extendedTotal, u8 baseTotal)
+{
+    u32 normalizedTotal;
+    u32 diff;
+
+    if (remaining == 0)
+        return 0;
+
+    normalizedTotal = (extendedTotal >= baseTotal) ? extendedTotal : baseTotal;
+    if (setterSide == B_SIDE_PLAYER || normalizedTotal == baseTotal)
+        return ClampU8(remaining);
+
+    diff = normalizedTotal - baseTotal;
+    if (remaining <= diff)
+        return ClampU8(remaining);
+
+    return ClampU8(remaining - diff);
+}
+
+static void PopulateFieldAndSideSummary(struct CustomMgbaBattleUiPacket *pkt)
+{
+    enum BattleWeather weather = GetBattleWeather(gBattleWeather);
+    enum BattleSide side;
+
+    // Populate global weather turns with opponent Weather Rock anti-leak masking.
+    pkt->weather = (u8)weather;
+    if (weather != BATTLE_WEATHER_NONE)
+    {
+        if (gBattleStruct != NULL && gBattleStruct->weatherDuration > 0)
+        {
+            pkt->weatherTurns = MaskExtendedRemaining(
+                (enum BattleSide)gBattleStruct->weatherSide,
+                gBattleStruct->weatherDuration,
+                gBattleStruct->weatherDurationTotal,
+                5u);
+        }
+        else
+        {
+            pkt->weatherTurns = 0xFFu;
+        }
+    }
+
+    // Populate global terrain turns with opponent Terrain Extender anti-leak masking.
+    if (gFieldTimers.terrain != B_TERRAIN_NONE && gFieldTimers.terrain < B_TERRAIN_COUNT)
+    {
+        pkt->terrain = (u8)gFieldTimers.terrain;
+        if (gFieldTimers.terrainTimer > 0)
+        {
+            pkt->terrainTurns = MaskExtendedRemaining(
+                (enum BattleSide)gFieldTimers.terrainSide,
+                gFieldTimers.terrainTimer,
+                gFieldTimers.terrainTimerTotal,
+                5u);
+        }
+        else
+        {
+            pkt->terrainTurns = 0xFFu;
+        }
+    }
+
+    // Populate Trick Room and Gravity countdowns (0xFF = permanent).
+    if (gFieldStatuses & STATUS_FIELD_TRICK_ROOM)
+        pkt->trickRoomTurns = (gFieldTimers.trickRoomTimer > 0) ? ClampU8(gFieldTimers.trickRoomTimer) : 0xFFu;
+    if (gFieldStatuses & STATUS_FIELD_GRAVITY)
+        pkt->gravityTurns = (gFieldTimers.gravityTimer > 0) ? ClampU8(gFieldTimers.gravityTimer) : 0xFFu;
+
+    // Populate per-side screens (opponent Light Clay masked), Tailwind, and entry hazards.
+    for (side = B_SIDE_PLAYER; side <= B_SIDE_OPPONENT; side++)
+    {
+        u32 statusMask = gSideStatuses[side];
+        const struct SideTimer *timers = &gSideTimers[side];
+        u8 hazardFlags = 0;
+        u8 extraFlags = 0;
+
+        if (statusMask & SIDE_STATUS_REFLECT)
+            pkt->sideReflectTurns[side] = MaskExtendedRemaining(side, timers->reflectTimer, timers->reflectTimerTotal, 5u);
+        if (statusMask & SIDE_STATUS_LIGHTSCREEN)
+            pkt->sideLightScreenTurns[side] = MaskExtendedRemaining(side, timers->lightscreenTimer, timers->lightscreenTimerTotal, 5u);
+        if (statusMask & SIDE_STATUS_AURORA_VEIL)
+            pkt->sideAuroraVeilTurns[side] = MaskExtendedRemaining(side, timers->auroraVeilTimer, timers->auroraVeilTimerTotal, 5u);
+        if (statusMask & SIDE_STATUS_TAILWIND)
+            pkt->sideTailwindTurns[side] = ClampU8(timers->tailwindTimer);
+        if (statusMask & SIDE_STATUS_SAFEGUARD)
+            extraFlags |= CUSTOM_MGBA_BATTLE_SIDE_EXTRA_SAFEGUARD;
+        if (statusMask & SIDE_STATUS_MIST)
+            extraFlags |= CUSTOM_MGBA_BATTLE_SIDE_EXTRA_MIST;
+        pkt->sideExtraFlags[side] = extraFlags;
+
+        if (gBattleStruct != NULL)
+        {
+            if (IsHazardOnSide(side, HAZARDS_SPIKES))
+                pkt->sideSpikes[side] = ClampU8(timers->spikesAmount);
+            if (IsHazardOnSide(side, HAZARDS_TOXIC_SPIKES))
+                pkt->sideToxicSpikes[side] = ClampU8(timers->toxicSpikesAmount);
+            if (IsHazardOnSide(side, HAZARDS_STEALTH_ROCK))
+                hazardFlags |= CUSTOM_MGBA_BATTLE_HAZARD_STEALTH_ROCK;
+            if (IsHazardOnSide(side, HAZARDS_STICKY_WEB))
+                hazardFlags |= CUSTOM_MGBA_BATTLE_HAZARD_STICKY_WEB;
+            if (IsHazardOnSide(side, HAZARDS_STEELSURGE))
+                hazardFlags |= CUSTOM_MGBA_BATTLE_HAZARD_STEELSURGE;
+        }
+        pkt->sideHazardFlags[side] = hazardFlags;
+    }
 }
 
 static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *outMatchedActive)
@@ -424,16 +570,32 @@ static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, e
 
     out->species = (u16)visualSpecies;
     out->hpPercent = ComputeHpPercent(mon->hp, mon->maxHP);
+    pkt->slotHpFrac[slot] = ComputeHpFrac(mon->hp, mon->maxHP);
     out->level = mon->level;
     out->status1Code = EncodeStatus1(mon->status1);
     out->activeGimmick = (u8)activeGimmick;
+
+    // Resolve public gender while respecting opponent Illusion disguise.
+    if (isOpponent && illusionActive)
+        pkt->slotGender[slot] = GetMonGender(gBattleStruct->illusion[battler].mon);
+    else
+        pkt->slotGender[slot] = GetGenderFromSpeciesAndPersonality(visualSpecies, mon->personality);
+
+    // Populate public stat stages in canonical order [Atk, Def, SpA, SpD, Spe, Acc, Eva].
+    pkt->statStages[slot][0] = RelativeStatStage(mon->statStages[STAT_ATK]);
+    pkt->statStages[slot][1] = RelativeStatStage(mon->statStages[STAT_DEF]);
+    pkt->statStages[slot][2] = RelativeStatStage(mon->statStages[STAT_SPATK]);
+    pkt->statStages[slot][3] = RelativeStatStage(mon->statStages[STAT_SPDEF]);
+    pkt->statStages[slot][4] = RelativeStatStage(mon->statStages[STAT_SPEED]);
+    pkt->statStages[slot][5] = RelativeStatStage(mon->statStages[STAT_ACC]);
+    pkt->statStages[slot][6] = RelativeStatStage(mon->statStages[STAT_EVASION]);
 
     out->flags = CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT;
     if (IsBattlerAlive(battler))
         out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE;
     if (isOpponent)
         out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_OPPONENT;
-    if (slot == pkt->actingSlot)
+    if (pkt->phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE && slot == pkt->actingSlot)
         out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_ACTING;
 
     if (isOpponent && illusionActive)
@@ -695,6 +857,80 @@ bool32 CustomBattleUi_CanForfeitInCurrentBattle(void)
     return CanPlayerForfeitNormalTrainerBattle();
 }
 
+bool32 CustomBattleUi_ShouldHideVanillaHud(void)
+{
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (!gMain.inBattle || IsUnsupportedBattleType())
+        return FALSE;
+    return TRUE;
+}
+
+void CustomBattleUi_NotifyHealthboxVisibility(enum BattlerId battler, bool32 visible)
+{
+    u8 slot;
+
+    if (battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    slot = PositionToSlot(GetBattlerPosition(battler));
+    if (slot >= 4u)
+        return;
+
+    if (visible)
+    {
+        sBattleUi.screenClosed = FALSE;
+        sBattleUi.logicalHealthboxMask |= (u8)(1u << slot);
+    }
+    else
+    {
+        sBattleUi.logicalHealthboxMask &= (u8)~(1u << slot);
+    }
+}
+
+void CustomBattleUi_OnCloseBattleScreen(void)
+{
+    sBattleUi.screenClosed = TRUE;
+    sBattleUi.logicalHealthboxMask = 0;
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+    PublishInactivePacketIfNeeded();
+}
+
+u8 CustomBattleUi_GetLogicalHealthboxMask(void)
+{
+    return sBattleUi.logicalHealthboxMask;
+}
+
+bool32 CustomBattleUi_StepActionShortcut(u16 vkeys, bool32 bagEnabled, u8 *outAction)
+{
+    u16 rising = (u16)(vkeys & ~sBattleUi.prevShortcutVkeys);
+
+    if (outAction != NULL)
+        *outAction = B_ACTION_NONE;
+
+    // Always latch shortcut virtual keys so held keys never double-fire.
+    sBattleUi.prevShortcutVkeys = vkeys;
+
+    // [Y] opens Party switch immediately in both Battle Mode and Normal Mode.
+    if (rising & CUSTOM_MGBA_VKEY_Y)
+    {
+        if (outAction != NULL)
+            *outAction = B_ACTION_SWITCH;
+        return TRUE;
+    }
+
+    // [X] opens Bag strictly when Bag is enabled (Normal Mode); ignored in Battle Mode.
+    if (bagEnabled && (rising & CUSTOM_MGBA_VKEY_X))
+    {
+        if (outAction != NULL)
+            *outAction = B_ACTION_USE_ITEM;
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
 void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys)
 {
     sBattleUi.surrenderDialogOpen = FALSE;
@@ -702,6 +938,7 @@ void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys)
     sBattleUi.holdFrames = 0;
     sBattleUi.holdRequireRelease = ((rawVkeys & CUSTOM_MGBA_VKEY_SURRENDER) != 0);
     sBattleUi.prevVkeys = rawVkeys;
+    sBattleUi.prevShortcutVkeys = rawVkeys;
 }
 
 bool32 CustomBattleUi_StepSurrenderInput(u16 newKeys, u16 vkeys, bool32 *outConfirmedSurrender, u16 *outSeId)
@@ -1001,10 +1238,13 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
     outPkt->isWild = isWild ? 1u : 0u;
     outPkt->bagEnabled = bagEnabled ? 1u : 0u;
     outPkt->turnNumber = (u16)gBattleResults.battleTurnCounter + 1u;
-    outPkt->weather = (u8)GetBattleWeather(gBattleWeather);
-    outPkt->terrain = (gFieldTimers.terrain < B_TERRAIN_COUNT) ? (u8)gFieldTimers.terrain : 0u;
 
-    if (battler < gBattlersCount && battler < MAX_BATTLERS_COUNT)
+    // Populate weather/terrain/rooms/gravity and per-side screens/hazards with fair-play masking.
+    PopulateFieldAndSideSummary(outPkt);
+
+    if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE
+     && battler < gBattlersCount
+     && battler < MAX_BATTLERS_COUNT)
     {
         u8 posSlot = PositionToSlot(GetBattlerPosition(battler));
         if (posSlot < 2u)
@@ -1013,21 +1253,29 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
         outPkt->actionCursor = gActionSelectionCursor[battler];
         outPkt->moveCursor = (u8)gMoveSelectionCursor[battler];
 
+        if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+            outPkt->actingAbility = (u16)((gBattleStruct != NULL) ? GetBattlerAbility(battler) : gBattleMons[battler].ability);
+
         if (isDoubles
          && GetBattlerPosition(battler) == B_POSITION_PLAYER_RIGHT
          && !(gAbsentBattlerFlags & (1u << GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
          && !HasAnyBattleFlags(BATTLE_TYPE_MULTI))
         {
             outPkt->canCancelPartner = 1u;
+            outPkt->slotActionDoneMask |= (1u << 0);
         }
+    }
+    else if (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE)
+    {
+        actingSlot = 0xFFu;
     }
 
     outPkt->actingSlot = actingSlot;
     outPkt->primaryTargetSlot = 0xFFu;
     outPkt->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
-    outPkt->surrenderDialogOpen = sBattleUi.surrenderDialogOpen ? 1u : 0u;
+    outPkt->surrenderDialogOpen = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE && sBattleUi.surrenderDialogOpen) ? 1u : 0u;
     outPkt->surrenderCursor = sBattleUi.surrenderCursor;
-    outPkt->surrenderHoldPct = CustomBattleUi_GetSurrenderHoldPercent();
+    outPkt->surrenderHoldPct = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE) ? CustomBattleUi_GetSurrenderHoldPercent() : 0u;
 
     if (CustomBattleUi_CanForfeitInCurrentBattle())
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT;
@@ -1042,21 +1290,40 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_LAST_BALL_OK;
         outPkt->lastUsedBallItem = (u16)gBallToDisplay;
     }
+    if (gDoingBattleAnim)
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_DOING_ANIM;
+    if (gPaletteFade.active)
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_FADING;
 
     // Populate 4 field battler slots with strict opponent hidden-info redaction.
-    for (slot = 0; slot < 4u; slot++)
     {
-        enum BattlerId b = B_BATTLER_0;
-        if (TryResolveSlotBattler(slot, isDoubles, &b))
-            PopulateBattlerSlot(outPkt, slot, b);
+        u8 presentMask = 0;
+        for (slot = 0; slot < 4u; slot++)
+        {
+            enum BattlerId b = B_BATTLER_0;
+            if (TryResolveSlotBattler(slot, isDoubles, &b))
+            {
+                PopulateBattlerSlot(outPkt, slot, b);
+                presentMask |= (u8)(1u << slot);
+            }
+        }
+
+        // Apply logical healthbox mask when driven by live battle hooks; fall back to present slots in synthetic unit tests.
+        if (sBattleUi.logicalHealthboxMask != 0)
+            outPkt->slotHudVisibleMask = (u8)(sBattleUi.logicalHealthboxMask & presentMask);
+        else if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
+            outPkt->slotHudVisibleMask = presentMask;
     }
 
     // Count remaining alive party members for both sides.
     CountSidePartyAlive(B_SIDE_PLAYER, &outPkt->playerAliveCount, &outPkt->playerTotalCount, outPkt);
     CountSidePartyAlive(B_SIDE_OPPONENT, &outPkt->oppAliveCount, &outPkt->oppTotalCount, outPkt);
 
-    // Populate multi-gimmick candidate state and acting player's 4 moves.
-    if (battler < gBattlersCount && battler < MAX_BATTLERS_COUNT)
+    // Populate multi-gimmick candidate state and acting player's 4 moves during command phases.
+    if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE
+     && phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE
+     && battler < gBattlersCount
+     && battler < MAX_BATTLERS_COUNT)
     {
         const struct BattlePokemon *mon = &gBattleMons[battler];
         enum Move selectedMove = MOVE_NONE;
@@ -1269,11 +1536,41 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
             PlaySE(seId);
         if (confirmedSurrender)
         {
+            sBattleUi.prevShortcutVkeys = rawVkeys;
             EmitPreConfirmedSurrenderFromAction(battler);
             return TRUE;
         }
         if (consumed)
+        {
+            sBattleUi.prevShortcutVkeys = rawVkeys;
             return TRUE;
+        }
+    }
+
+    // Direct 1-button shortcuts: [Y] -> Pokemon Switch, [X] -> Bag (Normal Mode only).
+    if (!gPaletteFade.active && !gBattleStruct->ackBallUseBtn)
+    {
+        u8 shortcutAction = B_ACTION_NONE;
+        if (CustomBattleUi_StepActionShortcut(rawVkeys, bagEnabled, &shortcutAction))
+        {
+            u8 targetCursor = (shortcutAction == B_ACTION_SWITCH) ? 2u : 1u;
+            u8 prevCursor = gActionSelectionCursor[battler];
+            if (prevCursor != targetCursor)
+            {
+                ActionSelectionDestroyCursorAt(prevCursor);
+                gActionSelectionCursor[battler] = targetCursor;
+                ActionSelectionCreateCursorAt(targetCursor, 0);
+            }
+            PlaySE(SE_SELECT);
+            TryHideLastUsedBallAndBattleInfoMenu();
+            BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, shortcutAction, 0);
+            BtlController_Complete(battler);
+            return TRUE;
+        }
+    }
+    else
+    {
+        sBattleUi.prevShortcutVkeys = rawVkeys;
     }
 
     // Block R quick-ball shortcut in Battle Mode (Bag OFF) to keep Bag strictly disabled.
@@ -1320,6 +1617,7 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
 
     // Handle top-left virtual Surrender button and modal confirmation dialog.
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
+    sBattleUi.prevShortcutVkeys = rawVkeys;
     if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->descriptionSubmenu)
     {
         CustomBattleUi_CancelSurrenderHoldAndLatchKeys(rawVkeys);
@@ -1344,40 +1642,62 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
 void CustomBattleUi_SyncOverlay(void)
 {
     struct CustomMgbaBattleUiPacket pkt;
-    enum CustomMgbaBattleUiPhase phase;
+    enum CustomMgbaBattleUiPhase cmdPhase;
+    enum CustomMgbaBattleUiPhase effectivePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
     enum BattlerId battler;
-    bool32 shouldShow;
+    bool32 inLiveBattle;
+    bool32 canShowCommand;
+    bool32 canShowLive;
 
     // Complete no-op on stock mGBA / real GBA hardware.
     if (!CustomMgbaExt_Probe())
         return;
 
-    phase = (enum CustomMgbaBattleUiPhase)sBattleUi.framePhase;
+    cmdPhase = (enum CustomMgbaBattleUiPhase)sBattleUi.framePhase;
     battler = (enum BattlerId)sBattleUi.frameBattler;
     sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
 
-    shouldShow = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
-        && gMain.inBattle
+    inLiveBattle = gMain.inBattle
         && gMain.callback2 == BattleMainCB2
+        && !sBattleUi.screenClosed
+        && !CustomBattleHud_IsOpen()
+        && !IsUnsupportedBattleType()
+        && gBattleStruct != NULL;
+
+    canShowCommand = inLiveBattle
+        && (cmdPhase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
         && !gPaletteFade.active
         && !gDoingBattleAnim
-        && !CustomBattleHud_IsOpen()
-        && gBattleStruct != NULL
         && !gBattleStruct->descriptionSubmenu
         && !gBattleStruct->ackBallUseBtn
         && battler < gBattlersCount
         && battler < MAX_BATTLERS_COUNT
         && IsBattleControllerActiveOnLocal(battler);
 
-    if (!shouldShow)
+    // Keep HD healthbar plates continuously visible across LIVE turns & move animations,
+    // hiding cleanly only during full-screen fades (outside move anims) or before send-out.
+    canShowLive = inLiveBattle
+        && (gDoingBattleAnim || !gPaletteFade.active)
+        && (sBattleUi.logicalHealthboxMask != 0);
+
+    if (canShowCommand)
     {
-        // Reset hold progress and latch virtual keys whenever HPT8 yields to HPT5, fades, or anims.
+        effectivePhase = cmdPhase;
+    }
+    else if (canShowLive)
+    {
+        effectivePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE;
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+    }
+    else
+    {
+        // Reset hold progress and latch virtual keys whenever HPT8 yields to HPT5, fades, or submenus.
         CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
         PublishInactivePacketIfNeeded();
         return;
     }
 
-    CustomBattleUi_BuildPacket(&pkt, battler, phase);
+    CustomBattleUi_BuildPacket(&pkt, battler, effectivePhase);
 
     // Dirty-check payload (excluding monotonic sequence) so idle frames avoid redundant I/O.
     if (sBattleUi.hasPublished)

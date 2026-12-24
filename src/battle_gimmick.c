@@ -19,6 +19,9 @@
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 #include "data/gimmicks.h"
 
@@ -245,6 +248,11 @@ static void SpriteCb_GimmickTrigger(struct Sprite *sprite)
     s32 yDiff;
     s32 xHealthbox = gSprites[gHealthboxSpriteIds[sprite->tBattler]].x;
 
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        sprite->invisible = TRUE;
+#endif
+
     if (GetBattlerCoordsIndex(sprite->tBattler) == BATTLE_COORDS_DOUBLES)
     {
         xSlide = DOUBLES_GIMMICK_TRIGGER_POS_X_SLIDE;
@@ -377,6 +385,11 @@ void UpdateIndicatorVisibilityAndType(u32 healthboxId, bool32 invisible)
     if (GetIndicatorSpriteId(healthboxId) == 0) // safari zone means the player doesn't have an indicator sprite id
         return;
 
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldHideVanillaHud())
+        invisible = TRUE;
+#endif
+
     if (palTag != TAG_NONE)
     {
         sprite->oam.paletteNum = IndexOfSpritePaletteTag(palTag);
@@ -439,7 +452,11 @@ void CreateIndicatorSprite(enum BattlerId battler)
     gBattleStruct->gimmick.indicatorSpriteId[battler] = spriteId;
     gSprites[spriteId].tBattler = battler;
     gSprites[spriteId].tPosX = x;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    gSprites[spriteId].invisible = CustomBattleUi_ShouldHideVanillaHud() ? TRUE : FALSE;
+#else
     gSprites[spriteId].invisible = FALSE;
+#endif
 }
 
 bool32 HasPlayerUnlockedGimmick(enum Gimmick gimmick)

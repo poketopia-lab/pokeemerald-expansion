@@ -15,6 +15,9 @@
 #include "battle_scripts.h"
 #include "window.h"
 #include "constants/battle_string_ids.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 void AllocateBattleGfxResources(void)
 {
@@ -30,6 +33,9 @@ static void FreeBattleGfxResources(void)
 
 void CloseMainBattleScreen(void)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_OnCloseBattleScreen();
+#endif
     FreeBattleGfxResources();
     FreeAllWindowBuffers();
     HideWeatherIndicator(TRUE);
