@@ -1,0 +1,124 @@
+#ifndef GUARD_CUSTOM_COLOSSEUM_UI_H
+#define GUARD_CUSTOM_COLOSSEUM_UI_H
+
+#include "global.h"
+#include "custom/colosseum.h"
+#include "custom/mgba_ext.h"
+
+struct ScriptContext;
+
+#define CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT 0u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_RANK   1u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_SOURCE 2u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_INDEX  3u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_START  4u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT  5u
+
+/*
+ * Interactive EWRAM state driving the 720x480 HD Poketopia Colosseum UI (HPT7)
+ * across Lobby (Cups / Setup / BP Shop / Records), 7-battle Intermission,
+ * HPT1 Team Preview handoff, real battle execution, and Cup Result screens.
+ */
+struct CustomColosseumUiState
+{
+    bool8 active;
+    bool8 dirty;
+    bool8 pendingBattlePreview;
+    bool8 inTeamPreview;
+    bool8 retireConfirm;
+    bool8 hadMasterBeforeRun;
+    bool8 hadCastleBeforeRun;
+    bool8 hadStarviewBeforeRun;
+    u8 screenMode;           /* enum CustomMgbaColosseumMode */
+    u8 activeTab;            /* enum CustomMgbaColosseumTab */
+    u8 selectedCup;          /* enum CustomColosseumId (0..4) */
+    u8 selectedFormat;       /* enum CustomColosseumFormat (0..1) */
+    u8 selectedRank;         /* enum CustomColosseumRank (0..1) */
+    u8 entrySource;          /* enum CustomColosseumEntrySource (0..2) */
+    u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..5] */
+    u8 setupCursor;          /* 0..4 */
+    u8 shopCursor;           /* 0..8 */
+    u8 newlyUnlockedMask;    /* CUSTOM_MGBA_COLOSSEUM_NEW_* */
+    u8 entryValid;           /* 1 = current entry passes cup rules */
+    u8 entryViolation;       /* enum CustomBattleRuleViolation or 0xFF */
+    u8 previewCount;         /* Valid entries in previewTeam[0..5] */
+    u8 oppPreviewCount;      /* Valid entries in oppPreview[0..5] */
+    u8 opponentIsLeader;     /* 1 = current/next opponent is Colosseum Leader */
+    u16 prevVkeys;
+    struct CustomMgbaColosseumMonSlot previewTeam[6];
+    struct CustomMgbaColosseumMonSlot oppPreview[6];
+    u8 opponentNameUtf8[32];
+    u8 opponentThemeUtf8[64];
+    u8 teamLabelUtf8[48];
+    u8 statusUtf8[96];
+};
+
+#if CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
+
+/*
+ * Initializes the Colosseum HD UI state in Lobby mode from persistent SaveBlock3
+ * preferences and evaluates initial team preview and eligibility.
+ *
+ * Postconditions:
+ *   sUiState.active == TRUE, screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY.
+ */
+void CustomColosseumUi_Init(void);
+
+/*
+ * Processes one frame of GBA keys (JOY_NEW mask) and modified-mGBA virtual keys
+ * (0x04FFF808 bitmask). Updates tabs, setup options, BP Exchange purchases,
+ * 7-battle challenge startup, Intermission battle launch/retire, and Result exit.
+ *
+ * Params:
+ *   gbaNewKeys - Newly pressed GBA key bitmask (gMain.newKeys).
+ *   vkeysNow   - Live virtual button bitmask from REG_CUSTOM_MGBA_EXT_VKEYS.
+ * Returns:
+ *   TRUE while the Colosseum UI remains open; FALSE when dismissed via B on Lobby
+ *   (after sending CUSTOM_MGBA_CMD_HIDE).
+ */
+bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow);
+
+/*
+ * Serializes current Colosseum UI, SaveBlock3 progression, live preview roster,
+ * and active run progress into a 464-byte HPT7 v1 packet.
+ *
+ * Params:
+ *   outPkt - Destination packet buffer (no-op if NULL).
+ */
+void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt);
+
+/*
+ * Builds and commits the current HPT7 v1 packet to the modified mGBA host.
+ */
+void CustomColosseumUi_Publish(void);
+
+/*
+ * Records a completed battle outcome (B_OUTCOME_WON vs defeat/forfeit) into
+ * CustomColosseum_RecordBattleOutcome() and transitions the UI cleanly to either
+ * the next round's Intermission screen or the Cup Result screen with newly
+ * unlocked milestone flags computed.
+ *
+ * Params:
+ *   battleOutcome - gBattleOutcome value from the concluded GBA battle.
+ */
+void CustomColosseumUi_OnBattleFinished(u8 battleOutcome);
+
+/*
+ * Returns a read-only pointer to the EWRAM Colosseum UI state for inspection
+ * and automated unit testing.
+ */
+const struct CustomColosseumUiState *CustomColosseumUi_GetState(void);
+
+/*
+ * Overworld script callnative entry point (Debug Script 13 and lobby NPC):
+ * probes modified mGBA, opens HPT7 Colosseum UI, drives interactive HPT1 Team
+ * Preview + real 7-battle Colosseum loop with verbatim party backup/restore,
+ * and resumes the calling script on Lobby exit.
+ *
+ * Sets VAR_RESULT = TRUE when opened on Poketopia mGBA; FALSE on stock mGBA / GBA.
+ */
+void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx);
+
+#endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
+
+#endif // GUARD_CUSTOM_COLOSSEUM_UI_H

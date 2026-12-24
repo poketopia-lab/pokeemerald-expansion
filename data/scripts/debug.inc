@@ -309,6 +309,11 @@ Debug_EventScript_Script_12::
 	release
 	end
 
+Debug_EventScript_Script_13::
+	callnative CustomColosseumUi_ScriptLaunch
+	release
+	end
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH

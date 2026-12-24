@@ -15,6 +15,7 @@ static EWRAM_DATA struct CustomMgbaStatusEditorPacket sCustomMgbaStatusPacket = 
 static EWRAM_DATA struct CustomMgbaMoveEditorPacket sCustomMgbaMovePacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleHudPacket sCustomMgbaBattleHudPacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleLivePacket sCustomMgbaBattleLivePacket = {0};
+static EWRAM_DATA struct CustomMgbaColosseumPacket sCustomMgbaColosseumPacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -523,6 +524,34 @@ const struct CustomMgbaBattleLivePacket *CustomMgbaExt_GetLastBattleLivePacket(v
 {
     // Returns static EWRAM HPT6 buffer for host inspection and unit tests.
     return &sCustomMgbaBattleLivePacket;
+}
+
+void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy packet into EWRAM transfer buffer and enforce HPT7 v1 header invariants.
+    nextSeq = sCustomMgbaColosseumPacket.sequence + 1u;
+    sCustomMgbaColosseumPacket = *pkt;
+    sCustomMgbaColosseumPacket.magic = CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC;
+    sCustomMgbaColosseumPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaColosseumPacket.screenId = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
+    sCustomMgbaColosseumPacket.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaColosseumPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
+}
+
+const struct CustomMgbaColosseumPacket *CustomMgbaExt_GetLastColosseumPacket(void)
+{
+    // Returns static EWRAM HPT7 buffer for host inspection and unit tests.
+    return &sCustomMgbaColosseumPacket;
 }
 
 #endif // CUSTOM_MGBA_EXT
