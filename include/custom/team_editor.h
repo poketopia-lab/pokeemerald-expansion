@@ -97,4 +97,10 @@ bool32 CustomTeamEditor_IsEditingMoves(void);
  */
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx);
 
+/*
+ * Lobby NPC script entry point: launches the interactive HPT2 editor against
+ * the player's real boxes and teams without injecting sandbox seed Pokemon.
+ */
+void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx);
+
 #endif // GUARD_CUSTOM_TEAM_EDITOR_H

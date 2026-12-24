@@ -1490,25 +1490,47 @@ static void Task_CustomMoveEditorUi(u8 taskId)
     }
 }
 
-void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx)
+static void LaunchMoveEditorFromScript(struct ScriptContext *ctx, bool32 seedIfEmpty)
 {
     u8 taskId;
+    bool32 initialized = FALSE;
 
     // Safely bypass on stock mGBA / real GBA hardware where HD overlay I/O is absent.
     if (!CustomMgbaExt_Probe())
     {
-        gSpecialVar_Result = FALSE;
+        gSpecialVar_Result = 0;
         return;
     }
 
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
 
-    // Seed sample party if empty, then initialize HPT4 on the first editable party Pokemon.
-    SeedMoveSandboxPartyIfEmpty();
-    if (!CustomMoveEditorUi_InitForParty(CUSTOM_MOVE_AUTO_SLOT))
+    if (seedIfEmpty)
     {
-        gSpecialVar_Result = FALSE;
+        SeedMoveSandboxPartyIfEmpty();
+        initialized = CustomMoveEditorUi_InitForParty(CUSTOM_MOVE_AUTO_SLOT);
+    }
+    else
+    {
+        // Lobby NPCs inspect real party first, then fall back to the first populated PC box.
+        initialized = CustomMoveEditorUi_InitForParty(CUSTOM_MOVE_AUTO_SLOT);
+        if (!initialized)
+        {
+            u8 boxId;
+            for (boxId = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
+            {
+                if (CustomMoveEditorUi_InitForBox(boxId, CUSTOM_MOVE_AUTO_SLOT))
+                {
+                    initialized = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (!initialized)
+    {
+        gSpecialVar_Result = seedIfEmpty ? 0 : 2;
         return;
     }
 
@@ -1520,9 +1542,19 @@ void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx)
     if (ctx != NULL)
         ctx->waitAfterCallNative = TRUE;
 
-    gSpecialVar_Result = TRUE;
+    gSpecialVar_Result = 1;
     taskId = CreateTask(Task_CustomMoveEditorUi, 8);
     gTasks[taskId].data[0] = 1;
+}
+
+void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx)
+{
+    LaunchMoveEditorFromScript(ctx, TRUE);
+}
+
+void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx)
+{
+    LaunchMoveEditorFromScript(ctx, FALSE);
 }
 
 #else
@@ -1537,5 +1569,6 @@ void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded) { (void)embedded; }
 bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomMoveEditorUi_IsEditingStatus(void) { return FALSE; }
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

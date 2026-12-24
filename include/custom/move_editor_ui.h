@@ -143,4 +143,13 @@ bool32 CustomMoveEditorUi_IsEditingStatus(void);
  */
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx);
 
+/*
+ * Lobby NPC script entry point: opens HPT4 on the player's real party or first
+ * populated PC box without injecting sandbox Pokemon.
+ *
+ * Sets VAR_RESULT = 0 if HD host is absent, 2 if no editable Pokemon exists,
+ * or 1 when HPT4 launches successfully.
+ */
+void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx);
+
 #endif // GUARD_CUSTOM_MOVE_EDITOR_UI_H

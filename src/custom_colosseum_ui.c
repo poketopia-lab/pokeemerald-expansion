@@ -1041,7 +1041,7 @@ static void Task_CustomColosseumUi(u8 taskId)
         BeginRoundTeamPreview();
 }
 
-void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx)
+static void LaunchColosseumUiFromScript(struct ScriptContext *ctx, u8 initialTab)
 {
     u8 taskId;
 
@@ -1052,7 +1052,7 @@ void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx)
         return;
     }
 
-    CustomColosseumUi_Init();
+    CustomColosseumUi_InitOnTab(initialTab);
     CustomColosseumUi_Publish();
     sUiState.dirty = FALSE;
 
@@ -1063,8 +1063,46 @@ void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx)
     FreezeObjectEvents();
     StopPlayerAvatar();
 
+    gSpecialVar_Result = TRUE;
     taskId = CreateTask(Task_CustomColosseumUi, 8);
     gTasks[taskId].data[0] = 1;
+}
+
+void CustomColosseumUi_InitOnTab(u8 initialTab)
+{
+    CustomColosseumUi_Init();
+    // Clamp invalid tab indices back to Tab 0 (Cups) so scripts never emit bad tab IDs.
+    if (initialTab < CUSTOM_MGBA_COLOSSEUM_TAB_COUNT)
+        sUiState.activeTab = initialTab;
+
+    // Match the footer status prompt to the tab opened by the lobby counter.
+    switch (sUiState.activeTab)
+    {
+    case CUSTOM_MGBA_COLOSSEUM_TAB_SETUP:
+        SetStatusText("対戦形式・ランク・使用チームを選んでください");
+        break;
+    case CUSTOM_MGBA_COLOSSEUM_TAB_SHOP:
+        SetStatusText("交換する景品を選んでください");
+        break;
+    case CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS:
+        SetStatusText("各コロシアムの戦績と解放状況を確認できます");
+        break;
+    default:
+        break;
+    }
+}
+
+void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx)
+{
+    LaunchColosseumUiFromScript(ctx, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+}
+
+void CustomColosseumUi_ScriptLaunchTab(struct ScriptContext *ctx)
+{
+    u8 tab = (gSpecialVar_0x8004 < CUSTOM_MGBA_COLOSSEUM_TAB_COUNT)
+        ? (u8)gSpecialVar_0x8004
+        : CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+    LaunchColosseumUiFromScript(ctx, tab);
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM

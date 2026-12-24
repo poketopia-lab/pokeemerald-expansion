@@ -110,14 +110,31 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome);
 const struct CustomColosseumUiState *CustomColosseumUi_GetState(void);
 
 /*
+ * Initializes the Colosseum UI on a specific Lobby tab (0=Cups, 1=Setup,
+ * 2=BP Shop, 3=Records). Out-of-range tab indices fall back to Cups (0).
+ *
+ * Params:
+ *   initialTab - Target CUSTOM_MGBA_COLOSSEUM_TAB_* index.
+ */
+void CustomColosseumUi_InitOnTab(u8 initialTab);
+
+/*
  * Overworld script callnative entry point (Debug Script 13 and lobby NPC):
- * probes modified mGBA, opens HPT7 Colosseum UI, drives interactive HPT1 Team
- * Preview + real 7-battle Colosseum loop with verbatim party backup/restore,
- * and resumes the calling script on Lobby exit.
+ * probes modified mGBA, opens HPT7 Colosseum UI on Tab 0 (Cups), drives
+ * interactive HPT1 Team Preview + real 7-battle Colosseum loop with verbatim
+ * party backup/restore, and resumes the calling script on Lobby exit.
  *
  * Sets VAR_RESULT = TRUE when opened on Poketopia mGBA; FALSE on stock mGBA / GBA.
  */
 void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx);
+
+/*
+ * Lobby counter callnative entry point: opens HPT7 Colosseum UI directly on
+ * the tab specified in VAR_0x8004 (0=Cups, 1=Setup, 2=BP Shop, 3=Records).
+ *
+ * Sets VAR_RESULT = TRUE when opened on Poketopia mGBA; FALSE on stock mGBA / GBA.
+ */
+void CustomColosseumUi_ScriptLaunchTab(struct ScriptContext *ctx);
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
 
