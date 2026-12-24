@@ -43,3 +43,17 @@ This repository is a personal downstream fork of `rh-hideout/pokeemerald-expansi
 - Verify changes with `make -j$(nproc)` and `make -j$(nproc) check` (plus mGBA runtime checks for gameplay/UI changes).
 - PR merge automation (own repo only): `gh pr create --repo poketopia-lab/pokeemerald-expansion --base main --head <branch>` then `gh pr merge --repo poketopia-lab/pokeemerald-expansion --merge --delete-branch`.
 - HD UI design target: fixed `3:2` aspect ratio at `720x480` (3x GBA integer scale), nearest-neighbor sprites, horizontal player-vs-opponent preview layout, and per-species/rule type-disclosure policy.
+
+## Multi-Session Parallel Work
+
+Treat this repository as multi-session by default. Multiple agent or terminal sessions may work on it concurrently.
+
+- Before editing or building, run `git worktree list` and `git status --short --branch`.
+- Isolate concurrent work to one `feat/<name>` branch and one sibling `git worktree` inside WSL (for example, `../emerald-poketopia-wt-<name>`). Do not create Windows-side copies, do not place unignored worktrees inside the repo, and do not create `shelf/*`, `integration/*`, `snapshot/*`, `docs/*`, or date-suffixed branches.
+- Never run `reset`, `checkout`, or `stash` against another session's dirty worktree. If the existing checkout has uncommitted changes, create the next worktree from a committed base.
+- Assign shared files (common headers, `include/custom/*_overrides.h`, `SaveBlock` layout, `Makefile`) to a single session and follow `Code Isolation and Upgrade Rules`.
+- Parallel `make` is allowed across separate worktrees; divide `-j` by the number of concurrent sessions (for example, `-j8` each for 2 sessions).
+- Separate emulator/runtime roots per session when possible; otherwise serialize runtime checks with `flock -w 300`.
+- Before opening or merging PRs, pre-check with `git merge-tree --write-tree <branch-a> <branch-b>`. Merge one PR at a time via `poketopia-lab/pokeemerald-expansion` (`--base main`) per `Branch and Tag Policy`; rebase the next `feat/<name>` branch onto updated `main`, re-run `make` and `make check`, then open/merge its PR.
+- Remove finished worktrees promptly (`git worktree remove`) to stay within the 3-branch target.
+- Fallback: if disk pressure, CPU contention, corrupted build artifacts, or runtime interference occurs, serialize builds and runtime checks with `flock -w 300`.
