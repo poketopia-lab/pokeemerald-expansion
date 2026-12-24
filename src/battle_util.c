@@ -60,6 +60,9 @@
 #include "constants/trainers.h"
 #include "constants/weather.h"
 #include "custom/owned_items.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "constants/pokemon.h"
 #include "test/battle.h"
 
@@ -5724,6 +5727,10 @@ enum Obedience GetAttackerObedienceForAction(void)
         return OBEYS;
     if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
         return OBEYS;
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+        return OBEYS;
+#endif
     if (HasAnyBattleFlags(BATTLE_TYPE_RECORDED))
         return OBEYS;
     if (B_OBEDIENCE_MECHANICS < GEN_8 && !IsOtherTrainer(gBattleMons[gBattlerAttacker].otId, gBattleMons[gBattlerAttacker].otName))

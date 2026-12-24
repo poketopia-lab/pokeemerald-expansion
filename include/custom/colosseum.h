@@ -28,11 +28,12 @@
  */
 
 #define CUSTOM_COLOSSEUM_BATTLES_PER_CUP        7u
+#define CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP (CUSTOM_COLOSSEUM_BATTLES_PER_CUP - 1u)
 #define CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX    (CUSTOM_COLOSSEUM_BATTLES_PER_CUP - 1u)
 #define CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT     3u
 #define CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT     4u
-#define CUSTOM_COLOSSEUM_RENTAL_COUNT           6u
-#define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  6u
+#define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
+#define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
 #define CUSTOM_COLOSSEUM_SHOP_COUNT             9u
 
 /* Gimmick permission bitmasks indexed by (1u << enum Gimmick). */
@@ -92,6 +93,16 @@ enum CustomColosseumShopKind
     CUSTOM_COLOSSEUM_SHOP_ITEM_PACK = 0,
     CUSTOM_COLOSSEUM_SHOP_RENTAL = 1,
     CUSTOM_COLOSSEUM_SHOP_CUP_PASS = 2,
+};
+
+enum CustomColosseumAiStyle
+{
+    CUSTOM_COLOSSEUM_AI_BALANCED = 0,
+    CUSTOM_COLOSSEUM_AI_HYPER_OFFENSE = 1,
+    CUSTOM_COLOSSEUM_AI_TRICK_ROOM = 2,
+    CUSTOM_COLOSSEUM_AI_WEATHER_TERRAIN = 3,
+    CUSTOM_COLOSSEUM_AI_BULKY_CYCLE = 4,
+    CUSTOM_COLOSSEUM_AI_SETUP_SWEEP = 5,
 };
 
 enum CustomColosseumResult
@@ -179,6 +190,8 @@ struct CustomColosseumOpponentDef
     enum TrainerClassID trainerClass;
     enum TrainerPicID trainerPic;
     bool8 isLeader;
+    u8 aiStyle;                  /* enum CustomColosseumAiStyle */
+    u8 doublesCoreCount;         /* 1 or 2: slots locked as opening core in Doubles */
     struct CustomColosseumMonSpec members[PARTY_SIZE];
 };
 
@@ -209,13 +222,13 @@ struct CustomColosseumRunState
     u8 format;                   /* enum CustomColosseumFormat */
     u8 rank;                     /* enum CustomColosseumRank */
     u8 entrySource;              /* enum CustomColosseumEntrySource */
-    u8 entryIndex;               /* BattleTeam [0..5] or Rental [0..5] */
+    u8 entryIndex;               /* BattleTeam [0..5] or Rental [0..7] */
     u8 battleIndex;              /* Current round [0..6]; 6 == Colosseum Leader */
     u8 battlesWonInRun;          /* Wins accrued during this challenge [0..7] */
     u16 bpEarnedInRun;           /* Total BP earned so far during this challenge */
     u16 lastBattleBpAwarded;     /* BP awarded by the most recent RecordBattleOutcome() */
     u8 playerRosterCount;        /* Valid entries in playerRoster[] */
-    u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER]; /* Permuted pool indices for battles 0..5 */
+    u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP]; /* 6 unique pool indices drawn from [0..9] */
     u8 activeGimmickMask;        /* Cached allowedGimmickMask for active battle hooks */
     u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
     struct Pokemon playerRoster[PARTY_SIZE];
@@ -246,15 +259,21 @@ const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId);
 
 /*
  * Returns the static opponent roster definition for a regular pool tier
- * (0=Standard, 1=GS, 2=Unrestricted) and index [0..5], or NULL if out of range.
+ * (0=Standard, 1=GS, 2=Unrestricted) and index [0..9], or NULL if out of range.
  */
 const struct CustomColosseumOpponentDef *CustomColosseum_GetRegularOpponentDef(u8 tier, u8 index);
 
 /*
- * Returns the static Colosseum Leader roster definition for colosseumId,
- * or NULL if colosseumId is out of range.
+ * Returns the static Standard-rank Colosseum Leader roster definition for
+ * colosseumId, or NULL if colosseumId is out of range.
  */
 const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDef(enum CustomColosseumId colosseumId);
+
+/*
+ * Returns the rank-specific Colosseum Leader roster definition (Standard vs
+ * Master upgraded rematch team) for (colosseumId, rank), or NULL if invalid.
+ */
+const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefForRank(enum CustomColosseumId colosseumId, enum CustomColosseumRank rank);
 
 /*
  * Populates outRules with the exact entry clauses (Species/Item/Egg clauses,
@@ -273,11 +292,21 @@ u8 CustomColosseum_GetPickCount(enum CustomColosseumFormat format);
 
 /*
  * Computes the competitive AI flag bitmask for the given format, rank, and
- * leader flag. Regular rounds use fair non-omniscient strong AI; leaders and
- * Master Rank escalate strategy, PP-stall prevention, Doubles deep partner
- * thinking, and (Master Leader) switch/move prediction.
+ * leader flag (compat entry point delegating to ComputeAiFlagsForBattle).
  */
 u64 CustomColosseum_ComputeAiFlags(enum CustomColosseumFormat format, enum CustomColosseumRank rank, bool32 isLeader);
+
+/*
+ * Computes round-scaled and archetype-tuned AI flags for a Colosseum battle
+ * (early rounds use fair baseline scoring; later rounds, Master Rank, and
+ * Leaders escalate switching, field-effect priority, deep Doubles partner
+ * thinking, Singles ace ordering, and Master Leader prediction).
+ */
+u64 CustomColosseum_ComputeAiFlagsForBattle(
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    u8 battleIndex,
+    enum CustomColosseumAiStyle aiStyle);
 
 /*
  * Materializes a single struct CustomColosseumMonSpec into a battle-ready Lv50
@@ -380,8 +409,19 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     u8 *outOpponentCount);
 
 /*
+ * Computes the fair matchup-aware opponent team selection indices [0..5] for
+ * the active Colosseum battle (3 for Singles, 4 for Doubles), preserving
+ * Doubles synergy lead pairs and avoiding pure Doubles-support slots in Singles.
+ *
+ * Returns:
+ *   Number of selected indices written to outIndices (0 if idle or NULL).
+ */
+u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount);
+
+/*
  * Selects pickCount (3 for Singles, 4 for Doubles) battle-ready opponent mons
- * from the prepared 6-Pokemon opponent roster into outSlice[0..pickCount-1].
+ * from the prepared 6-Pokemon opponent roster into outSlice[0..pickCount-1]
+ * using CustomColosseum_SelectOpponentIndices().
  *
  * Returns:
  *   Number of opponent mons written (0 if no run is active or outSlice is NULL).

@@ -163,7 +163,9 @@ static void FillPreviewSlotsFromSpecs(struct CustomMgbaColosseumMonSlot *dst, u8
 static void RefreshLobbyPreviewAndEligibility(void)
 {
     const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
-    const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDef((enum CustomColosseumId)sUiState.selectedCup);
+    const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDefForRank(
+        (enum CustomColosseumId)sUiState.selectedCup,
+        (enum CustomColosseumRank)sUiState.selectedRank);
     struct CustomBattleRules rules;
     struct CustomBattleRuleResult ruleResult;
     struct Pokemon tempParty[PARTY_SIZE];
