@@ -773,6 +773,7 @@ enum CustomMgbaBattleUiPhase
     CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE = 3,
     CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_MULTI = 4,
     CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_ALL_FIELD = 5,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE = 6,
 };
 
 /*
@@ -793,6 +794,12 @@ enum CustomMgbaBattleUiTargetClass
 #define CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM   (1u << 1)
 #define CUSTOM_MGBA_BATTLE_UI_FLAG_IS_FRONTIER    (1u << 2)
 #define CUSTOM_MGBA_BATTLE_UI_FLAG_LAST_BALL_OK   (1u << 3)
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_DOING_ANIM     (1u << 4)
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_FADING         (1u << 5)
+
+/* HPT8 sideExtraFlags bitmasks (per side). */
+#define CUSTOM_MGBA_BATTLE_SIDE_EXTRA_SAFEGUARD   (1u << 0)
+#define CUSTOM_MGBA_BATTLE_SIDE_EXTRA_MIST        (1u << 1)
 
 /* HPT8 per-move display flag bitmasks (CustomMgbaBattleUiMove.moveFlags). */
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP        (1u << 0)
@@ -891,7 +898,25 @@ struct CustomMgbaBattleUiPacket
     /*0x030*/ struct CustomMgbaBattleUiSlot battlers[4]; /* [0..1] Player, [2..3] Opponent */
     /*0x080*/ struct CustomMgbaBattleUiMove moves[4];    /* Acting player's 4 moves */
     /*0x0C0*/ u8 promptUtf8[64];                         /* Optional NUL-terminated UTF-8 status line */
-    /*0x100*/ u8 reserved[208];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x100*/ u16 actingAbility;                         /* Acting player effective ability ID (0 in LIVE) */
+    /*0x102*/ u8 slotHudVisibleMask;                     /* Bit i = slot i HD healthbar visible */
+    /*0x103*/ u8 slotActionDoneMask;                     /* Bit 0..1 = player slot locked command (Doubles) */
+    /*0x104*/ u8 weatherTurns;                           /* Masked remaining turns (0xFF = permanent) */
+    /*0x105*/ u8 terrainTurns;                           /* Masked remaining turns (0xFF = permanent) */
+    /*0x106*/ u8 trickRoomTurns;                         /* Remaining Trick Room turns (0xFF = permanent) */
+    /*0x107*/ u8 gravityTurns;                           /* Remaining Gravity turns (0xFF = permanent) */
+    /*0x108*/ u8 sideReflectTurns[2];                    /* Masked remaining Reflect turns [0=P, 1=O] */
+    /*0x10A*/ u8 sideLightScreenTurns[2];                /* Masked remaining Light Screen turns [0=P, 1=O] */
+    /*0x10C*/ u8 sideAuroraVeilTurns[2];                 /* Masked remaining Aurora Veil turns [0=P, 1=O] */
+    /*0x10E*/ u8 sideTailwindTurns[2];                   /* Remaining Tailwind turns [0=P, 1=O] */
+    /*0x110*/ u8 sideHazardFlags[2];                     /* CUSTOM_MGBA_BATTLE_HAZARD_* bits [0=P, 1=O] */
+    /*0x112*/ u8 sideSpikes[2];                          /* Spikes layers 0..3 [0=P, 1=O] */
+    /*0x114*/ u8 sideToxicSpikes[2];                     /* Toxic Spikes layers 0..2 [0=P, 1=O] */
+    /*0x116*/ u8 sideExtraFlags[2];                      /* CUSTOM_MGBA_BATTLE_SIDE_EXTRA_* [0=P, 1=O] */
+    /*0x118*/ u8 slotGender[4];                          /* MON_MALE/FEMALE/GENDERLESS (respects Illusion) */
+    /*0x11C*/ u8 slotHpFrac[4];                          /* 0..255 quantized HP fraction (never raw opp HP) */
+    /*0x120*/ s8 statStages[4][7];                       /* Relative [-6..+6] Atk/Def/SpA/SpD/Spe/Acc/Eva */
+    /*0x13C*/ u8 reserved[148];                          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);

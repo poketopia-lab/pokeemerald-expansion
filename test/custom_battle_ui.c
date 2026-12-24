@@ -27,7 +27,11 @@ struct BattleUiTestSavedGlobals
     u8 battlersCount;
     u8 absentBattlerFlags;
     u16 battleWeather;
+    u32 fieldStatuses;
     struct FieldTimer fieldTimers;
+    u32 sideStatuses[NUM_BATTLE_SIDES];
+    struct SideTimer sideTimers[NUM_BATTLE_SIDES];
+    bool8 doingBattleAnim;
     u8 battlerPositions[MAX_BATTLERS_COUNT];
     enum PartySlot battlerPartyIndexes[MAX_BATTLERS_COUNT];
     struct BattlePokemon battleMons[MAX_BATTLERS_COUNT];
@@ -47,7 +51,11 @@ static void BeginBattleUiFixture(bool32 isDoubles, bool32 isWild)
     sSavedUiGlobals.battlersCount = gBattlersCount;
     sSavedUiGlobals.absentBattlerFlags = gAbsentBattlerFlags;
     sSavedUiGlobals.battleWeather = gBattleWeather;
+    sSavedUiGlobals.fieldStatuses = gFieldStatuses;
     sSavedUiGlobals.fieldTimers = gFieldTimers;
+    memcpy(sSavedUiGlobals.sideStatuses, gSideStatuses, sizeof(gSideStatuses));
+    memcpy(sSavedUiGlobals.sideTimers, gSideTimers, sizeof(gSideTimers));
+    sSavedUiGlobals.doingBattleAnim = gDoingBattleAnim;
     memcpy(sSavedUiGlobals.battlerPositions, gBattlerPositions, sizeof(gBattlerPositions));
     memcpy(sSavedUiGlobals.battlerPartyIndexes, gBattlerPartyIndexes, sizeof(gBattlerPartyIndexes));
     memcpy(sSavedUiGlobals.battleMons, gBattleMons, sizeof(gBattleMons));
@@ -61,7 +69,11 @@ static void BeginBattleUiFixture(bool32 isDoubles, bool32 isWild)
     gBattlersCount = isDoubles ? 4u : 2u;
     gAbsentBattlerFlags = 0;
     gBattleWeather = B_WEATHER_NONE;
+    gFieldStatuses = 0;
     memset(&gFieldTimers, 0, sizeof(gFieldTimers));
+    memset(gSideStatuses, 0, sizeof(gSideStatuses));
+    memset(gSideTimers, 0, sizeof(gSideTimers));
+    gDoingBattleAnim = FALSE;
     memset(gBattleMons, 0, sizeof(gBattleMons));
     memset(gActionSelectionCursor, 0, sizeof(gActionSelectionCursor));
     memset(gMoveSelectionCursor, 0, sizeof(gMoveSelectionCursor));
@@ -89,7 +101,11 @@ static void EndBattleUiFixture(void)
     gBattlersCount = sSavedUiGlobals.battlersCount;
     gAbsentBattlerFlags = sSavedUiGlobals.absentBattlerFlags;
     gBattleWeather = sSavedUiGlobals.battleWeather;
+    gFieldStatuses = sSavedUiGlobals.fieldStatuses;
     gFieldTimers = sSavedUiGlobals.fieldTimers;
+    memcpy(gSideStatuses, sSavedUiGlobals.sideStatuses, sizeof(gSideStatuses));
+    memcpy(gSideTimers, sSavedUiGlobals.sideTimers, sizeof(gSideTimers));
+    gDoingBattleAnim = sSavedUiGlobals.doingBattleAnim;
     memcpy(gBattlerPositions, sSavedUiGlobals.battlerPositions, sizeof(gBattlerPositions));
     memcpy(gBattlerPartyIndexes, sSavedUiGlobals.battlerPartyIndexes, sizeof(gBattlerPartyIndexes));
     memcpy(gBattleMons, sSavedUiGlobals.battleMons, sizeof(gBattleMons));
@@ -375,13 +391,130 @@ TEST("CustomBattleUi: HPT8 redacts opponent secrets and exposes player moves & m
 
 TEST("CustomBattleUi: Stock mGBA (Probe() == FALSE) bypasses all battle hooks cleanly")
 {
+    bool8 prevInBattle = gMain.inBattle;
+
     BeginBattleUiFixture(FALSE, FALSE);
+    gMain.inBattle = TRUE;
 
     EXPECT_EQ(CustomMgbaExt_Probe(), FALSE);
+    EXPECT_EQ(CustomBattleUi_ShouldHideVanillaHud(), FALSE);
     EXPECT_EQ(CustomBattleUi_CanUseBagInCurrentBattle(), TRUE);
     EXPECT_EQ(CustomBattleUi_TryHandleActionInput(B_BATTLER_0), FALSE);
     EXPECT_EQ(CustomBattleUi_TryHandleMoveOrTargetInput(B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE), FALSE);
     EXPECT_EQ(CustomBattleUi_IsSurrenderDialogOpen(), FALSE);
+
+    gMain.inBattle = prevInBattle;
+    EndBattleUiFixture();
+}
+
+TEST("CustomBattleUi: Direct [Y] and [X] Action shortcuts respect Battle/Normal mode and edge latching")
+{
+    u8 action = B_ACTION_NONE;
+
+    CustomSave_InitDefaults();
+    CustomBattleUi_Reset();
+
+    // Battle Mode (bagEnabled=FALSE): [Y] opens Switch; [X] is strictly ignored.
+    EXPECT(!CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_X, FALSE, &action));
+    EXPECT_EQ(action, B_ACTION_NONE);
+    EXPECT(!CustomBattleUi_StepActionShortcut(0, FALSE, &action));
+
+    EXPECT(CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_Y, FALSE, &action));
+    EXPECT_EQ(action, B_ACTION_SWITCH);
+    // Holding [Y] must not double-fire.
+    EXPECT(!CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_Y, FALSE, &action));
+    EXPECT_EQ(action, B_ACTION_NONE);
+    EXPECT(!CustomBattleUi_StepActionShortcut(0, FALSE, &action));
+
+    // Normal Mode (bagEnabled=TRUE): [X] opens Bag and [Y] opens Switch.
+    EXPECT(CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_X, TRUE, &action));
+    EXPECT_EQ(action, B_ACTION_USE_ITEM);
+    EXPECT(!CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_X, TRUE, &action));
+    EXPECT(!CustomBattleUi_StepActionShortcut(0, TRUE, &action));
+
+    // Latching held keys across HPT5/hide prevents a false rising edge on resume.
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CUSTOM_MGBA_VKEY_Y | CUSTOM_MGBA_VKEY_X);
+    EXPECT(!CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_Y | CUSTOM_MGBA_VKEY_X, TRUE, &action));
+    EXPECT_EQ(action, B_ACTION_NONE);
+    EXPECT(!CustomBattleUi_StepActionShortcut(0, TRUE, &action));
+    EXPECT(CustomBattleUi_StepActionShortcut(CUSTOM_MGBA_VKEY_Y, TRUE, &action));
+    EXPECT_EQ(action, B_ACTION_SWITCH);
+
+    CustomBattleUi_Reset();
+}
+
+TEST("CustomBattleUi: LIVE phase reports healthbars, stat stages, acting ability, and masks opponent extenders")
+{
+    static const enum Move sP0Moves[4] = { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_PROTECT, MOVE_NONE };
+    static const enum Move sO0Moves[4] = { MOVE_JUDGMENT, MOVE_RECOVER, MOVE_PROTECT, MOVE_NONE };
+    struct CustomMgbaBattleUiPacket pkt;
+
+    BeginBattleUiFixture(TRUE, FALSE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 132, 176, ABILITY_ORICHALCUM_PULSE, ITEM_CLEAR_AMULET, TYPE_FIRE, sP0Moves);
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_INCINEROAR, 202, 202, ABILITY_INTIMIDATE, ITEM_SITRUS_BERRY, TYPE_GRASS, sP0Moves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_ARCEUS_FAIRY, 113, 227, ABILITY_MULTITYPE, ITEM_PIXIE_PLATE, TYPE_FAIRY, sO0Moves);
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_GARCHOMP, 183, 183, ABILITY_ROUGH_SKIN, ITEM_FOCUS_SASH, TYPE_STEEL, sO0Moves);
+
+    // Seed stat stages, opponent Heat Rock Sun (8t -> masked 5t), Light Clay Reflect (P=8t, O=8t -> masked 5t), Trick Room, Tailwind, Hazards.
+    gBattleMons[B_BATTLER_0].statStages[STAT_ATK] = DEFAULT_STAT_STAGE + 2;
+    gBattleMons[B_BATTLER_3].statStages[STAT_SPEED] = DEFAULT_STAT_STAGE - 1;
+    gBattleWeather = B_WEATHER_SUN;
+    gBattleStruct->weatherSide = B_SIDE_OPPONENT;
+    gBattleStruct->weatherDuration = 8;
+    gBattleStruct->weatherDurationTotal = 8;
+    gFieldStatuses = STATUS_FIELD_TRICK_ROOM;
+    gFieldTimers.trickRoomTimer = 4;
+    gSideStatuses[B_SIDE_PLAYER] = SIDE_STATUS_REFLECT | SIDE_STATUS_TAILWIND;
+    gSideTimers[B_SIDE_PLAYER].reflectTimer = 8;
+    gSideTimers[B_SIDE_PLAYER].reflectTimerTotal = 8;
+    gSideTimers[B_SIDE_PLAYER].tailwindTimer = 3;
+    gSideStatuses[B_SIDE_OPPONENT] = SIDE_STATUS_REFLECT;
+    gSideTimers[B_SIDE_OPPONENT].reflectTimer = 8;
+    gSideTimers[B_SIDE_OPPONENT].reflectTimerTotal = 8;
+    gBattleStruct->hazardsQueue[B_SIDE_OPPONENT][0] = HAZARDS_STEALTH_ROCK;
+    gBattleStruct->hazardsQueue[B_SIDE_OPPONENT][1] = HAZARDS_SPIKES;
+    gSideTimers[B_SIDE_OPPONENT].spikesAmount = 2;
+    gDoingBattleAnim = TRUE;
+
+    // Logical visibility for slots 0, 2, 3 (leaving slot 1 hidden).
+    CustomBattleUi_NotifyHealthboxVisibility(B_BATTLER_0, TRUE);
+    CustomBattleUi_NotifyHealthboxVisibility(B_BATTLER_1, TRUE);
+    CustomBattleUi_NotifyHealthboxVisibility(B_BATTLER_3, TRUE);
+    EXPECT_EQ(CustomBattleUi_GetLogicalHealthboxMask(), (u8)((1u << 0) | (1u << 2) | (1u << 3)));
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
+    EXPECT_EQ(pkt.active, 1u);
+    EXPECT_EQ(pkt.phase, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
+    EXPECT_EQ(pkt.actingSlot, 0xFFu);
+    EXPECT_EQ(pkt.actingAbility, 0u);
+    EXPECT_EQ((pkt.uiFlags & CUSTOM_MGBA_BATTLE_UI_FLAG_DOING_ANIM), CUSTOM_MGBA_BATTLE_UI_FLAG_DOING_ANIM);
+    EXPECT_EQ(pkt.slotHudVisibleMask, (u8)((1u << 0) | (1u << 2) | (1u << 3)));
+    EXPECT_EQ(pkt.statStages[0][0], 2);
+    EXPECT_EQ(pkt.statStages[3][4], -1);
+    EXPECT_EQ(pkt.slotHpFrac[0], 191u);
+    EXPECT_EQ(pkt.slotHpFrac[2], 126u);
+    EXPECT_EQ(pkt.battlers[2].hp, 0u);
+    EXPECT_EQ(pkt.battlers[2].maxHp, 0u);
+    EXPECT_EQ(pkt.battlers[2].heldItem, 0u);
+    EXPECT_EQ(pkt.weatherTurns, 5u);
+    EXPECT_EQ(pkt.trickRoomTurns, 4u);
+    EXPECT_EQ(pkt.sideReflectTurns[B_SIDE_PLAYER], 8u);
+    EXPECT_EQ(pkt.sideReflectTurns[B_SIDE_OPPONENT], 5u);
+    EXPECT_EQ(pkt.sideTailwindTurns[B_SIDE_PLAYER], 3u);
+    EXPECT_EQ((pkt.sideHazardFlags[B_SIDE_OPPONENT] & CUSTOM_MGBA_BATTLE_HAZARD_STEALTH_ROCK), CUSTOM_MGBA_BATTLE_HAZARD_STEALTH_ROCK);
+    EXPECT_EQ(pkt.sideSpikes[B_SIDE_OPPONENT], 2u);
+
+    // Command phase on Doubles Player Right (B_BATTLER_2) reports actingAbility and slot 0 action-done cue.
+    gDoingBattleAnim = FALSE;
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_2, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ(pkt.actingSlot, 1u);
+    EXPECT_EQ(pkt.actingAbility, ABILITY_INTIMIDATE);
+    EXPECT_EQ(pkt.canCancelPartner, 1u);
+    EXPECT_EQ(pkt.slotActionDoneMask, (u8)(1u << 0));
+
+    // Closing battle screen clears logical healthbox mask cleanly.
+    CustomBattleUi_OnCloseBattleScreen();
+    EXPECT_EQ(CustomBattleUi_GetLogicalHealthboxMask(), 0u);
 
     EndBattleUiFixture();
 }
