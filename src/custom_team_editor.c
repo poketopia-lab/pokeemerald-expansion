@@ -549,10 +549,12 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
         return FALSE;
     }
 
-    // Vertical navigation across the 6 team slots.
+    // Vertical navigation across the 6 team slots (stale toasts clear unless a swap prompt is active).
     if (newKeys & DPAD_UP)
     {
         sEditorState.teamCursor = (sEditorState.teamCursor == 0) ? 5 : (u8)(sEditorState.teamCursor - 1);
+        if (sEditorState.swapSourceSlot == CUSTOM_TEAM_EDITOR_SWAP_NONE)
+            SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -560,6 +562,8 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
     if (newKeys & DPAD_DOWN)
     {
         sEditorState.teamCursor = (sEditorState.teamCursor >= 5) ? 0 : (u8)(sEditorState.teamCursor + 1);
+        if (sEditorState.swapSourceSlot == CUSTOM_TEAM_EDITOR_SWAP_NONE)
+            SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -746,6 +750,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     {
         row = (row == 0) ? 4 : (u8)(row - 1);
         sEditorState.boxCursor = (u8)(row * 6u + col);
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -754,6 +759,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     {
         row = (row >= 4) ? 0 : (u8)(row + 1);
         sEditorState.boxCursor = (u8)(row * 6u + col);
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -769,6 +775,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
         {
             sEditorState.boxCursor = (u8)(row * 6u + (col - 1u));
         }
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -777,6 +784,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     {
         col = (col >= 5) ? 0 : (u8)(col + 1);
         sEditorState.boxCursor = (u8)(row * 6u + col);
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -800,6 +808,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     if (newKeys & L_BUTTON)
     {
         sEditorState.boxId = (sEditorState.boxId == 0) ? (TOTAL_BOXES_COUNT - 1) : (u8)(sEditorState.boxId - 1);
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;
@@ -807,6 +816,7 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     if (newKeys & R_BUTTON)
     {
         sEditorState.boxId = (u8)((sEditorState.boxId + 1) % TOTAL_BOXES_COUNT);
+        SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
         CustomTeamEditor_Publish();
         return TRUE;

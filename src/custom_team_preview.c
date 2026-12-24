@@ -17,6 +17,7 @@
 #include "overworld.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "random.h"
 #include "script.h"
 #include "sound.h"
 #include "task.h"
@@ -803,7 +804,8 @@ static void CreateSpecMon(struct Pokemon *outMon, const struct DemoMonSpec *spec
     u8 tera = (u8)spec->teraType;
     u8 abNum = spec->abilityNum;
 
-    CreateMon(outMon, spec->species, spec->boxLevel, 31, OTID_STRUCT_PLAYER_ID);
+    // Seed with fixed 31 IVs so the demo matches the default IV 31 LOCK mode shown in HPT3.
+    CreateMonWithIVs(outMon, spec->species, spec->boxLevel, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
     SetMonData(outMon, MON_DATA_ABILITY_NUM, &abNum);
     SetMonData(outMon, MON_DATA_HELD_ITEM, &spec->item);
     SetMonData(outMon, MON_DATA_TERA_TYPE, &tera);

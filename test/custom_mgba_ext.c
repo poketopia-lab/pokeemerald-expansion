@@ -1,4 +1,7 @@
 #include "global.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/mgba_ext.h"
 #include "test/test.h"
@@ -51,6 +54,14 @@ TEST("Custom mGBA ext publishes valid HPT1 v4 Team Preview packet and hides clea
     EXPECT_EQ(pkt->opponentParty[1].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);    // Urshifu Rapid
     EXPECT_EQ(pkt->opponentParty[2].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);    // Urshifu Single
     EXPECT_EQ(pkt->opponentParty[4].typeDisplayPolicy, TYPE_DISPLAY_BASE_ONLY); // Silvally Fairy
+
+    // Demo opponents are redacted exactly like live opponents.
+    EXPECT_EQ(pkt->opponentParty[0].species, SPECIES_ARCEUS_NORMAL);
+    EXPECT_EQ(pkt->opponentParty[0].type1, TYPE_MYSTERY);
+    EXPECT_EQ(pkt->opponentParty[0].item, ITEM_NONE);
+    EXPECT_EQ(pkt->opponentParty[4].species, SPECIES_SILVALLY_NORMAL);
+    EXPECT_EQ(pkt->opponentParty[4].type1, TYPE_NORMAL);
+    EXPECT_EQ(pkt->opponentParty[1].moves[0], MOVE_NONE);
 
     CustomMgbaExt_HideOverlay();
     EXPECT_EQ(pkt->screenId, CUSTOM_MGBA_CMD_HIDE);

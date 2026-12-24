@@ -226,4 +226,32 @@ TEST("CustomTeamEditor maps sparse-slot Species and Item Clause violations and t
     EXPECT_EQ(CustomBattleTeams_GetLastViewedTeam(), 1);
 }
 
+TEST("CustomTeamEditor clears stale status toasts when the Box cursor moves")
+{
+    struct CustomMgbaTeamEditorPacket pkt;
+
+    ResetTeamEditorTestState();
+    CustomTeamEditor_Init(0);
+
+    // Register Box 0 slot 0, then retry the same Box slot to raise the duplicate toast.
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_EDITOR_PANE_BOX);
+    EXPECT_NE(pkt.statusUtf8[0], 0);
+
+    // Moving inside the Box grid clears the toast.
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.statusUtf8[0], 0);
+
+    // Switching boxes with R also leaves no stale toast.
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE);
+    CustomTeamEditor_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.statusUtf8[0], 0);
+}
+
 #endif // CUSTOM_MGBA_EXT

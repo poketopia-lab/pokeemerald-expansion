@@ -80,10 +80,24 @@ struct CustomMgbaPreviewMon
     u8 teraType;
     u8 type1;
     u8 type2;
-    u8 typeDisplayPolicy; /* enum TypeDisplayPolicy */
+    u8 typeDisplayPolicy; /* bits 0-1: enum TypeDisplayPolicy; bits 2-4 / 5-7: nature up / down stat (see below) */
     u8 selectionOrder;    /* 0 = unselected, 1..4 = selected slot */
     u16 stats[6];         /* HP, Atk, Def, SpA, SpD, Spe */
 };
+
+/*
+ * CustomMgbaPreviewMon.typeDisplayPolicy packs the disclosure policy with the
+ * player's effective (mint-aware) nature so the 32 B ABI stays unchanged.
+ * Nature fields use UI stat order: 0 = neutral, 1 = Atk, 2 = Def, 3 = SpA,
+ * 4 = SpD, 5 = Spe. Opponent entries always carry 0 in both nature fields.
+ */
+#define CUSTOM_MGBA_PREVIEW_POLICY_MASK        0x03u
+#define CUSTOM_MGBA_PREVIEW_NATURE_UP_SHIFT    2
+#define CUSTOM_MGBA_PREVIEW_NATURE_DOWN_SHIFT  5
+#define CUSTOM_MGBA_PREVIEW_NATURE_FIELD_MASK  0x07u
+#define CUSTOM_MGBA_PREVIEW_POLICY(packed)     ((u8)((packed) & CUSTOM_MGBA_PREVIEW_POLICY_MASK))
+#define CUSTOM_MGBA_PREVIEW_NATURE_UP(packed)  ((u8)(((packed) >> CUSTOM_MGBA_PREVIEW_NATURE_UP_SHIFT) & CUSTOM_MGBA_PREVIEW_NATURE_FIELD_MASK))
+#define CUSTOM_MGBA_PREVIEW_NATURE_DOWN(packed) ((u8)(((packed) >> CUSTOM_MGBA_PREVIEW_NATURE_DOWN_SHIFT) & CUSTOM_MGBA_PREVIEW_NATURE_FIELD_MASK))
 
 struct CustomMgbaExtPacket
 {
@@ -909,6 +923,20 @@ u16 CustomMgbaExt_ReadVirtualKeys(void);
  * without mutating the source Pokemon.
  */
 void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder);
+
+/*
+ * Strips hidden opponent information from an HPT1 preview entry in place.
+ *
+ * Params:
+ *   mon - Preview entry whose typeDisplayPolicy bits 0-1 are already set.
+ *
+ * Side effects:
+ *   Clears item, ability, moves, Tera type, stats, selection order, and nature
+ *   bits. TYPE_DISPLAY_HIDDEN collapses species to its base form and types to
+ *   TYPE_MYSTERY; TYPE_DISPLAY_BASE_ONLY collapses species and types to the base
+ *   form. NULL or empty entries are left untouched.
+ */
+void CustomMgbaExt_RedactOpponentPreviewMon(struct CustomMgbaPreviewMon *mon);
 
 /*
  * Populates the v4 horizontal Team Preview HPT1 packet from real player/opponent

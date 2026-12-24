@@ -140,6 +140,31 @@ bool32 CustomBattleUi_ConsumePreConfirmedSurrender(enum BattlerId battler);
 bool32 CustomBattleUi_CanUseBagInCurrentBattle(void);
 
 /*
+ * Reports whether the active battle allows running or forfeiting (wild battle,
+ * Battle Frontier, Trainer Hill, Colosseum, or forfeitable normal trainer battle).
+ * Used identically for HPT8's CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT bit and to
+ * gate top-left virtual Surrender input so non-forfeitable battles never open the modal.
+ *
+ * Returns:
+ *   TRUE when running or forfeiting is permitted in the active battle; FALSE otherwise.
+ */
+bool32 CustomBattleUi_CanForfeitInCurrentBattle(void);
+
+/*
+ * Cancels any in-progress surrender hold charge or open confirmation dialog and
+ * latches the current virtual key bitmask so resuming HPT8 after HPT5, fades, or
+ * animations never carries over stale holdFrames or fires a false rising edge.
+ *
+ * Params:
+ *   rawVkeys - Current live virtual key bitmask (CUSTOM_MGBA_VKEY_*).
+ * Side effects:
+ *   Clears surrenderDialogOpen, surrenderCursor, and holdFrames; sets
+ *   holdRequireRelease when CUSTOM_MGBA_VKEY_SURRENDER is currently held and
+ *   updates prevVkeys to rawVkeys.
+ */
+void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys);
+
+/*
  * Pure deterministic step function for the top-left Surrender virtual key and
  * confirmation dialog state machine (Modes 0/1/2, hold counter, cursor 0/1/2, SE).
  *

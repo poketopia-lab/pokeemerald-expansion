@@ -474,12 +474,20 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_Z_MOVE), FALSE);
 
     /* Verify GetTrainerStructFromId() & GetAiFlags() hook activation */
-    tr = GetTrainerStructFromId(TRAINER_STEVEN);
-    EXPECT_EQ(tr, CustomColosseum_GetActiveTrainerStruct());
-    EXPECT_EQ((u32)tr->battleType, TRAINER_BATTLE_TYPE_DOUBLES);
-    EXPECT_EQ(tr->items[0], ITEM_NONE);
-    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
-    EXPECT_EQ(GetAiFlags(TRAINER_STEVEN, B_BATTLER_1), CustomColosseum_GetActiveAiFlags());
+    {
+        u16 savedOpponentA = TRAINER_BATTLE_PARAM.opponentA;
+        u32 savedBattleTypeFlags = gBattleTypeFlags;
+
+        tr = GetTrainerStructFromId(TRAINER_STEVEN);
+        EXPECT_EQ(tr, CustomColosseum_GetActiveTrainerStruct());
+        EXPECT_EQ((u32)tr->battleType, TRAINER_BATTLE_TYPE_DOUBLES);
+        EXPECT_EQ(tr->items[0], ITEM_NONE);
+        TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
+        gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+        EXPECT_EQ(GetAiFlags(TRAINER_STEVEN, B_BATTLER_1), CustomColosseum_GetActiveAiFlags());
+        TRAINER_BATTLE_PARAM.opponentA = savedOpponentA;
+        gBattleTypeFlags = savedBattleTypeFlags;
+    }
     /* Early-game 0-badge Lv50 Rental/Battle Team Pokemon must always obey inside Colosseum */
     FlagClear(FLAG_BADGE01_GET);
     FlagClear(FLAG_BADGE08_GET);

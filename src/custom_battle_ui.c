@@ -682,6 +682,28 @@ bool32 CustomBattleUi_CanUseBagInCurrentBattle(void)
     return CustomBattleUi_IsBattleBagEnabled();
 }
 
+bool32 CustomBattleUi_CanForfeitInCurrentBattle(void)
+{
+    if (!IsTrainerBattle())
+        return TRUE;
+    if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL))
+        return TRUE;
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+        return TRUE;
+#endif
+    return CanPlayerForfeitNormalTrainerBattle();
+}
+
+void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys)
+{
+    sBattleUi.surrenderDialogOpen = FALSE;
+    sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+    sBattleUi.holdFrames = 0;
+    sBattleUi.holdRequireRelease = ((rawVkeys & CUSTOM_MGBA_VKEY_SURRENDER) != 0);
+    sBattleUi.prevVkeys = rawVkeys;
+}
+
 bool32 CustomBattleUi_StepSurrenderInput(u16 newKeys, u16 vkeys, bool32 *outConfirmedSurrender, u16 *outSeId)
 {
     enum CustomSurrenderMode mode = CustomBattleUi_GetSurrenderMode();
@@ -692,6 +714,13 @@ bool32 CustomBattleUi_StepSurrenderInput(u16 newKeys, u16 vkeys, bool32 *outConf
         *outConfirmedSurrender = FALSE;
     if (outSeId != NULL)
         *outSeId = 0;
+
+    // Non-forfeitable battles must never open the surrender dialog or charge the hold gauge.
+    if (!CustomBattleUi_CanForfeitInCurrentBattle())
+    {
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(vkeys);
+        return FALSE;
+    }
 
     // Always latch virtual keys so rising-edge detection never double-fires.
     sBattleUi.prevVkeys = vkeys;
@@ -1000,15 +1029,8 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
     outPkt->surrenderCursor = sBattleUi.surrenderCursor;
     outPkt->surrenderHoldPct = CustomBattleUi_GetSurrenderHoldPercent();
 
-    if (isWild
-     || HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
-#if CUSTOM_COLOSSEUM
-     || CustomColosseum_IsBattleActive()
-#endif
-     || CanPlayerForfeitNormalTrainerBattle())
-    {
+    if (CustomBattleUi_CanForfeitInCurrentBattle())
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT;
-    }
 #if CUSTOM_COLOSSEUM
     if (CustomColosseum_IsBattleActive())
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM;
@@ -1203,7 +1225,11 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
     if (gBattleStruct == NULL || IsUnsupportedBattleType())
         return FALSE;
     if (CustomBattleHud_IsOpen())
+    {
+        // Prevent stale holdFrames or rising-edge misfires while HPT5 owns input.
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
         return FALSE;
+    }
 
     // Complete deferred surrender requested from Move or Target Select immediately.
     if (battler < MAX_BATTLERS_COUNT && (sBattleUi.pendingSurrenderMask & (1u << battler)))
@@ -1232,7 +1258,11 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
 
     // Handle top-left virtual Surrender button and modal confirmation dialog first.
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
-    if (!gPaletteFade.active && !gBattleStruct->ackBallUseBtn)
+    if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->ackBallUseBtn)
+    {
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(rawVkeys);
+    }
+    else
     {
         bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
         if (seId != 0)
@@ -1278,7 +1308,11 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
     if (gBattleStruct == NULL || IsUnsupportedBattleType())
         return FALSE;
     if (CustomBattleHud_IsOpen())
+    {
+        // Prevent stale holdFrames or rising-edge misfires while HPT5 owns input.
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
         return FALSE;
+    }
 
     // Record live Move / Target phase for BattleMainCB2() HPT8 synchronization.
     sBattleUi.framePhase = (u8)phase;
@@ -1286,7 +1320,11 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
 
     // Handle top-left virtual Surrender button and modal confirmation dialog.
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
-    if (!gPaletteFade.active && !gBattleStruct->descriptionSubmenu)
+    if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->descriptionSubmenu)
+    {
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(rawVkeys);
+    }
+    else
     {
         bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
         if (seId != 0)
@@ -1333,6 +1371,8 @@ void CustomBattleUi_SyncOverlay(void)
 
     if (!shouldShow)
     {
+        // Reset hold progress and latch virtual keys whenever HPT8 yields to HPT5, fades, or anims.
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
         PublishInactivePacketIfNeeded();
         return;
     }
