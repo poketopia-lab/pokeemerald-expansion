@@ -90,17 +90,32 @@ TEST("CustomTeamPreview serializes real Pokemon into HPT1 v1 packet with disclos
     EXPECT_EQ(pkt->playerParty[0].moves[1], MOVE_PROTECT);
     EXPECT_EQ(pkt->playerParty[0].level, 50);
     EXPECT_EQ(pkt->playerParty[0].teraType, TYPE_FIRE);
-    EXPECT_EQ(pkt->playerParty[0].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->playerParty[0].typeDisplayPolicy), TYPE_DISPLAY_PUBLIC);
     EXPECT_EQ(pkt->playerParty[0].selectionOrder, 1);
     EXPECT_GT(pkt->playerParty[0].stats[0], 0);
     EXPECT_EQ(pkt->playerParty[1].species, SPECIES_NONE);
 
-    EXPECT_EQ(pkt->opponentParty[0].species, SPECIES_ARCEUS_FAIRY);
+    // Hidden / base-only opponents collapse to their base form so Plate / Memory identity never reaches the host.
+    EXPECT_EQ(pkt->opponentParty[0].species, SPECIES_ARCEUS_NORMAL);
     EXPECT_EQ(pkt->opponentParty[0].typeDisplayPolicy, TYPE_DISPLAY_HIDDEN);
-    EXPECT_EQ(pkt->opponentParty[1].species, SPECIES_SILVALLY_FAIRY);
+    EXPECT_EQ(pkt->opponentParty[0].type1, TYPE_MYSTERY);
+    EXPECT_EQ(pkt->opponentParty[0].type2, TYPE_MYSTERY);
+    EXPECT_EQ(pkt->opponentParty[1].species, SPECIES_SILVALLY_NORMAL);
     EXPECT_EQ(pkt->opponentParty[1].typeDisplayPolicy, TYPE_DISPLAY_BASE_ONLY);
+    EXPECT_EQ(pkt->opponentParty[1].type1, TYPE_NORMAL);
     EXPECT_EQ(pkt->opponentParty[2].species, SPECIES_URSHIFU_RAPID_STRIKE);
     EXPECT_EQ(pkt->opponentParty[2].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(pkt->opponentParty[2].type1, TYPE_FIGHTING);
+    EXPECT_EQ(pkt->opponentParty[2].type2, TYPE_WATER);
+
+    // Every opponent secret (item, ability, moves, Tera, stats) is stripped at the source.
+    EXPECT_EQ(pkt->opponentParty[0].item, ITEM_NONE);
+    EXPECT_EQ(pkt->opponentParty[2].item, ITEM_NONE);
+    EXPECT_EQ(pkt->opponentParty[2].ability, 0);
+    EXPECT_EQ(pkt->opponentParty[2].moves[0], MOVE_NONE);
+    EXPECT_EQ(pkt->opponentParty[2].teraType, TYPE_NONE);
+    EXPECT_EQ(pkt->opponentParty[2].stats[0], 0);
+    EXPECT_EQ(pkt->opponentParty[2].stats[5], 0);
     EXPECT_EQ(pkt->opponentParty[3].species, SPECIES_NONE);
 
     CustomMgbaExt_HideOverlay();
@@ -470,4 +485,38 @@ TEST("CustomTeamPreview facility session restores original party verbatim after 
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_KORAIDON);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_SPECIES), SPECIES_AMOONGUSS);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_HP), origSlot3MaxHp);
+}
+
+TEST("CustomTeamPreview packs effective nature bits for player entries only")
+{
+    struct Pokemon player[1];
+    struct Pokemon opp[1];
+    u8 order[1] = { 0 };
+    u8 nature = NATURE_ADAMANT;
+    u8 neutral = NATURE_HARDY;
+    const struct CustomMgbaExtPacket *pkt;
+
+    CreateAliveMon(&player[0], SPECIES_RILLABOOM, 50);
+    SetMonData(&player[0], MON_DATA_HIDDEN_NATURE, &nature);
+    CalculateMonStats(&player[0]);
+    CreateOpponentMon(&opp[0], SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_BAND);
+    SetMonData(&opp[0], MON_DATA_HIDDEN_NATURE, &nature);
+
+    CustomMgbaExt_PublishTeamPreviewFromParties(player, 1, opp, 1, order, 0, 0, CUSTOM_MGBA_TAB_STATS, 4, NULL);
+    pkt = CustomMgbaExt_GetLastPacket();
+
+    // Adamant (mint-aware hidden nature): +Atk (UI 1) / -SpA (UI 3), policy bits untouched.
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->playerParty[0].typeDisplayPolicy), TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_NATURE_UP(pkt->playerParty[0].typeDisplayPolicy), 1);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_NATURE_DOWN(pkt->playerParty[0].typeDisplayPolicy), 3);
+
+    // Opponent entries never expose nature, even with the same nature set.
+    EXPECT_EQ(pkt->opponentParty[0].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+
+    // Neutral natures encode as zero in both fields.
+    SetMonData(&player[0], MON_DATA_HIDDEN_NATURE, &neutral);
+    CustomMgbaExt_PublishTeamPreviewFromParties(player, 1, opp, 1, order, 0, 0, CUSTOM_MGBA_TAB_STATS, 4, NULL);
+    EXPECT_EQ(pkt->playerParty[0].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+
+    CustomMgbaExt_HideOverlay();
 }

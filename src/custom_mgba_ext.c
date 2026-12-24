@@ -48,6 +48,87 @@ static bool32 IsSilvallySpecies(enum Species species)
     return FALSE;
 }
 
+/*
+ * Maps a ROM stat index (STAT_ATK..STAT_SPDEF) to the HPT1 UI stat order
+ * (1 = Atk, 2 = Def, 3 = SpA, 4 = SpD, 5 = Spe).
+ *
+ * Params:
+ *   stat - ROM stat enum value.
+ *
+ * Returns:
+ *   UI stat index 1..5, or 0 for HP / unknown values.
+ */
+static u8 RomStatToUiStat(enum Stat stat)
+{
+    switch (stat)
+    {
+    case STAT_ATK:   return 1;
+    case STAT_DEF:   return 2;
+    case STAT_SPATK: return 3;
+    case STAT_SPDEF: return 4;
+    case STAT_SPEED: return 5;
+    default:         return 0;
+    }
+}
+
+/*
+ * Encodes nature up/down stats into CustomMgbaPreviewMon.typeDisplayPolicy bits 2..7.
+ *
+ * Params:
+ *   nature - Effective nature (already mint-resolved by the caller).
+ *
+ * Returns:
+ *   Bitfield to OR into typeDisplayPolicy; 0 for neutral or out-of-range natures.
+ */
+static u8 PackNatureBits(u32 nature)
+{
+    u8 up, down;
+
+    // Treat out-of-range values and neutral natures as "no modifier".
+    if (nature >= NUM_NATURES || gNaturesInfo[nature].statUp == gNaturesInfo[nature].statDown)
+        return 0;
+
+    up = RomStatToUiStat(gNaturesInfo[nature].statUp);
+    down = RomStatToUiStat(gNaturesInfo[nature].statDown);
+
+    // Pack both 3-bit fields above the 2-bit disclosure policy.
+    return (u8)((up << CUSTOM_MGBA_PREVIEW_NATURE_UP_SHIFT) | (down << CUSTOM_MGBA_PREVIEW_NATURE_DOWN_SHIFT));
+}
+
+void CustomMgbaExt_RedactOpponentPreviewMon(struct CustomMgbaPreviewMon *mon)
+{
+    u8 policy;
+
+    if (mon == NULL || mon->species == SPECIES_NONE)
+        return;
+
+    // Keep only the policy bits; opponents never carry nature data.
+    policy = CUSTOM_MGBA_PREVIEW_POLICY(mon->typeDisplayPolicy);
+    mon->typeDisplayPolicy = policy;
+
+    // Held item, ability, moves, Tera type, and stats stay secret until battle starts.
+    mon->item = ITEM_NONE;
+    mon->ability = ABILITY_NONE;
+    memset(mon->moves, 0, sizeof(mon->moves));
+    mon->teraType = TYPE_NONE;
+    memset(mon->stats, 0, sizeof(mon->stats));
+    mon->selectionOrder = 0;
+
+    // Collapse form-specific species and types so the renderer cannot leak Plate / Memory identity.
+    if (policy == TYPE_DISPLAY_HIDDEN)
+    {
+        mon->species = (u16)GetBaseSpecies(mon->species);
+        mon->type1 = TYPE_MYSTERY;
+        mon->type2 = TYPE_MYSTERY;
+    }
+    else if (policy == TYPE_DISPLAY_BASE_ONLY)
+    {
+        mon->species = (u16)GetBaseSpecies(mon->species);
+        mon->type1 = gSpeciesInfo[mon->species].types[0];
+        mon->type2 = gSpeciesInfo[mon->species].types[1];
+    }
+}
+
 static void CopyUtf8Bounded(u8 *dst, const u8 *src, u32 maxBytes)
 {
     u32 i;
@@ -120,6 +201,16 @@ void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon
     outMon->stats[3] = (u16)GetMonData(&copy, MON_DATA_SPATK);
     outMon->stats[4] = (u16)GetMonData(&copy, MON_DATA_SPDEF);
     outMon->stats[5] = (u16)GetMonData(&copy, MON_DATA_SPEED);
+
+    // Opponent entries: strip every hidden field at the source, then apply the type policy.
+    if (isOpponent)
+    {
+        CustomMgbaExt_RedactOpponentPreviewMon(outMon);
+        return;
+    }
+
+    // Player entries: pack the effective (mint-aware) nature into the spare policy bits.
+    outMon->typeDisplayPolicy |= PackNatureBits(GetMonData(&copy, MON_DATA_HIDDEN_NATURE));
 }
 
 void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, const u8 *playerSelectionOrder, u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab, u8 pickCount, const u8 *titleUtf8)
@@ -371,6 +462,7 @@ void CustomMgbaExt_PublishTeamPreviewDemo(u8 focusSide, u8 focusSlot, enum Custo
         sCustomMgbaExtPacket.opponentParty[i] = sDemoOpponent[i];
         sCustomMgbaExtPacket.opponentParty[i].typeDisplayPolicy =
             (u8)CustomMgbaExt_GetTypeDisplayPolicy(sDemoOpponent[i].species);
+        CustomMgbaExt_RedactOpponentPreviewMon(&sCustomMgbaExtPacket.opponentParty[i]);
     }
 
     // Ring unused I/O doorbell register to notify host.

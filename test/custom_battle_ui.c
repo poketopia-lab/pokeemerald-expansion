@@ -386,4 +386,123 @@ TEST("CustomBattleUi: Stock mGBA (Probe() == FALSE) bypasses all battle hooks cl
     EndBattleUiFixture();
 }
 
+TEST("CustomBattleUi: Non-forfeitable battle (!CAN_FORFEIT) blocks DIALOG, HOLD, and HOLD+DIALOG")
+{
+    struct CustomMgbaBattleUiPacket pkt;
+    bool32 confirmed = FALSE;
+    u16 seId = 0;
+    u32 f;
+
+    BeginBattleUiFixture(FALSE, FALSE);
+    // Secret Base trainer battle matches BATTLE_TYPE_RECORDED_INVALID -> CanPlayerForfeitNormalTrainerBattle() == FALSE.
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_SECRET_BASE;
+    EXPECT_EQ(CustomBattleUi_CanForfeitInCurrentBattle(), FALSE);
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ((pkt.uiFlags & CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT), 0u);
+
+    // Mode 0 (DIALOG): rising edge does not open dialog or play SE.
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_DIALOG);
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT(!CustomBattleUi_IsSurrenderDialogOpen());
+    EXPECT(!confirmed);
+    EXPECT_EQ(seId, 0u);
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, 0, &confirmed, &seId));
+
+    // Mode 1 (HOLD): full hold never charges gauge or confirms surrender.
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_HOLD);
+    for (f = 0; f < CUSTOM_SURRENDER_HOLD_FRAMES + 4u; f++)
+    {
+        EXPECT(!CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+        EXPECT(!confirmed);
+        EXPECT_EQ(seId, 0u);
+        EXPECT_EQ(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+    }
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, 0, &confirmed, &seId));
+
+    // Mode 2 (HOLD + DIALOG): full hold never charges gauge or opens dialog.
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+    for (f = 0; f < CUSTOM_SURRENDER_HOLD_FRAMES + 4u; f++)
+    {
+        EXPECT(!CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+        EXPECT(!confirmed);
+        EXPECT(!CustomBattleUi_IsSurrenderDialogOpen());
+        EXPECT_EQ(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+    }
+
+    EndBattleUiFixture();
+}
+
+TEST("CustomBattleUi: HPT5 / hide interruption resets HOLD gauge and blocks DIALOG rising-edge misfire")
+{
+    bool32 confirmed = FALSE;
+    u16 seId = 0;
+    u32 f;
+
+    BeginBattleUiFixture(FALSE, TRUE); /* Wild battle: CAN_FORFEIT == TRUE */
+
+    // Mode 1 (HOLD): partial charge interrupted by HPT5/hide while still held must reset to 0 and require release.
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_HOLD);
+    for (f = 0; f < 20u; f++)
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT_GT(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+
+    // Simulate HPT5 opening / !shouldShow while key remains held.
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CUSTOM_MGBA_VKEY_SURRENDER);
+    EXPECT_EQ(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+
+    // Continuing to hold without releasing must NEVER trigger or accumulate.
+    for (f = 0; f < CUSTOM_SURRENDER_HOLD_FRAMES + 4u; f++)
+    {
+        EXPECT(!CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+        EXPECT(!confirmed);
+        EXPECT_EQ(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+    }
+
+    // Release unlocks fresh press, which must recount from 0 (20 frames alone must NOT complete!).
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, 0, &confirmed, &seId));
+    for (f = 0; f < 20u; f++)
+    {
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+        EXPECT(!confirmed);
+    }
+    EXPECT_LT(CustomBattleUi_GetSurrenderHoldPercent(), 100u);
+    for (f = 20u; f < CUSTOM_SURRENDER_HOLD_FRAMES; f++)
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT(confirmed);
+
+    // Mode 2 (HOLD + DIALOG): partial charge + interruption while released also restarts from 0.
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, 0, &confirmed, &seId));
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+    for (f = 0; f < 20u; f++)
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(0);
+    EXPECT_EQ(CustomBattleUi_GetSurrenderHoldPercent(), 0u);
+    for (f = 0; f < 20u; f++)
+    {
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+        EXPECT(!CustomBattleUi_IsSurrenderDialogOpen());
+    }
+    for (f = 20u; f < CUSTOM_SURRENDER_HOLD_FRAMES; f++)
+        EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT(CustomBattleUi_IsSurrenderDialogOpen());
+    EXPECT_EQ(CustomBattleUi_GetSurrenderCursor(), CUSTOM_SURRENDER_CURSOR_NONE);
+
+    // Mode 0 (DIALOG): holding VKEY_SURRENDER through HPT5 close must NOT fire a false rising edge.
+    CustomBattleUi_SetSurrenderMode(CUSTOM_SURRENDER_MODE_DIALOG);
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CUSTOM_MGBA_VKEY_SURRENDER);
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT(!CustomBattleUi_IsSurrenderDialogOpen());
+    EXPECT_EQ(seId, 0u);
+
+    // Releasing then pressing fresh opens the dialog cleanly at cursor 0.
+    EXPECT(!CustomBattleUi_StepSurrenderInput(0, 0, &confirmed, &seId));
+    EXPECT(CustomBattleUi_StepSurrenderInput(0, CUSTOM_MGBA_VKEY_SURRENDER, &confirmed, &seId));
+    EXPECT(CustomBattleUi_IsSurrenderDialogOpen());
+    EXPECT_EQ(CustomBattleUi_GetSurrenderCursor(), CUSTOM_SURRENDER_CURSOR_NONE);
+    EXPECT_EQ(seId, SE_SELECT);
+
+    EndBattleUiFixture();
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
