@@ -43,6 +43,8 @@ enum CustomOptionId
     CUSTOM_OPT_IV_FIXED,
     CUSTOM_OPT_LEVEL_FIXED,
     CUSTOM_OPT_COLOSSEUM_SANDBOX,
+    CUSTOM_OPT_BATTLE_BAG,
+    CUSTOM_OPT_SURRENDER_MODE,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -68,6 +70,8 @@ struct CustomOptionDraft
     bool8 ivFixed;              /* TRUE = IV 31 lock ON (bit 9 clear), FALSE = 0..31 unlocked */
     bool8 levelFixed;           /* TRUE = Lv50 lock ON (bit 10 clear), FALSE = 1..100 unlocked */
     bool8 colosseumSandbox;     /* TRUE = Colosseum all cups/ranks/rentals unlocked (bit 11 set) */
+    bool8 battleBagEnabled;     /* FALSE = Battle Mode (Bag OFF default, bit 12 clear), TRUE = Normal Mode */
+    u8 surrenderMode;           /* enum CustomSurrenderMode (0=DIALOG, 1=HOLD, 2=HOLD+DIALOG, bits 13..14) */
 };
 
 /*

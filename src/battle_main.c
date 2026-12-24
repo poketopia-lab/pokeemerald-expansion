@@ -61,6 +61,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
@@ -1753,6 +1756,9 @@ void BattleMainCB2(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_SyncLiveOverlay();
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_SyncOverlay();
+#endif
 
     if (JOY_HELD(B_BUTTON) && HasAnyBattleFlags(BATTLE_TYPE_RECORDED) && RecordedBattle_CanStopPlayback())
     {
@@ -1768,6 +1774,9 @@ static void FreeRestoreBattleData(void)
 {
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_Reset();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_Reset();
 #endif
     gMain.callback1 = gPreBattleCallback1;
     gScanlineEffect.state = 3;
@@ -4076,6 +4085,13 @@ static void HandleTurnActionSelectionState(void)
                         )
                     && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
+                    {
+                        gBattleCommunication[battler]++;
+                        return;
+                    }
+#endif
                     gSelectionBattleScripts[battler] = BattleScript_AskIfWantsToForfeitMatch;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;
@@ -4084,6 +4100,13 @@ static void HandleTurnActionSelectionState(void)
                 }
                 else if (CanPlayerForfeitNormalTrainerBattle() && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
+                    {
+                        gBattleCommunication[battler]++;
+                        return;
+                    }
+#endif
                     gSelectionBattleScripts[battler] = BattleScript_QuestionForfeitBattle;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;

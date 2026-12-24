@@ -74,4 +74,12 @@
 #define CUSTOM_COLOSSEUM TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Battle Command UI & top-left Surrender confirmation
+ * dialog (HPT8) on Poketopia-extended mGBA with full vanilla 240x160 fallback.
+ */
+#ifndef CUSTOM_BATTLE_HD_UI
+#define CUSTOM_BATTLE_HD_UI TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

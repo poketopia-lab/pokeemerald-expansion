@@ -58,6 +58,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 static void PlayerHandleLoadMonSprite(enum BattlerId battler);
 static void PlayerHandleDrawTrainerPic(enum BattlerId battler);
@@ -252,6 +255,10 @@ static void HandleInputChooseAction(enum BattlerId battler)
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_TryHandleActionInput(battler))
         return;
 #endif
 
@@ -482,6 +489,10 @@ void HandleInputChooseTarget(enum BattlerId battler)
     if (CustomBattleHud_TryHandleBattleInput(battler))
         return;
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_TryHandleMoveOrTargetInput(battler, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE))
+        return;
+#endif
 
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
@@ -642,6 +653,14 @@ static void HideAllTargets(void)
 
 void HandleInputShowEntireFieldTargets(enum BattlerId battler)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_TryHandleMoveOrTargetInput(battler, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_ALL_FIELD))
+        return;
+#endif
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
     else
@@ -670,6 +689,14 @@ void HandleInputShowEntireFieldTargets(enum BattlerId battler)
 
 void HandleInputShowTargets(enum BattlerId battler)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_TryHandleMoveOrTargetInput(battler, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_MULTI))
+        return;
+#endif
     if (JOY_HELD(DPAD_ANY) && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A)
         gPlayerDpadHoldFrames++;
     else
@@ -734,6 +761,10 @@ void HandleInputChooseMove(enum BattlerId battler)
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
+        return;
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_TryHandleMoveOrTargetInput(battler, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE))
         return;
 #endif
 

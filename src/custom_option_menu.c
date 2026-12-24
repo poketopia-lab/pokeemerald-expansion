@@ -16,6 +16,7 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "gba/m4a_internal.h"
+#include "custom/battle_ui.h"
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
@@ -251,6 +252,13 @@ static const u8 *const sEvModeChoices[2] =
     [CUSTOM_EV_MODE_VANILLA]   = COMPOUND_STRING("VANILLA"),
 };
 
+static const u8 *const sSurrenderModeChoices[CUSTOM_SURRENDER_MODE_COUNT] =
+{
+    [CUSTOM_SURRENDER_MODE_DIALOG]      = COMPOUND_STRING("DIALOG"),
+    [CUSTOM_SURRENDER_MODE_HOLD]        = COMPOUND_STRING("HOLD"),
+    [CUSTOM_SURRENDER_MODE_HOLD_DIALOG] = COMPOUND_STRING("HOLD+DLG"),
+};
+
 static const u8 *const sCategoryTabNames[CUSTOM_OPTION_CAT_COUNT] =
 {
     [CUSTOM_OPTION_CAT_ALL]    = sText_TabAll,
@@ -363,6 +371,20 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .label = COMPOUND_STRING("SANDBOX UNLOCK"),
         .description = COMPOUND_STRING("Unlock all Colosseum cups, ranks & rentals."),
         .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BATTLE_BAG,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BATTLE BAG"),
+        .description = COMPOUND_STRING("OFF: Battle Mode (2-slot); ON: Normal Mode."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_SURRENDER_MODE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("SURRENDER"),
+        .description = COMPOUND_STRING("Top-left button: Dialog, Hold, or Hold+Dlg."),
+        .choiceCount = CUSTOM_SURRENDER_MODE_COUNT,
     },
     {
         .id = CUSTOM_OPT_CLOSE,
@@ -555,6 +577,8 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->ivFixed = CustomStateEditor_IsIvFixedMode() ? TRUE : FALSE;
     draft->levelFixed = CustomStateEditor_IsLevelFixedMode() ? TRUE : FALSE;
     draft->colosseumSandbox = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK) ? TRUE : FALSE;
+    draft->battleBagEnabled = CustomBattleUi_IsBattleBagEnabled() ? TRUE : FALSE;
+    draft->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -611,6 +635,8 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     else
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    CustomBattleUi_SetBattleBagEnabled(draft->battleBagEnabled != FALSE);
+    CustomBattleUi_SetSurrenderMode((enum CustomSurrenderMode)draft->surrenderMode);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -648,6 +674,12 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->levelFixed ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
         return draft->colosseumSandbox ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BATTLE_BAG:
+        return draft->battleBagEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_SURRENDER_MODE:
+        return (draft->surrenderMode < CUSTOM_SURRENDER_MODE_COUNT)
+            ? draft->surrenderMode
+            : (u8)CUSTOM_SURRENDER_MODE_DIALOG;
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -702,6 +734,14 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
         draft->colosseumSandbox = (choice == 0);
+        break;
+    case CUSTOM_OPT_BATTLE_BAG:
+        draft->battleBagEnabled = (choice == 0);
+        break;
+    case CUSTOM_OPT_SURRENDER_MODE:
+        draft->surrenderMode = (choice < CUSTOM_SURRENDER_MODE_COUNT)
+            ? choice
+            : (u8)CUSTOM_SURRENDER_MODE_DIALOG;
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -872,7 +912,11 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_IV_FIXED:
     case CUSTOM_OPT_LEVEL_FIXED:
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
+    case CUSTOM_OPT_BATTLE_BAG:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
+        break;
+    case CUSTOM_OPT_SURRENDER_MODE:
+        DrawCarouselChoice(y, sSurrenderModeChoices[choice]);
         break;
     case CUSTOM_OPT_EV_MODE:
         DrawCarouselChoice(y, sEvModeChoices[choice]);
