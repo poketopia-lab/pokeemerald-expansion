@@ -412,7 +412,8 @@ struct CustomMgbaMoveEditorPacket
     /*0x115*/ u8 categoryFilter;       /* enum CustomMgbaMoveCatFilter (0..3) */
     /*0x116*/ u8 stabOnly;             /* 0 = all types, 1 = matches type1/type2/teraType */
     /*0x117*/ u8 hasForgetEntry;       /* 1 = candidate index 0 is virtual "forget move" row */
-    /*0x118*/ u8 reserved[184];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x118*/ u8 detailOpen;           /* 0 = normal editor, 1 = Champions move detail modal */
+    /*0x119*/ u8 reserved[183];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);
