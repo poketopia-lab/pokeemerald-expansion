@@ -299,7 +299,7 @@ static const struct CustomColosseumOpponentDef sRegularOpponents[COLOSSEUM_TIER_
             },
         },
         {
-            .nameUtf8 = "カイ", .archetypeUtf8 = "追い風 hyper offense", .gbaName = sRegName_Kai,
+            .nameUtf8 = "カイ", .archetypeUtf8 = "追い風ハイパー攻め", .gbaName = sRegName_Kai,
             .trainerClass = TRAINER_CLASS_BLACK_BELT, .trainerPic = TRAINER_PIC_BLACK_BELT, .isLeader = FALSE,
             .members = {
                 { SPECIES_WHIMSICOTT, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_TAILWIND, MOVE_MOONBLAST, MOVE_ENCORE, MOVE_PROTECT } },

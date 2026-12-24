@@ -25,6 +25,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC    0x34545048u /* "HPT4" */
 #define CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC  0x35545048u /* "HPT5" */
 #define CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC 0x36545048u /* "HPT6" */
+#define CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC   0x37545048u /* "HPT7" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -34,10 +35,13 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_MOVE_EDITOR_V1    0x0004u
 #define CUSTOM_MGBA_CMD_BATTLE_HUD_V1     0x0005u
 #define CUSTOM_MGBA_CMD_BATTLE_LIVE_V1    0x0006u
+#define CUSTOM_MGBA_CMD_COLOSSEUM_V1      0x0007u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
+#define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT   5u
+#define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT  9u
 
 /* Virtual button bitmasks exposed at REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808). */
 #define CUSTOM_MGBA_VKEY_X                (1u << 0)
@@ -629,6 +633,118 @@ STATIC_ASSERT(sizeof(struct CustomMgbaBattleHudPacket) == 464, CustomMgbaBattleH
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleLiveBadge) == 8, CustomMgbaBattleLiveBadgeAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleLivePacket) == 32, CustomMgbaBattleLivePacketAbiSize);
 
+/*
+ * Screen mode selector for the 720x480 HD Poketopia Colosseum UI (HPT7 v1).
+ */
+enum CustomMgbaColosseumMode
+{
+    CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY = 0,        /* 4-tab Lobby: Cups / Setup / BP Shop / Records */
+    CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION = 1, /* 7-battle challenge progress & next opponent */
+    CUSTOM_MGBA_COLOSSEUM_MODE_RESULT = 2,       /* Cup clear celebration or run ended summary */
+};
+
+/*
+ * Lobby tab selector inside HPT7 v1 when screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY.
+ */
+enum CustomMgbaColosseumTab
+{
+    CUSTOM_MGBA_COLOSSEUM_TAB_CUPS = 0,
+    CUSTOM_MGBA_COLOSSEUM_TAB_SETUP = 1,
+    CUSTOM_MGBA_COLOSSEUM_TAB_SHOP = 2,
+    CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS = 3,
+    CUSTOM_MGBA_COLOSSEUM_TAB_COUNT = 4,
+};
+
+/* Newly unlocked milestone bits shown on the HPT7 Result screen. */
+#define CUSTOM_MGBA_COLOSSEUM_NEW_MASTER   (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE   (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_STARVIEW (1u << 2)
+
+/*
+ * 12-byte compact per-cup summary serialized into HPT7 v1 (2-byte aligned).
+ */
+struct CustomMgbaColosseumCupView
+{
+    /*0x00*/ u8 unlocked;          /* 1 = playable now */
+    /*0x01*/ u8 masterUnlocked;    /* 1 = Master rank playable now */
+    /*0x02*/ u8 restrictedPolicy;  /* enum CustomRestrictedPolicy (0..3) */
+    /*0x03*/ u8 gimmickMask;       /* Allowed gimmick bitmask */
+    /*0x04*/ u8 rentalOnly;        /* 1 = rental-only rule (Factory) */
+    /*0x05*/ u8 singlesClearRank;  /* 0=none, 1=Standard, 2=Master */
+    /*0x06*/ u8 doublesClearRank;  /* 0=none, 1=Standard, 2=Master */
+    /*0x07*/ u8 singlesBestWins;   /* Best consecutive Singles wins [0..255] */
+    /*0x08*/ u8 doublesBestWins;   /* Best consecutive Doubles wins [0..255] */
+    /*0x09*/ u8 bpClearStd;        /* Clear bonus BP (Standard) */
+    /*0x0A*/ u16 totalClears;      /* Combined Singles + Doubles full clears */
+};
+
+/*
+ * 4-byte compact Pokemon preview entry for HPT7 team strips (2-byte aligned).
+ */
+struct CustomMgbaColosseumMonSlot
+{
+    /*0x00*/ u16 species;          /* Species ID (0 = empty) */
+    /*0x02*/ u16 heldItem;         /* Held item ID (0 = none) */
+};
+
+/*
+ * 464-byte HPT7 v1 Poketopia Colosseum Lobby / Intermission / Result packet
+ * mirrored symmetrically by mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaColosseumPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC ("HPT7") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_COLOSSEUM_V1 (0x0007) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+
+    /*0x00C*/ u8 screenMode;           /* enum CustomMgbaColosseumMode (0..2) */
+    /*0x00D*/ u8 activeTab;            /* enum CustomMgbaColosseumTab (0..3) */
+    /*0x00E*/ u8 selectedCup;          /* 0..4 */
+    /*0x00F*/ u8 selectedFormat;       /* 0=Singles 6->3, 1=Doubles 6->4 */
+    /*0x010*/ u8 selectedRank;         /* 0=Standard, 1=Master */
+    /*0x011*/ u8 entrySource;          /* 0=Party, 1=BattleTeam, 2=Rental */
+    /*0x012*/ u8 entryIndex;           /* BattleTeam 0..5 or Rental 0..5 */
+    /*0x013*/ u8 setupCursor;          /* 0=Format, 1=Rank, 2=Source, 3=Index, 4=Start */
+    /*0x014*/ u8 shopCursor;           /* 0..8 */
+    /*0x015*/ u8 sandboxUnlocked;      /* 1 = Option Menu SANDBOX UNLOCK ON */
+    /*0x016*/ u8 entryValid;           /* 1 = entry satisfies cup rules */
+    /*0x017*/ u8 entryViolation;       /* enum CustomBattleRuleViolation (or 0xFF=locked/rentalOnly) */
+
+    /*0x018*/ u16 battlePoints;        /* Current spendable BP */
+    /*0x01A*/ u16 totalWins;           /* Lifetime colosseum battle wins */
+    /*0x01C*/ u16 totalLosses;         /* Lifetime colosseum battle losses */
+    /*0x01E*/ u16 currentStreak;       /* Active cross-battle win streak */
+    /*0x020*/ u32 lifetimeBp;          /* Lifetime cumulative BP earned */
+    /*0x024*/ u32 shopPurchasedMask;   /* Bit i == 1 if shop item i [0..8] purchased */
+    /*0x028*/ u8 rentalUnlockedMask;   /* Bit r == 1 if rental r [0..5] unlocked */
+    /*0x029*/ u8 rentalEligibleMask;   /* Bit r == 1 if rental r [0..5] eligible for selectedCup */
+    /*0x02A*/ u8 battleIndex;          /* Active round [0..6]; 6 == Leader */
+    /*0x02B*/ u8 battlesWonInRun;      /* Wins accrued in active/finished run [0..7] */
+    /*0x02C*/ u16 bpEarnedInRun;       /* Total BP earned in active/finished run */
+    /*0x02E*/ u16 lastBattleBpAwarded; /* BP awarded from most recent round */
+    /*0x030*/ u8 runCleared;           /* 1 = Result screen represents 7/7 victory */
+    /*0x031*/ u8 opponentIsLeader;     /* 1 = Next opponent is Colosseum Leader */
+    /*0x032*/ u8 previewCount;         /* Populated entries in previewTeam[0..5] */
+    /*0x033*/ u8 oppPreviewCount;      /* Populated entries in oppPreview[0..5] */
+    /*0x034*/ u8 newlyUnlockedMask;    /* Bitmask of CUSTOM_MGBA_COLOSSEUM_NEW_* */
+    /*0x035*/ u8 retireConfirm;        /* 1 = Intermission awaiting second B to forfeit */
+    /*0x036*/ u8 headerReserved[2];    /* Explicit 4-byte alignment padding (0) */
+
+    /*0x038*/ struct CustomMgbaColosseumCupView cups[CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
+    /*0x074*/ struct CustomMgbaColosseumMonSlot previewTeam[6];
+    /*0x08C*/ struct CustomMgbaColosseumMonSlot oppPreview[6];
+    /*0x0A4*/ u8 opponentNameUtf8[32];  /* NUL-terminated UTF-8 name of leader / next opponent */
+    /*0x0C4*/ u8 opponentThemeUtf8[64]; /* NUL-terminated UTF-8 opponent archetype */
+    /*0x104*/ u8 teamLabelUtf8[48];     /* NUL-terminated UTF-8 entry team / rental title */
+    /*0x134*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
+    /*0x194*/ u8 reserved[60];          /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaColosseumCupView) == 12, CustomMgbaColosseumCupViewAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaColosseumMonSlot) == 4, CustomMgbaColosseumMonSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaColosseumPacket) == 464, CustomMgbaColosseumPacketAbiSize);
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -797,6 +913,21 @@ void CustomMgbaExt_PublishBattleLive(const struct CustomMgbaBattleLivePacket *pk
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaBattleLivePacket *CustomMgbaExt_GetLastBattleLivePacket(void);
+
+/*
+ * Copies a populated 464-byte HPT7 Poketopia Colosseum packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_COLOSSEUM_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT7 Colosseum
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaColosseumPacket *CustomMgbaExt_GetLastColosseumPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
