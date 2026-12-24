@@ -278,9 +278,20 @@ static inline u16 GetPartnerIdFromTrainerId(u16 trainerId)
     return (trainerId - TRAINER_PARTNER(PARTNER_NONE));
 }
 
+#if CUSTOM_COLOSSEUM
+extern const struct Trainer *CustomColosseum_GetActiveTrainerStruct(void);
+#endif
+
 static inline const struct Trainer *GetTrainerStructFromId(u16 trainerId)
 {
     if (gIsDebugBattle) return GetDebugAiTrainer();
+#if CUSTOM_COLOSSEUM
+    {
+        const struct Trainer *colosseumTrainer = CustomColosseum_GetActiveTrainerStruct();
+        if (colosseumTrainer != NULL)
+            return colosseumTrainer;
+    }
+#endif
     enum DifficultyLevel difficulty;
 
     if (IsPartnerTrainerId(trainerId))

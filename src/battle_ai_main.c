@@ -34,6 +34,9 @@
 #if TESTING
 #include "test/battle.h"
 #endif
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 
 #define AI_ACTION_DONE          (1 << 0)
 #define AI_ACTION_FLEE          (1 << 1)
@@ -270,6 +273,11 @@ u64 GetAiFlags(u16 trainerId, enum BattlerId battler)
     }
     else
     {
+#if CUSTOM_COLOSSEUM
+        if (CustomColosseum_IsBattleActive())
+            flags = CustomColosseum_GetActiveAiFlags();
+        else
+#endif
         if (HasAnyBattleFlags(BATTLE_TYPE_RECORDED))
             flags = GetAiScriptsInRecordedBattle(battler);
         else if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI))

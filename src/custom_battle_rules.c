@@ -260,8 +260,127 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
         }
     }
 
+    // Enforce Mythical and Restricted Legendary caps according to restrictedPolicy.
+    if (effectiveRules.restrictedPolicy != CUSTOM_RESTRICTED_UNLIMITED && count > 0)
+    {
+        u8 restrictedCap = 0xFFu;
+        u8 restrictedSeen = 0;
+
+        if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+            restrictedCap = 0;
+        else if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
+            restrictedCap = 2;
+
+        // Reject any Mythical species first whenever a non-unlimited policy is active.
+        for (i = 0; i < count; i++)
+        {
+            enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+
+            if (species == SPECIES_NONE)
+                continue;
+
+            if (CustomBattleRules_IsMythicalSpecies(species))
+            {
+                if (outResult != NULL)
+                {
+                    outResult->violation = CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED;
+                    outResult->slotA = i;
+                    outResult->dupSpecies = species;
+                }
+                return FALSE;
+            }
+        }
+
+        // Enforce maximum Restricted Legendary slots when restrictedCap is bounded.
+        if (restrictedCap != 0xFFu)
+        {
+            for (i = 0; i < count; i++)
+            {
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+
+                if (species == SPECIES_NONE)
+                    continue;
+
+                if (CustomBattleRules_IsRestrictedSpecies(species))
+                {
+                    restrictedSeen++;
+                    if (restrictedSeen > restrictedCap)
+                    {
+                        if (outResult != NULL)
+                        {
+                            outResult->violation = CUSTOM_RULE_ERR_RESTRICTED_LIMIT;
+                            outResult->slotA = i;
+                            outResult->dupSpecies = species;
+                        }
+                        return FALSE;
+                    }
+                }
+            }
+        }
+    }
+
     // All enabled entry clauses passed.
     return TRUE;
+}
+
+bool32 CustomBattleRules_IsRestrictedSpecies(enum Species species)
+{
+    // Guard SPECIES_NONE and out-of-range IDs before indexing gSpeciesInfo.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return FALSE;
+
+    // Return TRUE iff upstream species metadata flags this form as Restricted Legendary.
+    return gSpeciesInfo[species].isRestrictedLegendary != 0;
+}
+
+bool32 CustomBattleRules_IsMythicalSpecies(enum Species species)
+{
+    // Guard SPECIES_NONE and out-of-range IDs before indexing gSpeciesInfo.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return FALSE;
+
+    // Return TRUE iff upstream species metadata flags this form as Mythical.
+    return gSpeciesInfo[species].isMythical != 0;
+}
+
+u8 CustomBattleRules_CountRestricted(const struct Pokemon *party, u8 count)
+{
+    u8 i;
+    u8 restrictedCount = 0;
+
+    // NULL or empty party always contains zero Restricted Legendaries.
+    if (party == NULL || count == 0)
+        return 0;
+
+    // Scan valid non-egg entries without mutating caller storage.
+    for (i = 0; i < count; i++)
+    {
+        if (CustomBattleRules_IsRestrictedSpecies(ReadMonSpeciesConstSafe(&party[i])))
+            restrictedCount++;
+    }
+
+    // Total number of Restricted Legendary entries in [0, count].
+    return restrictedCount;
+}
+
+u8 CustomBattleRules_CountMythical(const struct Pokemon *party, u8 count)
+{
+    u8 i;
+    u8 mythicalCount = 0;
+
+    // NULL or empty party always contains zero Mythical Pokemon.
+    if (party == NULL || count == 0)
+        return 0;
+
+    // Scan valid non-egg entries without mutating caller storage.
+    for (i = 0; i < count; i++)
+    {
+        if (CustomBattleRules_IsMythicalSpecies(ReadMonSpeciesConstSafe(&party[i])))
+            mythicalCount++;
+    }
+
+    // Total number of Mythical entries in [0, count].
+    return mythicalCount;
 }
 
 void CustomBattleRules_NormalizeMonLevel(struct Pokemon *mon, u8 targetLevel)

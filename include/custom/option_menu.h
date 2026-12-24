@@ -42,6 +42,7 @@ enum CustomOptionId
     CUSTOM_OPT_EV_MODE,
     CUSTOM_OPT_IV_FIXED,
     CUSTOM_OPT_LEVEL_FIXED,
+    CUSTOM_OPT_COLOSSEUM_SANDBOX,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -66,6 +67,7 @@ struct CustomOptionDraft
     u8 evMode;                  /* enum CustomEvMode (CHAMPIONS=0 / VANILLA=1) */
     bool8 ivFixed;              /* TRUE = IV 31 lock ON (bit 9 clear), FALSE = 0..31 unlocked */
     bool8 levelFixed;           /* TRUE = Lv50 lock ON (bit 10 clear), FALSE = 1..100 unlocked */
+    bool8 colosseumSandbox;     /* TRUE = Colosseum all cups/ranks/rentals unlocked (bit 11 set) */
 };
 
 /*

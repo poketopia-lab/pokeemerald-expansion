@@ -3,11 +3,13 @@
 #include "save.h"
 #include "test/test.h"
 
-TEST("CustomSaveData v4 layout matches ABI and fits SAVE_LINK sectors of SaveBlock3")
+TEST("CustomSaveData v5 layout matches ABI and fits SAVE_LINK sectors of SaveBlock3")
 {
     EXPECT_EQ(sizeof(struct CustomBattleTeamSlot), 4);
     EXPECT_EQ(sizeof(struct CustomBattleTeamRegistry), 148);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 284);
+    EXPECT_EQ(sizeof(struct CustomColosseumCupRecord), 12);
+    EXPECT_EQ(sizeof(struct CustomColosseumSaveData), 116);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 400);
     EXPECT_EQ(sizeof(struct CustomSaveData) % 4, 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, magic), 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, version), 4);
@@ -15,6 +17,7 @@ TEST("CustomSaveData v4 layout matches ABI and fits SAVE_LINK sectors of SaveBlo
     EXPECT_EQ(offsetof(struct CustomSaveData, customFlags), 8);
     EXPECT_EQ(offsetof(struct CustomSaveData, ownedItemFlags), 24);
     EXPECT_EQ(offsetof(struct CustomSaveData, battleTeams), 136);
+    EXPECT_EQ(offsetof(struct CustomSaveData, colosseum), 284);
 
     // SaveBlock3 must fit within 14 * 116-byte chunks, stay within SAVE_LINK sectors 0..4
     // (580 B) for full link/frontier persistence, and keep even/4-byte alignment for CpuFill16.
@@ -24,7 +27,7 @@ TEST("CustomSaveData v4 layout matches ABI and fits SAVE_LINK sectors of SaveBlo
     EXPECT_EQ(sizeof(struct SaveBlock3) % 4, 0);
 }
 
-TEST("CustomSave_InitDefaults and ClearSav3 initialize v4 header, default ON mode, bitsets, and empty teams")
+TEST("CustomSave_InitDefaults and ClearSav3 initialize v5 header, default ON mode, bitsets, empty teams, and colosseum")
 {
     u16 i;
     u32 t, p;
@@ -66,9 +69,13 @@ TEST("CustomSave_InitDefaults and ClearSav3 initialize v4 header, default ON mod
     EXPECT_EQ(CustomSave_CountOwnedItems(), 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[0][0].boxId, CUSTOM_BATTLE_TEAM_SLOT_NONE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[5][5].boxId, CUSTOM_BATTLE_TEAM_SLOT_NONE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalWins, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank, 0);
 }
 
-TEST("CustomSave_OnLoad preserves valid v4 data across flags, 896-bit owned items, and 6 battle teams")
+TEST("CustomSave_OnLoad preserves valid v5 data across flags, owned items, battle teams, and colosseum records")
 {
     CustomSave_InitDefaults();
     CustomSave_SetFlag(0);
@@ -86,6 +93,19 @@ TEST("CustomSave_OnLoad preserves valid v4 data across flags, 896-bit owned item
     gSaveBlock3Ptr->custom.battleTeams.teams[4][2].boxPosition = 11;
     gSaveBlock3Ptr->custom.battleTeams.teams[4][2].heldItemOverride = ITEM_BOOSTER_ENERGY;
 
+    gSaveBlock3Ptr->custom.colosseum.battlePoints = 350;
+    gSaveBlock3Ptr->custom.colosseum.totalWins = 21;
+    gSaveBlock3Ptr->custom.colosseum.totalLosses = 2;
+    gSaveBlock3Ptr->custom.colosseum.currentStreak = 7;
+    gSaveBlock3Ptr->custom.colosseum.lifetimeBp = 500;
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags = 0x5Au;
+    gSaveBlock3Ptr->custom.colosseum.lastColosseumId = 3;
+    gSaveBlock3Ptr->custom.colosseum.lastFormat = 1;
+    gSaveBlock3Ptr->custom.colosseum.lastRank = 1;
+    gSaveBlock3Ptr->custom.colosseum.lastEntrySource = 2;
+    gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClearRank = 2;
+    gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClears = 4;
+
     CustomSave_OnLoad();
 
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
@@ -99,9 +119,21 @@ TEST("CustomSave_OnLoad preserves valid v4 data across flags, 896-bit owned item
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[4][2].boxId, 3);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[4][2].boxPosition, 11);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[4][2].heldItemOverride, ITEM_BOOSTER_ENERGY);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 350);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalWins, 21);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalLosses, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.currentStreak, 7);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lifetimeBp, 500);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0x5Au);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lastColosseumId, 3);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lastFormat, 1);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lastRank, 1);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lastEntrySource, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClearRank, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClears, 4);
 }
 
-TEST("CustomSave_OnLoad migrates v1 saves to v4 enabling default ON mode and resetting items and teams")
+TEST("CustomSave_OnLoad migrates v1 saves to v5 enabling default ON mode and resetting items, teams, and colosseum")
 {
     u16 i;
 
@@ -112,6 +144,7 @@ TEST("CustomSave_OnLoad migrates v1 saves to v4 enabling default ON mode and res
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COUNT - 1);
     memset(gSaveBlock3Ptr->custom.ownedItemFlags, 0xFF, sizeof(gSaveBlock3Ptr->custom.ownedItemFlags));
     memset(&gSaveBlock3Ptr->custom.battleTeams, 0x11, sizeof(gSaveBlock3Ptr->custom.battleTeams));
+    memset(&gSaveBlock3Ptr->custom.colosseum, 0x33, sizeof(gSaveBlock3Ptr->custom.colosseum));
 
     EXPECT_EQ(CustomSave_IsValid(), FALSE);
     CustomSave_OnLoad();
@@ -127,9 +160,11 @@ TEST("CustomSave_OnLoad migrates v1 saves to v4 enabling default ON mode and res
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.lastViewedTeam, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[0][0].boxId, CUSTOM_BATTLE_TEAM_SLOT_NONE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[5][5].heldItemOverride, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
 }
 
-TEST("CustomSave_OnLoad migrates v2 saves to v4 preserving mode and v2 bits while resetting tail and teams")
+TEST("CustomSave_OnLoad migrates v2 saves to v5 preserving mode and v2 bits while resetting tail, teams, and colosseum")
 {
     u16 i;
 
@@ -143,6 +178,7 @@ TEST("CustomSave_OnLoad migrates v2 saves to v4 preserving mode and v2 bits whil
            0xFF,
            CUSTOM_SAVE_OWNED_ITEM_BYTES - CUSTOM_SAVE_OWNED_ITEM_V2_BYTES);
     memset(&gSaveBlock3Ptr->custom.battleTeams, 0x22, sizeof(gSaveBlock3Ptr->custom.battleTeams));
+    memset(&gSaveBlock3Ptr->custom.colosseum, 0x44, sizeof(gSaveBlock3Ptr->custom.colosseum));
 
     EXPECT_EQ(CustomSave_IsValid(), FALSE);
     CustomSave_OnLoad();
@@ -159,9 +195,42 @@ TEST("CustomSave_OnLoad migrates v2 saves to v4 preserving mode and v2 bits whil
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.lastViewedTeam, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[0][0].boxId, CUSTOM_BATTLE_TEAM_SLOT_NONE);
     EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[5][5].heldItemOverride, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
 }
 
-TEST("CustomSave_OnLoad migrates v3 saves to v4 preserving all 896-bit owned items and resetting teams")
+TEST("CustomSave_OnLoad migrates v4 saves to v5 preserving battleTeams and zeroing colosseum payload")
+{
+    CustomSave_InitDefaults();
+    gSaveBlock3Ptr->custom.version = 4;
+    CustomSave_SetFlag(10);
+    CustomSave_GrantOwnedItem(ITEM_CHOICE_SCARF);
+    gSaveBlock3Ptr->custom.battleTeams.lastViewedTeam = 2;
+    gSaveBlock3Ptr->custom.battleTeams.teams[2][1].boxId = 1;
+    gSaveBlock3Ptr->custom.battleTeams.teams[2][1].boxPosition = 7;
+    gSaveBlock3Ptr->custom.battleTeams.teams[2][1].heldItemOverride = ITEM_CHOICE_SCARF;
+    memset(&gSaveBlock3Ptr->custom.colosseum, 0xCC, sizeof(gSaveBlock3Ptr->custom.colosseum));
+
+    EXPECT_EQ(CustomSave_IsValid(), FALSE);
+    CustomSave_OnLoad();
+
+    EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
+    EXPECT_EQ(CustomSave_GetFlag(10), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(ITEM_CHOICE_SCARF), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.lastViewedTeam, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[2][1].boxId, 1);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[2][1].boxPosition, 7);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[2][1].heldItemOverride, ITEM_CHOICE_SCARF);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalWins, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lifetimeBp, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[7].doublesClears, 0);
+}
+
+TEST("CustomSave_OnLoad migrates v3 saves to v5 preserving all 896-bit owned items and resetting teams and colosseum")
 {
     u32 t, p;
 
@@ -173,6 +242,7 @@ TEST("CustomSave_OnLoad migrates v3 saves to v4 preserving all 896-bit owned ite
     CustomSave_GrantOwnedItem(ITEM_TM01);
     CustomSave_GrantOwnedItem(ITEM_BOOSTER_ENERGY);
     memset(&gSaveBlock3Ptr->custom.battleTeams, 0x00, sizeof(gSaveBlock3Ptr->custom.battleTeams));
+    memset(&gSaveBlock3Ptr->custom.colosseum, 0x55, sizeof(gSaveBlock3Ptr->custom.colosseum));
 
     EXPECT_EQ(CustomSave_IsValid(), FALSE);
     CustomSave_OnLoad();
@@ -195,6 +265,8 @@ TEST("CustomSave_OnLoad migrates v3 saves to v4 preserving all 896-bit owned ite
             EXPECT_EQ(gSaveBlock3Ptr->custom.battleTeams.teams[t][p].heldItemOverride, 0);
         }
     }
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
 }
 
 TEST("CustomSave_OnLoad safely reinitializes zeroed, corrupt magic, zero version, and future version data")

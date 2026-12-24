@@ -17,15 +17,18 @@
  * - v3 expanded ownedItemFlags to 112 B (896 bits, 1:1 by enum Item).
  * - v4 appends struct CustomBattleTeamRegistry (148 B: 6 teams x 6 slots with
  *   boxId, boxPosition, and per-team heldItemOverride). CustomSaveData grows
- *   from 136 B to 284 B and SaveBlock3 from 140 B to 288 B (sectors 0..2),
- *   staying well inside SAVE_LINK's 5-sector budget (580 B) and total
- *   SaveBlock3 capacity (1,624 B).
- * - Because v3/v4 uses direct enum Item bit indexing, any future upstream upgrade
+ *   from 136 B to 284 B and SaveBlock3 from 140 B to 288 B (sectors 0..2).
+ * - v5 appends struct CustomColosseumSaveData (116 B: BP, lifetime stats,
+ *   unlock bitmask, last UI selection, and 8 per-colosseum 12-byte records).
+ *   CustomSaveData grows from 284 B to 400 B and SaveBlock3 from 288 B to 404 B
+ *   (sectors 0..3), leaving 176 B free inside SAVE_LINK's 5-sector budget (580 B)
+ *   and 1,220 B free in total SaveBlock3 capacity (1,624 B).
+ * - Because v3+ uses direct enum Item bit indexing, any future upstream upgrade
  *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
  *   CustomSave_OnLoad().
  */
 #define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION             4u
+#define CUSTOM_SAVE_VERSION             5u
 
 #define CUSTOM_SAVE_FLAG_BYTES          16u
 #define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
@@ -42,10 +45,15 @@
 #define CUSTOM_SAVE_FLAG_VANILLA_EV_MODE         8u
 #define CUSTOM_SAVE_FLAG_IV_UNLOCKED             9u
 #define CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED          10u
+/* Bit 11 (byte 1): Colosseum sandbox all-unlock mode (0 = default OFF progression, 1 = ON all unlocked). */
+#define CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK 11u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
 #define CUSTOM_BATTLE_TEAM_SLOT_NONE      0xFFu
+
+#define CUSTOM_COLOSSEUM_SAVE_SLOTS       8u
+#define CUSTOM_COLOSSEUM_MAX_BP           9999u
 
 /*
  * Runtime toggle controlling whether infinite owned-item behavior is active.
@@ -83,20 +91,59 @@ struct CustomBattleTeamRegistry
     /*0x04*/ struct CustomBattleTeamSlot teams[CUSTOM_BATTLE_TEAM_COUNT][CUSTOM_BATTLE_TEAM_MEMBER_COUNT];
 };
 
+/*
+ * Persistent per-colosseum progression & record slot embedded in CustomSaveData (v5+).
+ * Keeps Singles (6->3) and Doubles (6->4) clear ranks, best win streaks, and clear counts
+ * independent while staying naturally aligned at 12 bytes per slot.
+ */
+struct CustomColosseumCupRecord
+{
+    /*0x00*/ u8 singlesClearRank;   /* 0=none, 1=Standard cleared, 2=Master cleared */
+    /*0x01*/ u8 doublesClearRank;   /* 0=none, 1=Standard cleared, 2=Master cleared */
+    /*0x02*/ u8 singlesBestWins;    /* Highest consecutive wins in Singles [0..255] */
+    /*0x03*/ u8 doublesBestWins;    /* Highest consecutive wins in Doubles [0..255] */
+    /*0x04*/ u16 singlesClears;     /* Total full 7-battle Singles cup clears */
+    /*0x06*/ u16 doublesClears;     /* Total full 7-battle Doubles cup clears */
+    /*0x08*/ u8 flags;              /* Reserved per-cup flags (0) */
+    /*0x09*/ u8 reserved[3];        /* Explicit 4-byte alignment padding (0) */
+};
+
+/*
+ * Persistent Poketopia Colosseum BP, progression, unlocks, and cup records (v5+).
+ * Allocated with 8 cup slots so adding future colosseums requires no SaveBlock migration.
+ */
+struct CustomColosseumSaveData
+{
+    /*0x00*/ u16 battlePoints;       /* Current spendable BP [0..CUSTOM_COLOSSEUM_MAX_BP] */
+    /*0x02*/ u16 totalWins;          /* Lifetime colosseum battle victories (capped 65535) */
+    /*0x04*/ u16 totalLosses;        /* Lifetime colosseum battle defeats/forfeits (capped 65535) */
+    /*0x06*/ u16 currentStreak;      /* Active win streak across colosseum battles (capped 65535) */
+    /*0x08*/ u32 lifetimeBp;         /* Cumulative BP earned across save lifetime */
+    /*0x0C*/ u32 unlockFlags;        /* Bitmask for BP-purchased rentals, item packs, and cups */
+    /*0x10*/ u8 lastColosseumId;     /* Last selected colosseum index [0..CUSTOM_COLOSSEUM_SAVE_SLOTS-1] */
+    /*0x11*/ u8 lastFormat;          /* 0=Singles 6->3, 1=Doubles 6->4 */
+    /*0x12*/ u8 lastRank;            /* 0=Standard, 1=Master */
+    /*0x13*/ u8 lastEntrySource;     /* 0=Party, 1=BattleTeam, 2=Rental */
+    /*0x14*/ struct CustomColosseumCupRecord cups[CUSTOM_COLOSSEUM_SAVE_SLOTS];
+};
+
 struct CustomSaveData
 {
-    /*0x00*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
-    /*0x04*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
-    /*0x06*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v4) */
-    /*0x08*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
-    /*0x18*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3+: 896) */
-    /*0x88*/ struct CustomBattleTeamRegistry battleTeams;       /* 6x6 persistent battle team presets with held-item overrides (v4+) */
+    /*0x000*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
+    /*0x004*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
+    /*0x006*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v5) */
+    /*0x008*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
+    /*0x018*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3+: 896) */
+    /*0x088*/ struct CustomBattleTeamRegistry battleTeams;       /* 6x6 persistent battle team presets with held-item overrides (v4+) */
+    /*0x11C*/ struct CustomColosseumSaveData colosseum;          /* Poketopia Colosseum BP, unlocks, and 8-slot cup records (v5+) */
 };
 
 #ifdef STATIC_ASSERT
 STATIC_ASSERT(sizeof(struct CustomBattleTeamSlot) == 4, CustomBattleTeamSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomBattleTeamRegistry) == 148, CustomBattleTeamRegistryAbiSize);
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 284, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomColosseumCupRecord) == 12, CustomColosseumCupRecordAbiSize);
+STATIC_ASSERT(sizeof(struct CustomColosseumSaveData) == 116, CustomColosseumSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 400, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
 
@@ -117,10 +164,11 @@ void CustomSave_InitDefaults(void);
  *
  * Behavior:
  *   - Keeps loaded fields intact when magic == CUSTOM_SAVE_MAGIC and
- *     version == CUSTOM_SAVE_VERSION (clamping out-of-range lastViewedTeam to 0).
- *   - Migrates v1 -> v2 -> v3 -> v4, v2 -> v3 -> v4, and v3 -> v4 in place:
- *     v3 -> v4 preserves customFlags[0..15] and ownedItemFlags[0..111] while
- *     initializing appended battleTeams to clean empty (0xFF) slots.
+ *     version == CUSTOM_SAVE_VERSION (clamping out-of-range cached UI selectors
+ *     and BP safely).
+ *   - Migrates v1..v4 -> v5 in place:
+ *     v4 -> v5 preserves customFlags, ownedItemFlags, and battleTeams while
+ *     zero-initializing the appended colosseum payload.
  *   - Resets to clean defaults via CustomSave_InitDefaults() when magic does not
  *     match, when version == 0, or when version exceeds CUSTOM_SAVE_VERSION.
  * Preconditions:
