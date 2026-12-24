@@ -789,6 +789,17 @@ enum CustomMgbaBattleUiTargetClass
     CUSTOM_MGBA_TARGET_FIELD = 5,
 };
 
+/*
+ * Compact per-slot party status icon state for the HPT8 top stadium bar.
+ */
+enum CustomMgbaPartyBallState
+{
+    CUSTOM_MGBA_BALL_EMPTY = 0,   /* Unused party slot (or hidden wild opponent slot) */
+    CUSTOM_MGBA_BALL_ALIVE = 1,   /* Healthy non-statused party member */
+    CUSTOM_MGBA_BALL_STATUS = 2,  /* Alive party member with non-volatile status1 */
+    CUSTOM_MGBA_BALL_FAINTED = 3, /* Fainted party member (HP == 0) */
+};
+
 /* HPT8 header uiFlags bitmasks. */
 #define CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT    (1u << 0)
 #define CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM   (1u << 1)
@@ -916,7 +927,9 @@ struct CustomMgbaBattleUiPacket
     /*0x118*/ u8 slotGender[4];                          /* MON_MALE/FEMALE/GENDERLESS (respects Illusion) */
     /*0x11C*/ u8 slotHpFrac[4];                          /* 0..255 quantized HP fraction (never raw opp HP) */
     /*0x120*/ s8 statStages[4][7];                       /* Relative [-6..+6] Atk/Def/SpA/SpD/Spe/Acc/Eva */
-    /*0x13C*/ u8 reserved[148];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x13C*/ u8 playerBallState[6];                     /* enum CustomMgbaPartyBallState (0..3) */
+    /*0x142*/ u8 oppBallState[6];                        /* enum CustomMgbaPartyBallState (0..3; 0 in wild) */
+    /*0x148*/ u8 reserved[136];                          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);

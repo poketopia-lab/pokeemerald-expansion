@@ -365,7 +365,17 @@ static void PopulateFieldAndSideSummary(struct CustomMgbaBattleUiPacket *pkt)
     }
 }
 
-static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *outMatchedActive)
+/*
+ * Checks whether party mon is currently active on the battlefield.
+ *
+ * Params:
+ *   mon              - Pointer to a gParties[] slot.
+ *   outMatchedActive - Set TRUE if mon is currently an active non-absent battler.
+ *   outBattler       - Optional output set to the matched enum BattlerId.
+ * Returns:
+ *   TRUE when matched and alive on the field; FALSE otherwise.
+ */
+static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *outMatchedActive, enum BattlerId *outBattler)
 {
     enum BattlerId b;
 
@@ -378,6 +388,8 @@ static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *
         if (&GetBattlerParty(b)[gBattlerPartyIndexes[b]] == mon)
         {
             *outMatchedActive = TRUE;
+            if (outBattler != NULL)
+                *outBattler = b;
             return IsBattlerAlive(b);
         }
     }
@@ -386,14 +398,35 @@ static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *
     return FALSE;
 }
 
-static void CountSidePartyAlive(enum BattleSide side, u8 *outAlive, u8 *outTotal, const struct CustomMgbaBattleUiPacket *pkt)
+/*
+ * Counts alive/total party members and fills 6-slot stadium ball icon states
+ * (ALIVE / STATUS / FAINTED / EMPTY) for the given side.
+ *
+ * Params:
+ *   side     - B_SIDE_PLAYER or B_SIDE_OPPONENT.
+ *   isWild   - TRUE for wild battles (forces opponent ball states to EMPTY).
+ *   outAlive - Receives alive count (clamped to total).
+ *   outTotal - Receives non-egg party count.
+ *   outBalls - Optional 6-byte output receiving enum CustomMgbaPartyBallState.
+ *   pkt      - Partially populated HPT8 packet for synthetic unit-test fallback.
+ * Preconditions:
+ *   gBattleMons[] and gParties[] reflect current battle state.
+ * Postconditions:
+ *   outBalls[0..5] contains valid 0..3 values; all 6 opponent entries are 0 in wild battles.
+ */
+static void PopulateSidePartySummary(enum BattleSide side, bool32 isWild, u8 *outAlive, u8 *outTotal, u8 outBalls[PARTY_SIZE], const struct CustomMgbaBattleUiPacket *pkt)
 {
     u32 alive = 0;
     u32 total = 0;
+    u32 ballIdx = 0;
     u32 tIdx;
     u32 i;
     enum BattleTrainer trainers[2];
     u32 trainerCount = 1u;
+    bool32 hideBalls = (isWild && side == B_SIDE_OPPONENT);
+
+    if (outBalls != NULL)
+        memset(outBalls, CUSTOM_MGBA_BALL_EMPTY, PARTY_SIZE);
 
     if (side == B_SIDE_PLAYER)
     {
@@ -421,21 +454,38 @@ static void CountSidePartyAlive(enum BattleSide side, u8 *outAlive, u8 *outTotal
         {
             enum Species species = GetMonData(&party[i], MON_DATA_SPECIES);
             bool32 matchedActive = FALSE;
-            bool32 activeAlive;
+            enum BattlerId activeBattler = B_BATTLER_0;
+            bool32 monAlive;
+            u32 status1;
 
+            // Skip empty slots and unhatched eggs.
             if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&party[i], MON_DATA_IS_EGG))
                 continue;
 
             total++;
-            activeAlive = IsPartyMonCurrentlyActiveAlive(&party[i], &matchedActive);
+            monAlive = IsPartyMonCurrentlyActiveAlive(&party[i], &matchedActive, &activeBattler);
             if (matchedActive)
             {
-                if (activeAlive)
-                    alive++;
+                status1 = gBattleMons[activeBattler].status1;
             }
-            else if (GetMonData(&party[i], MON_DATA_HP) > 0)
+            else
             {
+                monAlive = (GetMonData(&party[i], MON_DATA_HP) > 0);
+                status1 = GetMonData(&party[i], MON_DATA_STATUS);
+            }
+
+            if (monAlive)
                 alive++;
+
+            if (outBalls != NULL && !hideBalls && ballIdx < PARTY_SIZE)
+            {
+                if (!monAlive)
+                    outBalls[ballIdx] = CUSTOM_MGBA_BALL_FAINTED;
+                else if (status1 != STATUS1_NONE)
+                    outBalls[ballIdx] = CUSTOM_MGBA_BALL_STATUS;
+                else
+                    outBalls[ballIdx] = CUSTOM_MGBA_BALL_ALIVE;
+                ballIdx++;
             }
         }
     }
@@ -449,9 +499,20 @@ static void CountSidePartyAlive(enum BattleSide side, u8 *outAlive, u8 *outTotal
             const struct CustomMgbaBattleUiSlot *sv = &pkt->battlers[base + i];
             if (sv->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT)
             {
+                bool32 slotAlive = (sv->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE) != 0;
                 total++;
-                if (sv->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE)
+                if (slotAlive)
                     alive++;
+                if (outBalls != NULL && !hideBalls && ballIdx < PARTY_SIZE)
+                {
+                    if (!slotAlive)
+                        outBalls[ballIdx] = CUSTOM_MGBA_BALL_FAINTED;
+                    else if (sv->status1Code != CUSTOM_MGBA_BATTLE_STATUS_NONE)
+                        outBalls[ballIdx] = CUSTOM_MGBA_BALL_STATUS;
+                    else
+                        outBalls[ballIdx] = CUSTOM_MGBA_BALL_ALIVE;
+                    ballIdx++;
+                }
             }
         }
     }
@@ -1097,7 +1158,7 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
 
     cur = *cursor;
 
-    // Battle Mode (Bag OFF): only FIGHT (0) and POKEMON (2) exist in the main dock.
+    // Battle Mode (Bag OFF): Sun/Moon spatial layout [Left: 2=POKEMON] [Right: 0=FIGHT].
     if (!bagEnabled)
     {
         if (cur != 0u && cur != 2u)
@@ -1107,9 +1168,9 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         }
 
         next = cur;
-        if (newKeys & (DPAD_RIGHT | DPAD_DOWN))
+        if (newKeys & DPAD_LEFT)
             next = 2u;
-        else if (newKeys & (DPAD_LEFT | DPAD_UP))
+        else if (newKeys & DPAD_RIGHT)
             next = 0u;
 
         if (next != cur)
@@ -1120,7 +1181,10 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         return FALSE;
     }
 
-    // Normal Mode Trainer Battle (Bag ON, !isWild): FIGHT (0), POKEMON (2), BAG (1). RUN (3) is top-left only.
+    // Normal Mode Trainer Battle (Bag ON, !isWild):
+    //   [Top-Left: 2=POKEMON]   [Right: 0=FIGHT]
+    //   [Bot-Left: 1=BAG]       [Right: 0=FIGHT]
+    // RUN (3) is top-left L3/F only.
     if (!isWild)
     {
         if (cur == 3u || cur > 3u)
@@ -1130,29 +1194,25 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         }
 
         next = cur;
-        if (newKeys & DPAD_RIGHT)
+        if (newKeys & DPAD_LEFT)
         {
             if (cur == 0u)
                 next = 2u;
-            else if (cur == 2u)
-                next = 1u;
         }
-        else if (newKeys & DPAD_LEFT)
+        else if (newKeys & DPAD_RIGHT)
         {
-            if (cur == 1u)
-                next = 2u;
-            else if (cur == 2u)
+            if (cur == 2u || cur == 1u)
                 next = 0u;
         }
         else if (newKeys & DPAD_DOWN)
         {
-            if (cur == 0u)
-                next = 2u;
+            if (cur == 2u || cur == 0u)
+                next = 1u;
         }
         else if (newKeys & DPAD_UP)
         {
-            if (cur == 2u)
-                next = 0u;
+            if (cur == 1u)
+                next = 2u;
         }
 
         if (next != cur)
@@ -1163,7 +1223,9 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         return FALSE;
     }
 
-    // Normal Mode Wild Battle (Bag ON, isWild): visual layout [0:FIGHT] [2:POKEMON] [1:BAG / 3:RUN].
+    // Normal Mode Wild Battle (Bag ON, isWild):
+    //   [Top-Left: 2=POKEMON]   [Context]           [Right: 0=FIGHT]
+    //   [Bot-Left: 1=BAG]       [Ctr-Bot: 3=RUN]    [Right: 0=FIGHT]
     if (cur > 3u)
     {
         *cursor = 0u;
@@ -1171,33 +1233,31 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
     }
 
     next = cur;
-    if (newKeys & DPAD_RIGHT)
+    if (newKeys & DPAD_LEFT)
     {
         if (cur == 0u)
             next = 2u;
-        else if (cur == 2u)
+        else if (cur == 3u)
             next = 1u;
     }
-    else if (newKeys & DPAD_LEFT)
+    else if (newKeys & DPAD_RIGHT)
     {
-        if (cur == 1u || cur == 3u)
-            next = 2u;
-        else if (cur == 2u)
+        if (cur == 2u || cur == 3u)
             next = 0u;
+        else if (cur == 1u)
+            next = 3u;
     }
     else if (newKeys & DPAD_DOWN)
     {
-        if (cur == 1u)
-            next = 3u;
+        if (cur == 2u)
+            next = 1u;
         else if (cur == 0u)
-            next = 2u;
+            next = 3u;
     }
     else if (newKeys & DPAD_UP)
     {
-        if (cur == 3u)
-            next = 1u;
-        else if (cur == 2u)
-            next = 0u;
+        if (cur == 1u || cur == 3u)
+            next = 2u;
     }
 
     if (next != cur)
@@ -1315,9 +1375,9 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             outPkt->slotHudVisibleMask = presentMask;
     }
 
-    // Count remaining alive party members for both sides.
-    CountSidePartyAlive(B_SIDE_PLAYER, &outPkt->playerAliveCount, &outPkt->playerTotalCount, outPkt);
-    CountSidePartyAlive(B_SIDE_OPPONENT, &outPkt->oppAliveCount, &outPkt->oppTotalCount, outPkt);
+    // Count remaining alive party members and populate 6-slot ball states (opp hidden in wild).
+    PopulateSidePartySummary(B_SIDE_PLAYER, isWild, &outPkt->playerAliveCount, &outPkt->playerTotalCount, outPkt->playerBallState, outPkt);
+    PopulateSidePartySummary(B_SIDE_OPPONENT, isWild, &outPkt->oppAliveCount, &outPkt->oppTotalCount, outPkt->oppBallState, outPkt);
 
     // Populate multi-gimmick candidate state and acting player's 4 moves during command phases.
     if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE

@@ -166,12 +166,12 @@ TEST("CustomBattleUi: Battle Mode default hides Bag; Normal Mode reveals Bag and
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), FALSE);
     EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_DIALOG);
 
-    // Battle Mode (bagEnabled=FALSE): only FIGHT (0) and POKEMON (2) reachable.
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, FALSE, FALSE));
-    EXPECT_EQ(cursor, 2u); /* POKEMON */
-    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, FALSE, FALSE));
-    EXPECT_EQ(cursor, 2u); /* Cannot reach BAG (1) or RUN (3) */
+    // Battle Mode (bagEnabled=FALSE): [Left: POKEMON (2)] [Right: FIGHT (0)].
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* POKEMON */
+    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* Cannot reach BAG (1) or RUN (3) */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, FALSE, FALSE));
     EXPECT_EQ(cursor, 0u); /* FIGHT */
 
     // Invalid stale cursor (BAG=1 or RUN=3) snaps cleanly back to FIGHT (0) in Battle Mode.
@@ -182,26 +182,36 @@ TEST("CustomBattleUi: Battle Mode default hides Bag; Normal Mode reveals Bag and
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, 0, FALSE, TRUE));
     EXPECT_EQ(cursor, 0u);
 
-    // Normal Mode Trainer (bagEnabled=TRUE, isWild=FALSE): FIGHT (0) <-> POKEMON (2) <-> BAG (1); RUN (3) unreachable.
+    // Normal Mode Trainer (bagEnabled=TRUE, isWild=FALSE):
+    //   [Top-Left: POKEMON (2)] [Right: FIGHT (0)]
+    //   [Bot-Left: BAG (1)]     [Right: FIGHT (0)]; RUN (3) unreachable.
     CustomBattleUi_SetBattleBagEnabled(TRUE);
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
     cursor = 0u;
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, FALSE));
-    EXPECT_EQ(cursor, 2u);
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, FALSE));
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* POKEMON */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, FALSE));
     EXPECT_EQ(cursor, 1u); /* BAG */
     EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, FALSE));
     EXPECT_EQ(cursor, 1u); /* RUN forbidden in Trainer main dock */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, FALSE));
+    EXPECT_EQ(cursor, 0u); /* FIGHT */
     cursor = 3u;
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, 0, TRUE, FALSE));
     EXPECT_EQ(cursor, 0u);
 
-    // Normal Mode Wild (bagEnabled=TRUE, isWild=TRUE): BAG (1) -> DOWN reaches RUN (3).
-    cursor = 1u;
+    // Normal Mode Wild (bagEnabled=TRUE, isWild=TRUE):
+    //   [Top-Left: POKEMON (2)] [Context]        [Right: FIGHT (0)]
+    //   [Bot-Left: BAG (1)]     [Ctr-Bot: RUN 3] [Right: FIGHT (0)]
+    cursor = 0u;
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, TRUE));
     EXPECT_EQ(cursor, 3u); /* RUN */
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 1u); /* BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, TRUE, TRUE));
     EXPECT_EQ(cursor, 2u); /* POKEMON */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 0u); /* FIGHT */
 
     CustomSave_InitDefaults();
 }
@@ -635,6 +645,74 @@ TEST("CustomBattleUi: HPT5 / hide interruption resets HOLD gauge and blocks DIAL
     EXPECT_EQ(CustomBattleUi_GetSurrenderCursor(), CUSTOM_SURRENDER_CURSOR_NONE);
     EXPECT_EQ(seId, SE_SELECT);
 
+    EndBattleUiFixture();
+}
+
+TEST("CustomBattleUi: Party ball states report alive, status, fainted, empty, and hide opponent in wild battles")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaBattleUiPacket pkt;
+    u32 burn = STATUS1_BURN;
+    u32 para = STATUS1_PARALYSIS;
+    u16 zeroHp = 0;
+
+    // 1. Trainer battle: 4 player mons (alive, active status, bench status, fainted, 2 empty)
+    //    and 3 opponent mons (alive, fainted, bench status, 3 empty).
+    BeginBattleUiFixture(TRUE, FALSE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 176, 176, ABILITY_ORICHALCUM_PULSE, ITEM_CLEAR_AMULET, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_INCINEROAR, 180, 202, ABILITY_INTIMIDATE, ITEM_SITRUS_BERRY, TYPE_GRASS, sMoves);
+    gBattleMons[B_BATTLER_2].status1 = STATUS1_BURN; /* Live field status on active mon */
+
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][2], SPECIES_RILLABOOM, 50, 111, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_STATUS, &para); /* Bench status */
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][3], SPECIES_FLUTTER_MANE, 50, 222, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_HP, &zeroHp); /* Bench fainted */
+
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_ARCEUS, 200, 227, ABILITY_MULTITYPE, ITEM_NONE, TYPE_NORMAL, sMoves);
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_GARCHOMP, 0, 183, ABILITY_ROUGH_SKIN, ITEM_NONE, TYPE_GROUND, sMoves);
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][2], SPECIES_SWAMPERT, 50, 333, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][2], MON_DATA_STATUS, &burn);
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+
+    EXPECT_EQ(pkt.playerTotalCount, 4u);
+    EXPECT_EQ(pkt.playerAliveCount, 3u);
+    EXPECT_EQ(pkt.playerBallState[0], CUSTOM_MGBA_BALL_ALIVE);
+    EXPECT_EQ(pkt.playerBallState[1], CUSTOM_MGBA_BALL_STATUS);
+    EXPECT_EQ(pkt.playerBallState[2], CUSTOM_MGBA_BALL_STATUS);
+    EXPECT_EQ(pkt.playerBallState[3], CUSTOM_MGBA_BALL_FAINTED);
+    EXPECT_EQ(pkt.playerBallState[4], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.playerBallState[5], CUSTOM_MGBA_BALL_EMPTY);
+
+    EXPECT_EQ(pkt.oppTotalCount, 3u);
+    EXPECT_EQ(pkt.oppAliveCount, 2u);
+    EXPECT_EQ(pkt.oppBallState[0], CUSTOM_MGBA_BALL_ALIVE);
+    EXPECT_EQ(pkt.oppBallState[1], CUSTOM_MGBA_BALL_FAINTED);
+    EXPECT_EQ(pkt.oppBallState[2], CUSTOM_MGBA_BALL_STATUS);
+    EXPECT_EQ(pkt.oppBallState[3], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[4], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[5], CUSTOM_MGBA_BALL_EMPTY);
+    EndBattleUiFixture();
+
+    // 2. Wild battle: player ball states remain populated; all 6 opponent ball states are hidden (EMPTY).
+    BeginBattleUiFixture(FALSE, TRUE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_TREECKO, 31, 35, ABILITY_OVERGROW, ITEM_ORAN_BERRY, TYPE_GRASS, sMoves);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_ZIGZAGOON, 5, 444, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_STATUS, &para);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_POOCHYENA, 20, 20, ABILITY_RUN_AWAY, ITEM_NONE, TYPE_DARK, sMoves);
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+
+    EXPECT_EQ(pkt.isWild, 1u);
+    EXPECT_EQ(pkt.playerBallState[0], CUSTOM_MGBA_BALL_ALIVE);
+    EXPECT_EQ(pkt.playerBallState[1], CUSTOM_MGBA_BALL_STATUS);
+    EXPECT_EQ(pkt.playerBallState[2], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[0], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[1], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[2], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[3], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[4], CUSTOM_MGBA_BALL_EMPTY);
+    EXPECT_EQ(pkt.oppBallState[5], CUSTOM_MGBA_BALL_EMPTY);
     EndBattleUiFixture();
 }
 
