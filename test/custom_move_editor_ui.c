@@ -189,61 +189,53 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     EXPECT_EQ(GetMonData(smeargle, MON_DATA_MOVE1), MOVE_SKETCH);
 }
 
-TEST("CustomMoveEditorUi Candidate pane filters, pages Smeargle Sketch pool, teaches, and rejects duplicates")
+TEST("CustomMoveEditorUi Candidate pane switches category tabs via L/R, excludes duplicates, pages Smeargle, and teaches")
 {
+    static const enum Move sUnownMoves[4] = { MOVE_HIDDEN_POWER, MOVE_NONE, MOVE_NONE, MOVE_NONE };
     struct CustomMgbaMoveEditorPacket pkt;
     struct Pokemon *smeargle;
     enum Move taughtMove;
-    u16 eggCountIncin;
+    u16 steps;
+    u16 totalIncin;
 
     ResetMoveUiTestState();
     smeargle = &gParties[B_TRAINER_PLAYER][1];
+    PutMovePartyMon(3, SPECIES_UNOWN, 50, 0, NATURE_MODEST, ITEM_NONE, sUnownMoves);
+    CalculatePlayerPartyCount();
     EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
 
-    /* Switch Incineroar filter ALL -> EGG (L wraps 0 -> 3) and confirm Egg candidates exist */
+    /* L/R switch top category tabs (ALL <-> STATUS <-> PHYSICAL ...) while keeping activeFilter == ALL */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(L_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.activeFilter, CUSTOM_MOVE_FILTER_EGG);
-    eggCountIncin = pkt.candidateTotal;
-    EXPECT_GT(eggCountIncin, 0);
+    EXPECT_EQ(pkt.activeFilter, CUSTOM_MOVE_FILTER_ALL);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_STATUS);
+    EXPECT_GT(pkt.candidateTotal, 1);
+    EXPECT_EQ(pkt.visibleCandidates[1].category, DAMAGE_CATEGORY_STATUS);
 
-    /* Enter Candidates pane, locate Fake Out (already known in slot 0), try teaching to slot 1 -> duplicate error */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE); /* slotCursor = 1 */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);  /* enter Candidates */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE); /* STATUS -> ALL */
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
+    totalIncin = pkt.candidateTotal;
 
-    /* Step until candidateCursor points at a move already known in another slot */
-    {
-        u16 steps;
-        bool32 foundDup = FALSE;
-        for (steps = 0; steps < eggCountIncin; steps++)
-        {
-            CustomMoveEditorUi_BuildPacket(&pkt);
-            if (pkt.candidateVisibleCount > 0)
-            {
-                u16 rel = (u16)(pkt.candidateCursor - pkt.candidateScroll);
-                if (rel < pkt.candidateVisibleCount
-                 && pkt.visibleCandidates[rel].knownSlot < MAX_MON_MOVES
-                 && pkt.visibleCandidates[rel].knownSlot != pkt.slotCursor)
-                {
-                    foundDup = TRUE;
-                    break;
-                }
-            }
-            EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
-        }
-        EXPECT_EQ(foundDup, TRUE);
-    }
-
+    /* Enter Candidates pane and confirm none of Incineroar's 4 already-known moves appear in candidates */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_ERR_DUPLICATE_MOVE);
     EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    for (steps = 0; steps < totalIncin; steps++)
+    {
+        u16 rel = (u16)(pkt.candidateCursor - pkt.candidateScroll);
+        u16 mv = pkt.visibleCandidates[rel].move;
+        EXPECT_EQ(pkt.visibleCandidates[rel].knownSlot, CUSTOM_MOVE_SLOT_NONE);
+        EXPECT_NE(mv, MOVE_FAKE_OUT);
+        EXPECT_NE(mv, MOVE_FLARE_BLITZ);
+        EXPECT_NE(mv, MOVE_PARTING_SHOT);
+        EXPECT_NE(mv, MOVE_PROTECT);
+        EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
+        CustomMoveEditorUi_BuildPacket(&pkt);
+    }
 
-    /* B returns to Slots pane, then [ZR] -> Smeargle with 800+ Sketchable candidates */
+    /* B returns to Slots pane, then [ZR] -> Smeargle with 800+ non-duplicate Sketchable candidates */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(B_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE); /* EGG -> ALL */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.species, SPECIES_SMEARGLE);
@@ -271,24 +263,26 @@ TEST("CustomMoveEditorUi Candidate pane filters, pages Smeargle Sketch pool, tea
     EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
 
-    /* Verify immediate write-back to Smeargle slot 1 and auto-return to Slots pane */
+    /* Verify immediate write-back to Smeargle slot 1, auto-return to Slots pane, and taught move removed from candidates */
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
     EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_OK);
     EXPECT_EQ(GetMonData(smeargle, MON_DATA_MOVE1), MOVE_SKETCH);
     EXPECT_EQ(GetMonData(smeargle, MON_DATA_MOVE2), taughtMove);
 
-    /* Switch to Koraidon (slot 2) and verify empty EGG filter handles gracefully without crash */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(L_BUTTON, 0), TRUE); /* ALL -> EGG */
+    /* Switch to Unown (slot 3, only knows Hidden Power -> 0 non-duplicate learnable candidates) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* Smeargle -> Koraidon */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* Koraidon -> Unown */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);           /* slot 1 (empty) */
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.species, SPECIES_KORAIDON);
-    EXPECT_EQ(pkt.activeFilter, CUSTOM_MOVE_FILTER_EGG);
+    EXPECT_EQ(pkt.species, SPECIES_UNOWN);
     EXPECT_EQ(pkt.candidateTotal, 0);
     EXPECT_EQ(pkt.candidateVisibleCount, 0);
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS); /* Stays safely on Slots when filter is empty */
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS); /* Stays safely on Slots when candidate pool is empty */
 
     /* B exits cleanly and sends HIDE */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(B_BUTTON, 0), FALSE);
@@ -458,14 +452,17 @@ TEST("CustomMoveEditorUi Candidates pane supports Power/Type/Category sort, cate
     SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_TERA_TYPE, &grassTera);
     EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
 
-    /* Enter Candidates on occupied slot 0: row 0 is Forget, cursor starts at row 1 */
+    /* Enter Candidates on occupied slot 0: row 0 is Forget, default sort is TYPE ascending */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_DEFAULT);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_TYPE);
     EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
     EXPECT_EQ(pkt.stabOnly, 0);
+    EXPECT_EQ(pkt.visibleCandidates[0].move, MOVE_NONE);
+    for (i = 2; i < pkt.candidateVisibleCount; i++)
+        EXPECT_LE(pkt.visibleCandidates[i - 1].type, pkt.visibleCandidates[i].type);
 
-    /* [Y] switches to POWER descending: row 0 remains Forget, rows 1..9 are non-increasing power */
+    /* [Y] switches TYPE -> POWER descending: row 0 remains Forget, rows 1..9 are non-increasing power */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_POWER);
@@ -474,18 +471,21 @@ TEST("CustomMoveEditorUi Candidates pane supports Power/Type/Category sort, cate
     for (i = 2; i < pkt.candidateVisibleCount; i++)
         EXPECT_GE(pkt.visibleCandidates[i - 1].power, pkt.visibleCandidates[i].power);
 
-    /* [Y] -> TYPE, [Y] -> CATEGORY (release virtual keys between consecutive [Y] presses) */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
-    CustomMoveEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_TYPE);
-    for (i = 2; i < pkt.candidateVisibleCount; i++)
-        EXPECT_LE(pkt.visibleCandidates[i - 1].type, pkt.visibleCandidates[i].type);
-
+    /* [Y] -> CATEGORY, [Y] -> DEFAULT(ID), [Y] -> back to TYPE */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_CATEGORY);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_DEFAULT);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_MGBA_MOVE_SORT_TYPE);
 
     /* [X] filters to PHYSICAL only; START filters to SPECIAL only; check every visible learnable row */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
