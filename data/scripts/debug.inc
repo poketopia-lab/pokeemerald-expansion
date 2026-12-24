@@ -314,6 +314,13 @@ Debug_EventScript_Script_13::
 	release
 	end
 
+Debug_EventScript_Script_14::
+	callnative CustomColosseumLobby_ScriptPrepareWarp
+	warp MAP_POKETOPIA_LOBBY, 10, 8
+	waitstate
+	release
+	end
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH

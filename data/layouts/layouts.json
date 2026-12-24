@@ -9323,6 +9323,17 @@
       "border_filepath": "data/layouts/OneIsland_KindleRoad_EmberSpa_Frlg/border.bin",
       "blockdata_filepath": "data/layouts/OneIsland_KindleRoad_EmberSpa_Frlg/map.bin",
       "layout_version": "frlg"
+    },
+    {
+      "id": "LAYOUT_POKETOPIA_LOBBY",
+      "name": "PoketopiaLobby_Layout",
+      "width": 21,
+      "height": 10,
+      "primary_tileset": "gTileset_Building",
+      "secondary_tileset": "gTileset_BattleFrontier",
+      "border_filepath": "data/layouts/PoketopiaLobby/border.bin",
+      "blockdata_filepath": "data/layouts/PoketopiaLobby/map.bin",
+      "layout_version": "emerald"
     }
   ]
 }

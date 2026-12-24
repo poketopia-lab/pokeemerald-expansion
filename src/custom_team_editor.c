@@ -1161,7 +1161,7 @@ static void SeedSandboxBoxAndItemsIfEmpty(void)
         CustomOwnedItems_GrantItem(sSeedItems[i]);
 }
 
-void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
+static void LaunchTeamEditorFromScript(struct ScriptContext *ctx, bool32 seedIfEmpty)
 {
     u8 taskId;
 
@@ -1174,7 +1174,9 @@ void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
 
-    SeedSandboxBoxAndItemsIfEmpty();
+    // Only the debug sandbox entry injects starter box Pokemon; lobby NPCs preserve real saves.
+    if (seedIfEmpty)
+        SeedSandboxBoxAndItemsIfEmpty();
     CustomTeamEditor_Init(0xFFu);
     sEditorState.launchedFromScript = TRUE;
     CustomTeamEditor_Publish();
@@ -1188,6 +1190,16 @@ void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
     gTasks[taskId].data[0] = 1;
 }
 
+void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx)
+{
+    LaunchTeamEditorFromScript(ctx, TRUE);
+}
+
+void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx)
+{
+    LaunchTeamEditorFromScript(ctx, FALSE);
+}
+
 #else
 
 void CustomTeamEditor_Init(u8 initialTeamId) { (void)initialTeamId; }
@@ -1196,5 +1208,6 @@ bool32 CustomTeamEditor_IsEditingStatus(void) { return FALSE; }
 bool32 CustomTeamEditor_IsEditingMoves(void) { return FALSE; }
 bool32 CustomTeamEditor_StartFromOverworld(void) { return FALSE; }
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT

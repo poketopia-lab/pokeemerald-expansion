@@ -12,6 +12,9 @@
 #include "coins.h"
 #include "config/overworld.h"
 #include "custom/field_moves.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum_lobby.h"
+#endif
 #include "data.h"
 #include "event_data.h"
 #include "event_object_lock.h"
@@ -114,6 +117,9 @@ static const u8 sText_PokeFluteAwakenedMon[] = _("The POKé FLUTE awakened sleep
 static const u8 sText_FieldKitFly[] = _("{COLOR RED}Fly");
 static const u8 sText_FieldKitTeleport[] = _("Teleport");
 static const u8 sText_FieldKitDig[] = _("Dig");
+#if CUSTOM_COLOSSEUM
+static const u8 sText_FieldKitColosseum[] = _("Colosseum");
+#endif
 #endif
 
 // EWRAM variables
@@ -1476,12 +1482,18 @@ void ItemUseOutOfBattle_Honey(u8 taskId)
 #define tFieldKitAction0     data[10]
 #define tFieldKitAction1     data[11]
 #define tFieldKitAction2     data[12]
+#if CUSTOM_COLOSSEUM
+#define tFieldKitAction3     data[13]
+#endif
 
 enum FieldKitMenuAction
 {
     FIELD_KIT_ACTION_FLY,
     FIELD_KIT_ACTION_TELEPORT,
     FIELD_KIT_ACTION_DIG,
+#if CUSTOM_COLOSSEUM
+    FIELD_KIT_ACTION_COLOSSEUM,
+#endif
 };
 
 static const u8 *const sFieldKitMenuActionTexts[] =
@@ -1489,6 +1501,9 @@ static const u8 *const sFieldKitMenuActionTexts[] =
     [FIELD_KIT_ACTION_FLY] = sText_FieldKitFly,
     [FIELD_KIT_ACTION_TELEPORT] = sText_FieldKitTeleport,
     [FIELD_KIT_ACTION_DIG] = sText_FieldKitDig,
+#if CUSTOM_COLOSSEUM
+    [FIELD_KIT_ACTION_COLOSSEUM] = sText_FieldKitColosseum,
+#endif
 };
 
 static const struct WindowTemplate sFieldKitMenuWindowTemplate =
@@ -1515,6 +1530,11 @@ static void FieldKit_AddMenuAction(struct Task *task, enum FieldKitMenuAction ac
     case 2:
         task->tFieldKitAction2 = action;
         break;
+#if CUSTOM_COLOSSEUM
+    case 3:
+        task->tFieldKitAction3 = action;
+        break;
+#endif
     }
 }
 
@@ -1526,8 +1546,15 @@ static enum FieldKitMenuAction FieldKit_GetMenuAction(struct Task *task, u8 inde
         return task->tFieldKitAction0;
     case 1:
         return task->tFieldKitAction1;
+#if CUSTOM_COLOSSEUM
+    case 2:
+        return task->tFieldKitAction2;
+    default:
+        return task->tFieldKitAction3;
+#else
     default:
         return task->tFieldKitAction2;
+#endif
     }
 }
 
@@ -1634,6 +1661,19 @@ static void Task_FieldKitMenuHandleInput(u8 taskId)
         else
             FieldKit_ShowCannotUseMessage(taskId);
         break;
+#if CUSTOM_COLOSSEUM
+    case FIELD_KIT_ACTION_COLOSSEUM:
+        FieldKit_CloseMenuWindow(taskId);
+        if (CustomColosseumLobby_WarpToLobbyFromField())
+        {
+            DestroyTask(taskId);
+        }
+        else
+        {
+            DisplayDadsAdviceCannotUseItemMessage(taskId, TRUE);
+        }
+        break;
+#endif
     }
 }
 
@@ -1647,6 +1687,10 @@ static void ItemUseOnFieldCB_FieldKit(u8 taskId)
         FieldKit_AddMenuAction(task, FIELD_KIT_ACTION_FLY);
     FieldKit_AddMenuAction(task, FIELD_KIT_ACTION_TELEPORT);
     FieldKit_AddMenuAction(task, FIELD_KIT_ACTION_DIG);
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseumLobby_CanEnterFromCurrentMap())
+        FieldKit_AddMenuAction(task, FIELD_KIT_ACTION_COLOSSEUM);
+#endif
 
     windowTemplate.height = task->tFieldKitActionCount * 2;
     task->tFieldKitWindowId = AddWindow(&windowTemplate);
@@ -1669,6 +1713,9 @@ void ItemUseOutOfBattle_FieldKit(u8 taskId)
 #undef tFieldKitAction0
 #undef tFieldKitAction1
 #undef tFieldKitAction2
+#if CUSTOM_COLOSSEUM
+#undef tFieldKitAction3
+#endif
 
 #else
 void ItemUseOutOfBattle_FieldKit(u8 taskId)

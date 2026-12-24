@@ -1705,25 +1705,47 @@ static void Task_CustomStateEditorUi(u8 taskId)
     }
 }
 
-void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx)
+static void LaunchStateEditorFromScript(struct ScriptContext *ctx, bool32 seedIfEmpty)
 {
     u8 taskId;
+    bool32 initialized = FALSE;
 
     // Safely bypass on stock mGBA / real GBA hardware where HD overlay I/O is absent.
     if (!CustomMgbaExt_Probe())
     {
-        gSpecialVar_Result = FALSE;
+        gSpecialVar_Result = 0;
         return;
     }
 
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
 
-    // Seed sample party if empty, then initialize on the first valid party Pokemon.
-    SeedSandboxPartyIfEmpty();
-    if (!CustomStateEditorUi_InitForParty(CUSTOM_STATUS_AUTO_SLOT))
+    if (seedIfEmpty)
     {
-        gSpecialVar_Result = FALSE;
+        SeedSandboxPartyIfEmpty();
+        initialized = CustomStateEditorUi_InitForParty(CUSTOM_STATUS_AUTO_SLOT);
+    }
+    else
+    {
+        // Lobby NPCs inspect real party first, then fall back to the first populated PC box.
+        initialized = CustomStateEditorUi_InitForParty(CUSTOM_STATUS_AUTO_SLOT);
+        if (!initialized)
+        {
+            u8 boxId;
+            for (boxId = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
+            {
+                if (CustomStateEditorUi_InitForBox(boxId, CUSTOM_STATUS_AUTO_SLOT))
+                {
+                    initialized = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (!initialized)
+    {
+        gSpecialVar_Result = seedIfEmpty ? 0 : 2;
         return;
     }
 
@@ -1735,9 +1757,19 @@ void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx)
     if (ctx != NULL)
         ctx->waitAfterCallNative = TRUE;
 
-    gSpecialVar_Result = TRUE;
+    gSpecialVar_Result = 1;
     taskId = CreateTask(Task_CustomStateEditorUi, 8);
     gTasks[taskId].data[0] = 1;
+}
+
+void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx)
+{
+    LaunchStateEditorFromScript(ctx, TRUE);
+}
+
+void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx)
+{
+    LaunchStateEditorFromScript(ctx, FALSE);
 }
 
 #else
@@ -1753,5 +1785,6 @@ bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlo
 bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
 bool32 CustomStateEditorUi_IsItemPickerActive(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
