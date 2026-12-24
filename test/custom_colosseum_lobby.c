@@ -1,5 +1,6 @@
 #include "global.h"
 #include "event_data.h"
+#include "event_object_movement.h"
 #include "overworld.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
@@ -160,6 +161,12 @@ TEST("CustomColosseumLobby InitOnTab, summary buffer, and NoSeed launchers behav
         {
             EXPECT_EQ(hdr->events->warps[i].mapGroup, MAP_GROUP(MAP_DYNAMIC));
             EXPECT_EQ(hdr->events->warps[i].mapNum, MAP_NUM(MAP_DYNAMIC));
+        }
+        // Every NPC graphics_id on PoketopiaLobby must resolve to an Emerald-valid graphics table (no FRLG-only NULL entries).
+        EXPECT_GT(hdr->events->objectEventCount, 0);
+        for (i = 0; i < hdr->events->objectEventCount; i++)
+        {
+            EXPECT(GetObjectEventGraphicsInfo(hdr->events->objectEvents[i].graphicsId) != NULL);
         }
     }
 

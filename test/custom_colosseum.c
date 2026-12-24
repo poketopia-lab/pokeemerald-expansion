@@ -2,7 +2,9 @@
 #include "battle.h"
 #include "battle_ai_main.h"
 #include "battle_gimmick.h"
+#include "battle_util.h"
 #include "data.h"
+#include "event_data.h"
 #include "item.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
@@ -130,7 +132,7 @@ TEST("CustomBattleRules enforces Restricted Legendary and Mythical policies clea
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), TRUE);
 }
 
-TEST("CustomColosseum validates all 6 Rental Teams and all 23 Opponent/Leader Teams in Champions & Vanilla modes")
+TEST("CustomColosseum validates all 8 Rental Teams and all 40 Opponent/Leader Teams in Champions & Vanilla modes")
 {
     u32 modePass;
     u32 i;
@@ -147,7 +149,7 @@ TEST("CustomColosseum validates all 6 Rental Teams and all 23 Opponent/Leader Te
         bool32 championsMode = (modePass == 0);
         CustomStateEditor_SetEvMode(championsMode ? CUSTOM_EV_MODE_CHAMPIONS : CUSTOM_EV_MODE_VANILLA);
 
-        /* Verify all 6 curated Rental Teams */
+        /* Verify all 8 curated Rental Teams */
         for (i = 0; i < CUSTOM_COLOSSEUM_RENTAL_COUNT; i++)
         {
             const struct CustomColosseumRentalDef *rental = CustomColosseum_GetRentalDef((u8)i);
@@ -173,7 +175,7 @@ TEST("CustomColosseum validates all 6 Rental Teams and all 23 Opponent/Leader Te
         EXPECT_EQ(GetMonData(&team[2], MON_DATA_SPEED_IV), 0);
         EXPECT_EQ(GetMonData(&team[4], MON_DATA_SPEED_IV), MAX_PER_STAT_IVS);
 
-        /* Verify all 18 regular opponents across Standard, GS, and Unrestricted tiers */
+        /* Verify all 30 regular opponents across Standard, GS, and Unrestricted tiers */
         for (tier = 0; tier < 3; tier++)
         {
             enum CustomColosseumId cupId = (tier == 0) ? CUSTOM_COLOSSEUM_GATE
@@ -197,23 +199,30 @@ TEST("CustomColosseum validates all 6 Rental Teams and all 23 Opponent/Leader Te
             }
         }
 
-        /* Verify all 5 dedicated Colosseum Leaders */
+        /* Verify all 5 Standard Leaders and all 5 Master Leaders (10 leader rosters) */
         for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
         {
             const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)i);
-            const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDef((enum CustomColosseumId)i);
-            u32 m;
+            u32 r;
 
             EXPECT(cup != NULL);
-            EXPECT(leader != NULL);
-            EXPECT_EQ(leader->isLeader, TRUE);
             CustomColosseum_BuildBattleRules((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules);
-            for (m = 0; m < PARTY_SIZE; m++)
-                CustomColosseum_BuildMonFromSpec(&team[m], &leader->members[m], cup->allowedGimmickMask);
+            for (r = 0; r < CUSTOM_COLOSSEUM_RANK_COUNT; r++)
+            {
+                const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDefForRank(
+                    (enum CustomColosseumId)i,
+                    (enum CustomColosseumRank)r);
+                u32 m;
 
-            EXPECT_EQ(CustomBattleRules_ValidateParty(team, PARTY_SIZE, &rules, &result), TRUE);
-            EXPECT_EQ(result.violation, CUSTOM_RULE_OK);
-            VerifyRosterEvBounds(team, PARTY_SIZE, championsMode);
+                EXPECT(leader != NULL);
+                EXPECT_EQ(leader->isLeader, TRUE);
+                for (m = 0; m < PARTY_SIZE; m++)
+                    CustomColosseum_BuildMonFromSpec(&team[m], &leader->members[m], cup->allowedGimmickMask);
+
+                EXPECT_EQ(CustomBattleRules_ValidateParty(team, PARTY_SIZE, &rules, &result), TRUE);
+                EXPECT_EQ(result.violation, CUSTOM_RULE_OK);
+                VerifyRosterEvBounds(team, PARTY_SIZE, championsMode);
+            }
         }
     }
 
@@ -224,7 +233,7 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
 {
     const struct CustomColosseumRunState *run;
     const struct CustomColosseumCupRecord *rec;
-    const struct CustomColosseumOpponentDef *seen[CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER];
+    const struct CustomColosseumOpponentDef *seen[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP];
     struct Pokemon oppRoster[PARTY_SIZE];
     struct Pokemon oppSlice[PARTY_SIZE];
     u8 oppCount = 0;
@@ -257,8 +266,8 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(run->battleIndex, 0);
     EXPECT_EQ(run->playerRosterCount, PARTY_SIZE);
 
-    /* Battles 1..6: 6 distinct regular trainers, 4-mon Doubles slice, +2 BP each */
-    for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; round++)
+    /* Battles 1..6: 6 distinct regular trainers sampled from 10-trainer pool, 4-mon Doubles slice, +2 BP each */
+    for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; round++)
     {
         const struct CustomColosseumOpponentDef *opp = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
 
@@ -437,7 +446,8 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT((stdSinglesAi & AI_FLAG_OMNISCIENT) == 0);
     EXPECT((stdSinglesAi & AI_FLAG_DOUBLE_BATTLE) == 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_DOUBLE_BATTLE) != 0);
-    EXPECT((masterDoublesLeaderAi & AI_FLAG_DEEP_PARTNER_THINKING) != 0);
+    EXPECT((masterDoublesLeaderAi & AI_FLAG_DEEP_PARTNER_THINKING) == 0);
+    EXPECT((masterDoublesLeaderAi & AI_FLAG_POWERFUL_STATUS) != 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_PP_STALL_PREVENTION) != 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_PREDICTION) != 0);
 
@@ -470,6 +480,14 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT_EQ(tr->items[0], ITEM_NONE);
     gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
     EXPECT_EQ(GetAiFlags(TRAINER_STEVEN, B_BATTLER_1), CustomColosseum_GetActiveAiFlags());
+    /* Early-game 0-badge Lv50 Rental/Battle Team Pokemon must always obey inside Colosseum */
+    FlagClear(FLAG_BADGE01_GET);
+    FlagClear(FLAG_BADGE08_GET);
+    gBattlerAttacker = B_BATTLER_0;
+    gBattleMons[B_BATTLER_0].level = 50;
+    gBattleMons[B_BATTLER_0].metLevel = 50;
+    gBattleMons[B_BATTLER_0].otId = 0xDEADBEEFu;
+    EXPECT_EQ(GetAttackerObedienceForAction(), OBEYS);
     CustomColosseum_EndBattleContext();
     EXPECT(GetTrainerStructFromId(TRAINER_STEVEN) != CustomColosseum_GetActiveTrainerStruct());
 
@@ -484,6 +502,131 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_DYNAMAX), TRUE);
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_TERA), TRUE);
     CustomColosseum_EndBattleContext();
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and selects matchup-aware slices")
+{
+    u64 earlyStd;
+    u64 midStd;
+    u64 lateBulky;
+    u64 trickRoomEarly;
+    u64 singlesLeader;
+    u64 masterLeaderDbl;
+    u8 indices[PARTY_SIZE];
+    u32 i;
+    bool32 sawExpandedPool = FALSE;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+
+    /* 1. Round-by-round & archetype AI flag scaling */
+    earlyStd = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, CUSTOM_COLOSSEUM_AI_BALANCED);
+    midStd = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 2, CUSTOM_COLOSSEUM_AI_BALANCED);
+    lateBulky = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 4, CUSTOM_COLOSSEUM_AI_BULKY_CYCLE);
+    trickRoomEarly = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, CUSTOM_COLOSSEUM_AI_TRICK_ROOM);
+    singlesLeader = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX, CUSTOM_COLOSSEUM_AI_BALANCED);
+    masterLeaderDbl = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX, CUSTOM_COLOSSEUM_AI_SETUP_SWEEP);
+
+    EXPECT((earlyStd & AI_FLAG_SMART_MON_CHOICES) != 0);
+    EXPECT((earlyStd & AI_FLAG_SMART_SWITCHING) == 0);
+    EXPECT((earlyStd & AI_FLAG_PP_STALL_PREVENTION) == 0);
+    EXPECT((earlyStd & AI_FLAG_OMNISCIENT) == 0);
+
+    EXPECT((midStd & AI_FLAG_SMART_SWITCHING) != 0);
+    EXPECT((midStd & AI_FLAG_ASSUMPTIONS) != 0);
+    EXPECT((lateBulky & AI_FLAG_PP_STALL_PREVENTION) != 0);
+    EXPECT((lateBulky & AI_FLAG_CONSERVATIVE) != 0);
+    EXPECT((trickRoomEarly & AI_FLAG_POWERFUL_STATUS) != 0);
+    EXPECT((singlesLeader & AI_FLAG_ACE_POKEMON) != 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_DOUBLE_BATTLE) != 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_DEEP_PARTNER_THINKING) == 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_POWERFUL_STATUS) != 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_PREDICTION) != 0);
+
+    /* 2. Master Rank Battle 7 loads distinct upgraded Master Leader rosters */
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const struct CustomColosseumOpponentDef *stdL = CustomColosseum_GetLeaderOpponentDefForRank((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_RANK_STANDARD);
+        const struct CustomColosseumOpponentDef *mstL = CustomColosseum_GetLeaderOpponentDefForRank((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_RANK_MASTER);
+        EXPECT(stdL != NULL);
+        EXPECT(mstL != NULL);
+        EXPECT(stdL != mstL);
+    }
+
+    /* 3. Expanded 10-trainer pool draws indices >= 6 cleanly across runs */
+    for (i = 0; i < 6; i++)
+    {
+        u32 r;
+        const struct CustomColosseumRunState *run;
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, NULL), CUSTOM_COLOSSEUM_OK);
+        run = CustomColosseum_GetRunState();
+        for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+        {
+            EXPECT_LT(run->opponentOrder[r], CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER);
+            if (run->opponentOrder[r] >= 6u)
+                sawExpandedPool = TRUE;
+        }
+        CustomColosseum_AbortRun();
+    }
+    EXPECT_EQ(sawExpandedPool, TRUE);
+
+    /* 4. Factory Master Leader (DozoGiri): Doubles keeps [0, 1] lead pair & adapts backline; Singles skips Tatsugiri [1] */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    {
+        const struct CustomColosseumOpponentDef *opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        u8 count;
+        EXPECT_EQ(opp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_MASTER));
+        count = CustomColosseum_SelectOpponentIndices(indices, PARTY_SIZE);
+        EXPECT_EQ(count, CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT);
+        EXPECT_EQ(indices[0], 0); /* Dondozo */
+        EXPECT_EQ(indices[1], 1); /* Tatsugiri */
+        EXPECT_NE(indices[2], indices[3]);
+        EXPECT_GE(indices[2], 2);
+        EXPECT_GE(indices[3], 2);
+        /* Against Snow & Psychic Rental 6 (Alolan Ninetales, Indeedee-F, Armarouge), Kingambit [5] must be brought! */
+        EXPECT(indices[2] == 5 || indices[3] == 5);
+    }
+    CustomColosseum_AbortRun();
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    {
+        u8 count;
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        count = CustomColosseum_SelectOpponentIndices(indices, PARTY_SIZE);
+        EXPECT_EQ(count, CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT);
+        /* Singles must NEVER bring Tatsugiri [1] whose Commander is dead in 1v1 */
+        for (i = 0; i < count; i++)
+        {
+            EXPECT_LT(indices[i], PARTY_SIZE);
+            EXPECT_NE(indices[i], 1);
+        }
+        EXPECT_NE(indices[0], indices[1]);
+        EXPECT_NE(indices[1], indices[2]);
+        EXPECT_NE(indices[0], indices[2]);
+    }
+
+    /* 5. Verify expanded BP shop packs grant new Mega Stones & Light Clay */
+    CustomColosseum_AddBp(100);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LIGHT_CLAY), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* Gimmick Pack */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HEARTHFLAME_MASK), TRUE);
 
     ResetColosseumTestEnv();
 }
