@@ -69,6 +69,9 @@
 #include "constants/songs.h"
 #include "constants/trainer_slide.h"
 #include "constants/trainers.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "test/battle.h"
 #include "battle_util.h"
 #include "constants/pokemon.h"
@@ -1632,6 +1635,10 @@ FEATURE_FLAG_ASSERT(I_EXP_SHARE_FLAG, YouNeedToSetTheExpShareFlagToAnUnusedFlag)
 
 static bool32 BattleTypeAllowsExp(void)
 {
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+        return FALSE;
+#endif
     if (IsRecordedWildBattle())
         return TRUE;
     else if (HasAnyBattleFlags(BATTLE_TYPE_LINK
@@ -3595,6 +3602,15 @@ static void Cmd_getmoneyreward(void)
 
     u32 money;
     u8 sPartyLevel = 1;
+
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+    {
+        PREPARE_WORD_NUMBER_BUFFER(gBattleTextBuff1, 5, 0);
+        gBattlescriptCurrInstr = cmd->nextInstr;
+        return;
+    }
+#endif
 
     if (gBattleOutcome == B_OUTCOME_WON)
     {

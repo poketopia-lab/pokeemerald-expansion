@@ -21,6 +21,21 @@ enum CustomBattleRuleViolation
     CUSTOM_RULE_ERR_EMPTY_OR_EGG_SLOT,
     CUSTOM_RULE_ERR_DUPLICATE_ITEM,
     CUSTOM_RULE_ERR_DUPLICATE_SPECIES,
+    CUSTOM_RULE_ERR_RESTRICTED_LIMIT,
+    CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
+};
+
+/*
+ * Legend / Mythical eligibility policy evaluated by CustomBattleRules_ValidateParty().
+ * Zero value (CUSTOM_RESTRICTED_UNLIMITED) preserves backwards compatibility for
+ * callers that zero-initialize struct CustomBattleRules.
+ */
+enum CustomRestrictedPolicy
+{
+    CUSTOM_RESTRICTED_UNLIMITED = 0,   /* Allow Restricted Legendaries and Mythicals */
+    CUSTOM_RESTRICTED_NONE = 1,        /* Standard rules: 0 Restricted Legendaries, 0 Mythicals */
+    CUSTOM_RESTRICTED_MAX_2 = 2,       /* GS Cup rules: <= 2 Restricted Legendaries, 0 Mythicals */
+    CUSTOM_RESTRICTED_NO_MYTHICAL = 3, /* Any Restricted Legendaries, 0 Mythicals */
 };
 
 /*
@@ -48,6 +63,7 @@ struct CustomBattleRules
     u8 minPartySize;               /* 0 disables minimum check; e.g. 3 (Singles) or 4 (Doubles) */
     u8 maxPartySize;               /* 0 disables maximum check; e.g. 6 */
     u8 normalizeLevel;             /* 0 keeps original level; e.g. 50 normalizes battle copies to Lv50 */
+    u8 restrictedPolicy;           /* enum CustomRestrictedPolicy (0 = unlimited default) */
 };
 
 /*
@@ -109,6 +125,50 @@ bool32 CustomBattleRules_HasDuplicateSpecies(const struct Pokemon *party, u8 cou
  *   TRUE iff violation == CUSTOM_RULE_OK; FALSE on the first violated rule.
  */
 bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleResult *outResult);
+
+/*
+ * Reports whether species is flagged as a Restricted Legendary in gSpeciesInfo.
+ *
+ * Params:
+ *   species - Species enum value to inspect.
+ * Returns:
+ *   TRUE when species is in [1, NUM_SPECIES) and gSpeciesInfo[species].isRestrictedLegendary is set;
+ *   FALSE for SPECIES_NONE, out-of-range IDs, or non-restricted species.
+ */
+bool32 CustomBattleRules_IsRestrictedSpecies(enum Species species);
+
+/*
+ * Reports whether species is flagged as a Mythical Pokemon in gSpeciesInfo.
+ *
+ * Params:
+ *   species - Species enum value to inspect.
+ * Returns:
+ *   TRUE when species is in [1, NUM_SPECIES) and gSpeciesInfo[species].isMythical is set;
+ *   FALSE for SPECIES_NONE, out-of-range IDs, or non-mythical species.
+ */
+bool32 CustomBattleRules_IsMythicalSpecies(enum Species species);
+
+/*
+ * Counts how many valid non-egg entries in party[0..count-1] are Restricted Legendaries.
+ *
+ * Params:
+ *   party - Non-mutated pointer to Pokemon array (NULL returns 0).
+ *   count - Number of entries to inspect.
+ * Returns:
+ *   Count of Restricted Legendary slots in [0, count].
+ */
+u8 CustomBattleRules_CountRestricted(const struct Pokemon *party, u8 count);
+
+/*
+ * Counts how many valid non-egg entries in party[0..count-1] are Mythical Pokemon.
+ *
+ * Params:
+ *   party - Non-mutated pointer to Pokemon array (NULL returns 0).
+ *   count - Number of entries to inspect.
+ * Returns:
+ *   Count of Mythical slots in [0, count].
+ */
+u8 CustomBattleRules_CountMythical(const struct Pokemon *party, u8 count);
 
 /*
  * Normalizes a battle-copy Pokemon to targetLevel (for example Lv50 fixed rules),

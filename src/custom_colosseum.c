@@ -1,0 +1,1556 @@
+#include "global.h"
+#include "battle.h"
+#include "battle_gimmick.h"
+#include "pokemon.h"
+#include "random.h"
+#include "string_util.h"
+#include "constants/battle.h"
+#include "constants/battle_ai.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/species.h"
+#include "constants/trainers.h"
+#include "custom/battle_rules.h"
+#include "custom/battle_teams.h"
+#include "custom/colosseum.h"
+#include "custom/owned_items.h"
+#include "custom/save_data.h"
+#include "custom/state_editor.h"
+
+#define COLOSSEUM_TIER_STANDARD     0u
+#define COLOSSEUM_TIER_GS           1u
+#define COLOSSEUM_TIER_UNRESTRICTED 2u
+#define COLOSSEUM_TIER_COUNT        3u
+
+#define COLOSSEUM_ITEM_PACK_CHOICE  0u
+#define COLOSSEUM_ITEM_PACK_DEFENSE 1u
+#define COLOSSEUM_ITEM_PACK_BERRIES 2u
+#define COLOSSEUM_ITEM_PACK_FIELD   3u
+#define COLOSSEUM_ITEM_PACK_GIMMICK 4u
+
+static EWRAM_DATA struct CustomColosseumRunState sRunState = {0};
+
+/* =========================================================================
+ * Static theme Colosseum definitions (5 original cups)
+ * ========================================================================= */
+
+static const u8 sLeaderName_Val[]    = _("VAL");
+static const u8 sLeaderName_Ceres[]  = _("CERES");
+static const u8 sLeaderName_Nox[]    = _("NOX");
+static const u8 sLeaderName_Leonis[] = _("LEONIS");
+static const u8 sLeaderName_Astra[]  = _("ASTRA");
+
+static const u8 sRegName_Ren[]    = _("REN");
+static const u8 sRegName_Sora[]   = _("SORA");
+static const u8 sRegName_Mina[]   = _("MINA");
+static const u8 sRegName_Kai[]    = _("KAI");
+static const u8 sRegName_Dante[]  = _("DANTE");
+static const u8 sRegName_Yuki[]   = _("YUKI");
+
+static const u8 sGsName_Nadia[]   = _("NADIA");
+static const u8 sGsName_Vance[]   = _("VANCE");
+static const u8 sGsName_Iris[]    = _("IRIS");
+static const u8 sGsName_Gideon[]  = _("GIDEON");
+static const u8 sGsName_Tessa[]   = _("TESSA");
+static const u8 sGsName_Orion[]   = _("ORION");
+
+static const u8 sUnrName_Lyra[]   = _("LYRA");
+static const u8 sUnrName_Cyrus[]  = _("CYRUS");
+static const u8 sUnrName_Nova[]   = _("NOVA");
+static const u8 sUnrName_Atlas[]  = _("ATLAS");
+static const u8 sUnrName_Vega[]   = _("VEGA");
+static const u8 sUnrName_Zenith[] = _("ZENITH");
+
+static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
+{
+    [CUSTOM_COLOSSEUM_GATE] = {
+        .id = CUSTOM_COLOSSEUM_GATE,
+        .nameUtf8 = "ゲートコロシアム",
+        .subtitleUtf8 = "標準ルール・テラスタル",
+        .leaderNameUtf8 = "ヴァル",
+        .leaderGbaName = sLeaderName_Val,
+        .leaderClass = TRAINER_CLASS_COOLTRAINER,
+        .leaderPic = TRAINER_PIC_COOLTRAINER_M,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = TRUE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 2,
+        .bpPerWinMaster = 4,
+        .bpClearStandard = 20,
+        .bpClearMaster = 40,
+    },
+    [CUSTOM_COLOSSEUM_SUNSET] = {
+        .id = CUSTOM_COLOSSEUM_SUNSET,
+        .nameUtf8 = "サンセットコロシアム",
+        .subtitleUtf8 = "ノーギミック純戦術",
+        .leaderNameUtf8 = "セレス",
+        .leaderGbaName = sLeaderName_Ceres,
+        .leaderClass = TRAINER_CLASS_EXPERT,
+        .leaderPic = TRAINER_PIC_ELITE_FOUR_GLACIA,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_NONE,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = TRUE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 2,
+        .bpPerWinMaster = 4,
+        .bpClearStandard = 22,
+        .bpClearMaster = 44,
+    },
+    [CUSTOM_COLOSSEUM_FACTORY] = {
+        .id = CUSTOM_COLOSSEUM_FACTORY,
+        .nameUtf8 = "ファクトリーコロシアム",
+        .subtitleUtf8 = "レンタル構築限定・テラス",
+        .leaderNameUtf8 = "ノクス",
+        .leaderGbaName = sLeaderName_Nox,
+        .leaderClass = TRAINER_CLASS_COOLTRAINER,
+        .leaderPic = TRAINER_PIC_ELITE_FOUR_SIDNEY,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .rentalOnly = TRUE,
+        .defaultUnlocked = TRUE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 2,
+        .bpPerWinMaster = 4,
+        .bpClearStandard = 24,
+        .bpClearMaster = 48,
+    },
+    [CUSTOM_COLOSSEUM_CASTLE] = {
+        .id = CUSTOM_COLOSSEUM_CASTLE,
+        .nameUtf8 = "キャッスルコロシアム",
+        .subtitleUtf8 = "GSルール・禁伝2体・テラス",
+        .leaderNameUtf8 = "レオン",
+        .leaderGbaName = sLeaderName_Leonis,
+        .leaderClass = TRAINER_CLASS_ELITE_FOUR,
+        .leaderPic = TRAINER_PIC_ELITE_FOUR_DRAKE,
+        .restrictedPolicy = CUSTOM_RESTRICTED_MAX_2,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,
+        .bpPerWinStandard = 3,
+        .bpPerWinMaster = 5,
+        .bpClearStandard = 30,
+        .bpClearMaster = 60,
+    },
+    [CUSTOM_COLOSSEUM_STARVIEW] = {
+        .id = CUSTOM_COLOSSEUM_STARVIEW,
+        .nameUtf8 = "スタービューコロシアム",
+        .subtitleUtf8 = "全解禁・全ギミック許可",
+        .leaderNameUtf8 = "アストラ",
+        .leaderGbaName = sLeaderName_Astra,
+        .leaderClass = TRAINER_CLASS_CHAMPION,
+        .leaderPic = TRAINER_PIC_STEVEN,
+        .restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,
+        .bpPerWinStandard = 4,
+        .bpPerWinMaster = 6,
+        .bpClearStandard = 40,
+        .bpClearMaster = 80,
+    },
+};
+
+/* =========================================================================
+ * Built-in competitive Rental Teams (6 x 6 Lv50 curated sets)
+ * ========================================================================= */
+
+static const struct CustomColosseumRentalDef sRentalDefs[CUSTOM_COLOSSEUM_RENTAL_COUNT] =
+{
+    [0] = {
+        .id = 0,
+        .nameUtf8 = "スタンダード・サイクル",
+        .themeUtf8 = "威嚇＋グラス＋高速アタッカーの万能構築",
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .unlockFlagBit = 0,
+        .members = {
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 12, 0, 20, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+            { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+            { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            { SPECIES_TORNADUS_INCARNATE, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_BLEAKWIND_STORM, MOVE_TAILWIND, MOVE_TAUNT, MOVE_PROTECT } },
+        },
+    },
+    [1] = {
+        .id = 1,
+        .nameUtf8 = "レイン・ブリッツ",
+        .themeUtf8 = "雨＋ブリジュラス＆連撃ウーラの制圧構築",
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .unlockFlagBit = 0,
+        .members = {
+            { SPECIES_PELIPPER, ITEM_FOCUS_SASH, 1, NATURE_MODEST, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_WEATHER_BALL, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_WIDE_GUARD } },
+            { SPECIES_ARCHALUDON, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_ELECTRO_SHOT, MOVE_DRACO_METEOR, MOVE_FLASH_CANNON, MOVE_BODY_PRESS } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_BAND, 0, NATURE_JOLLY, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_AQUA_JET, MOVE_U_TURN } },
+            { SPECIES_LANDORUS_THERIAN, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_EARTH_POWER } },
+            { SPECIES_CHIEN_PAO, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            { SPECIES_AMOONGUSS, ITEM_SITRUS_BERRY, 2, NATURE_SASSY, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 14, 0, 20, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_CLEAR_SMOG } },
+        },
+    },
+    [2] = {
+        .id = 2,
+        .nameUtf8 = "トリル・ヘビープレス",
+        .themeUtf8 = "クレセガチグマ＋コータス軸の重火力トリル",
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .unlockFlagBit = 0,
+        .members = {
+            { SPECIES_CRESSELIA, ITEM_SAFETY_GOGGLES, 0, NATURE_SASSY, TYPE_FAIRY, TRUE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_TRICK_ROOM, MOVE_LUNAR_BLESSING, MOVE_ICE_BEAM, MOVE_HELPING_HAND } },
+            { SPECIES_URSALUNA, ITEM_FLAME_ORB, 0, NATURE_BRAVE, TYPE_GHOST, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FACADE, MOVE_HEADLONG_RUSH, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+            { SPECIES_TORKOAL, ITEM_CHARCOAL, 1, NATURE_QUIET, TYPE_FIRE, TRUE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_ERUPTION, MOVE_HEAT_WAVE, MOVE_EARTH_POWER, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_PARTING_SHOT, MOVE_KNOCK_OFF } },
+            { SPECIES_FLUTTER_MANE, ITEM_CHOICE_SPECS, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_DAZZLING_GLEAM, MOVE_ICY_WIND } },
+            { SPECIES_KINGAMBIT, ITEM_BLACK_GLASSES, 0, NATURE_ADAMANT, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_KOWTOW_CLEAVE, MOVE_SUCKER_PUNCH, MOVE_IRON_HEAD, MOVE_PROTECT } },
+        },
+    },
+    [3] = {
+        .id = 3,
+        .nameUtf8 = "ハイパー・オフェンス",
+        .themeUtf8 = "サーフゴー＋カイリュー＋オーガポン攻め構築",
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .unlockFlagBit = CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,
+        .members = {
+            { SPECIES_GHOLDENGO, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MAKE_IT_RAIN, MOVE_SHADOW_BALL, MOVE_THUNDERBOLT, MOVE_NASTY_PLOT } },
+            { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_IRON_HEAD, MOVE_EARTHQUAKE } },
+            { SPECIES_CHIEN_PAO, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            { SPECIES_OGERPON_WELLSPRING, ITEM_WELLSPRING_MASK, 0, NATURE_JOLLY, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_IVY_CUDGEL, MOVE_HORN_LEECH, MOVE_FOLLOW_ME, MOVE_PROTECT } },
+            { SPECIES_LANDORUS_THERIAN, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_SLUDGE_BOMB } },
+            { SPECIES_RAGING_BOLT, ITEM_BOOSTER_ENERGY, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_THUNDERCLAP, MOVE_DRACO_METEOR, MOVE_THUNDERBOLT, MOVE_PROTECT } },
+        },
+    },
+    [4] = {
+        .id = 4,
+        .nameUtf8 = "GS・サン＆シャドー",
+        .themeUtf8 = "コライドン＋黒バドレックスのGS標準構築",
+        .restrictedPolicy = CUSTOM_RESTRICTED_MAX_2,
+        .unlockFlagBit = 0,
+        .members = {
+            { SPECIES_KORAIDON, ITEM_CLEAR_AMULET, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
+            { SPECIES_CALYREX_SHADOW, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ASTRAL_BARRAGE, MOVE_PSYSHOCK, MOVE_NASTY_PLOT, MOVE_PROTECT } },
+            { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+            { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+        },
+    },
+    [5] = {
+        .id = 5,
+        .nameUtf8 = "スタービュー・オールスター",
+        .themeUtf8 = "メガ・Z・キョダイ・テラス全ギミック対応構築",
+        .restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED,
+        .unlockFlagBit = CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,
+        .members = {
+            { SPECIES_MIRAIDON, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ELECTRO_DRIFT, MOVE_DRACO_METEOR, MOVE_VOLT_SWITCH, MOVE_DAZZLING_GLEAM } },
+            { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
+            { SPECIES_NECROZMA_DUSK_MANE, ITEM_ULTRANECROZIUM_Z, 0, NATURE_JOLLY, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_PHOTON_GEYSER, MOVE_SUNSTEEL_STRIKE, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+            { SPECIES_CHARIZARD, ITEM_CHARCOAL, 2, NATURE_TIMID, TYPE_FIRE, FALSE, 10, TRUE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_AIR_SLASH, MOVE_SOLAR_BEAM, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_FOCUS_SASH, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_AQUA_JET, MOVE_PROTECT } },
+        },
+    },
+};
+
+/* =========================================================================
+ * Themed Opponent Pools (3 tiers x 6 unique trainers = 18 regular rosters)
+ * ========================================================================= */
+
+static const struct CustomColosseumOpponentDef sRegularOpponents[COLOSSEUM_TIER_COUNT][CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER] =
+{
+    /* Tier 0: Standard (0 Restricted, 0 Mythical) — Gate / Sunset / Factory */
+    [COLOSSEUM_TIER_STANDARD] = {
+        {
+            .nameUtf8 = "レン", .archetypeUtf8 = "雨ブリッツ", .gbaName = sRegName_Ren,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_PELIPPER, ITEM_FOCUS_SASH, 1, NATURE_MODEST, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_WEATHER_BALL, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_WIDE_GUARD } },
+                { SPECIES_ARCHALUDON, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_ELECTRO_SHOT, MOVE_DRACO_METEOR, MOVE_FLASH_CANNON, MOVE_BODY_PRESS } },
+                { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+                { SPECIES_LANDORUS_THERIAN, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_PROTECT } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+                { SPECIES_TORNADUS_INCARNATE, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_BLEAKWIND_STORM, MOVE_TAILWIND, MOVE_RAIN_DANCE, MOVE_TAUNT } },
+            },
+        },
+        {
+            .nameUtf8 = "ソラ", .archetypeUtf8 = "晴れビート", .gbaName = sRegName_Sora,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_F, .isLeader = FALSE,
+            .members = {
+                { SPECIES_TORKOAL, ITEM_CHARCOAL, 1, NATURE_QUIET, TYPE_FIRE, TRUE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_ERUPTION, MOVE_HEAT_WAVE, MOVE_SOLAR_BEAM, MOVE_PROTECT } },
+                { SPECIES_FLUTTER_MANE, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_DAZZLING_GLEAM, MOVE_ICY_WIND } },
+                { SPECIES_RAGING_BOLT, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_THUNDERCLAP, MOVE_DRACO_METEOR, MOVE_THUNDERBOLT, MOVE_SNARL } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_RILLABOOM, ITEM_MIRACLE_SEED, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_HIGH_HORSEPOWER } },
+                { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_IRON_HEAD } },
+            },
+        },
+        {
+            .nameUtf8 = "ミナ", .archetypeUtf8 = "トリックルーム", .gbaName = sRegName_Mina,
+            .trainerClass = TRAINER_CLASS_PSYCHIC, .trainerPic = TRAINER_PIC_PSYCHIC_F, .isLeader = FALSE,
+            .members = {
+                { SPECIES_CRESSELIA, ITEM_SAFETY_GOGGLES, 0, NATURE_SASSY, TYPE_FAIRY, TRUE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_TRICK_ROOM, MOVE_LUNAR_BLESSING, MOVE_ICE_BEAM, MOVE_HELPING_HAND } },
+                { SPECIES_URSALUNA, ITEM_FLAME_ORB, 0, NATURE_BRAVE, TYPE_GHOST, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FACADE, MOVE_HEADLONG_RUSH, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+                { SPECIES_HATTERENE, ITEM_LIFE_ORB, 2, NATURE_QUIET, TYPE_FIRE, TRUE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_DAZZLING_GLEAM, MOVE_EXPANDING_FORCE, MOVE_TRICK_ROOM, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_PARTING_SHOT, MOVE_KNOCK_OFF } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_CLEAR_SMOG } },
+                { SPECIES_KINGAMBIT, ITEM_BLACK_GLASSES, 0, NATURE_BRAVE, TYPE_DARK, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_KOWTOW_CLEAVE, MOVE_SUCKER_PUNCH, MOVE_IRON_HEAD, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "カイ", .archetypeUtf8 = "追い風 hyper offense", .gbaName = sRegName_Kai,
+            .trainerClass = TRAINER_CLASS_BLACK_BELT, .trainerPic = TRAINER_PIC_BLACK_BELT, .isLeader = FALSE,
+            .members = {
+                { SPECIES_WHIMSICOTT, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_TAILWIND, MOVE_MOONBLAST, MOVE_ENCORE, MOVE_PROTECT } },
+                { SPECIES_GHOLDENGO, ITEM_CHOICE_SPECS, 0, NATURE_MODEST, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MAKE_IT_RAIN, MOVE_SHADOW_BALL, MOVE_THUNDERBOLT, MOVE_DAZZLING_GLEAM } },
+                { SPECIES_CHIEN_PAO, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+                { SPECIES_OGERPON_WELLSPRING, ITEM_WELLSPRING_MASK, 0, NATURE_JOLLY, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_IVY_CUDGEL, MOVE_HORN_LEECH, MOVE_FOLLOW_ME, MOVE_PROTECT } },
+                { SPECIES_LANDORUS_THERIAN, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_EARTH_POWER } },
+                { SPECIES_IRON_HANDS, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_DRAIN_PUNCH, MOVE_WILD_CHARGE, MOVE_HEAVY_SLAM } },
+            },
+        },
+        {
+            .nameUtf8 = "ダンテ", .archetypeUtf8 = "砂＆鋼サイクル", .gbaName = sRegName_Dante,
+            .trainerClass = TRAINER_CLASS_DRAGON_TAMER, .trainerPic = TRAINER_PIC_DRAGON_TAMER, .isLeader = FALSE,
+            .members = {
+                { SPECIES_TYRANITAR, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_ROCK_SLIDE, MOVE_KNOCK_OFF, MOVE_LOW_KICK, MOVE_IRON_HEAD } },
+                { SPECIES_EXCADRILL, ITEM_FOCUS_SASH, 0, NATURE_ADAMANT, TYPE_GROUND, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_HIGH_HORSEPOWER, MOVE_IRON_HEAD, MOVE_ROCK_SLIDE, MOVE_PROTECT } },
+                { SPECIES_SALAMENCE, ITEM_LIFE_ORB, 0, NATURE_TIMID, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_DRACO_METEOR, MOVE_HURRICANE, MOVE_HEAT_WAVE, MOVE_TAILWIND } },
+                { SPECIES_ROTOM_WASH, ITEM_SITRUS_BERRY, 0, NATURE_CALM, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 12, 0, 22, 0 }, { MOVE_HYDRO_PUMP, MOVE_THUNDERBOLT, MOVE_WILL_O_WISP, MOVE_PROTECT } },
+                { SPECIES_HEATRAN, ITEM_LEFTOVERS, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_HEAT_WAVE, MOVE_EARTH_POWER, MOVE_FLASH_CANNON, MOVE_PROTECT } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "ユキ", .archetypeUtf8 = "先制＆対面バランス", .gbaName = sRegName_Yuki,
+            .trainerClass = TRAINER_CLASS_BATTLE_GIRL, .trainerPic = TRAINER_PIC_BATTLE_GIRL, .isLeader = FALSE,
+            .members = {
+                { SPECIES_IRON_BUNDLE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_ICY_WIND, MOVE_PROTECT } },
+                { SPECIES_FARIGIRAF, ITEM_THROAT_SPRAY, 1, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_HYPER_VOICE, MOVE_PSYCHIC, MOVE_TRICK_ROOM, MOVE_HELPING_HAND } },
+                { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_IRON_HEAD } },
+                { SPECIES_KINGAMBIT, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_KOWTOW_CLEAVE, MOVE_SUCKER_PUNCH, MOVE_IRON_HEAD, MOVE_LOW_KICK } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_RILLABOOM, ITEM_CLEAR_AMULET, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_PROTECT } },
+            },
+        },
+    },
+
+    /* Tier 1: GS Cup (<= 2 Restricted, 0 Mythical) — Castle */
+    [COLOSSEUM_TIER_GS] = {
+        {
+            .nameUtf8 = "ナディア", .archetypeUtf8 = "カイオーガ＆ザシアン雨", .gbaName = sGsName_Nadia,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_F, .isLeader = FALSE,
+            .members = {
+                { SPECIES_KYOGRE, ITEM_MYSTIC_WATER, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_WATER_SPOUT, MOVE_ORIGIN_PULSE, MOVE_ICE_BEAM, MOVE_PROTECT } },
+                { SPECIES_ZACIAN_CROWNED, ITEM_RUSTED_SWORD, 0, NATURE_JOLLY, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_BEHEMOTH_BLADE, MOVE_PLAY_ROUGH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+                { SPECIES_TORNADUS_INCARNATE, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_BLEAKWIND_STORM, MOVE_TAILWIND, MOVE_TAUNT, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "ヴァンス", .archetypeUtf8 = "グラードン＆黒バド晴れ", .gbaName = sGsName_Vance,
+            .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_EXPERT_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_GROUDON, ITEM_CLEAR_AMULET, 0, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_PRECIPICE_BLADES, MOVE_HEAT_CRASH, MOVE_ROCK_SLIDE, MOVE_PROTECT } },
+                { SPECIES_CALYREX_SHADOW, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ASTRAL_BARRAGE, MOVE_PSYSHOCK, MOVE_NASTY_PLOT, MOVE_PROTECT } },
+                { SPECIES_FLUTTER_MANE, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_DAZZLING_GLEAM, MOVE_ICY_WIND } },
+                { SPECIES_RAGING_BOLT, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_THUNDERCLAP, MOVE_DRACO_METEOR, MOVE_THUNDERBOLT, MOVE_SNARL } },
+                { SPECIES_WHIMSICOTT, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 2, 0, 32 }, { MOVE_TAILWIND, MOVE_MOONBLAST, MOVE_ENCORE, MOVE_HELPING_HAND } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            },
+        },
+        {
+            .nameUtf8 = "アイリス", .archetypeUtf8 = "ミライドン＆白バド電気トリル", .gbaName = sGsName_Iris,
+            .trainerClass = TRAINER_CLASS_PSYCHIC, .trainerPic = TRAINER_PIC_PSYCHIC_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_MIRAIDON, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ELECTRO_DRIFT, MOVE_DRACO_METEOR, MOVE_VOLT_SWITCH, MOVE_DAZZLING_GLEAM } },
+                { SPECIES_CALYREX_ICE, ITEM_CLEAR_AMULET, 0, NATURE_BRAVE, TYPE_FIRE, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_GLACIAL_LANCE, MOVE_HIGH_HORSEPOWER, MOVE_TRICK_ROOM, MOVE_PROTECT } },
+                { SPECIES_IRON_HANDS, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_DRAIN_PUNCH, MOVE_WILD_CHARGE, MOVE_HEAVY_SLAM } },
+                { SPECIES_FARIGIRAF, ITEM_ELECTRIC_SEED, 1, NATURE_BOLD, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_PSYCHIC, MOVE_HYPER_VOICE, MOVE_TRICK_ROOM, MOVE_HELPING_HAND } },
+                { SPECIES_WHIMSICOTT, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_TAILWIND, MOVE_MOONBLAST, MOVE_ENCORE, MOVE_PROTECT } },
+                { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+            },
+        },
+        {
+            .nameUtf8 = "ギデオン", .archetypeUtf8 = "コライドン＆ルナアーラ攻め", .gbaName = sGsName_Gideon,
+            .trainerClass = TRAINER_CLASS_DRAGON_TAMER, .trainerPic = TRAINER_PIC_DRAGON_TAMER, .isLeader = FALSE,
+            .members = {
+                { SPECIES_KORAIDON, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
+                { SPECIES_LUNALA, ITEM_POWER_HERB, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_MOONGEIST_BEAM, MOVE_DAZZLING_GLEAM, MOVE_WIDE_GUARD, MOVE_TRICK_ROOM } },
+                { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+                { SPECIES_CHIEN_PAO, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "テッサ", .archetypeUtf8 = "ザマゼンタ＆黒バド堅守", .gbaName = sGsName_Tessa,
+            .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_EXPERT_F, .isLeader = FALSE,
+            .members = {
+                { SPECIES_ZAMAZENTA_CROWNED, ITEM_RUSTED_SHIELD, 0, NATURE_IMPISH, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 32, 0, 0, 2 }, { MOVE_BODY_PRESS, MOVE_HEAVY_SLAM, MOVE_WIDE_GUARD, MOVE_PROTECT } },
+                { SPECIES_CALYREX_SHADOW, ITEM_LIFE_ORB, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ASTRAL_BARRAGE, MOVE_PSYSHOCK, MOVE_DAZZLING_GLEAM, MOVE_PROTECT } },
+                { SPECIES_PELIPPER, ITEM_FOCUS_SASH, 1, NATURE_MODEST, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_WEATHER_BALL, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_PROTECT } },
+                { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+                { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+            },
+        },
+        {
+            .nameUtf8 = "オリオン", .archetypeUtf8 = "テラパゴス＆白バド要塞", .gbaName = sGsName_Orion,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_POKEMON_RANGER_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_TERAPAGOS, ITEM_LEFTOVERS, 0, NATURE_MODEST, TYPE_STELLAR, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_TERA_STARSTORM, MOVE_EARTH_POWER, MOVE_CALM_MIND, MOVE_PROTECT } },
+                { SPECIES_CALYREX_ICE, ITEM_CLEAR_AMULET, 0, NATURE_BRAVE, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_GLACIAL_LANCE, MOVE_HIGH_HORSEPOWER, MOVE_TRICK_ROOM, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+                { SPECIES_CRESSELIA, ITEM_SAFETY_GOGGLES, 0, NATURE_SASSY, TYPE_FAIRY, TRUE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_TRICK_ROOM, MOVE_LUNAR_BLESSING, MOVE_ICE_BEAM, MOVE_HELPING_HAND } },
+                { SPECIES_URSHIFU_SINGLE_STRIKE, ITEM_FOCUS_SASH, 0, NATURE_ADAMANT, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_WICKED_BLOW, MOVE_CLOSE_COMBAT, MOVE_SUCKER_PUNCH, MOVE_PROTECT } },
+            },
+        },
+    },
+
+    /* Tier 2: Unrestricted All-Gimmicks — Starview */
+    [COLOSSEUM_TIER_UNRESTRICTED] = {
+        {
+            .nameUtf8 = "ライラ", .archetypeUtf8 = "メガマンダ＆ミライドン", .gbaName = sUnrName_Lyra,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_POKEMON_RANGER_F, .isLeader = FALSE,
+            .members = {
+                { SPECIES_MIRAIDON, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ELECTRO_DRIFT, MOVE_DRACO_METEOR, MOVE_VOLT_SWITCH, MOVE_DAZZLING_GLEAM } },
+                { SPECIES_SALAMENCE, ITEM_SALAMENCITE, 0, NATURE_JOLLY, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DOUBLE_EDGE, MOVE_EARTHQUAKE, MOVE_TAILWIND, MOVE_PROTECT } },
+                { SPECIES_MAGEARNA, ITEM_SAFETY_GOGGLES, 0, NATURE_QUIET, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_FLEUR_CANNON, MOVE_DAZZLING_GLEAM, MOVE_TRICK_ROOM, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+                { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_FOCUS_SASH, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_AQUA_JET, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "サイラス", .archetypeUtf8 = "メガグロス＆アルセウス雨", .gbaName = sUnrName_Cyrus,
+            .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_EXPERT_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_KYOGRE, ITEM_MYSTIC_WATER, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_WATER_SPOUT, MOVE_ORIGIN_PULSE, MOVE_ICE_BEAM, MOVE_PROTECT } },
+                { SPECIES_METAGROSS, ITEM_METAGROSSITE, 0, NATURE_JOLLY, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_METEOR_MASH, MOVE_PSYCHIC_FANGS, MOVE_BULLET_PUNCH, MOVE_PROTECT } },
+                { SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 0, 2 }, { MOVE_JUDGMENT, MOVE_EARTH_POWER, MOVE_RECOVER, MOVE_PROTECT } },
+                { SPECIES_TORNADUS_INCARNATE, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_BLEAKWIND_STORM, MOVE_TAILWIND, MOVE_TAUNT, MOVE_PROTECT } },
+                { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+                { SPECIES_CHIEN_PAO, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "ノヴァ", .archetypeUtf8 = "ウルトラネクロ＆マーシャドー", .gbaName = sUnrName_Nova,
+            .trainerClass = TRAINER_CLASS_PSYCHIC, .trainerPic = TRAINER_PIC_HEX_MANIAC, .isLeader = FALSE,
+            .members = {
+                { SPECIES_KORAIDON, ITEM_CLEAR_AMULET, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
+                { SPECIES_NECROZMA_DUSK_MANE, ITEM_ULTRANECROZIUM_Z, 0, NATURE_JOLLY, TYPE_DRAGON, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_PHOTON_GEYSER, MOVE_SUNSTEEL_STRIKE, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+                { SPECIES_MARSHADOW, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SPECTRAL_THIEF, MOVE_CLOSE_COMBAT, MOVE_SHADOW_SNEAK, MOVE_PROTECT } },
+                { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "アトラス", .archetypeUtf8 = "メガリザY＆ダークライ晴れ", .gbaName = sUnrName_Atlas,
+            .trainerClass = TRAINER_CLASS_DRAGON_TAMER, .trainerPic = TRAINER_PIC_DRAGON_TAMER, .isLeader = FALSE,
+            .members = {
+                { SPECIES_GROUDON, ITEM_CLEAR_AMULET, 0, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_PRECIPICE_BLADES, MOVE_HEAT_CRASH, MOVE_ROCK_SLIDE, MOVE_PROTECT } },
+                { SPECIES_CHARIZARD, ITEM_CHARIZARDITE_Y, 0, NATURE_TIMID, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_SOLAR_BEAM, MOVE_AIR_SLASH, MOVE_PROTECT } },
+                { SPECIES_DARKRAI, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_DARK_PULSE, MOVE_ICE_BEAM, MOVE_SLUDGE_BOMB, MOVE_PROTECT } },
+                { SPECIES_RAGING_BOLT, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_THUNDERCLAP, MOVE_DRACO_METEOR, MOVE_THUNDERBOLT, MOVE_SNARL } },
+                { SPECIES_WHIMSICOTT, ITEM_COVERT_CLOAK, 0, NATURE_TIMID, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 2, 0, 32 }, { MOVE_TAILWIND, MOVE_MOONBLAST, MOVE_ENCORE, MOVE_HELPING_HAND } },
+                { SPECIES_URSHIFU_SINGLE_STRIKE, ITEM_CHOICE_BAND, 0, NATURE_JOLLY, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_WICKED_BLOW, MOVE_CLOSE_COMBAT, MOVE_SUCKER_PUNCH, MOVE_U_TURN } },
+            },
+        },
+        {
+            .nameUtf8 = "ベガ", .archetypeUtf8 = "メガレック＆黒バド超火力", .gbaName = sUnrName_Vega,
+            .trainerClass = TRAINER_CLASS_ELITE_FOUR, .trainerPic = TRAINER_PIC_ELITE_FOUR_PHOEBE, .isLeader = FALSE,
+            .members = {
+                { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
+                { SPECIES_CALYREX_SHADOW, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ASTRAL_BARRAGE, MOVE_PSYSHOCK, MOVE_NASTY_PLOT, MOVE_PROTECT } },
+                { SPECIES_MAGEARNA, ITEM_LEFTOVERS, 0, NATURE_MODEST, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_FLEUR_CANNON, MOVE_DAZZLING_GLEAM, MOVE_CALM_MIND, MOVE_PROTECT } },
+                { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+                { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+                { SPECIES_IRON_HANDS, ITEM_SAFETY_GOGGLES, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_DRAIN_PUNCH, MOVE_WILD_CHARGE, MOVE_PROTECT } },
+            },
+        },
+        {
+            .nameUtf8 = "ゼニス", .archetypeUtf8 = "キョダイリザ＆ザシアン", .gbaName = sUnrName_Zenith,
+            .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_M, .isLeader = FALSE,
+            .members = {
+                { SPECIES_ZACIAN_CROWNED, ITEM_RUSTED_SWORD, 0, NATURE_JOLLY, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_BEHEMOTH_BLADE, MOVE_PLAY_ROUGH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+                { SPECIES_CHARIZARD, ITEM_LIFE_ORB, 2, NATURE_TIMID, TYPE_FIRE, FALSE, 10, TRUE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_AIR_SLASH, MOVE_SCORCHING_SANDS, MOVE_PROTECT } },
+                { SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_JUDGMENT, MOVE_EARTH_POWER, MOVE_RECOVER, MOVE_PROTECT } },
+                { SPECIES_CALYREX_ICE, ITEM_CLEAR_AMULET, 0, NATURE_BRAVE, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_GLACIAL_LANCE, MOVE_HIGH_HORSEPOWER, MOVE_TRICK_ROOM, MOVE_PROTECT } },
+                { SPECIES_FARIGIRAF, ITEM_SITRUS_BERRY, 1, NATURE_BOLD, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_PSYCHIC, MOVE_HYPER_VOICE, MOVE_TRICK_ROOM, MOVE_HELPING_HAND } },
+                { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            },
+        },
+    },
+};
+
+/* =========================================================================
+ * Dedicated Colosseum Leader Rosters (Battle 7 of each Colosseum)
+ * ========================================================================= */
+
+static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM_COUNT] =
+{
+    [CUSTOM_COLOSSEUM_GATE] = {
+        .nameUtf8 = "ヴァル", .archetypeUtf8 = "ゲートリーダー・王道バランス", .gbaName = sLeaderName_Val,
+        .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_M, .isLeader = TRUE,
+        .members = {
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+            { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_FOCUS_SASH, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_AQUA_JET, MOVE_PROTECT } },
+            { SPECIES_GHOLDENGO, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MAKE_IT_RAIN, MOVE_SHADOW_BALL, MOVE_THUNDERBOLT, MOVE_DAZZLING_GLEAM } },
+            { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_IRON_HEAD } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_SUNSET] = {
+        .nameUtf8 = "セレス", .archetypeUtf8 = "サンセットリーダー・純戦術サイクル", .gbaName = sLeaderName_Ceres,
+        .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_ELITE_FOUR_GLACIA, .isLeader = TRUE,
+        .members = {
+            { SPECIES_TYRANITAR, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_ROCK, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_ROCK_SLIDE, MOVE_KNOCK_OFF, MOVE_LOW_KICK, MOVE_IRON_HEAD } },
+            { SPECIES_GARCHOMP, ITEM_LIFE_ORB, 2, NATURE_JOLLY, TYPE_GROUND, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_OUTRAGE, MOVE_PROTECT } },
+            { SPECIES_HEATRAN, ITEM_LEFTOVERS, 0, NATURE_MODEST, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_HEAT_WAVE, MOVE_EARTH_POWER, MOVE_FLASH_CANNON, MOVE_PROTECT } },
+            { SPECIES_ROTOM_WASH, ITEM_SITRUS_BERRY, 0, NATURE_CALM, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 0, 12, 0, 22, 0 }, { MOVE_HYDRO_PUMP, MOVE_THUNDERBOLT, MOVE_WILL_O_WISP, MOVE_PROTECT } },
+            { SPECIES_SCIZOR, ITEM_CHOICE_BAND, 1, NATURE_ADAMANT, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_BULLET_PUNCH, MOVE_U_TURN, MOVE_CLOSE_COMBAT, MOVE_KNOCK_OFF } },
+            { SPECIES_ZAPDOS, ITEM_ROCKY_HELMET, 2, NATURE_TIMID, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 2, 0, 32 }, { MOVE_THUNDERBOLT, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_ROOST } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_FACTORY] = {
+        .nameUtf8 = "ノクス", .archetypeUtf8 = "ファクトリーリーダー・対応力特化", .gbaName = sLeaderName_Nox,
+        .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_ELITE_FOUR_SIDNEY, .isLeader = TRUE,
+        .members = {
+            { SPECIES_LANDORUS_THERIAN, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_EARTH_POWER } },
+            { SPECIES_CHIEN_PAO, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            { SPECIES_OGERPON_WELLSPRING, ITEM_WELLSPRING_MASK, 0, NATURE_JOLLY, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_IVY_CUDGEL, MOVE_HORN_LEECH, MOVE_FOLLOW_ME, MOVE_PROTECT } },
+            { SPECIES_KINGAMBIT, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_DARK, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_KOWTOW_CLEAVE, MOVE_SUCKER_PUNCH, MOVE_IRON_HEAD, MOVE_LOW_KICK } },
+            { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            { SPECIES_FARIGIRAF, ITEM_SITRUS_BERRY, 1, NATURE_BOLD, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_PSYCHIC, MOVE_HYPER_VOICE, MOVE_TRICK_ROOM, MOVE_HELPING_HAND } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_CASTLE] = {
+        .nameUtf8 = "レオン", .archetypeUtf8 = "キャッスルリーダー・ミライコライ双璧", .gbaName = sLeaderName_Leonis,
+        .trainerClass = TRAINER_CLASS_ELITE_FOUR, .trainerPic = TRAINER_PIC_ELITE_FOUR_DRAKE, .isLeader = TRUE,
+        .members = {
+            { SPECIES_MIRAIDON, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ELECTRO_DRIFT, MOVE_DRACO_METEOR, MOVE_VOLT_SWITCH, MOVE_DAZZLING_GLEAM } },
+            { SPECIES_KORAIDON, ITEM_CLEAR_AMULET, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_COLLISION_COURSE, MOVE_FLARE_BLITZ, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
+            { SPECIES_FLUTTER_MANE, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+            { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_STARVIEW] = {
+        .nameUtf8 = "アストラ", .archetypeUtf8 = "スタービューマスター・全ギミック頂点", .gbaName = sLeaderName_Astra,
+        .trainerClass = TRAINER_CLASS_CHAMPION, .trainerPic = TRAINER_PIC_STEVEN, .isLeader = TRUE,
+        .members = {
+            { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
+            { SPECIES_NECROZMA_DUSK_MANE, ITEM_ULTRANECROZIUM_Z, 0, NATURE_JOLLY, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_PHOTON_GEYSER, MOVE_SUNSTEEL_STRIKE, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+            { SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_JUDGMENT, MOVE_EARTH_POWER, MOVE_RECOVER, MOVE_PROTECT } },
+            { SPECIES_CALYREX_SHADOW, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_ASTRAL_BARRAGE, MOVE_PSYSHOCK, MOVE_NASTY_PLOT, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+        },
+    },
+};
+
+/* =========================================================================
+ * BP Exchange Catalog (Item Packs, Premium Rentals, Early Cup Passes)
+ * ========================================================================= */
+
+static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT] =
+{
+    { 0, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,  COLOSSEUM_ITEM_PACK_CHOICE,  "こだわり・火力パック",   "ハチマキ/メガネ/スカーフ/命の珠/タスキを解放" },
+    { 1, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE, COLOSSEUM_ITEM_PACK_DEFENSE, "耐久・対策道具パック",   "残飯/チョッキ/ゴツメ/マント/チャーム等を解放" },
+    { 2, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, "対戦きのみパック",       "オボン/ラム/ヤチェ/シュカ等の対戦きのみを解放" },
+    { 3, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   "展開・特殊道具パック",   "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
+    { 4, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 25, CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK, COLOSSEUM_ITEM_PACK_GIMMICK, "ギミック・専用道具パック","メガ石/Zクリスタル/くちた剣盾/お面等を解放" },
+    { 5, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           "レンタル: ハイパー攻め", "サーフゴー＋カイリュー＋オーガポン構築を解放" },
+    { 6, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           "レンタル: オールスター", "全ギミック対応スタービュー構築を解放" },
+    { 7, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,  CUSTOM_COLOSSEUM_CASTLE,     "キャッスル招待状",       "GSルール・キャッスルコロシアムを即時解放" },
+    { 8, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,CUSTOM_COLOSSEUM_STARVIEW,   "スタービュー招待状",     "全解禁・スタービューコロシアムを即時解放" },
+};
+
+static const enum Item sItemPack_Choice[] =
+{
+    ITEM_CHOICE_BAND, ITEM_CHOICE_SPECS, ITEM_CHOICE_SCARF, ITEM_LIFE_ORB, ITEM_FOCUS_SASH,
+};
+
+static const enum Item sItemPack_Defense[] =
+{
+    ITEM_LEFTOVERS, ITEM_ASSAULT_VEST, ITEM_ROCKY_HELMET, ITEM_HEAVY_DUTY_BOOTS,
+    ITEM_EVIOLITE, ITEM_COVERT_CLOAK, ITEM_CLEAR_AMULET, ITEM_SAFETY_GOGGLES,
+};
+
+static const enum Item sItemPack_Berries[] =
+{
+    ITEM_SITRUS_BERRY, ITEM_LUM_BERRY, ITEM_YACHE_BERRY, ITEM_SHUCA_BERRY, ITEM_AGUAV_BERRY,
+};
+
+static const enum Item sItemPack_Field[] =
+{
+    ITEM_BOOSTER_ENERGY, ITEM_FLAME_ORB, ITEM_MENTAL_HERB, ITEM_POWER_HERB,
+    ITEM_WEAKNESS_POLICY, ITEM_THROAT_SPRAY, ITEM_LOADED_DICE, ITEM_ELECTRIC_SEED,
+    ITEM_PSYCHIC_SEED, ITEM_DAMP_ROCK, ITEM_HEAT_ROCK, ITEM_SMOOTH_ROCK,
+};
+
+static const enum Item sItemPack_Gimmick[] =
+{
+    ITEM_CHARIZARDITE_Y, ITEM_METAGROSSITE, ITEM_SALAMENCITE, ITEM_ULTRANECROZIUM_Z,
+    ITEM_RUSTED_SWORD, ITEM_RUSTED_SHIELD, ITEM_WELLSPRING_MASK, ITEM_PIXIE_PLATE,
+};
+
+/* =========================================================================
+ * Internal helpers
+ * ========================================================================= */
+
+static void EnsureSaveReady(void)
+{
+    // Cold-boot or test invocations must always observe valid CustomSaveData v5.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+}
+
+static u8 GetTierForColosseum(enum CustomColosseumId colosseumId)
+{
+    // Map each Colosseum to its matching 6-trainer regular opponent tier.
+    if (colosseumId == CUSTOM_COLOSSEUM_CASTLE)
+        return COLOSSEUM_TIER_GS;
+    if (colosseumId == CUSTOM_COLOSSEUM_STARVIEW)
+        return COLOSSEUM_TIER_UNRESTRICTED;
+
+    return COLOSSEUM_TIER_STANDARD;
+}
+
+static bool32 HasClearedAnyStandardStarterCup(void)
+{
+    const struct CustomColosseumSaveData *save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Clearing Gate, Sunset, or Factory (Singles or Doubles) naturally unlocks Castle GS.
+    if (save->cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank > 0
+     || save->cups[CUSTOM_COLOSSEUM_GATE].doublesClearRank > 0
+     || save->cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank > 0
+     || save->cups[CUSTOM_COLOSSEUM_SUNSET].doublesClearRank > 0
+     || save->cups[CUSTOM_COLOSSEUM_FACTORY].singlesClearRank > 0
+     || save->cups[CUSTOM_COLOSSEUM_FACTORY].doublesClearRank > 0)
+        return TRUE;
+
+    return FALSE;
+}
+
+static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
+{
+    u32 i;
+    u16 remaining = MAX_TOTAL_EVS;
+
+    // Convert Champions ability points [0..32] (sum <= 66) into legal Lv50 Vanilla EVs
+    // (0 -> 0, 1 -> 4, p >= 2 -> p*8 - 4 clamped to 252 and total <= 510).
+    for (i = 0; i < 6; i++)
+    {
+        u16 ev;
+        u8 pt = points[i];
+
+        if (pt > CUSTOM_STATE_EDITOR_MAX_STAT_POINTS)
+            pt = CUSTOM_STATE_EDITOR_MAX_STAT_POINTS;
+
+        if (pt == 0)
+            ev = 0;
+        else if (pt == 1)
+            ev = 4;
+        else
+            ev = (u16)(pt * 8u - 4u);
+
+        if (ev > MAX_PER_STAT_EVS)
+            ev = MAX_PER_STAT_EVS;
+        if (ev > remaining)
+            ev = remaining;
+
+        outEvs[i] = (u8)ev;
+        remaining = (u16)(remaining - ev);
+    }
+}
+
+static void GrantItemPack(u8 packId)
+{
+    const enum Item *items = NULL;
+    u32 count = 0;
+    u32 i;
+
+    switch (packId)
+    {
+    case COLOSSEUM_ITEM_PACK_CHOICE:
+        items = sItemPack_Choice;
+        count = ARRAY_COUNT(sItemPack_Choice);
+        break;
+    case COLOSSEUM_ITEM_PACK_DEFENSE:
+        items = sItemPack_Defense;
+        count = ARRAY_COUNT(sItemPack_Defense);
+        break;
+    case COLOSSEUM_ITEM_PACK_BERRIES:
+        items = sItemPack_Berries;
+        count = ARRAY_COUNT(sItemPack_Berries);
+        break;
+    case COLOSSEUM_ITEM_PACK_FIELD:
+        items = sItemPack_Field;
+        count = ARRAY_COUNT(sItemPack_Field);
+        break;
+    case COLOSSEUM_ITEM_PACK_GIMMICK:
+        items = sItemPack_Gimmick;
+        count = ARRAY_COUNT(sItemPack_Gimmick);
+        break;
+    default:
+        return;
+    }
+
+    // Grant every item in the pack into CustomOwnedItems (respects infinite ON/OFF).
+    for (i = 0; i < count; i++)
+        CustomOwnedItems_GrantItem(items[i]);
+}
+
+static void ShuffleOpponentOrder(u8 order[CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER])
+{
+    u32 i;
+
+    // Seed identity order [0..5] and apply Fisher-Yates shuffle so battles 1..6 never repeat.
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
+        order[i] = (u8)i;
+
+    for (i = CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER - 1u; i > 0; i--)
+    {
+        u32 j = Random() % (i + 1u);
+        u8 tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+    }
+}
+
+static u8 CopyPlayerPartyBattleCopies(struct Pokemon *outParty, u8 normalizeLevel)
+{
+    u8 i;
+    u8 count = 0;
+
+    // Copy non-empty player hand slots without mutating gParties[B_TRAINER_PLAYER].
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Pokemon copy = gParties[B_TRAINER_PLAYER][i];
+        if (!GetMonData(&copy, MON_DATA_SANITY_HAS_SPECIES)
+         || GetMonData(&copy, MON_DATA_SPECIES) == SPECIES_NONE)
+            continue;
+
+        if (normalizeLevel > 0)
+            CustomBattleRules_NormalizeMonLevel(&copy, normalizeLevel);
+        outParty[count++] = copy;
+    }
+
+    return count;
+}
+
+static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
+{
+    u8 tier;
+    u8 poolIdx;
+
+    // No opponent exists when no run is active or battleIndex is out of range.
+    if (!sRunState.runActive || sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
+        return NULL;
+
+    // Battle 7 (index 6) always faces the Colosseum's dedicated Leader.
+    if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        return &sLeaderOpponents[sRunState.colosseumId];
+
+    // Battles 1..6 draw from the permuted 6-trainer regular pool for this cup's tier.
+    tier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+    poolIdx = sRunState.opponentOrder[sRunState.battleIndex];
+    if (poolIdx >= CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER)
+        poolIdx = 0;
+
+    return &sRegularOpponents[tier][poolIdx];
+}
+
+/* =========================================================================
+ * Static catalogs & rule construction
+ * ========================================================================= */
+
+const struct CustomColosseumCupDef *CustomColosseum_GetCupDef(enum CustomColosseumId colosseumId)
+{
+    // Guard out-of-range Colosseum IDs.
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return NULL;
+
+    return &sCupDefs[colosseumId];
+}
+
+const struct CustomColosseumRentalDef *CustomColosseum_GetRentalDef(u8 rentalId)
+{
+    // Guard out-of-range Rental Team IDs.
+    if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+        return NULL;
+
+    return &sRentalDefs[rentalId];
+}
+
+const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId)
+{
+    // Guard out-of-range Shop IDs.
+    if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
+        return NULL;
+
+    return &sShopDefs[shopId];
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_GetRegularOpponentDef(u8 tier, u8 index)
+{
+    // Guard out-of-range tier or trainer slot index.
+    if (tier >= COLOSSEUM_TIER_COUNT || index >= CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER)
+        return NULL;
+
+    return &sRegularOpponents[tier][index];
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDef(enum CustomColosseumId colosseumId)
+{
+    // Guard out-of-range Colosseum IDs.
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return NULL;
+
+    return &sLeaderOpponents[colosseumId];
+}
+
+u8 CustomColosseum_GetPickCount(enum CustomColosseumFormat format)
+{
+    // Doubles uses 6->4 selection; Singles uses 6->3 selection.
+    if (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+        return CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT;
+
+    return CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+}
+
+bool32 CustomColosseum_BuildBattleRules(enum CustomColosseumId colosseumId, enum CustomColosseumFormat format, struct CustomBattleRules *outRules)
+{
+    const struct CustomColosseumCupDef *cup;
+
+    // Guard NULL output and out-of-range cup/format selectors.
+    if (outRules == NULL || colosseumId >= CUSTOM_COLOSSEUM_COUNT || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT)
+        return FALSE;
+
+    cup = &sCupDefs[colosseumId];
+
+    // Configure strict competitive clauses + Lv50 normalization + cup legend policy.
+    memset(outRules, 0, sizeof(*outRules));
+    outRules->allowDuplicateHeldItems = FALSE;
+    outRules->allowDuplicateSpecies = FALSE;
+    outRules->allowEggs = FALSE;
+    outRules->minPartySize = CustomColosseum_GetPickCount(format);
+    outRules->maxPartySize = PARTY_SIZE;
+    outRules->normalizeLevel = 50u;
+    outRules->restrictedPolicy = cup->restrictedPolicy;
+
+    return TRUE;
+}
+
+u64 CustomColosseum_ComputeAiFlags(enum CustomColosseumFormat format, enum CustomColosseumRank rank, bool32 isLeader)
+{
+    // Base fair evaluator AI: strong move scoring, switching, Tera judgment, and
+    // Team Preview species knowledge without omniscient hidden-info cheating.
+    u64 flags = AI_FLAG_BASIC_TRAINER
+              | AI_FLAG_TRY_TO_2HKO
+              | AI_FLAG_HP_AWARE
+              | AI_FLAG_SMART_SWITCHING
+              | AI_FLAG_SMART_MON_CHOICES
+              | AI_FLAG_SMART_TERA
+              | AI_FLAG_KNOW_OPPONENT_PARTY
+              | AI_FLAG_ASSUMPTIONS;
+
+    // Enable Doubles partner coordination whenever Doubles format is active.
+    if (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+        flags |= AI_FLAG_DOUBLE_BATTLE;
+
+    // Leaders and Master Rank escalate tactical depth and partner lookahead.
+    if (isLeader || rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+    {
+        flags |= AI_FLAG_POWERFUL_STATUS
+               | AI_FLAG_PP_STALL_PREVENTION
+               | AI_FLAG_RANDOMIZE_SWITCHIN;
+        if (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+            flags |= AI_FLAG_DEEP_PARTNER_THINKING;
+    }
+
+    // Master Rank Leaders add switch/move prediction for peak challenge.
+    if (isLeader && rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+        flags |= AI_FLAG_PREDICTION;
+
+    return flags;
+}
+
+void CustomColosseum_BuildMonFromSpec(struct Pokemon *outMon, const struct CustomColosseumMonSpec *spec, u8 allowedGimmickMask)
+{
+    u32 i;
+    u8 evs[6];
+    u8 ivVal;
+    u8 speedIv;
+    u8 teraType;
+    u8 dmaxLevel;
+    u8 gmax;
+    u8 nature;
+    u8 abilitySlot;
+    u8 friendship = MAX_FRIENDSHIP;
+    u8 ppBonuses = 0;
+    u8 isShiny;
+    u16 item;
+    u32 maxHp;
+
+    // Guard invalid pointers or empty/out-of-range species specifications.
+    if (outMon == NULL || spec == NULL || spec->species == SPECIES_NONE || spec->species >= NUM_SPECIES)
+        return;
+
+    // Build Lv50 base Pokemon with 31 IVs (Speed IV = 0 for Trick Room specs).
+    CreateMonWithIVs(outMon, spec->species, 50u, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    if (spec->ivSpeedZero)
+    {
+        speedIv = 0;
+        SetMonData(outMon, MON_DATA_SPEED_IV, &speedIv);
+    }
+
+    // Apply ability slot, hidden nature, held item, shininess, and max friendship.
+    abilitySlot = (spec->abilitySlot <= 2u) ? spec->abilitySlot : 0u;
+    nature = (spec->nature < NUM_NATURES) ? spec->nature : NATURE_HARDY;
+    item = spec->heldItem;
+    isShiny = spec->isShiny ? 1u : 0u;
+    SetMonData(outMon, MON_DATA_ABILITY_NUM, &abilitySlot);
+    SetMonData(outMon, MON_DATA_HIDDEN_NATURE, &nature);
+    SetMonData(outMon, MON_DATA_HELD_ITEM, &item);
+    SetMonData(outMon, MON_DATA_IS_SHINY, &isShiny);
+    SetMonData(outMon, MON_DATA_FRIENDSHIP, &friendship);
+
+    // Respect Colosseum gimmick mask on Tera and Dynamax metadata so AI and UI agree.
+    if ((allowedGimmickMask & (1u << GIMMICK_TERA)) != 0)
+        teraType = (spec->teraType < NUMBER_OF_MON_TYPES) ? spec->teraType : TYPE_NONE;
+    else
+        teraType = TYPE_MYSTERY;
+    SetMonData(outMon, MON_DATA_TERA_TYPE, &teraType);
+
+    if ((allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0 && spec->dynamaxLevel > 0)
+    {
+        dmaxLevel = (spec->dynamaxLevel > MAX_DYNAMAX_LEVEL) ? MAX_DYNAMAX_LEVEL : spec->dynamaxLevel;
+        gmax = spec->gmaxFactor ? 1u : 0u;
+    }
+    else
+    {
+        dmaxLevel = BLOCK_AI_DYNAMAX;
+        gmax = 0;
+    }
+    SetMonData(outMon, MON_DATA_DYNAMAX_LEVEL, &dmaxLevel);
+    SetMonData(outMon, MON_DATA_GIGANTAMAX_FACTOR, &gmax);
+
+    // Populate EVs/ability points matching active Champions vs Vanilla stat rules.
+    if (CustomStateEditor_IsChampionsEvMode())
+    {
+        u16 total = 0;
+        for (i = 0; i < 6; i++)
+        {
+            u8 pt = spec->points[i];
+            if (pt > CUSTOM_STATE_EDITOR_MAX_STAT_POINTS)
+                pt = CUSTOM_STATE_EDITOR_MAX_STAT_POINTS;
+            if (total + pt > CUSTOM_STATE_EDITOR_MAX_TOTAL_POINTS)
+                pt = (u8)(CUSTOM_STATE_EDITOR_MAX_TOTAL_POINTS - total);
+            evs[i] = pt;
+            total = (u16)(total + pt);
+        }
+    }
+    else
+    {
+        ConvertChampionsPointsToVanillaEvs(spec->points, evs);
+    }
+
+    // Write EVs in HP, Atk, Def, SpA, SpD, Spe display order onto engine stat fields.
+    ivVal = evs[0]; SetMonData(outMon, MON_DATA_HP_EV, &ivVal);
+    ivVal = evs[1]; SetMonData(outMon, MON_DATA_ATK_EV, &ivVal);
+    ivVal = evs[2]; SetMonData(outMon, MON_DATA_DEF_EV, &ivVal);
+    ivVal = evs[3]; SetMonData(outMon, MON_DATA_SPATK_EV, &ivVal);
+    ivVal = evs[4]; SetMonData(outMon, MON_DATA_SPDEF_EV, &ivVal);
+    ivVal = evs[5]; SetMonData(outMon, MON_DATA_SPEED_EV, &ivVal);
+
+    // Assign moves and grant PP Max (+3 bonuses) on every populated move slot.
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        enum Move move = spec->moves[i];
+        SetMonMoveSlot(outMon, move, i);
+        if (move != MOVE_NONE)
+            ppBonuses |= (u8)(3u << (i * 2u));
+    }
+    SetMonData(outMon, MON_DATA_PP_BONUSES, &ppBonuses);
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        enum Move move = spec->moves[i];
+        if (move != MOVE_NONE)
+        {
+            u8 pp = CalculatePPWithBonus(move, ppBonuses, i);
+            SetMonData(outMon, MON_DATA_PP1 + i, &pp);
+        }
+    }
+
+    // Recalculate final Lv50 stats and restore HP to full.
+    CalculateMonStats(outMon);
+    maxHp = GetMonData(outMon, MON_DATA_MAX_HP);
+    SetMonData(outMon, MON_DATA_HP, &maxHp);
+}
+
+u8 CustomColosseum_BuildRentalTeam(u8 rentalId, u8 allowedGimmickMask, struct Pokemon *outParty)
+{
+    u32 i;
+
+    // Guard invalid pointer or out-of-range rental ID.
+    if (outParty == NULL || rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+        return 0;
+
+    // Materialize all 6 curated Lv50 rental members.
+    for (i = 0; i < PARTY_SIZE; i++)
+        CustomColosseum_BuildMonFromSpec(&outParty[i], &sRentalDefs[rentalId].members[i], allowedGimmickMask);
+
+    return PARTY_SIZE;
+}
+
+/* =========================================================================
+ * Persistent progression, unlocks, BP economy, and Sandbox mode
+ * ========================================================================= */
+
+bool32 CustomColosseum_IsSandboxUnlocked(void)
+{
+    // Uninitialized SaveBlock3 defaults to progression mode (Sandbox OFF).
+    if (!CustomSave_IsValid())
+        return FALSE;
+
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+}
+
+void CustomColosseum_SetSandboxUnlocked(bool32 enabled)
+{
+    EnsureSaveReady();
+    if (enabled)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+}
+
+bool32 CustomColosseum_IsCupUnlocked(enum CustomColosseumId colosseumId)
+{
+    const struct CustomColosseumCupDef *cup;
+    const struct CustomColosseumSaveData *save;
+
+    // Guard out-of-range Colosseum IDs.
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return FALSE;
+
+    EnsureSaveReady();
+    cup = &sCupDefs[colosseumId];
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Default cups and Sandbox mode are always open.
+    if (cup->defaultUnlocked || CustomColosseum_IsSandboxUnlocked())
+        return TRUE;
+
+    // BP-purchased early passes unlock their target cup directly.
+    if (cup->unlockPassBit != 0 && (save->unlockFlags & cup->unlockPassBit) != 0)
+        return TRUE;
+
+    // Natural clear-based unlock chain: Starter Cup -> Castle GS -> Starview All-Gimmicks.
+    if (colosseumId == CUSTOM_COLOSSEUM_CASTLE)
+        return HasClearedAnyStandardStarterCup();
+
+    if (colosseumId == CUSTOM_COLOSSEUM_STARVIEW)
+    {
+        return save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
+            || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0;
+    }
+
+    return FALSE;
+}
+
+bool32 CustomColosseum_IsRankUnlocked(enum CustomColosseumId colosseumId, enum CustomColosseumRank rank)
+{
+    const struct CustomColosseumCupRecord *rec;
+
+    // Guard out-of-range cup or rank.
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT || rank >= CUSTOM_COLOSSEUM_RANK_COUNT)
+        return FALSE;
+
+    // Any rank requires the cup itself to be unlocked first.
+    if (!CustomColosseum_IsCupUnlocked(colosseumId))
+        return FALSE;
+
+    // Standard rank is always open on unlocked cups; Sandbox unlocks Master too.
+    if (rank == CUSTOM_COLOSSEUM_RANK_STANDARD || CustomColosseum_IsSandboxUnlocked())
+        return TRUE;
+
+    // Master rank unlocks once Standard rank has been cleared in Singles or Doubles.
+    rec = &gSaveBlock3Ptr->custom.colosseum.cups[colosseumId];
+    return rec->singlesClearRank > 0 || rec->doublesClearRank > 0;
+}
+
+bool32 CustomColosseum_IsRentalUnlocked(u8 rentalId)
+{
+    const struct CustomColosseumRentalDef *rental;
+
+    // Guard out-of-range Rental IDs.
+    if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+        return FALSE;
+
+    EnsureSaveReady();
+    rental = &sRentalDefs[rentalId];
+
+    // Default rentals and Sandbox mode are always usable.
+    if (rental->unlockFlagBit == 0 || CustomColosseum_IsSandboxUnlocked())
+        return TRUE;
+
+    return (gSaveBlock3Ptr->custom.colosseum.unlockFlags & rental->unlockFlagBit) != 0;
+}
+
+bool32 CustomColosseum_IsRentalEligibleForCup(u8 rentalId, enum CustomColosseumId colosseumId)
+{
+    const struct CustomColosseumRentalDef *rental;
+    const struct CustomColosseumCupDef *cup;
+
+    // Guard invalid indices.
+    if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT || colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return FALSE;
+
+    rental = &sRentalDefs[rentalId];
+    cup = &sCupDefs[colosseumId];
+
+    // Standard rentals are valid in every cup; GS rentals fit Castle/Starview;
+    // Unrestricted rentals fit only Starview.
+    if (cup->restrictedPolicy == CUSTOM_RESTRICTED_UNLIMITED)
+        return TRUE;
+    if (cup->restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
+        return rental->restrictedPolicy == CUSTOM_RESTRICTED_NONE
+            || rental->restrictedPolicy == CUSTOM_RESTRICTED_MAX_2;
+
+    return rental->restrictedPolicy == CUSTOM_RESTRICTED_NONE;
+}
+
+u16 CustomColosseum_GetBp(void)
+{
+    EnsureSaveReady();
+    return gSaveBlock3Ptr->custom.colosseum.battlePoints;
+}
+
+u32 CustomColosseum_GetLifetimeBp(void)
+{
+    EnsureSaveReady();
+    return gSaveBlock3Ptr->custom.colosseum.lifetimeBp;
+}
+
+void CustomColosseum_AddBp(u16 amount)
+{
+    struct CustomColosseumSaveData *save;
+    u32 nextBp;
+
+    if (amount == 0)
+        return;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Saturate spendable BP at CUSTOM_COLOSSEUM_MAX_BP while tracking lifetime total.
+    nextBp = (u32)save->battlePoints + (u32)amount;
+    save->battlePoints = (nextBp > CUSTOM_COLOSSEUM_MAX_BP) ? CUSTOM_COLOSSEUM_MAX_BP : (u16)nextBp;
+    if (0xFFFFFFFFu - save->lifetimeBp < amount)
+        save->lifetimeBp = 0xFFFFFFFFu;
+    else
+        save->lifetimeBp += amount;
+}
+
+bool32 CustomColosseum_TrySpendBp(u16 amount)
+{
+    struct CustomColosseumSaveData *save;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Reject purchase when player has insufficient BP.
+    if (save->battlePoints < amount)
+        return FALSE;
+
+    save->battlePoints = (u16)(save->battlePoints - amount);
+    return TRUE;
+}
+
+const struct CustomColosseumSaveData *CustomColosseum_GetSaveData(void)
+{
+    EnsureSaveReady();
+    return &gSaveBlock3Ptr->custom.colosseum;
+}
+
+const struct CustomColosseumCupRecord *CustomColosseum_GetCupRecord(enum CustomColosseumId colosseumId)
+{
+    // Guard out-of-range cup indices against the 8-slot save array.
+    if (colosseumId >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+        return NULL;
+
+    EnsureSaveReady();
+    return &gSaveBlock3Ptr->custom.colosseum.cups[colosseumId];
+}
+
+bool32 CustomColosseum_IsShopItemPurchased(u8 shopId)
+{
+    if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
+        return FALSE;
+
+    EnsureSaveReady();
+    return (gSaveBlock3Ptr->custom.colosseum.unlockFlags & sShopDefs[shopId].unlockFlagBit) != 0;
+}
+
+enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
+{
+    const struct CustomColosseumShopDef *shop;
+    struct CustomColosseumSaveData *save;
+
+    // Guard out-of-range shop entry.
+    if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    EnsureSaveReady();
+    shop = &sShopDefs[shopId];
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Prevent double purchase of already-unlocked packs, rentals, or passes.
+    if ((save->unlockFlags & shop->unlockFlagBit) != 0)
+        return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
+
+    // Deduct BP atomically before applying unlock effects.
+    if (!CustomColosseum_TrySpendBp(shop->costBp))
+        return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+
+    save->unlockFlags |= shop->unlockFlagBit;
+    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
+        GrantItemPack(shop->targetId);
+
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+/* =========================================================================
+ * 7-battle challenge state machine & battle-engine hooks
+ * ========================================================================= */
+
+enum CustomColosseumResult CustomColosseum_StartRun(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    enum CustomColosseumEntrySource entrySource,
+    u8 entryIndex,
+    struct CustomBattleRuleResult *outRuleResult)
+{
+    const struct CustomColosseumCupDef *cup;
+    struct CustomBattleRules rules;
+    struct Pokemon candidateParty[PARTY_SIZE];
+    u8 candidateCount = 0;
+
+    if (outRuleResult != NULL)
+    {
+        outRuleResult->violation = CUSTOM_RULE_OK;
+        outRuleResult->slotA = CUSTOM_RULE_SLOT_NONE;
+        outRuleResult->slotB = CUSTOM_RULE_SLOT_NONE;
+        outRuleResult->dupItem = ITEM_NONE;
+        outRuleResult->dupSpecies = SPECIES_NONE;
+    }
+
+    // Guard out-of-range selectors before accessing tables or SaveBlock3.
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT
+     || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT
+     || rank >= CUSTOM_COLOSSEUM_RANK_COUNT
+     || entrySource >= CUSTOM_COLOSSEUM_ENTRY_COUNT)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    EnsureSaveReady();
+    cup = &sCupDefs[colosseumId];
+
+    // Verify cup and rank unlock state.
+    if (!CustomColosseum_IsCupUnlocked(colosseumId))
+        return CUSTOM_COLOSSEUM_ERR_LOCKED_CUP;
+    if (!CustomColosseum_IsRankUnlocked(colosseumId, rank))
+        return CUSTOM_COLOSSEUM_ERR_LOCKED_RANK;
+
+    // Enforce rental-only cups such as Factory Colosseum.
+    if (cup->rentalOnly && entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        return CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED;
+
+    // Build exact entry rules for (colosseumId, format).
+    CustomColosseum_BuildBattleRules(colosseumId, format, &rules);
+
+    // Materialize a non-mutating Lv50 candidate roster from the selected entry source.
+    memset(candidateParty, 0, sizeof(candidateParty));
+    switch (entrySource)
+    {
+    case CUSTOM_COLOSSEUM_ENTRY_PARTY:
+        candidateCount = CopyPlayerPartyBattleCopies(candidateParty, rules.normalizeLevel);
+        if (!CustomBattleRules_ValidateParty(candidateParty, candidateCount, &rules, outRuleResult))
+            return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+        break;
+    case CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM:
+        if (entryIndex >= CUSTOM_BATTLE_TEAM_COUNT)
+            return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+        if (!CustomBattleTeams_ValidateAndBuildEntryParty(entryIndex, &rules, candidateParty, PARTY_SIZE, &candidateCount, outRuleResult))
+            return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+        break;
+    case CUSTOM_COLOSSEUM_ENTRY_RENTAL:
+        if (entryIndex >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+            return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+        if (!CustomColosseum_IsRentalUnlocked(entryIndex))
+            return CUSTOM_COLOSSEUM_ERR_LOCKED_RENTAL;
+        candidateCount = CustomColosseum_BuildRentalTeam(entryIndex, cup->allowedGimmickMask, candidateParty);
+        if (!CustomBattleRules_ValidateParty(candidateParty, candidateCount, &rules, outRuleResult))
+            return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+        break;
+    default:
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+    }
+
+    // Persist last-selected lobby preferences cleanly in SaveBlock3 v5.
+    gSaveBlock3Ptr->custom.colosseum.lastColosseumId = (u8)colosseumId;
+    gSaveBlock3Ptr->custom.colosseum.lastFormat = (u8)format;
+    gSaveBlock3Ptr->custom.colosseum.lastRank = (u8)rank;
+    gSaveBlock3Ptr->custom.colosseum.lastEntrySource = (u8)entrySource;
+
+    // Initialize clean 7-battle run state in EWRAM and prepare Battle 1/7.
+    memset(&sRunState, 0, sizeof(sRunState));
+    sRunState.runActive = TRUE;
+    sRunState.colosseumId = (u8)colosseumId;
+    sRunState.format = (u8)format;
+    sRunState.rank = (u8)rank;
+    sRunState.entrySource = (u8)entrySource;
+    sRunState.entryIndex = entryIndex;
+    sRunState.battleIndex = 0;
+    sRunState.playerRosterCount = candidateCount;
+    sRunState.activeGimmickMask = cup->allowedGimmickMask;
+    memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    ShuffleOpponentOrder(sRunState.opponentOrder);
+
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
+    struct Pokemon *outOpponentRoster,
+    u8 *outOpponentCount)
+{
+    const struct CustomColosseumOpponentDef *opp;
+    const struct CustomColosseumCupDef *cup;
+    u32 i;
+
+    if (outOpponentCount != NULL)
+        *outOpponentCount = 0;
+
+    // Guard idle run or out-of-range round.
+    opp = GetCurrentRoundOpponentDef();
+    if (opp == NULL)
+        return NULL;
+
+    cup = &sCupDefs[sRunState.colosseumId];
+    sRunState.activeGimmickMask = cup->allowedGimmickMask;
+    sRunState.activeAiFlags = CustomColosseum_ComputeAiFlags(
+        (enum CustomColosseumFormat)sRunState.format,
+        (enum CustomColosseumRank)sRunState.rank,
+        opp->isLeader);
+
+    // Materialize opponent's 6-Pokemon roster respecting active EV mode and gimmick mask.
+    memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
+    for (i = 0; i < PARTY_SIZE; i++)
+        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &opp->members[i], cup->allowedGimmickMask);
+
+    // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
+    memset(&sRunState.activeTrainer, 0, sizeof(sRunState.activeTrainer));
+    sRunState.activeTrainer.aiFlags = sRunState.activeAiFlags;
+    sRunState.activeTrainer.trainerClass = opp->trainerClass;
+    sRunState.activeTrainer.trainerPic = opp->trainerPic;
+    sRunState.activeTrainer.battleType = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+        ? TRAINER_BATTLE_TYPE_DOUBLES
+        : TRAINER_BATTLE_TYPE_SINGLES;
+    sRunState.activeTrainer.partySize = CustomColosseum_GetPickCount((enum CustomColosseumFormat)sRunState.format);
+    StringCopy(sRunState.activeTrainer.trainerName, opp->gbaName);
+
+    if (outOpponentRoster != NULL)
+        memcpy(outOpponentRoster, sRunState.currentOpponentRoster, sizeof(sRunState.currentOpponentRoster));
+    if (outOpponentCount != NULL)
+        *outOpponentCount = PARTY_SIZE;
+
+    return opp;
+}
+
+u8 CustomColosseum_BuildOpponentBattleSlice(struct Pokemon *outSlice, u8 maxOutCount)
+{
+    u8 pickCount;
+    u8 i;
+
+    // Guard invalid pointer, zero capacity, or idle run.
+    if (outSlice == NULL || maxOutCount == 0 || !sRunState.runActive)
+        return 0;
+
+    pickCount = CustomColosseum_GetPickCount((enum CustomColosseumFormat)sRunState.format);
+    if (pickCount > maxOutCount)
+        pickCount = maxOutCount;
+    if (pickCount > PARTY_SIZE)
+        pickCount = PARTY_SIZE;
+
+    // Use the leading core [0..pickCount-1] from the curated 6-mon roster so
+    // weather/Trick Room/Tailwind setters always open with their intended core.
+    for (i = 0; i < pickCount; i++)
+        outSlice[i] = sRunState.currentOpponentRoster[i];
+
+    return pickCount;
+}
+
+enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
+{
+    const struct CustomColosseumCupDef *cup;
+    struct CustomColosseumSaveData *save;
+    struct CustomColosseumCupRecord *rec;
+    bool32 isMaster;
+    bool32 isDoubles;
+    u16 awardedBp = 0;
+
+    // Always deactivate live battle hooks before updating run progression.
+    sRunState.battleContextActive = FALSE;
+
+    // Guard calls when no challenge run is active.
+    if (!sRunState.runActive)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    EnsureSaveReady();
+    cup = &sCupDefs[sRunState.colosseumId];
+    save = &gSaveBlock3Ptr->custom.colosseum;
+    rec = &save->cups[sRunState.colosseumId];
+    isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER);
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+
+    if (battleOutcome == B_OUTCOME_WON)
+    {
+        // Increment persistent win counters and active streak safely without u16 wrap.
+        if (save->totalWins < 0xFFFFu)
+            save->totalWins++;
+        if (save->currentStreak < 0xFFFFu)
+            save->currentStreak++;
+
+        sRunState.battlesWonInRun++;
+        awardedBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
+
+        // Track best consecutive wins per format inside this cup's record.
+        if (isDoubles)
+        {
+            if (sRunState.battlesWonInRun > rec->doublesBestWins)
+                rec->doublesBestWins = sRunState.battlesWonInRun;
+        }
+        else
+        {
+            if (sRunState.battlesWonInRun > rec->singlesBestWins)
+                rec->singlesBestWins = sRunState.battlesWonInRun;
+        }
+
+        // Battle 7 victory clears the Colosseum Cup and awards the Clear Bonus BP.
+        if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        {
+            u8 achievedRank = isMaster ? 2u : 1u;
+
+            awardedBp = (u16)(awardedBp + (isMaster ? cup->bpClearMaster : cup->bpClearStandard));
+            if (isDoubles)
+            {
+                if (achievedRank > rec->doublesClearRank)
+                    rec->doublesClearRank = achievedRank;
+                if (rec->doublesClears < 0xFFFFu)
+                    rec->doublesClears++;
+            }
+            else
+            {
+                if (achievedRank > rec->singlesClearRank)
+                    rec->singlesClearRank = achievedRank;
+                if (rec->singlesClears < 0xFFFFu)
+                    rec->singlesClears++;
+            }
+
+            CustomColosseum_AddBp(awardedBp);
+            sRunState.lastBattleBpAwarded = awardedBp;
+            sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
+            sRunState.runActive = FALSE;
+            sRunState.runCleared = TRUE;
+            return CUSTOM_COLOSSEUM_OK;
+        }
+
+        // Advance to the next round within the 7-battle cup.
+        CustomColosseum_AddBp(awardedBp);
+        sRunState.lastBattleBpAwarded = awardedBp;
+        sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
+        sRunState.battleIndex++;
+        return CUSTOM_COLOSSEUM_OK;
+    }
+
+    // Defeat, draw, or forfeit ends the run cleanly while preserving earlier BP.
+    if (save->totalLosses < 0xFFFFu)
+        save->totalLosses++;
+    save->currentStreak = 0;
+    sRunState.lastBattleBpAwarded = 0;
+    sRunState.runActive = FALSE;
+    sRunState.runFailed = TRUE;
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+void CustomColosseum_AbortRun(void)
+{
+    // Clear live battle context and active run flags cleanly.
+    memset(&sRunState, 0, sizeof(sRunState));
+}
+
+const struct CustomColosseumRunState *CustomColosseum_GetRunState(void)
+{
+    return &sRunState;
+}
+
+void CustomColosseum_BeginBattleContext(void)
+{
+    // Only engage battle-engine hooks while a Colosseum run is actively in progress.
+    if (!sRunState.runActive)
+        return;
+
+    sRunState.battleContextActive = TRUE;
+}
+
+void CustomColosseum_EndBattleContext(void)
+{
+    sRunState.battleContextActive = FALSE;
+}
+
+bool32 CustomColosseum_IsBattleActive(void)
+{
+    return sRunState.runActive && sRunState.battleContextActive;
+}
+
+const struct Trainer *CustomColosseum_GetActiveTrainerStruct(void)
+{
+    // Return NULL outside Colosseum battles so GetTrainerStructFromId() stays vanilla.
+    if (!CustomColosseum_IsBattleActive())
+        return NULL;
+
+    return &sRunState.activeTrainer;
+}
+
+u64 CustomColosseum_GetActiveAiFlags(void)
+{
+    // Return 0 outside Colosseum battles so GetAiFlags() stays vanilla.
+    if (!CustomColosseum_IsBattleActive())
+        return 0;
+
+    return sRunState.activeAiFlags;
+}
+
+bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick)
+{
+    // Outside Colosseum battles, defer completely to vanilla gimmick checks.
+    if (!CustomColosseum_IsBattleActive())
+        return TRUE;
+
+    // Reject GIMMICK_NONE or out-of-range values cleanly.
+    if (gimmick == GIMMICK_NONE || gimmick >= GIMMICKS_COUNT)
+        return FALSE;
+
+    return (sRunState.activeGimmickMask & (u8)(1u << gimmick)) != 0;
+}

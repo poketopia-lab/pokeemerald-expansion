@@ -33,7 +33,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 8); /* 7 Poketopia QoL/rule options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 9); /* 8 Poketopia QoL/rule options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -138,6 +138,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(draft.evMode, CUSTOM_EV_MODE_CHAMPIONS);
     EXPECT_EQ(draft.ivFixed, TRUE);
     EXPECT_EQ(draft.levelFixed, TRUE);
+    EXPECT_EQ(draft.colosseumSandbox, FALSE);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
@@ -145,6 +146,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_EV_MODE), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 0);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX), 1);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -158,8 +160,9 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_NO_ENCOUNTER, 0);   /* ON */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_INFINITE_ITEMS, 1); /* OFF */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_EV_MODE, 1);        /* VANILLA */
-    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);       /* OFF (unlocked) */
-    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);    /* OFF (unlocked) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);         /* OFF (unlocked) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);      /* OFF (unlocked) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX, 0);/* ON (sandbox unlock) */
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -180,6 +183,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_VANILLA_EV_MODE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
 
     /* Reload into a fresh draft and confirm full round-trip fidelity */
     memset(&reloaded, 0, sizeof(reloaded));
@@ -197,6 +201,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(reloaded.evMode, CUSTOM_EV_MODE_VANILLA);
     EXPECT_EQ(reloaded.ivFixed, FALSE);
     EXPECT_EQ(reloaded.levelFixed, FALSE);
+    EXPECT_EQ(reloaded.colosseumSandbox, TRUE);
 
     ResetOptionTestState();
 }
@@ -207,8 +212,8 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     const struct CustomOptionEntry *entry;
 
     ResetOptionTestState();
-    EXPECT_EQ(sizeof(struct SaveBlock3), 288);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 284);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 404);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 400);
 
     /* Confirm the 3 rows sit in CUSTOM category ahead of SAVE & EXIT */
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 4);
@@ -220,6 +225,9 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 6);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 7);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_COLOSSEUM_SANDBOX);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);

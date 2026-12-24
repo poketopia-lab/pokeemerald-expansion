@@ -16,6 +16,9 @@
 #if CUSTOM_GIMMICK_SELECT
 #include "custom/gimmick_select.h"
 #endif
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 
 #include "data/gimmicks.h"
 
@@ -48,6 +51,10 @@ void AssignUsableGimmicks(void)
 // Returns whether a battler is able to use a gimmick. Checks consumption and gimmick specific functions.
 bool32 CanActivateGimmick(enum BattlerId battler, enum Gimmick gimmick)
 {
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive() && !CustomColosseum_IsGimmickAllowed(gimmick))
+        return FALSE;
+#endif
     return gGimmicksInfo[gimmick].CanActivate != NULL && gGimmicksInfo[gimmick].CanActivate(battler);
 }
 
@@ -437,6 +444,10 @@ void CreateIndicatorSprite(enum BattlerId battler)
 
 bool32 HasPlayerUnlockedGimmick(enum Gimmick gimmick)
 {
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+        return CustomColosseum_IsGimmickAllowed(gimmick);
+#endif
     switch (gimmick)
     {
     default:

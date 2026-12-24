@@ -61,6 +61,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #endif
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -3956,10 +3959,14 @@ static void HandleTurnActionSelectionState(void)
                         return;
                     }
 
-                    if ((HasAnyBattleFlags(BATTLE_TYPE_LINK
+                    if (((HasAnyBattleFlags(BATTLE_TYPE_LINK
                                             | BATTLE_TYPE_FRONTIER_NO_PYRAMID
                                             | BATTLE_TYPE_EREADER_TRAINER
                                             | BATTLE_TYPE_RECORDED_LINK)
+#if CUSTOM_COLOSSEUM
+                                            || CustomColosseum_IsBattleActive()
+#endif
+                                            )
                                             && !gTestRunnerEnabled)
                                             // Or if currently held by Sky Drop
                                             || gBattleMons[battler].volatiles.semiInvulnerable == STATE_SKY_DROP_TARGET)
@@ -4062,7 +4069,11 @@ static void HandleTurnActionSelectionState(void)
                 }
 
                 if (IsTrainerBattle()
-                    && HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
+                    && (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
+#if CUSTOM_COLOSSEUM
+                        || CustomColosseum_IsBattleActive()
+#endif
+                        )
                     && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
                     gSelectionBattleScripts[battler] = BattleScript_AskIfWantsToForfeitMatch;
@@ -5085,12 +5096,22 @@ static void HandleEndTurn_BattleWon(void)
         gBattlescriptCurrInstr = BattleScript_LinkBattleWonOrLost;
         gBattleOutcome &= ~B_OUTCOME_LINK_BATTLE_RAN;
     }
-    else if (IsTrainerBattle() && HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL | BATTLE_TYPE_EREADER_TRAINER))
+    else if (IsTrainerBattle()
+             && (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL | BATTLE_TYPE_EREADER_TRAINER)
+#if CUSTOM_COLOSSEUM
+                 || CustomColosseum_IsBattleActive()
+#endif
+                 ))
     {
         BattleStopLowHpSound();
         gBattlescriptCurrInstr = BattleScript_FrontierTrainerBattleWon;
 
-        if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_FRONTIER_BRAIN)
+        if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_FRONTIER_BRAIN
+#if CUSTOM_COLOSSEUM
+            || (CustomColosseum_IsBattleActive()
+                && CustomColosseum_GetRunState()->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+#endif
+            )
             PlayBGM(MUS_VICTORY_GYM_LEADER);
         else
             PlayBGM(MUS_VICTORY_TRAINER);
@@ -5160,9 +5181,18 @@ static void HandleEndTurn_BattleLost(void)
     }
     else
     {
-        if (IsTrainerBattle() && TRAINER_BATTLE_PARAM.earlyRival)
+        if (IsTrainerBattle()
+            && (TRAINER_BATTLE_PARAM.earlyRival
+#if CUSTOM_COLOSSEUM
+                || CustomColosseum_IsBattleActive()
+#endif
+                ))
         {
-            if (TRAINER_BATTLE_PARAM.earlyRival)
+            if (TRAINER_BATTLE_PARAM.earlyRival
+#if CUSTOM_COLOSSEUM
+                || CustomColosseum_IsBattleActive()
+#endif
+                )
                 gBattleCommunication[MULTISTRING_CHOOSER] = 1; // Dont do white out text
             else
                 gBattleCommunication[MULTISTRING_CHOOSER] = 2; // Do white out text
@@ -5188,7 +5218,11 @@ static void HandleEndTurn_RanFromBattle(void)
         gBattleOutcome = B_OUTCOME_FORFEITED;
         gSaveBlock2Ptr->frontier.disableRecordBattle = TRUE;
     }
-    else if (HasAnyBattleFlags(BATTLE_TYPE_TRAINER_HILL))
+    else if (HasAnyBattleFlags(BATTLE_TYPE_TRAINER_HILL)
+#if CUSTOM_COLOSSEUM
+             || CustomColosseum_IsBattleActive()
+#endif
+             )
     {
         gBattlescriptCurrInstr = BattleScript_PrintPlayerForfeited;
         gBattleOutcome = B_OUTCOME_FORFEITED;

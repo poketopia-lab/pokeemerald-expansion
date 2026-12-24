@@ -65,4 +65,13 @@
 #define CUSTOM_GIMMICK_SELECT TRUE
 #endif
 
+/*
+ * Enable the standalone Poketopia Colosseum battle facility core (7-battle cups,
+ * Singles 6->3 & Doubles 6->4, theme colosseum rules, rental teams, BP progression,
+ * and isolated AI/gimmick/trainer battle hooks without modifying vanilla Frontier).
+ */
+#ifndef CUSTOM_COLOSSEUM
+#define CUSTOM_COLOSSEUM TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

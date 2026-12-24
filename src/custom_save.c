@@ -48,16 +48,23 @@ static void ResetBattleTeamsPayload(struct CustomBattleTeamRegistry *registry)
     }
 }
 
+static void ResetColosseumPayload(struct CustomColosseumSaveData *colosseum)
+{
+    // Zero BP, cumulative stats, unlock flags, last selectors, and all 8 cup record slots.
+    memset(colosseum, 0, sizeof(*colosseum));
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header, default ON mode, and empty team slots.
+    // Zero the entire custom payload before stamping header, default ON mode, empty teams, and colosseum records.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
     ResetBattleTeamsPayload(&data->battleTeams);
+    ResetColosseumPayload(&data->colosseum);
 }
 
 void CustomSave_OnLoad(void)
@@ -96,10 +103,26 @@ void CustomSave_OnLoad(void)
         ResetBattleTeamsPayload(&data->battleTeams);
         data->version = 4u;
         [[fallthrough]];
+    case 4:
+        // v4 -> v5: preserve customFlags, ownedItemFlags, and battleTeams, while
+        // zero-initializing the newly appended Poketopia Colosseum payload.
+        ResetColosseumPayload(&data->colosseum);
+        data->version = 5u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v4): clamp corrupted lastViewedTeam safely.
+        // Current schema version (v5): clamp corrupted cached selectors and BP safely.
         if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
             data->battleTeams.lastViewedTeam = 0;
+        if (data->colosseum.battlePoints > CUSTOM_COLOSSEUM_MAX_BP)
+            data->colosseum.battlePoints = CUSTOM_COLOSSEUM_MAX_BP;
+        if (data->colosseum.lastColosseumId >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+            data->colosseum.lastColosseumId = 0;
+        if (data->colosseum.lastFormat > 1u)
+            data->colosseum.lastFormat = 0;
+        if (data->colosseum.lastRank > 1u)
+            data->colosseum.lastRank = 0;
+        if (data->colosseum.lastEntrySource > 2u)
+            data->colosseum.lastEntrySource = 0;
         break;
     case 0:
     default:
