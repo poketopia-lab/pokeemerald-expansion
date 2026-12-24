@@ -26,6 +26,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC  0x35545048u /* "HPT5" */
 #define CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC 0x36545048u /* "HPT6" */
 #define CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC   0x37545048u /* "HPT7" */
+#define CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC   0x38545048u /* "HPT8" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -36,6 +37,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BATTLE_HUD_V1     0x0005u
 #define CUSTOM_MGBA_CMD_BATTLE_LIVE_V1    0x0006u
 #define CUSTOM_MGBA_CMD_COLOSSEUM_V1      0x0007u
+#define CUSTOM_MGBA_CMD_BATTLE_UI_V1      0x0008u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
@@ -48,6 +50,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_VKEY_Y                (1u << 1)
 #define CUSTOM_MGBA_VKEY_ZL               (1u << 2)
 #define CUSTOM_MGBA_VKEY_ZR               (1u << 3)
+#define CUSTOM_MGBA_VKEY_SURRENDER        (1u << 4)
 
 /*
  * Runtime type-disclosure policy for Team Preview (see HD UI design rules).
@@ -745,6 +748,142 @@ STATIC_ASSERT(sizeof(struct CustomMgbaColosseumCupView) == 12, CustomMgbaColosse
 STATIC_ASSERT(sizeof(struct CustomMgbaColosseumMonSlot) == 4, CustomMgbaColosseumMonSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaColosseumPacket) == 464, CustomMgbaColosseumPacketAbiSize);
 
+/*
+ * Active command phase for the 720x480 HD Battle Command UI (HPT8 v1).
+ */
+enum CustomMgbaBattleUiPhase
+{
+    CUSTOM_MGBA_BATTLE_UI_PHASE_NONE = 0,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION = 1,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE = 2,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE = 3,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_MULTI = 4,
+    CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_ALL_FIELD = 5,
+};
+
+/*
+ * Compact move target class for HPT8 move cards (avoids exposing raw enum values).
+ */
+enum CustomMgbaBattleUiTargetClass
+{
+    CUSTOM_MGBA_TARGET_SELECTED = 0,
+    CUSTOM_MGBA_TARGET_ALL_FOES = 1,
+    CUSTOM_MGBA_TARGET_ALL_OTHERS = 2,
+    CUSTOM_MGBA_TARGET_SELF = 3,
+    CUSTOM_MGBA_TARGET_ALLY_OR_USER = 4,
+    CUSTOM_MGBA_TARGET_FIELD = 5,
+};
+
+/* HPT8 header uiFlags bitmasks. */
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT    (1u << 0)
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM   (1u << 1)
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_IS_FRONTIER    (1u << 2)
+#define CUSTOM_MGBA_BATTLE_UI_FLAG_LAST_BALL_OK   (1u << 3)
+
+/* HPT8 per-move display flag bitmasks (CustomMgbaBattleUiMove.moveFlags). */
+#define CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP        (1u << 0)
+#define CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK     (1u << 1)
+#define CUSTOM_MGBA_BATTLE_MOVE_FLAG_STAB         (1u << 2)
+
+/*
+ * 20-byte active battler slot for HPT8 (4-byte aligned).
+ * Hidden opponent fields (hp, maxHp, heldItem, unrevealed teraType, Illusion
+ * real species, Arceus/Silvally hidden types) are strictly redacted by ROM.
+ */
+struct CustomMgbaBattleUiSlot
+{
+    /*0x00*/ u16 species;          /* Visual species (respects opponent Illusion; 0 = empty) */
+    /*0x02*/ u16 hp;               /* Player exact HP; ALWAYS 0 for opponent */
+    /*0x04*/ u16 maxHp;            /* Player exact Max HP; ALWAYS 0 for opponent */
+    /*0x06*/ u16 heldItem;         /* Player held item; ALWAYS 0 for opponent */
+    /*0x08*/ u8 hpPercent;         /* 0..100 (minimum 1 while alive) */
+    /*0x09*/ u8 level;             /* 1..100 */
+    /*0x0A*/ u8 status1Code;       /* enum CustomMgbaBattleStatus1 (0..7) */
+    /*0x0B*/ u8 type1;             /* Public effective type 1 */
+    /*0x0C*/ u8 type2;             /* Public effective type 2 */
+    /*0x0D*/ u8 typeDisplayPolicy; /* enum TypeDisplayPolicy (0..2) */
+    /*0x0E*/ u8 activeGimmick;     /* Public active enum Gimmick (0..5) */
+    /*0x0F*/ u8 teraType;          /* Player Tera; Opponent ONLY if Terastallized, else 0 */
+    /*0x10*/ u8 flags;             /* CUSTOM_MGBA_BATTLE_MON_FLAG_* */
+    /*0x11*/ u8 reserved[3];       /* Explicit 4-byte alignment padding */
+};
+
+/*
+ * 16-byte player move card entry for HPT8 (2-byte aligned).
+ */
+struct CustomMgbaBattleUiMove
+{
+    /*0x00*/ u16 move;             /* Display move ID (Max Move / Z-Move / base move) */
+    /*0x02*/ u16 baseMove;         /* Original base move ID (0 = empty) */
+    /*0x04*/ u16 power;            /* Effective displayed power (0/1 = --) */
+    /*0x06*/ u8 type;              /* Dynamic displayed enum Type */
+    /*0x07*/ u8 category;          /* enum DamageCategory (1=Physical, 2=Special, 3=Status) */
+    /*0x08*/ u8 accuracy;          /* Accuracy 1..100, or 0 for guaranteed/-- */
+    /*0x09*/ u8 pp;                /* Current PP */
+    /*0x0A*/ u8 maxPp;             /* Effective Max PP */
+    /*0x0B*/ u8 targetClass;       /* enum CustomMgbaBattleUiTargetClass */
+    /*0x0C*/ u8 effVsOpp0;         /* enum CustomMgbaTypeEffCode vs Opp Left (0 if hidden/status) */
+    /*0x0D*/ u8 effVsOpp1;         /* enum CustomMgbaTypeEffCode vs Opp Right (0 if Singles/hidden) */
+    /*0x0E*/ u8 moveFlags;         /* CUSTOM_MGBA_BATTLE_MOVE_FLAG_* */
+    /*0x0F*/ u8 reserved;          /* Explicit padding (0) */
+};
+
+/*
+ * 464-byte HPT8 v1 720x480 HD Battle Command UI & Surrender Dialog packet
+ * mirrored symmetrically by mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaBattleUiPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC ("HPT8") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_BATTLE_UI_V1 (0x0008) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+
+    /*0x00C*/ u8 active;               /* 1 = render HD battle UI over live 3x arena, 0 = hidden */
+    /*0x00D*/ u8 phase;                /* enum CustomMgbaBattleUiPhase */
+    /*0x00E*/ u8 isDoubles;            /* 0 = Singles, 1 = Doubles */
+    /*0x00F*/ u8 isWild;               /* 1 = wild battle, 0 = trainer/colosseum/frontier */
+    /*0x010*/ u8 bagEnabled;           /* 0 = Battle Mode (default), 1 = Normal Mode (Bag ON) */
+    /*0x011*/ u8 canCancelPartner;     /* 1 = Doubles 2nd battler can B-cancel partner */
+    /*0x012*/ u8 actionCursor;         /* 0=FIGHT, 1=BAG, 2=POKEMON, 3=RUN */
+    /*0x013*/ u8 moveCursor;           /* 0..3 */
+    /*0x014*/ u8 moveCount;            /* 1..4 non-empty moves */
+    /*0x015*/ u8 actingSlot;           /* 0 = Player Left, 1 = Player Right */
+    /*0x016*/ u8 targetMask;           /* Bit i == 1 if battlers[i] is targeted */
+    /*0x017*/ u8 primaryTargetSlot;    /* Focused target slot [0..3], or 0xFF */
+    /*0x018*/ u8 surrenderMode;        /* 0=DIALOG, 1=HOLD, 2=HOLD+DIALOG */
+    /*0x019*/ u8 surrenderDialogOpen;  /* 0 = closed, 1 = confirm dialog open */
+    /*0x01A*/ u8 surrenderCursor;      /* 0 = unselected, 1 = YES (left), 2 = NO (right) */
+    /*0x01B*/ u8 surrenderHoldPct;     /* 0..100 live hold gauge percentage */
+
+    /*0x01C*/ u16 turnNumber;          /* 1-based current battle turn */
+    /*0x01E*/ u8 playerAliveCount;     /* Remaining alive player party mons */
+    /*0x01F*/ u8 playerTotalCount;     /* Total player party mons */
+    /*0x020*/ u8 oppAliveCount;        /* Remaining alive opponent party mons */
+    /*0x021*/ u8 oppTotalCount;        /* Total opponent party mons */
+    /*0x022*/ u8 weather;              /* enum BattleWeather (public) */
+    /*0x023*/ u8 terrain;              /* enum BattleTerrain (public) */
+    /*0x024*/ u8 usableGimmickMask;    /* Bitmask (1u << enum Gimmick) of all usable candidates */
+    /*0x025*/ u8 selectedGimmick;      /* Currently focused enum Gimmick candidate */
+    /*0x026*/ u8 gimmickArmed;         /* 1 = START toggle armed ON */
+    /*0x027*/ u8 zmoveViable;          /* 1 = focused move can fire Z-Move */
+    /*0x028*/ u8 zmoveViewing;         /* 1 = viewing Z-Move preview */
+    /*0x029*/ u8 actingTeraType;       /* Player acting battler's Tera type */
+    /*0x02A*/ u8 uiFlags;              /* CUSTOM_MGBA_BATTLE_UI_FLAG_* */
+    /*0x02B*/ u8 headerReserved;       /* Explicit alignment padding (0) */
+    /*0x02C*/ u16 lastUsedBallItem;    /* Quick-throw ball item when bagEnabled && isWild, else 0 */
+    /*0x02E*/ u16 headerReserved2;     /* Explicit alignment padding (0) */
+
+    /*0x030*/ struct CustomMgbaBattleUiSlot battlers[4]; /* [0..1] Player, [2..3] Opponent */
+    /*0x080*/ struct CustomMgbaBattleUiMove moves[4];    /* Acting player's 4 moves */
+    /*0x0C0*/ u8 promptUtf8[64];                         /* Optional NUL-terminated UTF-8 status line */
+    /*0x100*/ u8 reserved[208];                          /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiMove) == 16, CustomMgbaBattleUiMoveAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiPacket) == 464, CustomMgbaBattleUiPacketAbiSize);
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -928,6 +1067,21 @@ void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt)
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaColosseumPacket *CustomMgbaExt_GetLastColosseumPacket(void);
+
+/*
+ * Copies a populated 464-byte HPT8 HD Battle Command UI packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_BATTLE_UI_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishBattleUi(const struct CustomMgbaBattleUiPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT8 Battle UI
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaBattleUiPacket *CustomMgbaExt_GetLastBattleUiPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

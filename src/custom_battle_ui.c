@@ -1,0 +1,1356 @@
+#include "global.h"
+#include "battle.h"
+#include "battle_controllers.h"
+#include "battle_dynamax.h"
+#include "battle_gimmick.h"
+#include "battle_interface.h"
+#include "battle_main.h"
+#include "battle_terastal.h"
+#include "battle_util.h"
+#include "battle_z_move.h"
+#include "main.h"
+#include "move.h"
+#include "palette.h"
+#include "pokemon.h"
+#include "sound.h"
+#include "sprite.h"
+#include "constants/battle.h"
+#include "constants/battle_move_effects.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/songs.h"
+#include "constants/species.h"
+#include "custom/battle_hud.h"
+#include "custom/battle_ui.h"
+#include "custom/colosseum.h"
+#include "custom/gimmick_select.h"
+#include "custom/save_data.h"
+
+/* =========================================================================
+ * Persistent SaveBlock3 customFlags[] bit accessors (bits 12..14, v5 unchanged)
+ * ========================================================================= */
+
+bool32 CustomBattleUi_IsBattleBagEnabled(void)
+{
+    // Treat uninitialized CustomSaveData as default Battle Mode (Bag OFF).
+    if (!CustomSave_IsValid())
+        return FALSE;
+
+    // Bit 12 == 1 enables Normal Mode (Bag ON); 0 is default Battle Mode (Bag OFF).
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_BAG_ENABLED);
+}
+
+void CustomBattleUi_SetBattleBagEnabled(bool32 enabled)
+{
+    // Ensure CustomSaveData header exists before mutating persistent flags.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (enabled)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_BAG_ENABLED);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_BAG_ENABLED);
+}
+
+enum CustomSurrenderMode CustomBattleUi_GetSurrenderMode(void)
+{
+    u32 raw;
+
+    // Uninitialized save defaults to 0 (DIALOG).
+    if (!CustomSave_IsValid())
+        return CUSTOM_SURRENDER_MODE_DIALOG;
+
+    // Decode 2-bit integer mode from bits 13..14 and clamp reserved value 3 to DIALOG.
+    raw = (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_LO) ? 1u : 0u)
+        | (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI) ? 2u : 0u);
+    if (raw >= CUSTOM_SURRENDER_MODE_COUNT)
+        return CUSTOM_SURRENDER_MODE_DIALOG;
+
+    return (enum CustomSurrenderMode)raw;
+}
+
+void CustomBattleUi_SetSurrenderMode(enum CustomSurrenderMode mode)
+{
+    u32 raw = (u32)mode;
+
+    // Ensure CustomSaveData header exists before mutating persistent flags.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Clamp out-of-range enum values back to default DIALOG (0).
+    if (raw >= CUSTOM_SURRENDER_MODE_COUNT)
+        raw = CUSTOM_SURRENDER_MODE_DIALOG;
+
+    if (raw & 1u)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_LO);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_LO);
+
+    if (raw & 2u)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI);
+}
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+
+/* =========================================================================
+ * Transient HPT8 Battle UI & Surrender state machine (EWRAM)
+ * ========================================================================= */
+
+struct CustomBattleUiState
+{
+    bool8 surrenderDialogOpen;
+    u8 surrenderCursor;            /* enum CustomSurrenderCursor (0=NONE, 1=YES, 2=NO) */
+    u8 holdFrames;                 /* 0..CUSTOM_SURRENDER_HOLD_FRAMES */
+    bool8 holdRequireRelease;      /* Blocks re-trigger until surrender key released */
+    u16 prevVkeys;                 /* Latched host virtual keys for rising-edge detection */
+    u8 preConfirmedSurrenderMask;  /* Bit per battler that already confirmed surrender in HD UI */
+    u8 pendingSurrenderMask;       /* Bit per battler unwinding Move/Target -> Action -> Run */
+    u8 framePhase;                 /* Active enum CustomMgbaBattleUiPhase observed in CB1 */
+    u8 frameBattler;               /* Active player battler observed in CB1 */
+    bool8 hasPublished;
+    struct CustomMgbaBattleUiPacket lastPublished;
+};
+
+static EWRAM_DATA struct CustomBattleUiState sBattleUi = {0};
+
+static bool32 IsUnsupportedBattleType(void)
+{
+    // Leave Safari, Catch Tutorial, Pokedude, Recorded, Palace, and First Battle on vanilla UI.
+    return HasAnyBattleFlags(
+        BATTLE_TYPE_SAFARI
+        | BATTLE_TYPE_CATCH_TUTORIAL
+        | BATTLE_TYPE_POKEDUDE
+        | BATTLE_TYPE_RECORDED
+        | BATTLE_TYPE_PALACE
+        | BATTLE_TYPE_FIRST_BATTLE);
+}
+
+static enum BattlerPosition SlotToPosition(u8 slot)
+{
+    // Canonical 4-slot order matching HPT5: [0] P-Left, [1] P-Right, [2] O-Left, [3] O-Right.
+    switch (slot)
+    {
+    case 0:
+        return B_POSITION_PLAYER_LEFT;
+    case 1:
+        return B_POSITION_PLAYER_RIGHT;
+    case 2:
+        return B_POSITION_OPPONENT_LEFT;
+    case 3:
+    default:
+        return B_POSITION_OPPONENT_RIGHT;
+    }
+}
+
+static u8 PositionToSlot(enum BattlerPosition pos)
+{
+    switch (pos)
+    {
+    case B_POSITION_PLAYER_LEFT:
+        return 0;
+    case B_POSITION_PLAYER_RIGHT:
+        return 1;
+    case B_POSITION_OPPONENT_LEFT:
+        return 2;
+    case B_POSITION_OPPONENT_RIGHT:
+        return 3;
+    default:
+        return 0xFFu;
+    }
+}
+
+static bool32 TryResolveSlotBattler(u8 slot, bool32 isDoubles, enum BattlerId *outBattler)
+{
+    enum BattlerId battler;
+
+    // Right-flank slots do not exist in Singles.
+    if (!isDoubles && (slot == 1u || slot == 3u))
+        return FALSE;
+
+    battler = GetBattlerAtPosition(SlotToPosition(slot));
+    if (battler >= gBattlersCount || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (gAbsentBattlerFlags & (1u << battler))
+        return FALSE;
+    if (gBattleMons[battler].species == SPECIES_NONE || gBattleMons[battler].species >= NUM_SPECIES)
+        return FALSE;
+
+    if (outBattler != NULL)
+        *outBattler = battler;
+    return TRUE;
+}
+
+static u8 EncodeStatus1(u32 status1)
+{
+    if (status1 & STATUS1_SLEEP)
+        return CUSTOM_MGBA_BATTLE_STATUS_SLP;
+    if (status1 & STATUS1_TOXIC_POISON)
+        return CUSTOM_MGBA_BATTLE_STATUS_TOX;
+    if (status1 & STATUS1_POISON)
+        return CUSTOM_MGBA_BATTLE_STATUS_PSN;
+    if (status1 & STATUS1_BURN)
+        return CUSTOM_MGBA_BATTLE_STATUS_BRN;
+    if (status1 & STATUS1_PARALYSIS)
+        return CUSTOM_MGBA_BATTLE_STATUS_PAR;
+    if (status1 & STATUS1_FREEZE)
+        return CUSTOM_MGBA_BATTLE_STATUS_FRZ;
+    if (status1 & STATUS1_FROSTBITE)
+        return CUSTOM_MGBA_BATTLE_STATUS_FRB;
+    return CUSTOM_MGBA_BATTLE_STATUS_NONE;
+}
+
+static u8 ComputeHpPercent(u16 hp, u16 maxHp)
+{
+    u32 pct;
+
+    if (hp == 0 || maxHp == 0)
+        return 0;
+    if (hp >= maxHp)
+        return 100u;
+
+    pct = ((u32)hp * 100u) / (u32)maxHp;
+    if (pct == 0)
+        pct = 1u;
+    if (pct > 99u)
+        pct = 99u;
+    return (u8)pct;
+}
+
+static bool32 IsPartyMonCurrentlyActiveAlive(const struct Pokemon *mon, bool32 *outMatchedActive)
+{
+    enum BattlerId b;
+
+    for (b = 0; b < gBattlersCount && b < MAX_BATTLERS_COUNT; b++)
+    {
+        if (gAbsentBattlerFlags & (1u << b))
+            continue;
+        if (gBattlerPartyIndexes[b] >= PARTY_SIZE)
+            continue;
+        if (&GetBattlerParty(b)[gBattlerPartyIndexes[b]] == mon)
+        {
+            *outMatchedActive = TRUE;
+            return IsBattlerAlive(b);
+        }
+    }
+
+    *outMatchedActive = FALSE;
+    return FALSE;
+}
+
+static void CountSidePartyAlive(enum BattleSide side, u8 *outAlive, u8 *outTotal, const struct CustomMgbaBattleUiPacket *pkt)
+{
+    u32 alive = 0;
+    u32 total = 0;
+    u32 tIdx;
+    u32 i;
+    enum BattleTrainer trainers[2];
+    u32 trainerCount = 1u;
+
+    if (side == B_SIDE_PLAYER)
+    {
+        trainers[0] = B_TRAINER_PLAYER;
+        if (HasAnyBattleFlags(BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER))
+        {
+            trainers[1] = B_TRAINER_PARTNER;
+            trainerCount = 2u;
+        }
+    }
+    else
+    {
+        trainers[0] = B_TRAINER_OPPONENT_A;
+        if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_MULTI))
+        {
+            trainers[1] = B_TRAINER_OPPONENT_B;
+            trainerCount = 2u;
+        }
+    }
+
+    for (tIdx = 0; tIdx < trainerCount; tIdx++)
+    {
+        struct Pokemon *party = gParties[trainers[tIdx]];
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            enum Species species = GetMonData(&party[i], MON_DATA_SPECIES);
+            bool32 matchedActive = FALSE;
+            bool32 activeAlive;
+
+            if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&party[i], MON_DATA_IS_EGG))
+                continue;
+
+            total++;
+            activeAlive = IsPartyMonCurrentlyActiveAlive(&party[i], &matchedActive);
+            if (matchedActive)
+            {
+                if (activeAlive)
+                    alive++;
+            }
+            else if (GetMonData(&party[i], MON_DATA_HP) > 0)
+            {
+                alive++;
+            }
+        }
+    }
+
+    // Synthetic unit-test fallback when gParties[] is empty but gBattleMons[] is seeded.
+    if (total == 0 && pkt != NULL)
+    {
+        u32 base = (side == B_SIDE_PLAYER) ? 0u : 2u;
+        for (i = 0; i < 2u; i++)
+        {
+            const struct CustomMgbaBattleUiSlot *sv = &pkt->battlers[base + i];
+            if (sv->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT)
+            {
+                total++;
+                if (sv->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE)
+                    alive++;
+            }
+        }
+    }
+
+    if (total > 12u)
+        total = 12u;
+    if (alive > total)
+        alive = total;
+    *outAlive = (u8)alive;
+    *outTotal = (u8)total;
+}
+
+static enum CustomMgbaTypeEffCode ComputePublicTypeEff(enum Move move, enum Type moveType, const struct CustomMgbaBattleUiSlot *defSlot)
+{
+    enum Type defTypes[2];
+    uq4_12_t totalMod = UQ_4_12(1.0);
+    u32 i;
+
+    // Status moves, absent targets, and hidden-type opponents report NONE (never leak hidden Plates/Memories/Illusion).
+    if (move == MOVE_NONE || GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
+        return CUSTOM_MGBA_EFF_NONE;
+    if (defSlot == NULL || (defSlot->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0 || defSlot->species == SPECIES_NONE)
+        return CUSTOM_MGBA_EFF_NONE;
+    if (defSlot->typeDisplayPolicy != TYPE_DISPLAY_PUBLIC)
+        return CUSTOM_MGBA_EFF_NONE;
+
+    if (moveType == TYPE_STELLAR)
+        return (defSlot->activeGimmick == GIMMICK_TERA) ? CUSTOM_MGBA_EFF_SUPER : CUSTOM_MGBA_EFF_NEUTRAL;
+
+    defTypes[0] = (enum Type)defSlot->type1;
+    defTypes[1] = (enum Type)defSlot->type2;
+
+    for (i = 0; i < 2u; i++)
+    {
+        enum Type t = defTypes[i];
+        uq4_12_t mod;
+
+        if (t == TYPE_NONE || t == TYPE_MYSTERY || t >= NUMBER_OF_MON_TYPES)
+            continue;
+        if (i == 1u && defTypes[0] == t)
+            continue;
+
+        mod = GetTypeModifier(moveType, t);
+        if (move == MOVE_FREEZE_DRY && t == TYPE_WATER)
+            mod = UQ_4_12(2.0);
+        else if (move == MOVE_THOUSAND_ARROWS && t == TYPE_FLYING)
+            mod = UQ_4_12(1.0);
+        if (move == MOVE_FLYING_PRESS)
+            mod = uq4_12_multiply(mod, GetTypeModifier(TYPE_FLYING, t));
+
+        totalMod = uq4_12_multiply(totalMod, mod);
+    }
+
+    if (totalMod == UQ_4_12(0.0))
+        return CUSTOM_MGBA_EFF_IMMUNE;
+    if (totalMod <= UQ_4_12(0.25))
+        return CUSTOM_MGBA_EFF_QUARTER;
+    if (totalMod < UQ_4_12(1.0))
+        return CUSTOM_MGBA_EFF_HALF;
+    if (totalMod == UQ_4_12(1.0))
+        return CUSTOM_MGBA_EFF_NEUTRAL;
+    if (totalMod >= UQ_4_12(4.0))
+        return CUSTOM_MGBA_EFF_QUAD;
+    return CUSTOM_MGBA_EFF_SUPER;
+}
+
+static enum CustomMgbaBattleUiTargetClass ClassifyMoveTarget(enum MoveTarget target)
+{
+    switch (target)
+    {
+    case TARGET_BOTH:
+    case TARGET_OPPONENTS_FIELD:
+        return CUSTOM_MGBA_TARGET_ALL_FOES;
+    case TARGET_FOES_AND_ALLY:
+    case TARGET_ALL_BATTLERS:
+        return CUSTOM_MGBA_TARGET_ALL_OTHERS;
+    case TARGET_USER:
+        return CUSTOM_MGBA_TARGET_SELF;
+    case TARGET_ALLY:
+    case TARGET_USER_OR_ALLY:
+    case TARGET_USER_AND_ALLY:
+        return CUSTOM_MGBA_TARGET_ALLY_OR_USER;
+    case TARGET_FIELD:
+        return CUSTOM_MGBA_TARGET_FIELD;
+    default:
+        return CUSTOM_MGBA_TARGET_SELECTED;
+    }
+}
+
+static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, enum BattlerId battler)
+{
+    struct CustomMgbaBattleUiSlot *out = &pkt->battlers[slot];
+    const struct BattlePokemon *mon = &gBattleMons[battler];
+    bool32 isOpponent = (GetBattlerSide(battler) == B_SIDE_OPPONENT);
+    bool32 illusionActive = FALSE;
+    enum Species visualSpecies = mon->species;
+    enum Gimmick activeGimmick = GIMMICK_NONE;
+    enum Type types[3];
+    enum TypeDisplayPolicy policy = TYPE_DISPLAY_PUBLIC;
+    bool32 isShiny;
+
+    // Resolve opponent Illusion disguise and public active gimmick safely.
+    if (gBattleStruct != NULL)
+    {
+        if (gBattleStruct->illusion[battler].state == ILLUSION_ON && gBattleStruct->illusion[battler].mon != NULL)
+        {
+            enum Species illus = GetMonData(gBattleStruct->illusion[battler].mon, MON_DATA_SPECIES);
+            if (illus != SPECIES_NONE && illus < NUM_SPECIES)
+            {
+                illusionActive = TRUE;
+                visualSpecies = illus;
+            }
+        }
+        activeGimmick = GetActiveGimmick(battler);
+    }
+
+    out->species = (u16)visualSpecies;
+    out->hpPercent = ComputeHpPercent(mon->hp, mon->maxHP);
+    out->level = mon->level;
+    out->status1Code = EncodeStatus1(mon->status1);
+    out->activeGimmick = (u8)activeGimmick;
+
+    out->flags = CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT;
+    if (IsBattlerAlive(battler))
+        out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_ALIVE;
+    if (isOpponent)
+        out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_OPPONENT;
+    if (slot == pkt->actingSlot)
+        out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_ACTING;
+
+    if (isOpponent && illusionActive)
+        isShiny = GetMonData(gBattleStruct->illusion[battler].mon, MON_DATA_IS_SHINY);
+    else if (mon->volatiles.transformed)
+        isShiny = mon->volatiles.isTransformedMonShiny;
+    else
+        isShiny = mon->isShiny;
+    if (isShiny)
+        out->flags |= CUSTOM_MGBA_BATTLE_MON_FLAG_SHINY;
+
+    // Resolve public types while redacting Illusion, Arceus Plates, and Silvally Memories on opponents.
+    if (isOpponent && illusionActive && activeGimmick != GIMMICK_TERA)
+    {
+        types[0] = gSpeciesInfo[visualSpecies].types[0];
+        types[1] = gSpeciesInfo[visualSpecies].types[1];
+        types[2] = TYPE_MYSTERY;
+    }
+    else if (gBattleStruct != NULL)
+    {
+        GetBattlerTypes(battler, FALSE, types);
+    }
+    else
+    {
+        types[0] = mon->types[0];
+        types[1] = mon->types[1];
+        types[2] = mon->types[2];
+    }
+
+    if (isOpponent && activeGimmick != GIMMICK_TERA)
+    {
+        policy = CustomMgbaExt_GetTypeDisplayPolicy(visualSpecies);
+        if (policy == TYPE_DISPLAY_HIDDEN)
+        {
+            types[0] = TYPE_MYSTERY;
+            types[1] = TYPE_MYSTERY;
+        }
+        else if (policy == TYPE_DISPLAY_BASE_ONLY)
+        {
+            types[0] = TYPE_NORMAL;
+            types[1] = TYPE_NORMAL;
+        }
+    }
+
+    out->type1 = (u8)types[0];
+    out->type2 = (u8)types[1];
+    out->typeDisplayPolicy = (u8)policy;
+
+    // Strictly redact raw HP, maxHp, heldItem, and unrevealed Tera on opponents.
+    if (!isOpponent)
+    {
+        out->hp = mon->hp;
+        out->maxHp = mon->maxHP;
+        out->heldItem = (u16)mon->item;
+        out->teraType = (u8)((gBattleStruct != NULL) ? GetBattlerTeraType(battler) : TYPE_NONE);
+    }
+    else
+    {
+        out->hp = 0;
+        out->maxHp = 0;
+        out->heldItem = 0;
+        out->teraType = (activeGimmick == GIMMICK_TERA && gBattleStruct != NULL)
+            ? (u8)GetBattlerTeraType(battler)
+            : (u8)TYPE_NONE;
+    }
+}
+
+static enum Type ResolvePlayerMoveDisplayType(enum BattlerId battler, enum Move move, bool32 dynamaxPreview, bool32 teraPreview)
+{
+    enum Species speciesId = gBattleMons[battler].species;
+    enum Type type = GetMoveType(move);
+    enum BattleMoveEffects effect = GetMoveEffect(move);
+
+    if (effect == EFFECT_TERA_BLAST)
+    {
+        if (teraPreview || (gBattleStruct != NULL && GetActiveGimmick(battler) == GIMMICK_TERA))
+            type = GetBattlerTeraType(battler);
+    }
+    else if (effect == EFFECT_IVY_CUDGEL)
+    {
+        if (speciesId == SPECIES_OGERPON_WELLSPRING || speciesId == SPECIES_OGERPON_WELLSPRING_TERA
+         || speciesId == SPECIES_OGERPON_HEARTHFLAME || speciesId == SPECIES_OGERPON_HEARTHFLAME_TERA
+         || speciesId == SPECIES_OGERPON_CORNERSTONE || speciesId == SPECIES_OGERPON_CORNERSTONE_TERA)
+            type = GetSpeciesType(speciesId, 1);
+    }
+    else if (GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS && dynamaxPreview)
+    {
+        type = TYPE_NORMAL;
+    }
+    else if (effect == EFFECT_TERA_STARSTORM)
+    {
+        if (speciesId == SPECIES_TERAPAGOS_STELLAR
+         || (teraPreview && speciesId == SPECIES_TERAPAGOS_TERASTAL))
+            type = TYPE_STELLAR;
+    }
+    else if (P_SHOW_DYNAMIC_TYPES && gBattleStruct != NULL)
+    {
+        struct Pokemon *mon = GetBattlerMon(battler);
+        if (mon != NULL && GetMonData(mon, MON_DATA_SPECIES) != SPECIES_NONE)
+            type = CheckDynamicMoveType(mon, move, battler, MON_IN_BATTLE);
+    }
+
+    return type;
+}
+
+static u8 ComputeTargetMask(enum BattlerId battler, enum CustomMgbaBattleUiPhase phase, enum Move move, u8 *outPrimarySlot)
+{
+    u8 mask = 0;
+    u8 slot;
+
+    *outPrimarySlot = 0xFFu;
+
+    if (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE)
+    {
+        if (gMultiUsePlayerCursor < gBattlersCount && gMultiUsePlayerCursor < MAX_BATTLERS_COUNT)
+        {
+            u8 tSlot = PositionToSlot(GetBattlerPosition(gMultiUsePlayerCursor));
+            if (tSlot < 4u)
+            {
+                mask |= (u8)(1u << tSlot);
+                *outPrimarySlot = tSlot;
+            }
+        }
+        return mask;
+    }
+
+    if (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_ALL_FIELD)
+    {
+        for (slot = 0; slot < 4u; slot++)
+        {
+            enum BattlerId b = B_BATTLER_0;
+            if (TryResolveSlotBattler(slot, TRUE, &b) && IsBattlerAlive(b))
+                mask |= (u8)(1u << slot);
+        }
+        return mask;
+    }
+
+    if (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_MULTI)
+    {
+        enum MoveTarget moveTarget = GetBattlerMoveSelectionTargetType(battler, move);
+        if (moveTarget == TARGET_USER_AND_ALLY)
+        {
+            mask = (1u << 0) | (1u << 1);
+        }
+        else if (moveTarget == TARGET_FOES_AND_ALLY)
+        {
+            u8 selfSlot = PositionToSlot(GetBattlerPosition(battler));
+            mask = (u8)(0x0Fu & ~(1u << selfSlot));
+        }
+        else
+        {
+            mask = (1u << 2) | (1u << 3);
+        }
+        // Keep only alive occupied targets in the highlight mask.
+        for (slot = 0; slot < 4u; slot++)
+        {
+            enum BattlerId b = B_BATTLER_0;
+            if (!TryResolveSlotBattler(slot, TRUE, &b) || !IsBattlerAlive(b))
+                mask &= (u8)~(1u << slot);
+        }
+        return mask;
+    }
+
+    return 0;
+}
+
+static void PublishInactivePacketIfNeeded(void)
+{
+    if (!sBattleUi.hasPublished || sBattleUi.lastPublished.active == 0)
+        return;
+
+    if (CustomMgbaExt_Probe())
+    {
+        struct CustomMgbaBattleUiPacket emptyPkt;
+        memset(&emptyPkt, 0, sizeof(emptyPkt));
+        CustomMgbaExt_PublishBattleUi(&emptyPkt);
+        sBattleUi.lastPublished = emptyPkt;
+    }
+    else
+    {
+        sBattleUi.lastPublished.active = 0;
+    }
+}
+
+void CustomBattleUi_Reset(void)
+{
+    bool32 wasActive = (sBattleUi.hasPublished && sBattleUi.lastPublished.active != 0);
+
+    // Clear all transient dialog, hold, pending surrender, and publish cache state.
+    memset(&sBattleUi, 0, sizeof(sBattleUi));
+
+    if (wasActive && CustomMgbaExt_Probe())
+    {
+        struct CustomMgbaBattleUiPacket emptyPkt;
+        memset(&emptyPkt, 0, sizeof(emptyPkt));
+        CustomMgbaExt_PublishBattleUi(&emptyPkt);
+    }
+}
+
+bool32 CustomBattleUi_IsSurrenderDialogOpen(void)
+{
+    return sBattleUi.surrenderDialogOpen ? TRUE : FALSE;
+}
+
+enum CustomSurrenderCursor CustomBattleUi_GetSurrenderCursor(void)
+{
+    return (enum CustomSurrenderCursor)sBattleUi.surrenderCursor;
+}
+
+u8 CustomBattleUi_GetSurrenderHoldPercent(void)
+{
+    u32 pct;
+
+    if (sBattleUi.holdFrames == 0)
+        return 0;
+    if (sBattleUi.holdFrames >= CUSTOM_SURRENDER_HOLD_FRAMES)
+        return 100u;
+
+    pct = ((u32)sBattleUi.holdFrames * 100u) / CUSTOM_SURRENDER_HOLD_FRAMES;
+    if (pct == 0)
+        pct = 1u;
+    return (u8)pct;
+}
+
+bool32 CustomBattleUi_ConsumePreConfirmedSurrender(enum BattlerId battler)
+{
+    u8 bit;
+
+    if (battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    bit = (u8)(1u << battler);
+    if ((sBattleUi.preConfirmedSurrenderMask & bit) == 0)
+        return FALSE;
+
+    sBattleUi.preConfirmedSurrenderMask &= (u8)~bit;
+    return TRUE;
+}
+
+bool32 CustomBattleUi_CanUseBagInCurrentBattle(void)
+{
+    // On stock mGBA / real GBA, never hide the vanilla Bag menu.
+    if (!CustomMgbaExt_Probe())
+        return TRUE;
+
+    return CustomBattleUi_IsBattleBagEnabled();
+}
+
+bool32 CustomBattleUi_StepSurrenderInput(u16 newKeys, u16 vkeys, bool32 *outConfirmedSurrender, u16 *outSeId)
+{
+    enum CustomSurrenderMode mode = CustomBattleUi_GetSurrenderMode();
+    bool32 held = (vkeys & CUSTOM_MGBA_VKEY_SURRENDER) != 0;
+    bool32 rising = ((vkeys & ~sBattleUi.prevVkeys) & CUSTOM_MGBA_VKEY_SURRENDER) != 0;
+
+    if (outConfirmedSurrender != NULL)
+        *outConfirmedSurrender = FALSE;
+    if (outSeId != NULL)
+        *outSeId = 0;
+
+    // Always latch virtual keys so rising-edge detection never double-fires.
+    sBattleUi.prevVkeys = vkeys;
+
+    // Modal confirmation dialog owns all inputs while open.
+    if (sBattleUi.surrenderDialogOpen)
+    {
+        sBattleUi.holdFrames = 0;
+
+        if (newKeys & B_BUTTON)
+        {
+            sBattleUi.surrenderDialogOpen = FALSE;
+            sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+            if (outSeId != NULL)
+                *outSeId = SE_SELECT;
+            return TRUE;
+        }
+
+        // Fixed button layout: Left = YES (1), Right = NO (2).
+        if (newKeys & DPAD_LEFT)
+        {
+            if (sBattleUi.surrenderCursor != CUSTOM_SURRENDER_CURSOR_YES)
+            {
+                sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_YES;
+                if (outSeId != NULL)
+                    *outSeId = SE_SELECT;
+            }
+            return TRUE;
+        }
+
+        if (newKeys & DPAD_RIGHT)
+        {
+            if (sBattleUi.surrenderCursor != CUSTOM_SURRENDER_CURSOR_NO)
+            {
+                sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NO;
+                if (outSeId != NULL)
+                    *outSeId = SE_SELECT;
+            }
+            return TRUE;
+        }
+
+        if (newKeys & A_BUTTON)
+        {
+            // Unselected state (0): A must NEVER trigger surrender or cancel.
+            if (sBattleUi.surrenderCursor == CUSTOM_SURRENDER_CURSOR_NONE)
+            {
+                if (outSeId != NULL)
+                    *outSeId = SE_BOO;
+                return TRUE;
+            }
+
+            if (sBattleUi.surrenderCursor == CUSTOM_SURRENDER_CURSOR_YES)
+            {
+                sBattleUi.surrenderDialogOpen = FALSE;
+                sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+                if (outConfirmedSurrender != NULL)
+                    *outConfirmedSurrender = TRUE;
+                if (outSeId != NULL)
+                    *outSeId = SE_SELECT;
+                return TRUE;
+            }
+
+            // Right = NO (2): cancel cleanly and return to command menu.
+            sBattleUi.surrenderDialogOpen = FALSE;
+            sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+            if (outSeId != NULL)
+                *outSeId = SE_SELECT;
+            return TRUE;
+        }
+
+        return TRUE;
+    }
+
+    // Dialog is closed: evaluate mode-specific trigger (0=DIALOG, 1=HOLD, 2=HOLD+DIALOG).
+    if (mode == CUSTOM_SURRENDER_MODE_DIALOG)
+    {
+        sBattleUi.holdFrames = 0;
+        sBattleUi.holdRequireRelease = FALSE;
+        if (rising)
+        {
+            sBattleUi.surrenderDialogOpen = TRUE;
+            sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+            if (outSeId != NULL)
+                *outSeId = SE_SELECT;
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    // HOLD (1) or HOLD + DIALOG (2): charge gauge while key is continuously held.
+    if (!held)
+    {
+        sBattleUi.holdFrames = 0;
+        sBattleUi.holdRequireRelease = FALSE;
+        return FALSE;
+    }
+
+    if (sBattleUi.holdRequireRelease)
+        return FALSE;
+
+    if (sBattleUi.holdFrames < CUSTOM_SURRENDER_HOLD_FRAMES)
+        sBattleUi.holdFrames++;
+
+    if (sBattleUi.holdFrames >= CUSTOM_SURRENDER_HOLD_FRAMES)
+    {
+        sBattleUi.holdFrames = 0;
+        sBattleUi.holdRequireRelease = TRUE;
+        if (mode == CUSTOM_SURRENDER_MODE_HOLD)
+        {
+            if (outConfirmedSurrender != NULL)
+                *outConfirmedSurrender = TRUE;
+            if (outSeId != NULL)
+                *outSeId = SE_SELECT;
+            return TRUE;
+        }
+
+        // Mode 2 (HOLD + DIALOG): open confirmation dialog starting at unselected 0.
+        sBattleUi.surrenderDialogOpen = TRUE;
+        sBattleUi.surrenderCursor = CUSTOM_SURRENDER_CURSOR_NONE;
+        if (outSeId != NULL)
+            *outSeId = SE_SELECT;
+        return TRUE;
+    }
+
+    // Consume battle buttons while actively charging the hold gauge.
+    return TRUE;
+}
+
+bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnabled, bool32 isWild)
+{
+    u8 cur;
+    u8 next;
+
+    // Guard NULL cursor pointer.
+    if (cursor == NULL)
+        return FALSE;
+
+    cur = *cursor;
+
+    // Battle Mode (Bag OFF): only FIGHT (0) and POKEMON (2) exist in the main dock.
+    if (!bagEnabled)
+    {
+        if (cur != 0u && cur != 2u)
+        {
+            *cursor = 0u;
+            return TRUE;
+        }
+
+        next = cur;
+        if (newKeys & (DPAD_RIGHT | DPAD_DOWN))
+            next = 2u;
+        else if (newKeys & (DPAD_LEFT | DPAD_UP))
+            next = 0u;
+
+        if (next != cur)
+        {
+            *cursor = next;
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    // Normal Mode Trainer Battle (Bag ON, !isWild): FIGHT (0), POKEMON (2), BAG (1). RUN (3) is top-left only.
+    if (!isWild)
+    {
+        if (cur == 3u || cur > 3u)
+        {
+            *cursor = 0u;
+            return TRUE;
+        }
+
+        next = cur;
+        if (newKeys & DPAD_RIGHT)
+        {
+            if (cur == 0u)
+                next = 2u;
+            else if (cur == 2u)
+                next = 1u;
+        }
+        else if (newKeys & DPAD_LEFT)
+        {
+            if (cur == 1u)
+                next = 2u;
+            else if (cur == 2u)
+                next = 0u;
+        }
+        else if (newKeys & DPAD_DOWN)
+        {
+            if (cur == 0u)
+                next = 2u;
+        }
+        else if (newKeys & DPAD_UP)
+        {
+            if (cur == 2u)
+                next = 0u;
+        }
+
+        if (next != cur)
+        {
+            *cursor = next;
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    // Normal Mode Wild Battle (Bag ON, isWild): visual layout [0:FIGHT] [2:POKEMON] [1:BAG / 3:RUN].
+    if (cur > 3u)
+    {
+        *cursor = 0u;
+        return TRUE;
+    }
+
+    next = cur;
+    if (newKeys & DPAD_RIGHT)
+    {
+        if (cur == 0u)
+            next = 2u;
+        else if (cur == 2u)
+            next = 1u;
+    }
+    else if (newKeys & DPAD_LEFT)
+    {
+        if (cur == 1u || cur == 3u)
+            next = 2u;
+        else if (cur == 2u)
+            next = 0u;
+    }
+    else if (newKeys & DPAD_DOWN)
+    {
+        if (cur == 1u)
+            next = 3u;
+        else if (cur == 0u)
+            next = 2u;
+    }
+    else if (newKeys & DPAD_UP)
+    {
+        if (cur == 3u)
+            next = 1u;
+        else if (cur == 2u)
+            next = 0u;
+    }
+
+    if (next != cur)
+    {
+        *cursor = next;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum BattlerId battler, enum CustomMgbaBattleUiPhase phase)
+{
+    bool32 isDoubles;
+    bool32 isWild;
+    bool32 bagEnabled;
+    u8 slot;
+    u8 actingSlot = 0;
+    u32 i;
+    bool32 dynamaxPreview = FALSE;
+    bool32 teraPreview = FALSE;
+
+    // Guard NULL destination buffer.
+    if (outPkt == NULL)
+        return;
+
+    // Zero packet and stamp HPT8 v1 header invariants.
+    memset(outPkt, 0, sizeof(*outPkt));
+    isDoubles = IsDoubleBattle();
+    isWild = !IsTrainerBattle();
+    bagEnabled = CustomBattleUi_IsBattleBagEnabled();
+
+    outPkt->magic = CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->screenId = CUSTOM_MGBA_CMD_BATTLE_UI_V1;
+    outPkt->active = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE) ? 1u : 0u;
+    outPkt->phase = (u8)phase;
+    outPkt->isDoubles = isDoubles ? 1u : 0u;
+    outPkt->isWild = isWild ? 1u : 0u;
+    outPkt->bagEnabled = bagEnabled ? 1u : 0u;
+    outPkt->turnNumber = (u16)gBattleResults.battleTurnCounter + 1u;
+    outPkt->weather = (u8)GetBattleWeather(gBattleWeather);
+    outPkt->terrain = (gFieldTimers.terrain < B_TERRAIN_COUNT) ? (u8)gFieldTimers.terrain : 0u;
+
+    if (battler < gBattlersCount && battler < MAX_BATTLERS_COUNT)
+    {
+        u8 posSlot = PositionToSlot(GetBattlerPosition(battler));
+        if (posSlot < 2u)
+            actingSlot = posSlot;
+
+        outPkt->actionCursor = gActionSelectionCursor[battler];
+        outPkt->moveCursor = (u8)gMoveSelectionCursor[battler];
+
+        if (isDoubles
+         && GetBattlerPosition(battler) == B_POSITION_PLAYER_RIGHT
+         && !(gAbsentBattlerFlags & (1u << GetBattlerAtPosition(B_POSITION_PLAYER_LEFT)))
+         && !HasAnyBattleFlags(BATTLE_TYPE_MULTI))
+        {
+            outPkt->canCancelPartner = 1u;
+        }
+    }
+
+    outPkt->actingSlot = actingSlot;
+    outPkt->primaryTargetSlot = 0xFFu;
+    outPkt->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
+    outPkt->surrenderDialogOpen = sBattleUi.surrenderDialogOpen ? 1u : 0u;
+    outPkt->surrenderCursor = sBattleUi.surrenderCursor;
+    outPkt->surrenderHoldPct = CustomBattleUi_GetSurrenderHoldPercent();
+
+    if (isWild
+     || HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
+#if CUSTOM_COLOSSEUM
+     || CustomColosseum_IsBattleActive()
+#endif
+     || CanPlayerForfeitNormalTrainerBattle())
+    {
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT;
+    }
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsBattleActive())
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM;
+#endif
+    if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_IS_FRONTIER;
+    if (bagEnabled && isWild && B_LAST_USED_BALL == TRUE && CanThrowLastUsedBall())
+    {
+        outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_LAST_BALL_OK;
+        outPkt->lastUsedBallItem = (u16)gBallToDisplay;
+    }
+
+    // Populate 4 field battler slots with strict opponent hidden-info redaction.
+    for (slot = 0; slot < 4u; slot++)
+    {
+        enum BattlerId b = B_BATTLER_0;
+        if (TryResolveSlotBattler(slot, isDoubles, &b))
+            PopulateBattlerSlot(outPkt, slot, b);
+    }
+
+    // Count remaining alive party members for both sides.
+    CountSidePartyAlive(B_SIDE_PLAYER, &outPkt->playerAliveCount, &outPkt->playerTotalCount, outPkt);
+    CountSidePartyAlive(B_SIDE_OPPONENT, &outPkt->oppAliveCount, &outPkt->oppTotalCount, outPkt);
+
+    // Populate multi-gimmick candidate state and acting player's 4 moves.
+    if (battler < gBattlersCount && battler < MAX_BATTLERS_COUNT)
+    {
+        const struct BattlePokemon *mon = &gBattleMons[battler];
+        enum Move selectedMove = MOVE_NONE;
+
+        if (gBattleStruct != NULL)
+        {
+#if CUSTOM_GIMMICK_SELECT
+            outPkt->usableGimmickMask = CustomGimmickSelect_GetMask(battler);
+#else
+            if (gBattleStruct->gimmick.usableGimmick[battler] != GIMMICK_NONE)
+                outPkt->usableGimmickMask = (u8)(1u << gBattleStruct->gimmick.usableGimmick[battler]);
+#endif
+            outPkt->selectedGimmick = (u8)gBattleStruct->gimmick.usableGimmick[battler];
+            outPkt->gimmickArmed = gBattleStruct->gimmick.playerSelect ? 1u : 0u;
+            outPkt->zmoveViable = gBattleStruct->zmove.viable ? 1u : 0u;
+            outPkt->zmoveViewing = gBattleStruct->zmove.viewing ? 1u : 0u;
+            outPkt->actingTeraType = (u8)GetBattlerTeraType(battler);
+
+            dynamaxPreview = (GetActiveGimmick(battler) == GIMMICK_DYNAMAX)
+                || IsGimmickSelected(battler, GIMMICK_DYNAMAX);
+            teraPreview = IsGimmickSelected(battler, GIMMICK_TERA);
+        }
+
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            enum Move baseMove = mon->moves[i];
+            enum Move dispMove = baseMove;
+            enum Type mvType;
+            enum DamageCategory cat;
+            u16 pwr;
+            u8 acc;
+            u8 maxPp;
+            enum MoveTarget mTarget;
+            u8 mvFlags = 0;
+
+            if (baseMove == MOVE_NONE)
+                continue;
+
+            outPkt->moveCount++;
+            maxPp = CalculatePPWithBonus(baseMove, mon->ppBonuses, i);
+            mvType = ResolvePlayerMoveDisplayType(battler, baseMove, dynamaxPreview, teraPreview);
+            cat = GetMoveCategory(baseMove);
+            pwr = (u16)GetMovePower(baseMove);
+            acc = (u8)GetMoveAccuracy(baseMove);
+            mTarget = GetBattlerMoveSelectionTargetType(battler, baseMove);
+
+            if (dynamaxPreview)
+            {
+                dispMove = GetMaxMove(battler, baseMove);
+                pwr = (cat == DAMAGE_CATEGORY_STATUS) ? 0u : (u16)GetMaxMovePower(baseMove, dispMove);
+                acc = 0u;
+                mTarget = GetMoveTarget(dispMove);
+            }
+            else if (outPkt->zmoveViewing && i == outPkt->moveCursor && gBattleStruct != NULL)
+            {
+                enum Move zMove = GetUsableZMove(battler, baseMove);
+                if (zMove != MOVE_NONE)
+                {
+                    dispMove = zMove;
+                    if (cat != DAMAGE_CATEGORY_STATUS)
+                    {
+                        pwr = (u16)GetZMovePower(baseMove);
+                        acc = 0u;
+                        mTarget = TARGET_SELECTED;
+                    }
+                }
+            }
+
+            if (mon->pp[i] == 0)
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+            if (gBattleStruct != NULL && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK;
+            if (cat != DAMAGE_CATEGORY_STATUS
+             && (mvType == outPkt->battlers[actingSlot].type1
+              || mvType == outPkt->battlers[actingSlot].type2
+              || (teraPreview && mvType == outPkt->actingTeraType)))
+            {
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_STAB;
+            }
+
+            outPkt->moves[i].move = (u16)dispMove;
+            outPkt->moves[i].baseMove = (u16)baseMove;
+            outPkt->moves[i].power = pwr;
+            outPkt->moves[i].type = (u8)mvType;
+            outPkt->moves[i].category = (u8)cat;
+            outPkt->moves[i].accuracy = acc;
+            outPkt->moves[i].pp = mon->pp[i];
+            outPkt->moves[i].maxPp = maxPp;
+            outPkt->moves[i].targetClass = (u8)ClassifyMoveTarget(mTarget);
+            outPkt->moves[i].effVsOpp0 = (u8)ComputePublicTypeEff(baseMove, mvType, &outPkt->battlers[2]);
+            outPkt->moves[i].effVsOpp1 = isDoubles
+                ? (u8)ComputePublicTypeEff(baseMove, mvType, &outPkt->battlers[3])
+                : (u8)CUSTOM_MGBA_EFF_NONE;
+            outPkt->moves[i].moveFlags = mvFlags;
+        }
+
+        if (outPkt->moveCursor < MAX_MON_MOVES)
+            selectedMove = mon->moves[outPkt->moveCursor];
+
+        if (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE
+         || phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_MULTI
+         || phase == CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_ALL_FIELD)
+        {
+            outPkt->targetMask = ComputeTargetMask(battler, phase, selectedMove, &outPkt->primaryTargetSlot);
+        }
+    }
+}
+
+static void EmitPreConfirmedSurrenderFromAction(enum BattlerId battler)
+{
+    // Mark pre-confirmed so battle_main.c skips the duplicate vanilla YES/NO forfeit prompt.
+    if (battler < MAX_BATTLERS_COUNT)
+        sBattleUi.preConfirmedSurrenderMask |= (u8)(1u << battler);
+
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
+    PublishInactivePacketIfNeeded();
+    TryHideLastUsedBallAndBattleInfoMenu();
+    BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_RUN, 0);
+    BtlController_Complete(battler);
+}
+
+static void CancelMoveOrTargetForPendingSurrender(enum BattlerId battler, enum CustomMgbaBattleUiPhase phase)
+{
+    enum BattlerId i;
+
+    if (battler < MAX_BATTLERS_COUNT)
+        sBattleUi.pendingSurrenderMask |= (u8)(1u << battler);
+
+    // Cleanly restore any bouncing/target sprites before returning to Action Select.
+    if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE)
+    {
+        for (i = 0; i < gBattlersCount && i < MAX_BATTLERS_COUNT; i++)
+        {
+            if (gBattlerSpriteIds[i] < MAX_SPRITES && gSprites[gBattlerSpriteIds[i]].inUse)
+                gSprites[gBattlerSpriteIds[i]].callback = SpriteCB_HideAsMoveTarget;
+            EndBounceEffect(i, BOUNCE_HEALTHBOX);
+        }
+    }
+
+    if (gBattleStruct != NULL)
+    {
+        gBattleStruct->gimmick.playerSelect = FALSE;
+        gBattleStruct->zmove.viewing = FALSE;
+    }
+
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
+    PublishInactivePacketIfNeeded();
+    HideGimmickTriggerSprite();
+    TryToHideMoveInfoWindow();
+    TryHideLastUsedBallAndBattleInfoMenu();
+    BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, 0xFFFF);
+    BtlController_Complete(battler);
+}
+
+bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
+{
+    bool32 bagEnabled;
+    bool32 isWild;
+    bool32 confirmedSurrender = FALSE;
+    u16 seId = 0;
+    u16 rawVkeys;
+
+    // Complete bypass on stock mGBA / real GBA and unsupported special battle types.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (gBattleStruct == NULL || IsUnsupportedBattleType())
+        return FALSE;
+    if (CustomBattleHud_IsOpen())
+        return FALSE;
+
+    // Complete deferred surrender requested from Move or Target Select immediately.
+    if (battler < MAX_BATTLERS_COUNT && (sBattleUi.pendingSurrenderMask & (1u << battler)))
+    {
+        sBattleUi.pendingSurrenderMask &= (u8)~(1u << battler);
+        EmitPreConfirmedSurrenderFromAction(battler);
+        return TRUE;
+    }
+
+    bagEnabled = CustomBattleUi_IsBattleBagEnabled();
+    isWild = !IsTrainerBattle();
+
+    // Record live Action Select phase for BattleMainCB2() HPT8 synchronization.
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION;
+    sBattleUi.frameBattler = (u8)battler;
+
+    // Normalize cursor before any button fires so Battle Mode never targets hidden Bag/Run.
+    {
+        u8 prevCursor = gActionSelectionCursor[battler];
+        if (CustomBattleUi_StepActionCursor(&gActionSelectionCursor[battler], 0, bagEnabled, isWild))
+        {
+            ActionSelectionDestroyCursorAt(prevCursor);
+            ActionSelectionCreateCursorAt(gActionSelectionCursor[battler], 0);
+        }
+    }
+
+    // Handle top-left virtual Surrender button and modal confirmation dialog first.
+    rawVkeys = CustomMgbaExt_ReadVirtualKeys();
+    if (!gPaletteFade.active && !gBattleStruct->ackBallUseBtn)
+    {
+        bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
+        if (seId != 0)
+            PlaySE(seId);
+        if (confirmedSurrender)
+        {
+            EmitPreConfirmedSurrenderFromAction(battler);
+            return TRUE;
+        }
+        if (consumed)
+            return TRUE;
+    }
+
+    // Block R quick-ball shortcut in Battle Mode (Bag OFF) to keep Bag strictly disabled.
+    if (!bagEnabled && B_LAST_USED_BALL == TRUE && JOY_NEW(B_LAST_USED_BALL_BUTTON))
+        return TRUE;
+
+    // Drive layout-matched D-Pad navigation for Battle Mode (2-slot) / Normal Mode (3/4-slot).
+    if (!gBattleStruct->ackBallUseBtn && JOY_NEW(DPAD_ANY))
+    {
+        u8 prevCursor = gActionSelectionCursor[battler];
+        if (CustomBattleUi_StepActionCursor(&gActionSelectionCursor[battler], gMain.newKeys, bagEnabled, isWild))
+        {
+            PlaySE(SE_SELECT);
+            ActionSelectionDestroyCursorAt(prevCursor);
+            ActionSelectionCreateCursorAt(gActionSelectionCursor[battler], 0);
+        }
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum CustomMgbaBattleUiPhase phase)
+{
+    bool32 confirmedSurrender = FALSE;
+    u16 seId = 0;
+    u16 rawVkeys;
+
+    // Complete bypass on stock mGBA / real GBA and unsupported special battle types.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (gBattleStruct == NULL || IsUnsupportedBattleType())
+        return FALSE;
+    if (CustomBattleHud_IsOpen())
+        return FALSE;
+
+    // Record live Move / Target phase for BattleMainCB2() HPT8 synchronization.
+    sBattleUi.framePhase = (u8)phase;
+    sBattleUi.frameBattler = (u8)battler;
+
+    // Handle top-left virtual Surrender button and modal confirmation dialog.
+    rawVkeys = CustomMgbaExt_ReadVirtualKeys();
+    if (!gPaletteFade.active && !gBattleStruct->descriptionSubmenu)
+    {
+        bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
+        if (seId != 0)
+            PlaySE(seId);
+        if (confirmedSurrender)
+        {
+            CancelMoveOrTargetForPendingSurrender(battler, phase);
+            return TRUE;
+        }
+        if (consumed)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+void CustomBattleUi_SyncOverlay(void)
+{
+    struct CustomMgbaBattleUiPacket pkt;
+    enum CustomMgbaBattleUiPhase phase;
+    enum BattlerId battler;
+    bool32 shouldShow;
+
+    // Complete no-op on stock mGBA / real GBA hardware.
+    if (!CustomMgbaExt_Probe())
+        return;
+
+    phase = (enum CustomMgbaBattleUiPhase)sBattleUi.framePhase;
+    battler = (enum BattlerId)sBattleUi.frameBattler;
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
+
+    shouldShow = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
+        && gMain.inBattle
+        && gMain.callback2 == BattleMainCB2
+        && !gPaletteFade.active
+        && !gDoingBattleAnim
+        && !CustomBattleHud_IsOpen()
+        && gBattleStruct != NULL
+        && !gBattleStruct->descriptionSubmenu
+        && !gBattleStruct->ackBallUseBtn
+        && battler < gBattlersCount
+        && battler < MAX_BATTLERS_COUNT
+        && IsBattleControllerActiveOnLocal(battler);
+
+    if (!shouldShow)
+    {
+        PublishInactivePacketIfNeeded();
+        return;
+    }
+
+    CustomBattleUi_BuildPacket(&pkt, battler, phase);
+
+    // Dirty-check payload (excluding monotonic sequence) so idle frames avoid redundant I/O.
+    if (sBattleUi.hasPublished)
+    {
+        struct CustomMgbaBattleUiPacket prevCmp = sBattleUi.lastPublished;
+        prevCmp.sequence = pkt.sequence;
+        if (memcmp(&prevCmp, &pkt, sizeof(pkt)) == 0)
+            return;
+    }
+
+    CustomMgbaExt_PublishBattleUi(&pkt);
+    sBattleUi.lastPublished = *CustomMgbaExt_GetLastBattleUiPacket();
+    sBattleUi.hasPublished = TRUE;
+}
+
+#endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI

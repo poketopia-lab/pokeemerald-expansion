@@ -47,6 +47,11 @@
 #define CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED          10u
 /* Bit 11 (byte 1): Colosseum sandbox all-unlock mode (0 = default OFF progression, 1 = ON all unlocked). */
 #define CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK 11u
+/* Bit 12 (byte 1): In-battle Bag slot toggle (0 = default OFF Battle Mode, 1 = ON Normal Mode). */
+#define CUSTOM_SAVE_FLAG_BATTLE_BAG_ENABLED       12u
+/* Bits 13..14 (byte 1): 2-bit Surrender trigger mode (00=DIALOG default, 01=HOLD, 10=HOLD+DIALOG). */
+#define CUSTOM_SAVE_FLAG_SURRENDER_MODE_LO        13u
+#define CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI        14u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

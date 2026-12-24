@@ -17,6 +17,9 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_hud.h"
+#if CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 
@@ -1190,7 +1193,11 @@ bool32 CustomBattleHud_TryHandleBattleInput(enum BattlerId battler)
         if ((newVkeys & CUSTOM_MGBA_VKEY_ZL)
          && !gPaletteFade.active
          && !gBattleStruct->ackBallUseBtn
-         && !gBattleStruct->descriptionSubmenu)
+         && !gBattleStruct->descriptionSubmenu
+#if CUSTOM_BATTLE_HD_UI
+         && !CustomBattleUi_IsSurrenderDialogOpen()
+#endif
+         )
         {
             CustomBattleHud_Open(battler, rawVkeys);
             PlaySE(SE_SELECT);

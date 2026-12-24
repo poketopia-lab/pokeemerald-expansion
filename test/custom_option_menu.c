@@ -1,5 +1,6 @@
 #include "global.h"
 #include "config/general.h"
+#include "custom/battle_ui.h"
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
@@ -33,7 +34,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 9); /* 8 Poketopia QoL/rule options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 11); /* 10 Poketopia QoL/rule options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -139,6 +140,8 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(draft.ivFixed, TRUE);
     EXPECT_EQ(draft.levelFixed, TRUE);
     EXPECT_EQ(draft.colosseumSandbox, FALSE);
+    EXPECT_EQ(draft.battleBagEnabled, FALSE);
+    EXPECT_EQ(draft.surrenderMode, CUSTOM_SURRENDER_MODE_DIALOG);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
@@ -147,6 +150,8 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE), CUSTOM_SURRENDER_MODE_DIALOG);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -163,6 +168,8 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);         /* OFF (unlocked) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);      /* OFF (unlocked) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX, 0);/* ON (sandbox unlock) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG, 0);       /* ON (Normal Mode) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -184,6 +191,8 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
+    EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
+    EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
     /* Reload into a fresh draft and confirm full round-trip fidelity */
     memset(&reloaded, 0, sizeof(reloaded));
@@ -202,6 +211,8 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(reloaded.ivFixed, FALSE);
     EXPECT_EQ(reloaded.levelFixed, FALSE);
     EXPECT_EQ(reloaded.colosseumSandbox, TRUE);
+    EXPECT_EQ(reloaded.battleBagEnabled, TRUE);
+    EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
     ResetOptionTestState();
 }
