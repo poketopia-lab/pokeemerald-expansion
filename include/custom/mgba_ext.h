@@ -29,6 +29,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC   0x38545048u /* "HPT8" */
 #define CUSTOM_MGBA_EXT_PARTY_UI_MAGIC    0x39545048u /* "HPT9" */
 #define CUSTOM_MGBA_EXT_SCOUT_MAGIC       0x41545048u /* "HPTA" */
+#define CUSTOM_MGBA_EXT_AI_SELECT_MAGIC   0x42545048u /* "HPTB" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -42,6 +43,12 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BATTLE_UI_V1      0x0008u
 #define CUSTOM_MGBA_CMD_PARTY_UI_V1       0x0009u
 #define CUSTOM_MGBA_CMD_SCOUT_V1          0x000Au
+#define CUSTOM_MGBA_CMD_AI_SELECT_V1      0x000Bu
+
+#define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
+#define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
+#define CUSTOM_MGBA_AI_SELECT_STATUS_ERR_INVALID 2u
+#define CUSTOM_MGBA_AI_SELECT_STATUS_ERR_NO_DB   3u
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
@@ -1553,6 +1560,95 @@ void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt);
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaScoutPacket *CustomMgbaExt_GetLastScoutPacket(void);
+
+/*
+ * 32-byte AI-side full roster slot serialized into HPTB v1.
+ */
+struct CustomMgbaAiSelectSelfMon
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 item;
+    /*0x04*/ u16 ability;
+    /*0x06*/ u16 moves[4];
+    /*0x0E*/ u8 teraType;
+    /*0x0F*/ u8 level;
+    /*0x10*/ u8 type1;
+    /*0x11*/ u8 type2;
+    /*0x12*/ u16 stats[6]; /* HP, Atk, Def, SpA, SpD, Spe */
+    /*0x1E*/ u8 pad[2];
+};
+
+/*
+ * 8-byte opponent public preview slot serialized into HPTB v1.
+ * Hidden fields (item, ability, moves, stats, Tera) are intentionally excluded.
+ */
+struct CustomMgbaAiSelectOppMon
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u8 type1;
+    /*0x03*/ u8 type2;
+    /*0x04*/ u8 typeDisplayPolicy; /* enum TypeDisplayPolicy */
+    /*0x05*/ u8 level;
+    /*0x06*/ u8 pad[2];
+};
+
+/*
+ * 464-byte HPTB v1 synchronous RPC packet for host-side AI team selection.
+ * Mirrored byte-for-byte in mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ * Host writes outStatus..outPlansEvaluated back into EWRAM synchronously without
+ * changing HD overlay visibility or activeScreen.
+ */
+struct CustomMgbaAiSelectPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_AI_SELECT_MAGIC ("HPTB") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 commandId;           /* CUSTOM_MGBA_CMD_AI_SELECT_V1 (0x000B) */
+    /*0x008*/ u32 sequence;            /* Monotonic RPC counter */
+    /*0x00C*/ u8 format;               /* 0 = Singles, 1 = Doubles */
+    /*0x00D*/ u8 selfCount;            /* Valid AI roster entries (1..6) */
+    /*0x00E*/ u8 oppCount;             /* Valid opponent preview entries (1..6) */
+    /*0x00F*/ u8 pickCount;            /* Desired AI pick count (1..6) */
+
+    /*0x010*/ u8 hintCoreMask;         /* Optional soft hint bitmask for fixed Colosseum cores */
+    /*0x011*/ u8 aceReserveLast;       /* Non-zero in Singles to reserve strongest closer last */
+    /*0x012*/ u8 outStatus;            /* Host write-back: CUSTOM_MGBA_AI_SELECT_STATUS_* */
+    /*0x013*/ u8 outCount;             /* Host write-back: number of selected slots */
+    /*0x014*/ u8 outIndices[6];        /* Host write-back: selected indices into selfParty[] */
+    /*0x01A*/ u8 reserved0[2];
+    /*0x01C*/ u32 outDetectedSelfCombo;/* Host write-back: detected AI combo bitmask */
+    /*0x020*/ u32 outDetectedOppCombo; /* Host write-back: inferred opponent combo bitmask */
+    /*0x024*/ s32 outBestScore;        /* Host write-back: rank-1 blended score */
+    /*0x028*/ s32 outWorstScore;       /* Host write-back: rank-1 worst-case score */
+    /*0x02C*/ u16 outPlansEvaluated;   /* Host write-back: number of plans scored */
+    /*0x02E*/ u8 reserved1[2];
+
+    /*0x030*/ struct CustomMgbaAiSelectSelfMon selfParty[6];
+    /*0x0F0*/ struct CustomMgbaAiSelectOppMon oppParty[6];
+    /*0x120*/ u8 reservedTail[176];
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectSelfMon) == 32, CustomMgbaAiSelectSelfMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectOppMon) == 8, CustomMgbaAiSelectOppMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectPacket) == 464, CustomMgbaAiSelectPacketAbiSize);
+
+/*
+ * Copies req into EWRAM, rings CUSTOM_MGBA_CMD_AI_SELECT_V1 synchronously,
+ * and copies the host's updated response back into *outResp when provided.
+ *
+ * Precondition:
+ *   req != NULL.
+ * Returns:
+ *   TRUE when a Poketopia-extended mGBA responded with CUSTOM_MGBA_AI_SELECT_STATUS_OK;
+ *   FALSE on stock mGBA/hardware, NULL req, or host error (caller must fall back).
+ */
+bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *req,
+                                         struct CustomMgbaAiSelectPacket *outResp);
+
+/*
+ * Returns a read-only pointer to the EWRAM HPTB packet buffer from the most
+ * recent RPC attempt (valid for diagnostics and unit tests).
+ */
+const struct CustomMgbaAiSelectPacket *CustomMgbaExt_GetLastAiSelectPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

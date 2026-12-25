@@ -157,6 +157,23 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
 bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void);
 
 /*
+ * Applies AI opponent team selection onto gParties[B_TRAINER_OPPONENT_A] for the
+ * active Team Preview session using strictly the player's pre-selection public
+ * roster (sPreviewState.playerParty), never the player's confirmed pick slice.
+ *
+ * Rule:
+ *   - Skips 2-opponent tag battles (BATTLE_TYPE_TWO_OPPONENTS) so split trainer
+ *     arrays stay intact.
+ *   - Trims opponent rosters with >= 4 mons down to 3 (Singles) or 4 (Doubles),
+ *     while preserving all mons and optimizing lead/bench order for 2..3-mon teams.
+ *   - Keeps sPreviewState.opponentParty untouched so HPT9's 6-slot tracker stays intact.
+ *
+ * Returns:
+ *   Final opponent battle party count written to B_TRAINER_OPPONENT_A, or 0 if skipped.
+ */
+u8 CustomTeamPreview_CommitOpponentSelectionForBattle(void);
+
+/*
  * Restores gParties[B_TRAINER_PLAYER] and gPartiesCount[B_TRAINER_PLAYER] from the
  * EWRAM battle-session backup after a Team Preview battle ends.
  * Safe to call when no session is active (no-op).

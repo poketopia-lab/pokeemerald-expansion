@@ -19,6 +19,7 @@ static EWRAM_DATA struct CustomMgbaColosseumPacket sCustomMgbaColosseumPacket = 
 static EWRAM_DATA struct CustomMgbaBattleUiPacket sCustomMgbaBattleUiPacket = {0};
 static EWRAM_DATA struct CustomMgbaPartyUiPacket sCustomMgbaPartyUiPacket = {0};
 static EWRAM_DATA struct CustomMgbaScoutPacket sCustomMgbaScoutPacket = {0};
+static EWRAM_DATA struct CustomMgbaAiSelectPacket sCustomMgbaAiSelectPacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -731,6 +732,57 @@ const struct CustomMgbaScoutPacket *CustomMgbaExt_GetLastScoutPacket(void)
 {
     // Returns static EWRAM HPTA buffer for host inspection and unit tests.
     return &sCustomMgbaScoutPacket;
+}
+
+bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *req,
+                                         struct CustomMgbaAiSelectPacket *outResp)
+{
+    u32 nextSeq;
+    u8 status;
+
+    // Guard against NULL request or non-extended emulator/hardware.
+    if (req == NULL)
+        return FALSE;
+
+    // Copy request into static EWRAM transfer buffer and enforce HPTB v1 header invariants.
+    nextSeq = sCustomMgbaAiSelectPacket.sequence + 1u;
+    sCustomMgbaAiSelectPacket = *req;
+    sCustomMgbaAiSelectPacket.magic = CUSTOM_MGBA_EXT_AI_SELECT_MAGIC;
+    sCustomMgbaAiSelectPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaAiSelectPacket.commandId = CUSTOM_MGBA_CMD_AI_SELECT_V1;
+    sCustomMgbaAiSelectPacket.sequence = nextSeq;
+    sCustomMgbaAiSelectPacket.outStatus = CUSTOM_MGBA_AI_SELECT_STATUS_PENDING;
+    sCustomMgbaAiSelectPacket.outCount = 0u;
+    memset(sCustomMgbaAiSelectPacket.outIndices, 0, sizeof(sCustomMgbaAiSelectPacket.outIndices));
+
+    // Skip doorbell when host extension is absent so stock mGBA / hardware stays untouched.
+    if (!CustomMgbaExt_Probe())
+    {
+        if (outResp != NULL)
+            *outResp = sCustomMgbaAiSelectPacket;
+        return FALSE;
+    }
+
+    // Compiler barrier ensures every EWRAM write is visible before ringing CTRL,
+    // and prevents caching outStatus across the synchronous host write-back.
+    __asm__ volatile("" ::: "memory");
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaAiSelectPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_AI_SELECT_V1;
+    __asm__ volatile("" ::: "memory");
+
+    status = *(volatile const u8 *)&sCustomMgbaAiSelectPacket.outStatus;
+    if (outResp != NULL)
+        *outResp = sCustomMgbaAiSelectPacket;
+
+    // Succeed only when the host explicitly wrote CUSTOM_MGBA_AI_SELECT_STATUS_OK.
+    return (status == CUSTOM_MGBA_AI_SELECT_STATUS_OK);
+}
+
+const struct CustomMgbaAiSelectPacket *CustomMgbaExt_GetLastAiSelectPacket(void)
+{
+    // Returns static EWRAM HPTB buffer for host inspection and unit tests.
+    return &sCustomMgbaAiSelectPacket;
 }
 
 #endif // CUSTOM_MGBA_EXT
