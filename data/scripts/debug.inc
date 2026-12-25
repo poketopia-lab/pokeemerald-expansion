@@ -326,6 +326,21 @@ Debug_EventScript_Script_15::
 	release
 	end
 
+Debug_EventScript_Script_16::
+	checkitem ITEM_OMNI_RING
+	goto_if_eq VAR_RESULT, TRUE, Debug_EventScript_OmniRingOwned
+	giveitem ITEM_OMNI_RING
+	release
+	end
+
+Debug_EventScript_OmniRingOwned:
+	msgbox Debug_Text_OmniRingOwned, MSGBOX_DEFAULT
+	release
+	end
+
+Debug_Text_OmniRingOwned:
+	.string "You already have the Omni Ring.$"
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH

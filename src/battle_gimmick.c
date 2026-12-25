@@ -19,6 +19,9 @@
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
+#if CUSTOM_OMNI_RING
+#include "custom/omni_ring.h"
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
@@ -464,6 +467,10 @@ bool32 HasPlayerUnlockedGimmick(enum Gimmick gimmick)
 #if CUSTOM_COLOSSEUM
     if (CustomColosseum_IsBattleActive())
         return CustomColosseum_IsGimmickAllowed(gimmick);
+#endif
+#if CUSTOM_OMNI_RING
+    if (CustomOmniRing_IsGimmickUnlocked(gimmick))
+        return TRUE;
 #endif
     switch (gimmick)
     {

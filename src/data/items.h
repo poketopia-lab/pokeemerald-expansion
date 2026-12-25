@@ -16115,6 +16115,22 @@ const struct ItemInfo gItemsInfo[] =
         .iconPic = gItemIcon_FieldStyler,
         .iconPalette = gItemIconPalette_FieldStyler,
     },
+
+    [ITEM_OMNI_RING] =
+    {
+        .name = ITEM_NAME("Omni Ring"),
+        .price = 0,
+        .description = COMPOUND_STRING(
+            "One ring for Mega,\n"
+            "Z-Move, Dmax, and\n"
+            "Tera every battle."),
+        .importance = 1,
+        .pocket = POCKET_KEY_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_CannotUse,
+        .iconPic = gItemIcon_OmniRing,
+        .iconPalette = gItemIconPalette_OmniRing,
+    },
 };
 
 #undef ITEM_NAME

@@ -5,6 +5,13 @@ Common_EventScript_GiveFieldKit::
 Common_EventScript_GiveFieldKitEnd::
 	return
 
+Common_EventScript_GiveOmniRing::
+	checkitem ITEM_OMNI_RING
+	goto_if_eq VAR_RESULT, TRUE, Common_EventScript_GiveOmniRingEnd
+	giveitem ITEM_OMNI_RING
+Common_EventScript_GiveOmniRingEnd::
+	return
+
 @ Interact with cuttable tree
 EventScript_CutTree::
 	lockall
