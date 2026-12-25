@@ -99,4 +99,13 @@
 #define CUSTOM_SCOUT TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Party Screen (HPT9) for Field Party (Emerald palette)
+ * and In-Battle Switch Party (Stadium palette + 6-slot opponent reveal tracker)
+ * on Poketopia-extended mGBA, keeping vanilla 240x160 intact on stock mGBA.
+ */
+#ifndef CUSTOM_PARTY_HD_UI
+#define CUSTOM_PARTY_HD_UI TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

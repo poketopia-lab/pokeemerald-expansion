@@ -27,7 +27,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC 0x36545048u /* "HPT6" */
 #define CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC   0x37545048u /* "HPT7" */
 #define CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC   0x38545048u /* "HPT8" */
-/* 0x0009 ("HPT9") is reserved by feat/hpt9-party-ui; Scout HD uses 0x000A ("HPTA"). */
+#define CUSTOM_MGBA_EXT_PARTY_UI_MAGIC    0x39545048u /* "HPT9" */
 #define CUSTOM_MGBA_EXT_SCOUT_MAGIC       0x41545048u /* "HPTA" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
@@ -40,6 +40,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BATTLE_LIVE_V1    0x0006u
 #define CUSTOM_MGBA_CMD_COLOSSEUM_V1      0x0007u
 #define CUSTOM_MGBA_CMD_BATTLE_UI_V1      0x0008u
+#define CUSTOM_MGBA_CMD_PARTY_UI_V1       0x0009u
 #define CUSTOM_MGBA_CMD_SCOUT_V1          0x000Au
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
@@ -1184,6 +1185,234 @@ void CustomMgbaExt_PublishBattleUi(const struct CustomMgbaBattleUiPacket *pkt);
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaBattleUiPacket *CustomMgbaExt_GetLastBattleUiPacket(void);
+
+/* -------------------------------------------------------------------------
+ * HPT9 v1: 720x480 HD Party Screen (Field Emerald + In-Battle Switch Stadium)
+ * ------------------------------------------------------------------------- */
+
+enum CustomMgbaPartyMode
+{
+    CUSTOM_MGBA_PARTY_MODE_FIELD = 0,     /* Overworld Start Menu / Field party (Emerald theme) */
+    CUSTOM_MGBA_PARTY_MODE_IN_BATTLE = 1, /* Mid-battle switch / forced send-out (Stadium theme) */
+};
+
+enum CustomMgbaPartySubState
+{
+    CUSTOM_MGBA_PARTY_SUB_BROWSE = 0,      /* Normal 6-slot list navigation */
+    CUSTOM_MGBA_PARTY_SUB_ACTION_MENU = 1, /* Main A-button popup over right detail pane */
+    CUSTOM_MGBA_PARTY_SUB_REORDER = 2,     /* Picking destination slot to swap order */
+    CUSTOM_MGBA_PARTY_SUB_ITEM_MENU = 3,   /* Give / Take / Move / Mail submenu */
+    CUSTOM_MGBA_PARTY_SUB_BANNER = 4,      /* Blocking error/status message (e.g. already out) */
+    CUSTOM_MGBA_PARTY_SUB_YESNO = 5,       /* Yes/No confirmation prompt (e.g. swap held item) */
+};
+
+enum CustomMgbaPartyOppTrackerMode
+{
+    CUSTOM_MGBA_PARTY_OPP_NONE = 0,          /* Field mode (no opponent strip) */
+    CUSTOM_MGBA_PARTY_OPP_PREVIEW_6 = 1,     /* 6-mon preview battle (Colosseum / Team Preview) */
+    CUSTOM_MGBA_PARTY_OPP_TRAINER_BLIND = 2, /* Overworld trainer without preview (? until seen) */
+    CUSTOM_MGBA_PARTY_OPP_WILD_1 = 3,        /* Wild battle (1 opponent slot only) */
+};
+
+enum CustomMgbaPartyOppState
+{
+    CUSTOM_MGBA_PARTY_OPP_STATE_EMPTY = 0,
+    CUSTOM_MGBA_PARTY_OPP_STATE_UNSEEN_PREVIEW = 1, /* Previewed species, dimmed until sent out */
+    CUSTOM_MGBA_PARTY_OPP_STATE_UNSEEN_BLIND = 2,   /* Blind trainer slot: '?' Pokeball only */
+    CUSTOM_MGBA_PARTY_OPP_STATE_SEEN_BENCH = 3,     /* Previously sent out, currently benched */
+    CUSTOM_MGBA_PARTY_OPP_STATE_ACTIVE_LEFT = 4,    /* Currently on opponent Left (or Singles) */
+    CUSTOM_MGBA_PARTY_OPP_STATE_ACTIVE_RIGHT = 5,   /* Currently on opponent Right (Doubles) */
+    CUSTOM_MGBA_PARTY_OPP_STATE_FAINTED = 6,        /* Revealed and fainted */
+};
+
+enum CustomMgbaPartyActionCode
+{
+    CUSTOM_MGBA_PARTY_ACT_NONE = 0,
+    CUSTOM_MGBA_PARTY_ACT_SUMMARY = 1,
+    CUSTOM_MGBA_PARTY_ACT_SWITCH_ORDER = 2,
+    CUSTOM_MGBA_PARTY_ACT_SHIFT_IN = 3,
+    CUSTOM_MGBA_PARTY_ACT_SEND_OUT = 4,
+    CUSTOM_MGBA_PARTY_ACT_ITEM = 5,
+    CUSTOM_MGBA_PARTY_ACT_GIVE_ITEM = 6,
+    CUSTOM_MGBA_PARTY_ACT_TAKE_ITEM = 7,
+    CUSTOM_MGBA_PARTY_ACT_MOVE_ITEM = 8,
+    CUSTOM_MGBA_PARTY_ACT_MAIL = 9,
+    CUSTOM_MGBA_PARTY_ACT_READ_MAIL = 10,
+    CUSTOM_MGBA_PARTY_ACT_TAKE_MAIL = 11,
+    CUSTOM_MGBA_PARTY_ACT_CUSTOM_STATUS = 12,
+    CUSTOM_MGBA_PARTY_ACT_CUSTOM_MOVES = 13,
+    CUSTOM_MGBA_PARTY_ACT_FIELD_MOVE = 14,
+    CUSTOM_MGBA_PARTY_ACT_CANCEL = 15,
+};
+
+enum CustomMgbaPartyMsgCode
+{
+    CUSTOM_MGBA_PARTY_MSG_NONE = 0,
+    CUSTOM_MGBA_PARTY_MSG_ALREADY_IN_BATTLE = 1,
+    CUSTOM_MGBA_PARTY_MSG_NO_ENERGY = 2,
+    CUSTOM_MGBA_PARTY_MSG_EGG_CANT_BATTLE = 3,
+    CUSTOM_MGBA_PARTY_MSG_CANT_SWITCH_OUT = 4,
+    CUSTOM_MGBA_PARTY_MSG_ALREADY_SELECTED = 5,
+    CUSTOM_MGBA_PARTY_MSG_MOVE_TO_WHERE = 6,
+    CUSTOM_MGBA_PARTY_MSG_TOOK_ITEM = 7,
+    CUSTOM_MGBA_PARTY_MSG_NO_HELD_ITEM = 8,
+    CUSTOM_MGBA_PARTY_MSG_BAG_FULL = 9,
+    CUSTOM_MGBA_PARTY_MSG_ALREADY_HOLDING = 10,
+    CUSTOM_MGBA_PARTY_MSG_GENERIC_BUSY = 11,
+};
+
+/* CustomMgbaPartyUiPacket.flags bitmasks */
+#define CUSTOM_MGBA_PARTY_FLAG_FORCED_SWITCH    (1u << 0) /* Faint/VoltSwitch send-out; B disabled */
+#define CUSTOM_MGBA_PARTY_FLAG_CAN_STATUS_HPT3  (1u << 1) /* [ZL] HPT3 available on focused mon */
+#define CUSTOM_MGBA_PARTY_FLAG_CAN_MOVES_HPT4   (1u << 2) /* [ZR] HPT4 available on focused mon */
+#define CUSTOM_MGBA_PARTY_FLAG_CAN_HUD_HPT5     (1u << 3) /* [ZL] HPT5 Field HUD toggle available */
+#define CUSTOM_MGBA_PARTY_FLAG_YESNO_CURSOR_NO  (1u << 4) /* Yes/No highlight on NO (0 = YES) */
+#define CUSTOM_MGBA_PARTY_FLAG_SWITCH_BLOCKED   (1u << 5) /* Focused mon cannot switch in right now */
+#define CUSTOM_MGBA_PARTY_FLAG_CAN_REORDER      (1u << 6) /* [Y] quick reorder available (>=2 mons) */
+
+/* CustomMgbaPartySlot.slotFlags bitmasks */
+#define CUSTOM_MGBA_PARTY_SLOT_EGG              (1u << 0)
+#define CUSTOM_MGBA_PARTY_SLOT_SHINY            (1u << 1)
+#define CUSTOM_MGBA_PARTY_SLOT_MAIL             (1u << 2)
+#define CUSTOM_MGBA_PARTY_SLOT_ON_FIELD_LEFT    (1u << 3)
+#define CUSTOM_MGBA_PARTY_SLOT_ON_FIELD_RIGHT   (1u << 4)
+#define CUSTOM_MGBA_PARTY_SLOT_CANNOT_SWITCH    (1u << 5)
+#define CUSTOM_MGBA_PARTY_SLOT_FAINTED          (1u << 6)
+#define CUSTOM_MGBA_PARTY_SLOT_ALREADY_CHOSEN   (1u << 7) /* Doubles: chosen by partner flank */
+
+/* CustomMgbaPartyOppSlot.revealFlags bitmasks */
+#define CUSTOM_MGBA_PARTY_OPP_MEGA_REVEALED     (1u << 0) /* Observed Mega form on field */
+#define CUSTOM_MGBA_PARTY_OPP_TYPE_FORM_REVEALED (1u << 1) /* Arceus/Silvally type disclosed on send-out */
+#define CUSTOM_MGBA_PARTY_OPP_TERA_REVEALED     (1u << 2) /* Observed active Terastallization */
+#define CUSTOM_MGBA_PARTY_OPP_DYNAMAX_REVEALED  (1u << 3) /* Observed active Dynamax */
+
+/*
+ * 20-byte compact player party row descriptor for HPT9 left list (2-byte aligned).
+ */
+struct CustomMgbaPartySlot
+{
+    /*0x00*/ u16 species;      /* SPECIES_NONE (0) when empty */
+    /*0x02*/ u16 heldItem;     /* ITEM_NONE (0) when empty */
+    /*0x04*/ u16 hp;           /* Current HP */
+    /*0x06*/ u16 maxHp;        /* Max HP */
+    /*0x08*/ u8 level;         /* 1..100 */
+    /*0x09*/ u8 gender;        /* 0 = genderless, 1 = male, 2 = female */
+    /*0x0A*/ u8 type1;         /* enum Type */
+    /*0x0B*/ u8 type2;         /* enum Type */
+    /*0x0C*/ u8 statusAilment; /* CUSTOM_MGBA_BATTLE_STATUS_* */
+    /*0x0D*/ u8 pokeball;      /* enum PokeBall (0..27) */
+    /*0x0E*/ u8 slotFlags;     /* Bitmask of CUSTOM_MGBA_PARTY_SLOT_* */
+    /*0x0F*/ u8 teraType;      /* enum Type (0 = none) */
+    /*0x10*/ u8 hpPercent;     /* 0..100 */
+    /*0x11*/ u8 reserved[3];   /* Explicit zero padding */
+};
+
+/*
+ * 96-byte focused player mon detail block for HPT9 right pane (4-byte aligned).
+ */
+struct CustomMgbaPartyFocusDetail
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 ability;
+    /*0x04*/ u16 heldItem;
+    /*0x06*/ u16 moves[4];
+    /*0x0E*/ u8 movePp[4];
+    /*0x12*/ u8 moveMaxPp[4];
+    /*0x16*/ u8 moveTypes[4];
+    /*0x1A*/ u8 moveCategories[4]; /* enum DamageCategory */
+    /*0x1E*/ u8 moveEffVsOpp[4];   /* Packed 4-bit CustomMgbaTypeEffCode: lo=Opp0, hi=Opp1 */
+    /*0x22*/ u16 stats[6];         /* [HP, Atk, Def, SpA, SpD, Spe] */
+    /*0x2E*/ u8 evs[6];            /* [HP, Atk, Def, SpA, SpD, Spe] */
+    /*0x34*/ u8 nature;            /* Effective mint nature (0..24) */
+    /*0x35*/ u8 originalNature;    /* Birth nature (0..24) */
+    /*0x36*/ u8 teraType;          /* enum Type */
+    /*0x37*/ u8 isEgg;             /* 1 if Egg */
+    /*0x38*/ u8 isShiny;           /* 1 if shiny */
+    /*0x39*/ u8 gender;            /* 0 = none, 1 = male, 2 = female */
+    /*0x3A*/ u8 pokeball;          /* enum PokeBall (0..27) */
+    /*0x3B*/ u8 friendship;        /* Friendship or egg cycles */
+    /*0x3C*/ u16 movePower[4];     /* Base move power (0/1 = status/variable) */
+    /*0x44*/ u32 personality;      /* Mon personality (forms / visual consistency) */
+    /*0x48*/ u8 reserved[24];      /* Explicit zero padding to exact 96 B */
+};
+
+/*
+ * 12-byte public opponent tracker slot for HPT9 in-battle top strip (2-byte aligned).
+ * Never carries opponent raw HP, maxHp, heldItem, unrevealed Tera, or Illusion identity.
+ */
+struct CustomMgbaPartyOppSlot
+{
+    /*0x00*/ u16 species;           /* 0 when EMPTY or UNSEEN_BLIND; Mega form once observed */
+    /*0x02*/ u8 state;              /* enum CustomMgbaPartyOppState */
+    /*0x03*/ u8 type1;              /* Public type1 (TYPE_MYSTERY/0 when concealed) */
+    /*0x04*/ u8 type2;              /* Public type2 */
+    /*0x05*/ u8 typeDisplayPolicy;  /* enum TypeDisplayPolicy (flips to PUBLIC once sent out) */
+    /*0x06*/ u8 revealFlags;        /* Bitmask of CUSTOM_MGBA_PARTY_OPP_* */
+    /*0x07*/ u8 teraType;           /* Active Tera type only when TERA_REVEALED, else 0 */
+    /*0x08*/ u8 hpFrac;             /* Non-numeric 0..255 bar only when seen/active, else 0 */
+    /*0x09*/ u8 statusAilment;      /* Public status only when seen/active, else 0 */
+    /*0x0A*/ u16 reserved;          /* Explicit zero padding */
+};
+
+/*
+ * 464-byte symmetric EWRAM packet for HPT9 v1 (720x480 HD Party Screen).
+ * Must match mgba-poketopia include/mgba/internal/gba/poketopia_ext.h byte-for-byte.
+ */
+struct CustomMgbaPartyUiPacket
+{
+    /*0x000*/ u32 magic;              /* CUSTOM_MGBA_EXT_PARTY_UI_MAGIC ("HPT9") */
+    /*0x004*/ u16 version;            /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;           /* CUSTOM_MGBA_CMD_PARTY_UI_V1 (0x0009) */
+    /*0x008*/ u32 sequence;           /* Monotonic update counter */
+    /*0x00C*/ u8 active;              /* 1 = draw HPT9 overlay, 0 = inactive */
+    /*0x00D*/ u8 mode;                /* enum CustomMgbaPartyMode */
+    /*0x00E*/ u8 subState;            /* enum CustomMgbaPartySubState */
+    /*0x00F*/ u8 partyCount;          /* 0..6 */
+    /*0x010*/ u8 cursorSlot;          /* Focused player slot [0..5] (or 0xFF if none) */
+    /*0x011*/ u8 reorderSrcSlot;      /* Source slot [0..5] in REORDER subState, else 0xFF */
+    /*0x012*/ u8 activeFieldMask;     /* Bitmask of player slots currently on field */
+    /*0x013*/ u8 activeFieldSlotLeft; /* Player slot [0..5] on Left flank, or 0xFF */
+    /*0x014*/ u8 activeFieldSlotRight;/* Player slot [0..5] on Right flank, or 0xFF */
+    /*0x015*/ u8 isDoubles;           /* 0 = Singles / Field, 1 = Doubles */
+    /*0x016*/ u8 isWild;              /* 0 = Trainer / Field, 1 = Wild battle */
+    /*0x017*/ u8 oppTrackerMode;      /* enum CustomMgbaPartyOppTrackerMode */
+    /*0x018*/ u8 oppTrackerCount;     /* Valid slots in oppTracker[0..5] */
+    /*0x019*/ u8 activeOppSlots[2];   /* Tracker indices on Opp Left/Right, or 0xFF */
+    /*0x01B*/ u8 actionCount;         /* Valid entries in actionIds[0..7] */
+    /*0x01C*/ u8 actionCursor;        /* Focused action index in actionIds[] */
+    /*0x01D*/ u8 flags;               /* Bitmask of CUSTOM_MGBA_PARTY_FLAG_* */
+    /*0x01E*/ u8 messageId;           /* enum CustomMgbaPartyMsgCode */
+    /*0x01F*/ u8 headerReserved;      /* Explicit alignment padding (0) */
+
+    /*0x020*/ struct CustomMgbaPartySlot slots[6];      /* 120 B */
+    /*0x098*/ struct CustomMgbaPartyFocusDetail focus;  /*  96 B */
+    /*0x0F8*/ struct CustomMgbaPartyOppSlot oppTracker[6]; /* 72 B */
+    /*0x140*/ u8 actionIds[8];                          /*   8 B */
+    /*0x148*/ u16 actionMoveIds[8];                     /*  16 B */
+    /*0x158*/ u16 bannerItemId;                         /*   2 B */
+    /*0x15A*/ u16 bannerSpeciesId;                      /*   2 B */
+    /*0x15C*/ u8 reserved[116];                         /* 116 B padding -> exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaPartySlot) == 20, CustomMgbaPartySlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyFocusDetail) == 96, CustomMgbaPartyFocusDetailAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyOppSlot) == 12, CustomMgbaPartyOppSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyUiPacket) == 464, CustomMgbaPartyUiPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPT9 HD Party Screen packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_PARTY_UI_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishPartyUi(const struct CustomMgbaPartyUiPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPT9 Party UI
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaPartyUiPacket *CustomMgbaExt_GetLastPartyUiPacket(void);
 
 /*
  * Active tab selector inside the 720x480 HD Poketopia Scout UI (HPTA v1).

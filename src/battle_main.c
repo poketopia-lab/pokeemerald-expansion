@@ -64,6 +64,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+#include "custom/party_ui.h"
+#endif
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
@@ -1759,6 +1762,9 @@ void BattleMainCB2(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_SyncOverlay();
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    CustomPartyUi_ObserveLiveBattle();
+#endif
 
     if (JOY_HELD(B_BUTTON) && HasAnyBattleFlags(BATTLE_TYPE_RECORDED) && RecordedBattle_CanStopPlayback())
     {
@@ -1777,6 +1783,9 @@ static void FreeRestoreBattleData(void)
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    CustomPartyUi_ResetBattleTracker();
 #endif
     gMain.callback1 = gPreBattleCallback1;
     gScanlineEffect.state = 3;
