@@ -103,6 +103,47 @@ void CustomBattleHud_RecordPublicAbility(enum BattlerId battler, enum Ability ab
 void CustomBattleHud_ClearActiveAbility(enum BattlerId battler);
 
 /*
+ * Returns the strictly public active ability of battler as known to the player:
+ * for player-side battlers returns the current effective ability; for opponents
+ * returns ONLY an ability recorded in the player-observed public ledger
+ * (ABILITY_NONE when unrevealed, suppressed by Gastro Acid / Neutralizing Gas,
+ * or masked by an active Illusion disguise).
+ *
+ * Params:
+ *   battler - Battler whose public ability is queried.
+ * Returns:
+ *   Observed/public enum Ability, or ABILITY_NONE if unrevealed or suppressed.
+ */
+enum Ability CustomBattleHud_GetPublicObservedAbility(enum BattlerId battler);
+
+/*
+ * Computes the fair-play public move effectiveness code (0..8, supporting up to
+ * 8x and down to 1/8x) of atkBattler using move (with displayed moveType) against
+ * defBattler. Accounts for all 3 active types (Trick-or-Treat / Forest's Curse),
+ * publicly active Air Balloon (only while unpopped and ungrounded), public field
+ * effects (Gravity / Smack Down / Ingrain / Magnet Rise / Telekinesis / Primal
+ * Weather / Delta Stream / Tar Shot), Mold Breaker, and strictly revealed
+ * defender abilities (e.g. Flash Fire, Levitate, Water Absorb, Wonder Guard,
+ * Thick Fat, Fluffy, Telepathy). Never leaks unrevealed opponent abilities or
+ * hidden Arceus/Silvally/Illusion secrets.
+ *
+ * Params:
+ *   atkBattler    - Acting player battler.
+ *   defBattler    - Candidate target battler (opponent or Doubles ally).
+ *   move          - Base move ID being evaluated.
+ *   moveType      - Resolved dynamic display type of move.
+ *   defHiddenType - TRUE when defBattler's type is redacted (Arceus/Silvally).
+ * Returns:
+ *   enum CustomMgbaTypeEffCode in [0..8].
+ */
+enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
+    enum BattlerId atkBattler,
+    enum BattlerId defBattler,
+    enum Move move,
+    enum Type moveType,
+    bool32 defHiddenType);
+
+/*
  * Builds the 32-byte HPT6 non-modal live battle HUD packet describing live
  * Doubles opponent HP percentage badges (only visible when Doubles healthboxes
  * are settled, visible, not faded, and not toggled to native START % text).

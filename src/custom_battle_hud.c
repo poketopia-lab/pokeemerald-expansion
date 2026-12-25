@@ -3,6 +3,8 @@
 #include "battle_controllers.h"
 #include "battle_gimmick.h"
 #include "battle_terastal.h"
+#include "battle_util.h"
+#include "event_data.h"
 #include "main.h"
 #include "move.h"
 #include "palette.h"
@@ -11,6 +13,8 @@
 #include "sprite.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
+#include "constants/battle_move_effects.h"
+#include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
@@ -28,6 +32,7 @@ struct CustomBattleHudState
     bool8 isOpen;
     u8 focusSlot;
     u8 actingSlot;
+    u8 activePage;
     u16 prevVkeys;
 };
 
@@ -153,73 +158,301 @@ static void AppendUniqueMove(u16 list[MAX_MON_MOVES], enum Move move)
 }
 
 /*
- * Computes the public type-chart effectiveness of a player's move against a
- * redacted CustomMgbaBattleMonView. Never inspects opponent abilities, Plates,
- * Memories, unrevealed Tera, or hidden Illusion species.
+ * Checks whether a battler currently has a held item effect active without
+ * mutating gPotentialItemEffectBattler (respecting Magic Room, Embargo, and Klutz).
  */
-static enum CustomMgbaTypeEffCode ComputePublicTypeEff(enum Move move, enum Type moveType, const struct CustomMgbaBattleMonView *defMon)
+static bool32 IsBattlerItemPubliclyActive(enum BattlerId battler, enum Item expectedItem)
 {
+    const struct BattlePokemon *mon;
+
+    if (battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (gBattleStruct != NULL && gBattleStruct->battlerState[battler].notOnField)
+        return FALSE;
+    mon = &gBattleMons[battler];
+    if (mon->item != expectedItem)
+        return FALSE;
+    if ((gFieldStatuses & STATUS_FIELD_MAGIC_ROOM) || mon->volatiles.embargoTimer > 0)
+        return FALSE;
+    if (GetBattlerAbilityIgnoreMoldBreaker(battler) == ABILITY_KLUTZ && !mon->volatiles.gastroAcid)
+        return FALSE;
+    return TRUE;
+}
+
+/*
+ * Returns the strictly public active ability of battler as known to the player.
+ * Player-side abilities are always known; opponent abilities come strictly from
+ * sPublicLedger and return ABILITY_NONE while unrevealed, suppressed, or under Illusion.
+ */
+enum Ability CustomBattleHud_GetPublicObservedAbility(enum BattlerId battler)
+{
+    const struct BattlePokemon *mon;
+    enum BattleTrainer trainer;
+    enum PartySlot partySlot;
+
+    if (battler >= MAX_BATTLERS_COUNT)
+        return ABILITY_NONE;
+    mon = &gBattleMons[battler];
+    if (mon->species == SPECIES_NONE || mon->species >= NUM_SPECIES)
+        return ABILITY_NONE;
+
+    // Public field/volatile suppression clears active ability on both sides.
+    if (mon->volatiles.gastroAcid || (gBattleStruct != NULL && IsNeutralizingGasOnField()))
+        return ABILITY_NONE;
+
+    if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+        return GetBattlerAbilityIgnoreMoldBreaker(battler);
+
+    // Never expose opponent observed history while an Illusion disguise is active.
+    if (IsOpponentIllusionActive(battler))
+        return ABILITY_NONE;
+
+    if (sPublicLedger.activeAbility[battler] != ABILITY_NONE)
+        return (enum Ability)sPublicLedger.activeAbility[battler];
+
+    trainer = GetBattlerTrainer(battler);
+    partySlot = gBattlerPartyIndexes[battler];
+    if (!mon->volatiles.transformed
+     && mon->volatiles.overwrittenAbility == ABILITY_NONE
+     && trainer < MAX_BATTLE_TRAINERS
+     && partySlot < PARTY_SIZE)
+    {
+        return (enum Ability)sPublicLedger.partyAbility[trainer][partySlot];
+    }
+
+    return ABILITY_NONE;
+}
+
+/*
+ * Computes the fair-play public move effectiveness code (0..8) of atkBattler
+ * using move (with displayed moveType) against defBattler.
+ * Evaluates all 3 public types (Trick-or-Treat / Forest's Curse), publicly
+ * floating unpopped Air Balloon, public grounding/weather/volatile states,
+ * Mold Breaker, and strictly revealed defender abilities.
+ */
+enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
+    enum BattlerId atkBattler,
+    enum BattlerId defBattler,
+    enum Move move,
+    enum Type moveType,
+    bool32 defHiddenType)
+{
+    const struct BattlePokemon *defMon;
+    bool32 defIsOpponent;
+    bool32 defIllusion;
+    enum Ability atkAbility;
+    enum Ability publicDefAbility;
+    enum Ability effDefAbility;
+    bool32 ignoresDefAbility;
+    bool32 publicAirBalloon;
+    bool32 publicGroundedForced;
+    bool32 publicUngroundedByEffect;
+    bool32 publicIsGrounded;
+    bool32 defHasRingTarget;
     enum Type defTypes[3];
     uq4_12_t totalMod = UQ_4_12(1.0);
     u32 i;
     u32 j;
 
-    // Status moves, absent targets, and masked-type opponents report N/A (NONE).
+    // Status moves, invalid/absent targets, and hidden-type opponents report NONE.
     if (move == MOVE_NONE || GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
         return CUSTOM_MGBA_EFF_NONE;
-    if (defMon == NULL || (defMon->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0 || defMon->species == SPECIES_NONE)
+    if (atkBattler >= MAX_BATTLERS_COUNT || defBattler >= MAX_BATTLERS_COUNT)
         return CUSTOM_MGBA_EFF_NONE;
-    if (defMon->typeDisplayPolicy != TYPE_DISPLAY_PUBLIC)
+    if (gAbsentBattlerFlags & (1u << defBattler))
+        return CUSTOM_MGBA_EFF_NONE;
+    defMon = &gBattleMons[defBattler];
+    if (defMon->species == SPECIES_NONE || defMon->species >= NUM_SPECIES)
+        return CUSTOM_MGBA_EFF_NONE;
+    if (defHiddenType)
         return CUSTOM_MGBA_EFF_NONE;
 
-    // Stellar attacks hit Terastallized targets for 2x and non-Tera targets for 1x.
-    if (moveType == TYPE_STELLAR)
-        return (defMon->activeGimmick == GIMMICK_TERA) ? CUSTOM_MGBA_EFF_SUPER : CUSTOM_MGBA_EFF_NEUTRAL;
+    defIsOpponent = (GetBattlerSide(defBattler) == B_SIDE_OPPONENT);
+    defIllusion = defIsOpponent && IsOpponentIllusionActive(defBattler);
 
-    defTypes[0] = (enum Type)defMon->type1;
-    defTypes[1] = (enum Type)defMon->type2;
-    defTypes[2] = (enum Type)defMon->type3;
+    // Resolve attacker's own effective ability and Mold Breaker bypass.
+    atkAbility = GetBattlerAbilityIgnoreMoldBreaker(atkBattler);
+    ignoresDefAbility = IsMoldBreakerTypeAbility(atkBattler, atkAbility, move)
+                     || MoveIgnoresTargetAbility(move);
+    if (!defIsOpponent && IsBattlerItemPubliclyActive(defBattler, ITEM_ABILITY_SHIELD))
+        ignoresDefAbility = FALSE;
 
-    // Multiply public chart modifiers across distinct defender types.
-    for (i = 0; i < 3u; i++)
+    publicDefAbility = CustomBattleHud_GetPublicObservedAbility(defBattler);
+    effDefAbility = ignoresDefAbility ? ABILITY_NONE : publicDefAbility;
+
+    // Resolve defender's strictly public types (including 3rd type from Trick-or-Treat / Forest's Curse).
+    if (defIllusion && !(gBattleStruct != NULL && GetActiveGimmick(defBattler) == GIMMICK_TERA))
     {
-        enum Type t = defTypes[i];
-        bool32 duplicate = FALSE;
-        uq4_12_t mod;
-
-        if (t == TYPE_NONE || t == TYPE_MYSTERY || t >= NUMBER_OF_MON_TYPES)
-            continue;
-        for (j = 0; j < i; j++)
-        {
-            if (defTypes[j] == t)
-            {
-                duplicate = TRUE;
-                break;
-            }
-        }
-        if (duplicate)
-            continue;
-
-        mod = GetTypeModifier(moveType, t);
-        if (move == MOVE_FREEZE_DRY && t == TYPE_WATER)
-            mod = UQ_4_12(2.0);
-        else if (move == MOVE_THOUSAND_ARROWS && t == TYPE_FLYING)
-            mod = UQ_4_12(1.0);
-        if (move == MOVE_FLYING_PRESS)
-            mod = uq4_12_multiply(mod, GetTypeModifier(TYPE_FLYING, t));
-
-        totalMod = uq4_12_multiply(totalMod, mod);
+        enum Species visualSpecies = GetMonData(gBattleStruct->illusion[defBattler].mon, MON_DATA_SPECIES);
+        defTypes[0] = gSpeciesInfo[visualSpecies].types[0];
+        defTypes[1] = gSpeciesInfo[visualSpecies].types[1];
+        defTypes[2] = defMon->types[2];
+    }
+    else if (gBattleStruct != NULL)
+    {
+        GetBattlerTypes(defBattler, FALSE, defTypes);
+    }
+    else
+    {
+        defTypes[0] = defMon->types[0];
+        defTypes[1] = defMon->types[1];
+        defTypes[2] = defMon->types[2];
     }
 
-    // Bucket fixed-point multiplier into compact 0..6 UI display codes.
+    // Resolve public grounding state (Air Balloon is announced on entry and cleared once popped).
+    publicAirBalloon = IsBattlerItemPubliclyActive(defBattler, ITEM_AIR_BALLOON);
+    publicGroundedForced = ((gFieldStatuses & STATUS_FIELD_GRAVITY) != 0)
+                        || (B_ROOTED_GROUNDING >= GEN_4 && defMon->volatiles.root)
+                        || defMon->volatiles.smackDown
+                        || (!defIsOpponent && IsBattlerItemPubliclyActive(defBattler, ITEM_IRON_BALL));
+    publicUngroundedByEffect = defMon->volatiles.telekinesis
+                            || (defMon->volatiles.magnetRiseTimer > 0)
+                            || publicAirBalloon
+                            || (effDefAbility == ABILITY_LEVITATE || effDefAbility == ABILITY_EELEVATE);
+    if (publicGroundedForced)
+    {
+        publicIsGrounded = TRUE;
+    }
+    else if (publicUngroundedByEffect)
+    {
+        publicIsGrounded = FALSE;
+    }
+    else
+    {
+        bool32 isFlying = (defTypes[0] == TYPE_FLYING || defTypes[1] == TYPE_FLYING || defTypes[2] == TYPE_FLYING);
+        publicIsGrounded = !(isFlying && !FlagGet(B_FLAG_INVERSE_BATTLE));
+    }
+
+    // 1. Public weather immunities (Desolate Land / Primordial Sea).
+    if ((gBattleWeather & B_WEATHER_SUN_PRIMAL) && moveType == TYPE_WATER)
+        return CUSTOM_MGBA_EFF_IMMUNE;
+    if ((gBattleWeather & B_WEATHER_RAIN_PRIMAL) && moveType == TYPE_FIRE)
+        return CUSTOM_MGBA_EFF_IMMUNE;
+
+    // 2. Public/revealed defender ability immunities (skipped while unrevealed or broken by Mold Breaker).
+    if (effDefAbility != ABILITY_NONE)
+    {
+        if (moveType == TYPE_FIRE
+         && (effDefAbility == ABILITY_FLASH_FIRE || effDefAbility == ABILITY_WELL_BAKED_BODY))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (moveType == TYPE_WATER
+         && (effDefAbility == ABILITY_WATER_ABSORB || effDefAbility == ABILITY_STORM_DRAIN || effDefAbility == ABILITY_DRY_SKIN))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (moveType == TYPE_ELECTRIC
+         && (effDefAbility == ABILITY_VOLT_ABSORB || effDefAbility == ABILITY_LIGHTNING_ROD || effDefAbility == ABILITY_MOTOR_DRIVE))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (moveType == TYPE_GRASS && effDefAbility == ABILITY_SAP_SIPPER)
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (moveType == TYPE_GROUND && effDefAbility == ABILITY_EARTH_EATER)
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_SOUNDPROOF && IsSoundMove(move))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_BULLETPROOF && IsBallisticMove(move))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_WIND_RIDER && IsWindMove(move))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_DAMP && IsMoveDampBanned(move))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_TELEPATHY && defBattler == GetPartnerBattler(atkBattler))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+    }
+
+    // 3. Ground immunity via unpopped Air Balloon, revealed Levitate, Magnet Rise, Telekinesis, or ungrounded Flying.
+    defHasRingTarget = (!defIsOpponent && IsBattlerItemPubliclyActive(defBattler, ITEM_RING_TARGET));
+    if (moveType == TYPE_GROUND
+     && !publicIsGrounded
+     && !MoveIgnoresTypeIfFlyingAndUngrounded(move)
+     && !(defHasRingTarget && !publicUngroundedByEffect))
+    {
+        return CUSTOM_MGBA_EFF_IMMUNE;
+    }
+
+    // 4. Multiply public type-chart modifiers across all 3 distinct defender types.
+    if (moveType == TYPE_STELLAR)
+    {
+        totalMod = (gBattleStruct != NULL && GetActiveGimmick(defBattler) == GIMMICK_TERA)
+            ? UQ_4_12(2.0)
+            : UQ_4_12(1.0);
+    }
+    else
+    {
+        for (i = 0; i < 3u; i++)
+        {
+            enum Type t = defTypes[i];
+            bool32 duplicate = FALSE;
+            uq4_12_t mod;
+
+            if (t == TYPE_NONE || t == TYPE_MYSTERY || t >= NUMBER_OF_MON_TYPES)
+                continue;
+            for (j = 0; j < i; j++)
+            {
+                if (defTypes[j] == t)
+                {
+                    duplicate = TRUE;
+                    break;
+                }
+            }
+            if (duplicate)
+                continue;
+
+            mod = GetTypeModifier(moveType, t);
+            if (mod == UQ_4_12(0.0) && defHasRingTarget)
+                mod = UQ_4_12(1.0);
+            else if ((moveType == TYPE_FIGHTING || moveType == TYPE_NORMAL) && t == TYPE_GHOST
+                  && (defMon->volatiles.foresight || atkAbility == ABILITY_SCRAPPY || atkAbility == ABILITY_MINDS_EYE)
+                  && mod == UQ_4_12(0.0))
+                mod = UQ_4_12(1.0);
+            if (moveType == TYPE_PSYCHIC && t == TYPE_DARK && defMon->volatiles.miracleEye && mod == UQ_4_12(0.0))
+                mod = UQ_4_12(1.0);
+            if (move == MOVE_FREEZE_DRY && t == TYPE_WATER)
+                mod = UQ_4_12(2.0);
+            else if (move == MOVE_THOUSAND_ARROWS && t == TYPE_FLYING)
+                mod = UQ_4_12(1.0);
+            else if (moveType == TYPE_GROUND && t == TYPE_FLYING && publicIsGrounded && mod == UQ_4_12(0.0))
+                mod = UQ_4_12(1.0);
+            if (move == MOVE_FLYING_PRESS)
+                mod = uq4_12_multiply(mod, GetTypeModifier(TYPE_FLYING, t));
+            if ((gBattleWeather & B_WEATHER_STRONG_WINDS) && t == TYPE_FLYING && mod >= UQ_4_12(2.0))
+                mod = UQ_4_12(1.0);
+
+            totalMod = uq4_12_multiply(totalMod, mod);
+        }
+    }
+
+    // 5. Public volatile & revealed defensive ability effectiveness multipliers.
+    if (moveType == TYPE_FIRE && defMon->volatiles.tarShot)
+        totalMod = uq4_12_multiply(totalMod, UQ_4_12(2.0));
+
+    if (effDefAbility != ABILITY_NONE)
+    {
+        if (effDefAbility == ABILITY_WONDER_GUARD && totalMod <= UQ_4_12(1.0))
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (effDefAbility == ABILITY_THICK_FAT && (moveType == TYPE_FIRE || moveType == TYPE_ICE))
+            totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
+        else if ((effDefAbility == ABILITY_HEATPROOF || effDefAbility == ABILITY_WATER_BUBBLE) && moveType == TYPE_FIRE)
+            totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
+        else if (effDefAbility == ABILITY_PURIFYING_SALT && moveType == TYPE_GHOST)
+            totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
+        else if (effDefAbility == ABILITY_FLUFFY && moveType == TYPE_FIRE)
+            totalMod = uq4_12_multiply(totalMod, UQ_4_12(2.0));
+        else if (effDefAbility == ABILITY_TERA_SHELL && totalMod > UQ_4_12(0.0)
+              && defMon->maxHP > 0 && defMon->hp == defMon->maxHP)
+            totalMod = UQ_4_12(0.5);
+    }
+
+    // 6. Bucket fixed-point multiplier into compact 4-bit UI codes (supporting 1/8x .. 8x).
     if (totalMod == UQ_4_12(0.0))
         return CUSTOM_MGBA_EFF_IMMUNE;
+    if (totalMod <= UQ_4_12(0.125))
+        return CUSTOM_MGBA_EFF_EIGHTH;
     if (totalMod <= UQ_4_12(0.25))
         return CUSTOM_MGBA_EFF_QUARTER;
     if (totalMod < UQ_4_12(1.0))
         return CUSTOM_MGBA_EFF_HALF;
     if (totalMod == UQ_4_12(1.0))
         return CUSTOM_MGBA_EFF_NEUTRAL;
+    if (totalMod >= UQ_4_12(8.0))
+        return CUSTOM_MGBA_EFF_OCTUPLE;
     if (totalMod >= UQ_4_12(4.0))
         return CUSTOM_MGBA_EFF_QUAD;
     return CUSTOM_MGBA_EFF_SUPER;
@@ -779,21 +1012,6 @@ static u8 MoveFocusWithinSideOrFlip(u8 curSlot)
     return MoveFocusAcrossSides(curSlot);
 }
 
-static u8 CycleFocusSlot(u8 curSlot, s32 delta)
-{
-    u32 step;
-    u8 next = curSlot;
-
-    // Advance modulo 4 until hitting an occupied battler slot.
-    for (step = 0; step < 4u; step++)
-    {
-        next = (u8)((next + (u8)(4 + delta)) & 3u);
-        if (IsSlotPresentNow(next))
-            return next;
-    }
-    return curSlot;
-}
-
 void CustomBattleHud_Reset(void)
 {
     bool32 wasOpen = sBattleHud.isOpen;
@@ -917,6 +1135,9 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
     outPkt->turnNumber = (u16)gBattleResults.battleTurnCounter + 1u;
     outPkt->isDoubles = isDoubles ? 1u : 0u;
     outPkt->actingSlot = sBattleHud.actingSlot;
+    outPkt->activePage = (sBattleHud.activePage < CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT)
+        ? sBattleHud.activePage
+        : (u8)CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD;
 
     // Ensure focusSlot points at an occupied battler whenever one exists.
     if (sBattleHud.focusSlot < 4u && IsSlotPresentNow(sBattleHud.focusSlot))
@@ -1009,18 +1230,34 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
             PopulateBattlerView(outPkt, slot, battler);
     }
 
-    // Compute public type matchups for player moves strictly from redacted opponent types.
-    for (slot = 0; slot < 2u; slot++)
+    // Compute public matchups for player moves using the unified fair-play engine.
     {
-        if ((outPkt->battlers[slot].flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0)
-            continue;
-        for (m = 0; m < MAX_MON_MOVES; m++)
+        enum BattlerId opp0Battler = B_BATTLER_0;
+        enum BattlerId opp1Battler = B_BATTLER_0;
+        bool32 hasOpp0 = TryResolveSlotBattler(2u, isDoubles, &opp0Battler);
+        bool32 hasOpp1 = isDoubles && TryResolveSlotBattler(3u, isDoubles, &opp1Battler);
+        bool32 opp0Hidden = (outPkt->battlers[2].typeDisplayPolicy != TYPE_DISPLAY_PUBLIC);
+        bool32 opp1Hidden = (outPkt->battlers[3].typeDisplayPolicy != TYPE_DISPLAY_PUBLIC);
+
+        for (slot = 0; slot < 2u; slot++)
         {
-            enum Move move = (enum Move)outPkt->battlers[slot].moves[m];
-            enum Type mvType = (enum Type)outPkt->playerMoveTypes[slot][m];
-            u8 eff0 = (u8)ComputePublicTypeEff(move, mvType, &outPkt->battlers[2]);
-            u8 eff1 = isDoubles ? (u8)ComputePublicTypeEff(move, mvType, &outPkt->battlers[3]) : 0u;
-            outPkt->playerMoveEffVsOpp[slot][m] = (u8)((eff0 & 0x0Fu) | ((eff1 & 0x0Fu) << 4));
+            enum BattlerId atkBattler = B_BATTLER_0;
+            if ((outPkt->battlers[slot].flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0)
+                continue;
+            if (!TryResolveSlotBattler(slot, isDoubles, &atkBattler))
+                continue;
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                enum Move move = (enum Move)outPkt->battlers[slot].moves[m];
+                enum Type mvType = (enum Type)outPkt->playerMoveTypes[slot][m];
+                u8 eff0 = hasOpp0
+                    ? (u8)CustomBattleHud_ComputePublicMoveEff(atkBattler, opp0Battler, move, mvType, opp0Hidden)
+                    : (u8)CUSTOM_MGBA_EFF_NONE;
+                u8 eff1 = hasOpp1
+                    ? (u8)CustomBattleHud_ComputePublicMoveEff(atkBattler, opp1Battler, move, mvType, opp1Hidden)
+                    : (u8)CUSTOM_MGBA_EFF_NONE;
+                outPkt->playerMoveEffVsOpp[slot][m] = (u8)((eff0 & 0x0Fu) | ((eff1 & 0x0Fu) << 4));
+            }
         }
     }
 
@@ -1132,6 +1369,7 @@ bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newVkeys = (u16)(vkeys & ~sBattleHud.prevVkeys);
     u8 nextFocus;
+    u8 nextPage;
 
     // Latch virtual-key edges unconditionally so held keys never double-fire.
     sBattleHud.prevVkeys = vkeys;
@@ -1140,7 +1378,7 @@ bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys)
     if (!sBattleHud.isOpen)
         return FALSE;
 
-    // Dismiss on B button or [ZL] toggle and restore native GBA battle video.
+    // Dismiss on B button or [ZL] toggle and restore battle screen.
     if ((newKeys & B_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_ZL))
     {
         sBattleHud.isOpen = FALSE;
@@ -1148,20 +1386,22 @@ bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys)
         return FALSE;
     }
 
-    // Move battler focus across sides (Left/Right), allies (Up/Down), or cyclically (L/R).
+    // [L]/[R] switch overlay page (Field State <-> Battler Detail); D-Pad moves battler focus.
     nextFocus = sBattleHud.focusSlot;
-    if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
+    nextPage = sBattleHud.activePage;
+    if (newKeys & L_BUTTON)
+        nextPage = (u8)((nextPage + CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT - 1u) % CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT);
+    else if (newKeys & R_BUTTON)
+        nextPage = (u8)((nextPage + 1u) % CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT);
+    else if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
         nextFocus = MoveFocusAcrossSides(sBattleHud.focusSlot);
     else if (newKeys & (DPAD_UP | DPAD_DOWN))
         nextFocus = MoveFocusWithinSideOrFlip(sBattleHud.focusSlot);
-    else if (newKeys & L_BUTTON)
-        nextFocus = CycleFocusSlot(sBattleHud.focusSlot, -1);
-    else if (newKeys & R_BUTTON)
-        nextFocus = CycleFocusSlot(sBattleHud.focusSlot, 1);
 
-    if (nextFocus != sBattleHud.focusSlot)
+    if (nextFocus != sBattleHud.focusSlot || nextPage != sBattleHud.activePage)
     {
         sBattleHud.focusSlot = nextFocus;
+        sBattleHud.activePage = nextPage;
         CustomBattleHud_Publish();
     }
 
@@ -1216,11 +1456,12 @@ bool32 CustomBattleHud_TryHandleBattleInput(enum BattlerId battler)
     // Consume all battle controller inputs while open and on the closing frame.
     {
         u8 prevFocus = sBattleHud.focusSlot;
+        u8 prevPage = sBattleHud.activePage;
         bool32 stillOpen;
 
         sBattleHud.actingSlot = PositionToSlot(GetBattlerPosition(battler));
         stillOpen = CustomBattleHud_StepInput(gMain.newKeys, rawVkeys);
-        if (!stillOpen || sBattleHud.focusSlot != prevFocus)
+        if (!stillOpen || sBattleHud.focusSlot != prevFocus || sBattleHud.activePage != prevPage)
             PlaySE(SE_SELECT);
     }
 
