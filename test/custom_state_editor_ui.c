@@ -10,6 +10,7 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
+#include "custom/economy.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
@@ -305,8 +306,12 @@ TEST("CustomStateEditorUi Tab 2 and Tab 3 edit nature, ability, gender, ball, te
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.friendship, 0);
 
-    /* [Y] switches to slot 2 (Ogerpon Wellspring: forced Water Tera lock) */
+    /* [Y] switches to slot 2 (Ogerpon Wellspring) after confirming dirty draft */
+    CustomEconomy_AddBp(100);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.billingDialog, 1);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE); /* Commit Tab 2+3 edits & switch */
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.species, SPECIES_OGERPON_WELLSPRING);
     EXPECT_EQ(pkt.teraLocked, 1);
@@ -360,8 +365,14 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     CustomStateEditorUi_BuildPacket(&statusPkt);
     EXPECT_NE(statusPkt.teraType, TYPE_FIRE);
 
-    /* Also confirm [Y] switches across Box 0 skipping empty slot 1 -> lands on slot 2 (Incineroar) */
+    /* Confirm [Y] opens commit modal when dirty, deducts 8 BP (EV 3 + Tera 5), commits Box 0 slot 0, and switches to slot 2 */
+    CustomEconomy_AddBp(20);
     EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomStateEditorUi_BuildPacket(&statusPkt);
+    EXPECT_EQ(statusPkt.billingDialog, 1);
+    EXPECT_EQ(statusPkt.pendingBpCost, 8);
+    EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomEconomy_GetBp(), 12);
     CustomStateEditorUi_BuildPacket(&statusPkt);
     EXPECT_EQ(statusPkt.sourceSlot, 2);
     EXPECT_EQ(statusPkt.species, SPECIES_INCINEROAR);
@@ -482,6 +493,108 @@ TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filt
     EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
     EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), TRUE);
+}
+
+TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks insufficient BP, restores on cancel, and honors free flags")
+{
+    struct CustomMgbaStatusEditorPacket pkt;
+    struct Pokemon *incin;
+    u8 origNature;
+    u8 origTera;
+
+    ResetStatusUiTestState();
+    incin = &gParties[B_TRAINER_PLAYER][1];
+    origNature = (u8)GetMonData(incin, MON_DATA_HIDDEN_NATURE);
+    origTera = (u8)GetMonData(incin, MON_DATA_TERA_TYPE);
+
+    /* Start with 5 BP balance (enough for EV 3 BP, NOT enough for EV 3 + Nature 3 = 6 BP) */
+    CustomEconomy_AddBp(5);
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(1), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.draftDirty, 0);
+    EXPECT_EQ(pkt.pendingBpCost, 0);
+    EXPECT_EQ(pkt.playerBp, 5);
+
+    /* 1. Mutate EVs (+3 BP) -> backing mon stays untouched while draft updates live */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsDraftDirty(), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_ComputePendingBpCost(), 3);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_HP_EV), 0); /* Backing mon NOT mutated yet */
+
+    /* Revert EV back to 0 -> cost drops to 0 BP and draft becomes clean */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsDraftDirty(), FALSE);
+    EXPECT_EQ(CustomStateEditorUi_ComputePendingBpCost(), 0);
+
+    /* 2. Apply EV preset (3 BP) + change Nature (3 BP) = 6 BP (> 5 BP balance) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* AS preset */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 1 */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 2 (Nature row 0) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);   /* Nature changed */
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.draftDirty, 1);
+    EXPECT_EQ(pkt.pendingBpCost, 6);
+    EXPECT_EQ(pkt.evs[1], 32);
+    EXPECT_NE(pkt.nature, origNature);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_ATK_EV), 0);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_HIDDEN_NATURE), origNature);
+
+    /* 3. Press B -> opens billing modal; B again returns to editor without losing draft or BP */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.billingDialog, 1);
+    EXPECT_EQ(pkt.billingCursor, 0);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.billingDialog, 0);
+    EXPECT_EQ(pkt.draftDirty, 1);
+    EXPECT_EQ(pkt.pendingBpCost, 6);
+
+    /* 4. Press B -> A (Commit) with 5 BP < 6 BP: blocks cleanly, keeps draft, shows shortfall */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE); /* stays open! */
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.billingDialog, 0);
+    EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP);
+    EXPECT_NE(pkt.statusUtf8[0], 0);
+    EXPECT_EQ(pkt.draftDirty, 1);
+    EXPECT_EQ(pkt.evs[1], 32); /* Draft NOT discarded */
+    EXPECT_EQ(CustomEconomy_GetBp(), 5);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_ATK_EV), 0);
+
+    /* 5. Press B -> RIGHT (cursor 1: Discard) -> A: restores snapshot, 0 BP deducted, exits */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.billingCursor, 1);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomEconomy_GetBp(), 5);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_ATK_EV), 0);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_HIDDEN_NATURE), origNature);
+
+    /* 6. Re-open, edit EVs (3 BP) with 5 BP balance -> B -> A commits & deducts 3 BP (5 -> 2) */
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(1), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomEconomy_GetBp(), 2);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_ATK_EV), 32);
+    EXPECT_EQ(GetMonData(incin, MON_DATA_SPEED_EV), 32);
+
+    /* 7. STATE_EDIT_FREE (bit 18) makes Tera (5 BP raw) free (0 BP) even with 2 BP balance */
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, TRUE);
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(1), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(L_BUTTON, 0), TRUE);   /* Tab 3 (Tera row 0) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE); /* Change Tera (5 BP raw) */
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rawBpCost, 5);
+    EXPECT_EQ(pkt.pendingBpCost, 0);
+    EXPECT_EQ(pkt.editFreeFlag, 1);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomEconomy_GetBp(), 2);
+    EXPECT_NE(GetMonData(incin, MON_DATA_TERA_TYPE), origTera);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, FALSE);
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

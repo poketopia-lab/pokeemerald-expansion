@@ -25,6 +25,7 @@
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
+#include "custom/economy.h"
 #include "custom/mgba_ext.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
@@ -764,6 +765,10 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     outPkt->setupCursor = sUiState.setupCursor;
     outPkt->shopCursor = sUiState.shopCursor;
     outPkt->sandboxUnlocked = CustomColosseum_IsSandboxUnlocked() ? 1u : 0u;
+#if CUSTOM_ECONOMY
+    outPkt->economyFlags = (u8)((CustomEconomy_IsCategoryFree(CUSTOM_ECON_CAT_ITEM_PACK) ? (1u << 0) : 0u)
+                              | (CustomEconomy_IsSandboxAllFree() ? (1u << 1) : 0u));
+#endif
     outPkt->entryValid = sUiState.entryValid;
     outPkt->entryViolation = sUiState.entryViolation;
 

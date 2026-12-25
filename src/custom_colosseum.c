@@ -15,6 +15,7 @@
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
+#include "custom/economy.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -1557,10 +1558,33 @@ bool32 CustomColosseum_IsShopItemPurchased(u8 shopId)
     return (gSaveBlock3Ptr->custom.colosseum.unlockFlags & sShopDefs[shopId].unlockFlagBit) != 0;
 }
 
+u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId)
+{
+    const struct CustomColosseumShopDef *shop;
+
+    if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
+        return 0;
+
+    EnsureSaveReady();
+    shop = &sShopDefs[shopId];
+
+#if CUSTOM_ECONOMY
+    // Item packs follow ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11).
+    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
+        return CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_ITEM_PACK, shop->costBp);
+
+    if (CustomEconomy_IsSandboxAllFree())
+        return 0;
+#endif
+
+    return shop->costBp;
+}
+
 enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
 {
     const struct CustomColosseumShopDef *shop;
     struct CustomColosseumSaveData *save;
+    u16 effectiveCost;
 
     // Guard out-of-range shop entry.
     if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
@@ -1574,9 +1598,24 @@ enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
     if ((save->unlockFlags & shop->unlockFlagBit) != 0)
         return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
 
-    // Deduct BP atomically before applying unlock effects.
-    if (!CustomColosseum_TrySpendBp(shop->costBp))
+    // Deduct BP atomically before applying unlock effects, honoring custom_economy free flags.
+#if CUSTOM_ECONOMY
+    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
+    {
+        if (!CustomEconomy_TrySpendBp(CUSTOM_ECON_CAT_ITEM_PACK, shop->costBp, NULL))
+            return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+    }
+    else
+    {
+        effectiveCost = CustomColosseum_GetShopEffectiveCostBp(shopId);
+        if (effectiveCost > 0 && !CustomColosseum_TrySpendBp(effectiveCost))
+            return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+    }
+#else
+    effectiveCost = shop->costBp;
+    if (!CustomColosseum_TrySpendBp(effectiveCost))
         return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+#endif
 
     save->unlockFlags |= shop->unlockFlagBit;
     if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)

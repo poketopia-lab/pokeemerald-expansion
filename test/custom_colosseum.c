@@ -18,6 +18,7 @@
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
+#include "custom/economy.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -400,6 +401,16 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3), TRUE);
     EXPECT_EQ(CustomColosseum_GetBp(), 69);
+
+    /* ITEM_PACK_FREE (bit 19) zeroes Item Pack BP cost without affecting Rentals/Passes */
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 15);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 0);
+    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(6), 0); /* Rental still costs BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack -> 0 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 69);
+    EXPECT_EQ(CustomColosseum_IsShopItemPurchased(1), TRUE);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
     /* Sandbox ON unlocks Castle, Starview, Master Rank, and Rental 5 without spending BP */
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), FALSE);

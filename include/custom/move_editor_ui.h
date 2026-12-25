@@ -132,6 +132,45 @@ bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot
 bool32 CustomMoveEditorUi_IsEditingStatus(void);
 
 /*
+ * Computes the effective BP cost required to commit the current HPT4 move draft
+ * relative to the session-start snapshot (after MOVE_EDIT_FREE / SANDBOX_UNLOCK).
+ * Pure slot reordering, forgetting, and reverted edits contribute 0 BP.
+ *
+ * Returns:
+ *   Effective BP cost (>= 0), or 0 when inactive, clean, or free.
+ */
+u16 CustomMoveEditorUi_ComputePendingBpCost(void);
+
+/*
+ * Reports whether the HPT4 working draft's 4 move slots or PP bonuses differ
+ * from the session-start snapshot.
+ *
+ * Returns:
+ *   TRUE when unsaved draft changes exist; FALSE otherwise.
+ */
+bool32 CustomMoveEditorUi_IsDraftDirty(void);
+
+/*
+ * Validates BP balance, deducts the effective diff BP cost, persists the HPT4
+ * working draft to the backing Party or PC Box slot, and refreshes the snapshot.
+ * On insufficient BP, preserves the draft intact without modifying BP or backing storage.
+ *
+ * Params:
+ *   outPaidBp - Optional output receiving actual BP deducted (0 when free or clean).
+ * Returns:
+ *   CUSTOM_MOVE_EDIT_OK on commit (or no-op when clean);
+ *   CUSTOM_MOVE_EDIT_ERR_INSUFFICIENT_BP when player BP < effective cost;
+ *   CUSTOM_MOVE_EDIT_ERR_INVALID_MON when editor is inactive.
+ */
+enum CustomMoveEditorResult CustomMoveEditorUi_TryCommit(u16 *outPaidBp);
+
+/*
+ * Discards all unsaved HPT4 move draft changes by restoring the session-start
+ * snapshot with 0 BP deducted and leaving backing Party/PC storage unmodified.
+ */
+void CustomMoveEditorUi_DiscardDraft(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Move Editor HD):
  * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
  * On Poketopia-extended mGBA, seeds a representative sample party (including
