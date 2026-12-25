@@ -14,6 +14,9 @@
 #include "constants/pokemon.h"
 #include "constants/songs.h"
 #include "constants/species.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "custom/economy.h"
 #include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
@@ -363,6 +366,9 @@ static void RebuildStatusItemCandidates(enum Item currentHeld)
     u16 selectedIdx = 0;
 
     // Index 0 always removes the held item cleanly.
+#if CUSTOM_COLOSSEUM
+    CustomColosseum_SyncUnlockedItemPacks();
+#endif
     sStatusItemCandidates[count++] = ITEM_NONE;
 
     // Scan owned holdable items matching the active category via the shared predicate.

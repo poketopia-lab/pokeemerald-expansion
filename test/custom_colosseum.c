@@ -11,6 +11,7 @@
 #include "string_util.h"
 #include "constants/battle.h"
 #include "constants/battle_ai.h"
+#include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/species.h"
@@ -646,6 +647,70 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* Gimmick Pack */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HEARTHFLAME_MASK), TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Berry Pack unlocks all 47 battle-effect berries and backfills prior saves")
+{
+    u32 item;
+    u32 battleBerryCount = 0;
+    struct Pokemon party[2];
+
+    ResetColosseumTestEnv();
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+
+    /* Simulate a legacy save that bought the old 5-berry pack before expansion. */
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags = CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES;
+    gSaveBlock3Ptr->custom.colosseum.battlePoints = 7;
+    CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_LUM_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_YACHE_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_SHUCA_BERRY);
+    CustomOwnedItems_GrantItem(ITEM_AGUAV_BERRY);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAC_BERRY), FALSE);
+
+    /* Sync must backfill all battle-effect berries without changing BP or unlockFlags. */
+    CustomColosseum_SyncUnlockedItemPacks();
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 7);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES);
+
+    for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
+    {
+        if (GetItemPocket((enum Item)item) != POCKET_BERRIES)
+            continue;
+
+        if (GetItemHoldEffect((enum Item)item) != HOLD_EFFECT_NONE)
+        {
+            battleBerryCount++;
+            EXPECT_EQ(CustomOwnedItems_HasItem((enum Item)item), TRUE);
+        }
+        else
+        {
+            EXPECT_EQ(CustomOwnedItems_HasItem((enum Item)item), FALSE);
+        }
+    }
+    EXPECT_EQ(battleBerryCount, 47);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ENIGMA_BERRY_E_READER), FALSE);
+
+    /* Equip the same newly backfilled berry onto two Pokemon in infinite mode. */
+    MakeTestMon(&party[0], SPECIES_INCINEROAR, ITEM_NONE, 50);
+    MakeTestMon(&party[1], SPECIES_RILLABOOM, ITEM_NONE, 50);
+    EXPECT_EQ(CustomOwnedItems_TryEquipToMon(&party[0], ITEM_FIGY_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_TryEquipToMon(&party[1], ITEM_FIGY_BERRY), TRUE);
+    EXPECT_EQ(GetMonData(&party[0], MON_DATA_HELD_ITEM), ITEM_FIGY_BERRY);
+    EXPECT_EQ(GetMonData(&party[1], MON_DATA_HELD_ITEM), ITEM_FIGY_BERRY);
+
+    /* Fresh purchase path also grants all 47 berries for 12 BP. */
+    ResetColosseumTestEnv();
+    CustomColosseum_AddBp(20);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(2), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetBp(), 8);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HABAN_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CUSTAP_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MARANGA_BERRY), TRUE);
 
     ResetColosseumTestEnv();
 }

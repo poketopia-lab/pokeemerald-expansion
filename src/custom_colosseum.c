@@ -857,7 +857,7 @@ static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT
 {
     { 0, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,  COLOSSEUM_ITEM_PACK_CHOICE,  "こだわり・火力パック",   "ハチマキ/メガネ/スカーフ/命の珠/タスキを解放" },
     { 1, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE, COLOSSEUM_ITEM_PACK_DEFENSE, "耐久・対策道具パック",   "残飯/チョッキ/ゴツメ/マント/チャーム等を解放" },
-    { 2, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, "対戦きのみパック",       "オボン/ラム/ヤチェ/シュカ等の対戦きのみを解放" },
+    { 2, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, "対戦きのみパック",       "戦闘効果のある対戦きのみ全47種をまとめて解放" },
     { 3, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   "展開・特殊道具パック",   "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
     { 4, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 25, CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK, COLOSSEUM_ITEM_PACK_GIMMICK, "ギミック・専用道具パック","メガ石/Zクリスタル/くちた剣盾/お面等を解放" },
     { 5, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           "レンタル: ハイパー攻め", "サーフゴー＋カイリュー＋オーガポン構築を解放" },
@@ -880,8 +880,27 @@ static const enum Item sItemPack_Defense[] =
 
 static const enum Item sItemPack_Berries[] =
 {
-    ITEM_SITRUS_BERRY, ITEM_LUM_BERRY, ITEM_YACHE_BERRY, ITEM_SHUCA_BERRY, ITEM_AGUAV_BERRY,
+    /* Status, PP, HP, and confusion recovery (10) */
+    ITEM_CHERI_BERRY, ITEM_CHESTO_BERRY, ITEM_PECHA_BERRY, ITEM_RAWST_BERRY,
+    ITEM_ASPEAR_BERRY, ITEM_LEPPA_BERRY, ITEM_ORAN_BERRY, ITEM_PERSIM_BERRY,
+    ITEM_LUM_BERRY, ITEM_SITRUS_BERRY,
+    /* Pinch 33% heal flavor berries (5) */
+    ITEM_FIGY_BERRY, ITEM_WIKI_BERRY, ITEM_MAGO_BERRY, ITEM_AGUAV_BERRY,
+    ITEM_IAPAPA_BERRY,
+    /* Type-resist berries (18) */
+    ITEM_CHILAN_BERRY, ITEM_OCCA_BERRY, ITEM_PASSHO_BERRY, ITEM_WACAN_BERRY,
+    ITEM_RINDO_BERRY, ITEM_YACHE_BERRY, ITEM_CHOPLE_BERRY, ITEM_KEBIA_BERRY,
+    ITEM_SHUCA_BERRY, ITEM_COBA_BERRY, ITEM_PAYAPA_BERRY, ITEM_TANGA_BERRY,
+    ITEM_CHARTI_BERRY, ITEM_KASIB_BERRY, ITEM_HABAN_BERRY, ITEM_COLBUR_BERRY,
+    ITEM_BABIRI_BERRY, ITEM_ROSELI_BERRY,
+    /* Stat-boost and special battle berries (14) */
+    ITEM_LIECHI_BERRY, ITEM_GANLON_BERRY, ITEM_SALAC_BERRY, ITEM_PETAYA_BERRY,
+    ITEM_APICOT_BERRY, ITEM_LANSAT_BERRY, ITEM_STARF_BERRY, ITEM_ENIGMA_BERRY,
+    ITEM_MICLE_BERRY, ITEM_CUSTAP_BERRY, ITEM_JABOCA_BERRY, ITEM_ROWAP_BERRY,
+    ITEM_KEE_BERRY, ITEM_MARANGA_BERRY,
 };
+
+STATIC_ASSERT(ARRAY_COUNT(sItemPack_Berries) == 47, CustomColosseumBerryPackCount);
 
 static const enum Item sItemPack_Field[] =
 {
@@ -903,11 +922,35 @@ static const enum Item sItemPack_Gimmick[] =
  * Internal helpers
  * ========================================================================= */
 
+static void GrantItemPack(u8 packId);
+
+static void SyncUnlockedItemPacksInternal(void)
+{
+    u32 i;
+    u32 unlockFlags;
+
+    // Never touch uninitialized or corrupted SaveBlock3 data during passive sync.
+    if (!CustomSave_IsValid())
+        return;
+
+    unlockFlags = gSaveBlock3Ptr->custom.colosseum.unlockFlags;
+    for (i = 0; i < CUSTOM_COLOSSEUM_SHOP_COUNT; i++)
+    {
+        const struct CustomColosseumShopDef *shop = &sShopDefs[i];
+
+        if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK
+         && (unlockFlags & shop->unlockFlagBit) != 0)
+            GrantItemPack(shop->targetId);
+    }
+}
+
 static void EnsureSaveReady(void)
 {
     // Cold-boot or test invocations must always observe valid CustomSaveData v5.
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
+    // Backfill newly expanded pack entries for saves that unlocked a pack earlier.
+    SyncUnlockedItemPacksInternal();
 }
 
 static u8 GetTierForColosseum(enum CustomColosseumId colosseumId)
@@ -1578,6 +1621,12 @@ u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId)
 #endif
 
     return shop->costBp;
+}
+
+void CustomColosseum_SyncUnlockedItemPacks(void)
+{
+    // Idempotent 1-bit backfill; leaves BP, unlockFlags, and SaveBlock1.bag untouched.
+    SyncUnlockedItemPacksInternal();
 }
 
 enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)

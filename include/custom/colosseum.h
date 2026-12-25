@@ -380,6 +380,18 @@ u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId);
 enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId);
 bool32 CustomColosseum_IsShopItemPurchased(u8 shopId);
 
+/*
+ * Backfills missing items in CustomOwnedItems for every item pack whose unlock
+ * bit is already set in gSaveBlock3Ptr->custom.colosseum.unlockFlags.
+ *
+ * Preconditions:
+ *   Safe to call on any SaveBlock3 state; no-op when CustomSave_IsValid() is FALSE.
+ * Postconditions:
+ *   Every item currently defined in an unlocked pack has its ownership bit set.
+ *   BP, unlockFlags, and SaveBlock1.bag are never modified.
+ */
+void CustomColosseum_SyncUnlockedItemPacks(void);
+
 /* -------------------------------------------------------------------------
  * 7-battle challenge state machine & battle-engine hooks
  * ------------------------------------------------------------------------- */
