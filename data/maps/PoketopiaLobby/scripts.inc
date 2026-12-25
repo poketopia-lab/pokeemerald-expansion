@@ -161,6 +161,18 @@ PoketopiaLobby_EventScript_NeedsHdHost::
 	end
 
 @ ============================================================================
+@ Right Lounge: Pokemon Scout Reception (HPTA: Gacha 3x3 & Direct Scout)
+@ ============================================================================
+PoketopiaLobby_EventScript_ScoutReception::
+	lock
+	faceplayer
+	callnative CustomScoutUi_ScriptLaunch
+	compare VAR_RESULT, FALSE
+	goto_if_eq PoketopiaLobby_EventScript_NeedsHdHost
+	release
+	end
+
+@ ============================================================================
 @ Lounge NPC & Signs
 @ ============================================================================
 PoketopiaLobby_EventScript_LoungeTrainer::

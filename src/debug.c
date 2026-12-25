@@ -395,6 +395,7 @@ extern const u8 Debug_EventScript_Script_11[];
 extern const u8 Debug_EventScript_Script_12[];
 extern const u8 Debug_EventScript_Script_13[];
 extern const u8 Debug_EventScript_Script_14[];
+extern const u8 Debug_EventScript_Script_15[];
 extern const u8 DebugScript_DaycareMonsNotCompatible[];
 extern const u8 DebugScript_OneDaycareMons[];
 extern const u8 DebugScript_ZeroDaycareMons[];
@@ -705,6 +706,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Scripts[] =
     { COMPOUND_STRING("Move Editor HD"), DebugAction_ExecuteScript, Debug_EventScript_Script_12 },
     { COMPOUND_STRING("Colosseum HD"), DebugAction_ExecuteScript, Debug_EventScript_Script_13 },
     { COMPOUND_STRING("Poketopia Lobby"), DebugAction_ExecuteScript, Debug_EventScript_Script_14 },
+    { COMPOUND_STRING("Scout HD"), DebugAction_ExecuteScript, Debug_EventScript_Script_15 },
     { NULL }
 };
 

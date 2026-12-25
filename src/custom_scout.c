@@ -528,8 +528,20 @@ void CustomScout_BuildMonFromEntry(struct Pokemon *outMon, const struct CustomSc
     if (outMon == NULL || entry == NULL || entry->species == SPECIES_NONE || entry->species >= NUM_SPECIES)
         return;
 
-    // Build Lv50 6V base Pokemon with fresh random personality (0 Speed IV for Trick Room).
-    CreateMonWithIVs(outMon, entry->species, 50u, Random32(), OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    // Resolve nature first so personality % NUM_NATURES and hiddenNature both match
+    // (standard GBA Summary Screen Trainer Memo displays birth nature from personality).
+    abilitySlot = (entry->abilitySlot <= 2u) ? entry->abilitySlot : 0u;
+    nature = (entry->nature < NUM_NATURES) ? entry->nature : NATURE_HARDY;
+    teraType = (entry->teraType < NUMBER_OF_MON_TYPES) ? entry->teraType : TYPE_NONE;
+
+    // Build Lv50 6V base Pokemon with fresh random personality matching the target nature.
+    CreateMonWithIVs(
+        outMon,
+        entry->species,
+        50u,
+        (((Random32() & 0x7FFFFFFFu) / NUM_NATURES) * NUM_NATURES) + nature,
+        OTID_STRUCT_PLAYER_ID,
+        MAX_PER_STAT_IVS);
     if (entry->ivSpeedZero)
     {
         speedIv = 0;
@@ -537,9 +549,6 @@ void CustomScout_BuildMonFromEntry(struct Pokemon *outMon, const struct CustomSc
     }
 
     // Apply ability slot, hidden nature, Tera type, friendship, and ITEM_NONE (no free BP items).
-    abilitySlot = (entry->abilitySlot <= 2u) ? entry->abilitySlot : 0u;
-    nature = (entry->nature < NUM_NATURES) ? entry->nature : NATURE_HARDY;
-    teraType = (entry->teraType < NUMBER_OF_MON_TYPES) ? entry->teraType : TYPE_NONE;
     SetMonData(outMon, MON_DATA_ABILITY_NUM, &abilitySlot);
     SetMonData(outMon, MON_DATA_HIDDEN_NATURE, &nature);
     SetMonData(outMon, MON_DATA_TERA_TYPE, &teraType);
