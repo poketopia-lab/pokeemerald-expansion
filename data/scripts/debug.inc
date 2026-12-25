@@ -321,6 +321,11 @@ Debug_EventScript_Script_14::
 	release
 	end
 
+Debug_EventScript_Script_15::
+	callnative CustomScoutUi_ScriptLaunch
+	release
+	end
+
 Debug_EventScript_FieldKitSetFlags:
 	setflag FLAG_RECEIVED_HM_CUT
 	setflag FLAG_RECEIVED_HM_FLASH

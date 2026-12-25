@@ -325,6 +325,8 @@ TEST("CustomScout catalog covers all 4 rarities with >= 18 unique species each a
         CustomScout_BuildMonFromEntry(&mon, entry);
         EXPECT_EQ(GetMonData(&mon, MON_DATA_SPECIES), entry->species);
         EXPECT_EQ(GetMonData(&mon, MON_DATA_LEVEL), 50u);
+        EXPECT_EQ(GetNatureFromPersonality(GetMonData(&mon, MON_DATA_PERSONALITY)), entry->nature);
+        EXPECT_EQ(GetMonData(&mon, MON_DATA_HIDDEN_NATURE), entry->nature);
         sum = GetMonData(&mon, MON_DATA_HP_EV)
             + GetMonData(&mon, MON_DATA_ATK_EV)
             + GetMonData(&mon, MON_DATA_DEF_EV)

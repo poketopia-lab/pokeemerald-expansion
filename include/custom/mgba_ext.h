@@ -27,6 +27,8 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BATTLE_LIVE_MAGIC 0x36545048u /* "HPT6" */
 #define CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC   0x37545048u /* "HPT7" */
 #define CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC   0x38545048u /* "HPT8" */
+/* 0x0009 ("HPT9") is reserved by feat/hpt9-party-ui; Scout HD uses 0x000A ("HPTA"). */
+#define CUSTOM_MGBA_EXT_SCOUT_MAGIC       0x41545048u /* "HPTA" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -38,12 +40,15 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BATTLE_LIVE_V1    0x0006u
 #define CUSTOM_MGBA_CMD_COLOSSEUM_V1      0x0007u
 #define CUSTOM_MGBA_CMD_BATTLE_UI_V1      0x0008u
+#define CUSTOM_MGBA_CMD_SCOUT_V1          0x000Au
 
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
 #define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT   5u
 #define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT  9u
+#define CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT 9u
+#define CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE  8u
 
 /* Virtual button bitmasks exposed at REG_CUSTOM_MGBA_EXT_VKEYS (0x04FFF808). */
 #define CUSTOM_MGBA_VKEY_X                (1u << 0)
@@ -1150,6 +1155,140 @@ void CustomMgbaExt_PublishBattleUi(const struct CustomMgbaBattleUiPacket *pkt);
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaBattleUiPacket *CustomMgbaExt_GetLastBattleUiPacket(void);
+
+/*
+ * Active tab selector inside the 720x480 HD Poketopia Scout UI (HPTA v1).
+ */
+enum CustomMgbaScoutMode
+{
+    CUSTOM_MGBA_SCOUT_MODE_GACHA = 0,  /* 9-candidate 3x3 weighted rarity gacha */
+    CUSTOM_MGBA_SCOUT_MODE_DIRECT = 1, /* Unlocked catalog direct purchase */
+    CUSTOM_MGBA_SCOUT_MODE_COUNT = 2,
+};
+
+/*
+ * Interactive screen phase inside the 720x480 HD Poketopia Scout UI (HPTA v1).
+ */
+enum CustomMgbaScoutPhase
+{
+    CUSTOM_MGBA_SCOUT_PHASE_SETUP = 0,        /* Tier select (Gacha) or Catalog list (Direct) */
+    CUSTOM_MGBA_SCOUT_PHASE_PICK9 = 1,        /* 3x3 candidate grid after rolling Gacha */
+    CUSTOM_MGBA_SCOUT_PHASE_CONFIRM = 2,      /* Claim Gacha candidate or confirm Direct buy */
+    CUSTOM_MGBA_SCOUT_PHASE_RESULT = 3,       /* Granted Pokemon celebration modal */
+    CUSTOM_MGBA_SCOUT_PHASE_EXIT_CONFIRM = 4, /* Unclaimed PICK9 leave dialog (no refund) */
+};
+
+/*
+ * Sort modes for the Direct Scout catalog list (HPTA v1).
+ */
+enum CustomMgbaScoutDirectSort
+{
+    CUSTOM_MGBA_SCOUT_SORT_TIER = 0,       /* Tier / rarity ascending */
+    CUSTOM_MGBA_SCOUT_SORT_TYPE = 1,       /* Primary type ascending */
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC = 2,  /* Effective price ascending */
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC = 3, /* Effective price descending */
+    CUSTOM_MGBA_SCOUT_SORT_COUNT = 4,
+};
+
+/*
+ * 16-byte compact Gacha candidate card serialized into HPTA v1 (2-byte aligned).
+ */
+struct CustomMgbaScoutCard
+{
+    /*0x00*/ u16 species;  /* Species ID (0 = empty) */
+    /*0x02*/ u16 ability;  /* Active ability ID */
+    /*0x04*/ u16 heldItem; /* Held item ID (ITEM_NONE for standard scout) */
+    /*0x06*/ u16 move0;    /* Primary move ID */
+    /*0x08*/ u8 level;     /* 50 */
+    /*0x09*/ u8 rarity;    /* enum CustomScoutRarity (0=N, 1=R, 2=SR, 3=UR) */
+    /*0x0A*/ u8 type1;     /* Primary species type */
+    /*0x0B*/ u8 type2;     /* Secondary species type */
+    /*0x0C*/ u8 teraType;  /* Effective enum Type */
+    /*0x0D*/ u8 nature;    /* Hidden nature (0..24) */
+    /*0x0E*/ u8 isShiny;   /* 0 or 1 */
+    /*0x0F*/ u8 flags;     /* bit 0 = claimed, bit 1 = ivSpeedZero */
+};
+
+/*
+ * 16-byte compact Direct Scout catalog row serialized into HPTA v1 (4-byte aligned).
+ */
+struct CustomMgbaScoutCatalogRow
+{
+    /*0x00*/ u32 price;        /* Effective yen price (0 when free) */
+    /*0x04*/ u16 species;      /* Species ID */
+    /*0x06*/ u16 ability;      /* Default ability ID */
+    /*0x08*/ u16 catalogIndex; /* Absolute index in sScoutCatalog */
+    /*0x0A*/ u8 rarity;        /* 0=N, 1=R, 2=SR, 3=UR */
+    /*0x0B*/ u8 requiredTier;  /* 0..3 */
+    /*0x0C*/ u8 type1;         /* Primary species type */
+    /*0x0D*/ u8 type2;         /* Secondary species type */
+    /*0x0E*/ u8 unlocked;      /* 1 = unlocked, 0 = locked */
+    /*0x0F*/ u8 nature;        /* Default nature (0..24) */
+};
+
+/*
+ * 464-byte HPTA v1 720x480 HD Poketopia Scout packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaScoutPacket
+{
+    /*0x000*/ u32 magic;              /* CUSTOM_MGBA_EXT_SCOUT_MAGIC ("HPTA") */
+    /*0x004*/ u16 version;            /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;           /* CUSTOM_MGBA_CMD_SCOUT_V1 (0x000A) */
+    /*0x008*/ u32 sequence;           /* Monotonic update counter */
+
+    /*0x00C*/ u32 playerMoney;        /* Live decrypted player Money */
+    /*0x010*/ u32 activeCost;         /* Effective cost of selected tier or Direct mon */
+    /*0x014*/ u32 baseCost;           /* Nominal cost before free-flag override */
+    /*0x018*/ u16 playerBp;           /* Live SaveBlock3 BP balance (read-only header info) */
+    /*0x01A*/ u16 freeSlots;          /* Open Party + PC storage slots */
+    /*0x01C*/ u16 directTotal;        /* Total entries in Direct Scout catalog */
+    /*0x01E*/ u16 directCursor;       /* Absolute cursor in [0, directTotal) */
+    /*0x020*/ u16 directScroll;       /* First visible row index */
+    /*0x022*/ u16 resultSpecies;      /* Species granted on RESULT modal */
+
+    /*0x024*/ u8 mode;                /* enum CustomMgbaScoutMode (0=Gacha, 1=Direct) */
+    /*0x025*/ u8 phase;               /* enum CustomMgbaScoutPhase (0..4) */
+    /*0x026*/ u8 unlockedTier;        /* Highest unlocked Scout tier [0..3] */
+    /*0x027*/ u8 selectedTier;        /* Focused Gacha tier [0..3] */
+    /*0x028*/ u8 masterBonusMask;     /* Bit t == 1 if Master clear odds boost tier t */
+    /*0x029*/ u8 freeFlags;           /* 4-bit effective economy free mask (bit 0 = Scout) */
+    /*0x02A*/ u8 sandboxUnlocked;     /* 1 = Sandbox Unlock (bit 11) ON */
+    /*0x02B*/ u8 gachaCursor;         /* Focused cell [0..8] in 3x3 PICK9 grid */
+    /*0x02C*/ u8 confirmCursor;       /* 0 = NO (safe default for EXIT_CONFIRM), 1 = YES */
+    /*0x02D*/ u8 directSortMode;      /* enum CustomMgbaScoutDirectSort (0..3) */
+    /*0x02E*/ u8 directVisibleCount;  /* Populated entries in directRows[] (0..8) */
+    /*0x02F*/ u8 resultRarity;        /* Granted rarity [0..3] */
+    /*0x030*/ u8 resultDest;          /* enum CustomScoutGrantDest (0..2) */
+    /*0x031*/ u8 resultBoxId;         /* PC box index (0..13), or 0xFF */
+    /*0x032*/ u8 resultBoxPos;        /* PC slot index (0..29), or 0xFF */
+    /*0x033*/ u8 statusCode;          /* enum CustomScoutResult */
+    /*0x034*/ u8 activeWeights[4];    /* Active % weights [N, R, SR, UR] for selectedTier */
+
+    /*0x038*/ struct CustomMgbaScoutCard candidates[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT];
+    /*0x0C8*/ struct CustomMgbaScoutCatalogRow directRows[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
+    /*0x148*/ u8 statusUtf8[64];      /* NUL-terminated UTF-8 feedback or error toast */
+    /*0x188*/ u8 reserved[72];        /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaScoutCatalogRow) == 16, CustomMgbaScoutCatalogRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaScoutPacket) == 464, CustomMgbaScoutPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTA HD Poketopia Scout packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_SCOUT_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTA Scout
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaScoutPacket *CustomMgbaExt_GetLastScoutPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
