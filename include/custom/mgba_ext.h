@@ -581,6 +581,13 @@ struct CustomMgbaBattleMonView
  *   [2] Opponent Left (Singles Opponent)
  *   [3] Opponent Right (Doubles Opponent ally; empty in Singles)
  */
+enum CustomMgbaBattleHudPage
+{
+    CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD = 0,  /* Page 0: Global field, both sides walls/hazards, 4-mon quick bar */
+    CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL = 1, /* Page 1: 4-battler inspector, stats, volatiles, moves & matchups */
+    CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT = 2,
+};
+
 struct CustomMgbaBattleHudPacket
 {
     /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC ("HPT5") */
@@ -606,7 +613,7 @@ struct CustomMgbaBattleHudPacket
     /*0x01C*/ u8 waterSportTurns;      /* Remaining Water Sport turns */
     /*0x01D*/ u8 fairyLockTurns;       /* Remaining Fairy Lock turns */
     /*0x01E*/ u8 fieldFlags;           /* Bitmask of CUSTOM_MGBA_BATTLE_FIELD_* */
-    /*0x01F*/ u8 headerReserved;       /* Explicit alignment padding (0) */
+    /*0x01F*/ u8 activePage;           /* enum CustomMgbaBattleHudPage (0=Field, 1=Mon Detail) */
 
     /*0x020*/ struct CustomMgbaBattleSideState sides[2];   /* [0] Player, [1] Opponent */
     /*0x040*/ struct CustomMgbaBattleMonView battlers[4];  /* [0..1] Player, [2..3] Opponent */
@@ -622,19 +629,24 @@ struct CustomMgbaBattleHudPacket
 };
 
 /*
- * Packed 4-bit public type-matchup codes stored in playerMoveEffVsOpp[slot][move].
- * Computed strictly from redacted public opponent types (never leaks hidden
- * abilities, Plates, Memories, Illusion, or unrevealed Tera).
+ * Packed 4-bit public type-matchup codes stored in playerMoveEffVsOpp[slot][move]
+ * and HPT8 CustomMgbaBattleUiMove effVsOpp0 / effVsOpp1 / effVsAlly.
+ * Computed strictly from public types (including 3rd type from Trick-or-Treat /
+ * Forest's Curse), public field/item effects (such as unpopped Air Balloon), and
+ * strictly player-observed abilities (never leaks unrevealed opponent abilities,
+ * Plates, Memories, Illusion, or unrevealed Tera).
  */
 enum CustomMgbaTypeEffCode
 {
-    CUSTOM_MGBA_EFF_NONE = 0,     /* Status move, empty foe, or hidden/masked foe type */
-    CUSTOM_MGBA_EFF_IMMUNE = 1,   /* 0x */
+    CUSTOM_MGBA_EFF_NONE = 0,     /* Status move, empty target, or hidden/masked foe type */
+    CUSTOM_MGBA_EFF_IMMUNE = 1,   /* 0x (type immunity, revealed ability immunity, or unpopped Air Balloon) */
     CUSTOM_MGBA_EFF_QUARTER = 2,  /* 0.25x */
     CUSTOM_MGBA_EFF_HALF = 3,     /* 0.5x */
     CUSTOM_MGBA_EFF_NEUTRAL = 4,  /* 1x */
     CUSTOM_MGBA_EFF_SUPER = 5,    /* 2x */
     CUSTOM_MGBA_EFF_QUAD = 6,     /* 4x */
+    CUSTOM_MGBA_EFF_OCTUPLE = 7,  /* 8x (e.g. 3-type Trick-or-Treat / Forest's Curse / Tar Shot stack) */
+    CUSTOM_MGBA_EFF_EIGHTH = 8,   /* 0.125x (1/8x triple resistance / ability stack) */
 };
 
 /*
@@ -881,7 +893,7 @@ struct CustomMgbaBattleUiMove
     /*0x0C*/ u8 effVsOpp0;         /* enum CustomMgbaTypeEffCode vs Opp Left (0 if hidden/status) */
     /*0x0D*/ u8 effVsOpp1;         /* enum CustomMgbaTypeEffCode vs Opp Right (0 if Singles/hidden) */
     /*0x0E*/ u8 moveFlags;         /* CUSTOM_MGBA_BATTLE_MOVE_FLAG_* */
-    /*0x0F*/ u8 reserved;          /* Explicit padding (0) */
+    /*0x0F*/ u8 effVsAlly;         /* enum CustomMgbaTypeEffCode vs Doubles ally (0 in Singles/status) */
 };
 
 /*
