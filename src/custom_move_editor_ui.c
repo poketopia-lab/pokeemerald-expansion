@@ -119,6 +119,7 @@ struct CustomMoveEditorUiState
     u8 stabOnly;          /* 0 or 1 */
     u8 hasForgetEntry;    /* 1 when candidate index 0 is MOVE_NONE forget action */
     u8 detailOpen;        /* 0 = normal editor, 1 = Champions move detail modal */
+    u8 detailPage;        /* 0 = page 1, 1 = page 2 (reset on move change / reopen) */
     u8 statusCode;        /* enum CustomMoveEditorResult */
     u16 candidateCount;   /* Cached rows including optional index-0 Forget entry */
     u16 allCandidateCount;/* Cached total learnable moves across all sources */
@@ -559,6 +560,7 @@ static bool32 SwitchToNextTargetMon(void)
             sMoveUiState.sourceSlot = cand;
             sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
             sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
             sMoveUiState.slotCursor = 0;
             RebuildCandidateCache(TRUE);
             if (sMoveUiState.candidateCount == 0 && sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
@@ -821,6 +823,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         {
             sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
             sMoveUiState.detailOpen = 1;
+            sMoveUiState.detailPage = 0;
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
             PlaySE(SE_SELECT);
         }
@@ -976,6 +979,16 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
      || (inCandidates && (newKeys & START_BUTTON)))
     {
         sMoveUiState.detailOpen = 0;
+        sMoveUiState.detailPage = 0;
+        PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
+    // Left / Right / L / R toggle page 1 <-> page 2 for long multi-rule move specs (host clamps safely).
+    if (newKeys & (DPAD_LEFT | DPAD_RIGHT | L_BUTTON | R_BUTTON))
+    {
+        sMoveUiState.detailPage = sMoveUiState.detailPage ? 0u : 1u;
         PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
@@ -999,6 +1012,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
                     if (GetMonData(&mon, MON_DATA_MOVE1 + nextSlot) != MOVE_NONE)
                     {
                         sMoveUiState.slotCursor = nextSlot;
+                        sMoveUiState.detailPage = 0;
                         SyncSlotForgetEntry();
                         PlaySE(SE_SELECT);
                         CustomMoveEditorUi_Publish();
@@ -1018,6 +1032,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
                 if (sMoveCandidates[nextIdx].move != MOVE_NONE)
                 {
                     sMoveUiState.candidateCursor = nextIdx;
+                    sMoveUiState.detailPage = 0;
                     NormalizeCandidateScroll();
                     PlaySE(SE_SELECT);
                     CustomMoveEditorUi_Publish();
@@ -1032,6 +1047,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
     if (inCandidates && (newKeys & A_BUTTON))
     {
         sMoveUiState.detailOpen = 0;
+        sMoveUiState.detailPage = 0;
         return HandleExecuteFocusedCandidate();
     }
 
@@ -1097,6 +1113,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
          && sMoveCandidates[sMoveUiState.candidateCursor].move != MOVE_NONE)
         {
             sMoveUiState.detailOpen = 1;
+            sMoveUiState.detailPage = 0;
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
             PlaySE(SE_SELECT);
         }
@@ -1356,6 +1373,7 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->stabOnly = sMoveUiState.stabOnly;
     outPkt->hasForgetEntry = sMoveUiState.hasForgetEntry;
     outPkt->detailOpen = sMoveUiState.detailOpen;
+    outPkt->detailPage = sMoveUiState.detailPage;
     outPkt->sourceKind = sMoveUiState.sourceKind;
     outPkt->sourceSlot = sMoveUiState.sourceSlot;
     outPkt->sourceBoxId = sMoveUiState.sourceBoxId;
@@ -1510,6 +1528,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
         if (sMoveUiState.embeddedInStatus)
         {
             sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
             sMoveUiState.active = FALSE;
             return FALSE;
         }
@@ -1522,6 +1541,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
                 sMoveUiState.editingStatus = TRUE;
                 sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
                 sMoveUiState.detailOpen = 0;
+                sMoveUiState.detailPage = 0;
                 CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
                 CustomStateEditorUi_SyncInitialVkeys(vkeys);
                 PlaySE(SE_SELECT);

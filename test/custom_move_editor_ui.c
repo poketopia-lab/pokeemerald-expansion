@@ -597,17 +597,33 @@ TEST("CustomMoveEditorUi [X] opens Champions move detail modal in Slots and Cand
     EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
     EXPECT_EQ(pkt.slotCursor, 0);
 
-    /* [Y] swap grab then [X] cancels pending swap and opens move detail */
+    /* [Y] swap grab then [X] cancels pending swap and opens move detail on page 0 */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.detailPage, 0);
     EXPECT_EQ(pkt.swapSourceSlot, CUSTOM_MOVE_SWAP_NONE);
 
-    /* UP / DOWN cycle across occupied move slots live while keeping detailOpen == 1 */
+    /* Left/Right/L/R toggle detailPage 0 <-> 1; DOWN switches slot and resets detailPage to 0 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.detailPage, 1);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailPage, 0);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.detailPage, 1);
+
+    /* UP / DOWN cycle across occupied move slots live while keeping detailOpen == 1 and resetting detailPage */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.detailOpen, 1);
+    EXPECT_EQ(pkt.detailPage, 0);
     EXPECT_EQ(pkt.slotCursor, 1);
     EXPECT_EQ(pkt.slots[1].move, MOVE_FLARE_BLITZ);
 
