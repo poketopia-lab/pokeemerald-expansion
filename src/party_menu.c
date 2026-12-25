@@ -89,6 +89,9 @@
 #include "custom/state_editor_ui.h"
 #include "custom/move_editor_ui.h"
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+#include "custom/party_ui.h"
+#endif
 
 enum {
     MENU_SUMMARY,
@@ -510,6 +513,12 @@ static void CursorCb_CustomMoves(u8);
 static bool32 CanOpenCustomHdEditorFromPartyMenu(s8 slot);
 static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openMoves, u16 rawVkeys);
 #endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+static EWRAM_DATA u8 sPartyUiBannerMsgId = 0;
+static EWRAM_DATA u16 sPartyUiBannerItemId = 0;
+static EWRAM_DATA u16 sPartyUiBannerSpeciesId = 0;
+static void SyncCustomPartyUiOverlay(void);
+#endif
 void TryItemHoldFormChange(struct Pokemon *mon, s8 slotId, enum BattleTrainer trainer);
 static void ShowMoveSelectWindow(u8 slot);
 static void Task_HandleWhichMoveInput(u8 taskId);
@@ -564,6 +573,12 @@ static void InitPartyMenu(enum PartyMenuType menuType, enum PartyMenuLayout layo
         sPartyMenuInternal->spriteIdCancelPokeball = 0x7F;
 #if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
         sPartyCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        CustomPartyUi_LatchVkeys(CustomMgbaExt_ReadVirtualKeys());
+        sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_NONE;
+        sPartyUiBannerItemId = ITEM_NONE;
+        sPartyUiBannerSpeciesId = SPECIES_NONE;
 #endif
 
         if (menuType == PARTY_MENU_TYPE_CHOOSE_NUMBER)
@@ -632,6 +647,9 @@ static void CB2_UpdatePartyMenu(void)
     BuildOamBuffer();
     DoScheduledBgTilemapCopiesToVram();
     UpdatePaletteFade();
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    SyncCustomPartyUiOverlay();
+#endif
 }
 
 static void VBlankCB_PartyMenu(void)
@@ -1473,6 +1491,9 @@ static void SwapPartyPokemon(struct Pokemon *mon1, struct Pokemon *mon2)
 
 static void Task_ClosePartyMenu(u8 taskId)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    CustomPartyUi_Hide();
+#endif
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
     gTasks[taskId].func = Task_ClosePartyMenuAndSetCB2;
 }
@@ -1511,6 +1532,15 @@ void Task_HandleChooseMonInput(u8 taskId)
     {
         s8 *slotPtr = GetCurrentPartySlotPtr();
 
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        if (CustomPartyUi_IsSupportedPartyMenu())
+        {
+            u16 rawVkeys = CustomMgbaExt_ReadVirtualKeys();
+            if (CustomPartyUi_TryStepBattleHudSubOverlay(rawVkeys))
+                return;
+        }
+#endif
+
 #if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
         if (CanOpenCustomHdEditorFromPartyMenu(*slotPtr))
         {
@@ -1539,6 +1569,30 @@ void Task_HandleChooseMonInput(u8 taskId)
         else if (CustomMgbaExt_Probe())
         {
             sPartyCustomPrevVkeys = CustomMgbaExt_ReadVirtualKeys();
+        }
+#endif
+
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        if (CustomPartyUi_IsSupportedPartyMenu())
+        {
+            u16 partyShortcut = CustomPartyUi_ConsumeShortcutVkeys(CustomMgbaExt_ReadVirtualKeys());
+            if ((partyShortcut & CUSTOM_MGBA_VKEY_X)
+             && gPartyMenu.action != PARTY_ACTION_SWITCH
+             && *slotPtr >= 0 && *slotPtr < gPartiesCount[B_TRAINER_PLAYER])
+            {
+                PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+                CursorCb_Summary(taskId);
+                return;
+            }
+            if ((partyShortcut & CUSTOM_MGBA_VKEY_Y)
+             && gPartyMenu.menuType == PARTY_MENU_TYPE_FIELD
+             && gPartyMenu.action == PARTY_ACTION_CHOOSE_MON
+             && gPartiesCount[B_TRAINER_PLAYER] >= 2
+             && *slotPtr >= 0 && *slotPtr < gPartiesCount[B_TRAINER_PLAYER])
+            {
+                CursorCb_Switch(taskId);
+                return;
+            }
         }
 #endif
 
@@ -1886,6 +1940,13 @@ static void UpdateCurrentPartySelection(s8 *slotPtr, s8 movementDir)
     s8 newSlotId = *slotPtr;
     enum PartyMenuLayout layout = gPartyMenu.layout;
 
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    if (CustomPartyUi_IsSupportedPartyMenu())
+    {
+        *slotPtr = CustomPartyUi_ComputeLinearNextSlot(*slotPtr, movementDir, gPartiesCount[B_TRAINER_PLAYER]);
+    }
+    else
+#endif
     if (layout == PARTY_LAYOUT_SINGLE
      || layout == PARTY_LAYOUT_MULTI_FULL
      || layout == PARTY_LAYOUT_MULTI_FULL_PARTNER)
@@ -3280,6 +3341,9 @@ static void Task_PartyMenuCustomHdEditor(u8 taskId)
         ScheduleBgCopyTilemapToVram(0);
         DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
         sPartyCustomPrevVkeys = vkeys;
+#if CUSTOM_PARTY_HD_UI
+        CustomPartyUi_LatchVkeys(vkeys);
+#endif
         gTasks[taskId].func = Task_HandleChooseMonInput;
     }
 }
@@ -3288,6 +3352,9 @@ static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openM
 {
     bool32 ok = FALSE;
 
+#if CUSTOM_PARTY_HD_UI
+    CustomPartyUi_NotifyYieldedToSubOverlay();
+#endif
     // Initialize requested HD editor directly on the selected party slot.
     if (!openMoves)
     {
@@ -3898,13 +3965,28 @@ static void CursorCb_TakeItem(u8 taskId)
         GetMonNickname(mon, gStringVar1);
         StringExpandPlaceholders(gStringVar4, gText_PkmnNotHolding);
         DisplayPartyMenuMessage(gStringVar4, TRUE);
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_NO_HELD_ITEM;
+        sPartyUiBannerItemId = ITEM_NONE;
+        sPartyUiBannerSpeciesId = (u16)GetMonData(mon, MON_DATA_SPECIES);
+#endif
         break;
     case TAKE_NO_BAG_SPACE:
         BufferBagFullCantTakeItemMessage();
         DisplayPartyMenuMessage(gStringVar4, TRUE);
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_BAG_FULL;
+        sPartyUiBannerItemId = (u16)item;
+        sPartyUiBannerSpeciesId = (u16)GetMonData(mon, MON_DATA_SPECIES);
+#endif
         break;
     case TAKE_OK:
         DisplayTookHeldItemMessage(mon, item, TRUE);
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_TOOK_ITEM;
+        sPartyUiBannerItemId = (u16)item;
+        sPartyUiBannerSpeciesId = (u16)GetMonData(mon, MON_DATA_SPECIES);
+#endif
         break;
     }
     ScheduleBgCopyTilemapToVram(2);
@@ -4126,6 +4208,23 @@ static void CursorCb_SendMon(u8 taskId)
     }
     else
     {
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        {
+            struct Pokemon *failMon = &gParties[B_TRAINER_PLAYER][gPartyMenu.slotId];
+            sPartyUiBannerSpeciesId = (u16)GetMonData(failMon, MON_DATA_SPECIES);
+            sPartyUiBannerItemId = ITEM_NONE;
+            if (GetMonData(failMon, MON_DATA_IS_EGG))
+                sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_EGG_CANT_BATTLE;
+            else if (GetMonData(failMon, MON_DATA_HP) == 0)
+                sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_NO_ENERGY;
+            else if (gPartyMenu.action == PARTY_ACTION_CANT_SWITCH || gPartyMenu.action == PARTY_ACTION_ABILITY_PREVENTS)
+                sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_CANT_SWITCH_OUT;
+            else if (gPartyMenu.slotId == 0 || (IsDoubleBattle() && gPartyMenu.slotId == 1))
+                sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_ALREADY_IN_BATTLE;
+            else
+                sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_ALREADY_SELECTED;
+        }
+#endif
         // gStringVar4 below is the error message buffered by TrySwitchInPokemon
         PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
         DisplayPartyMenuMessage(gStringVar4, TRUE);
@@ -8912,6 +9011,157 @@ static void Task_FirstBattleEnterParty_WaitFadeNormal(u8 taskId)
         gTasks[taskId].func = Task_HandleChooseMonInput;
     }
 }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+static u8 MapPartyMenuActionToCustomCode(u8 menuAction, u16 *outFieldMoveId)
+{
+    if (outFieldMoveId != NULL)
+        *outFieldMoveId = MOVE_NONE;
+
+    if (menuAction >= MENU_FIELD_MOVES)
+    {
+        if (outFieldMoveId != NULL)
+            *outFieldMoveId = (u16)FieldMove_GetMoveId(menuAction - MENU_FIELD_MOVES);
+        return CUSTOM_MGBA_PARTY_ACT_FIELD_MOVE;
+    }
+
+    switch (menuAction)
+    {
+    case MENU_SUMMARY:
+        return CUSTOM_MGBA_PARTY_ACT_SUMMARY;
+    case MENU_SWITCH:
+        return CUSTOM_MGBA_PARTY_ACT_SWITCH_ORDER;
+    case MENU_SHIFT:
+        return CUSTOM_MGBA_PARTY_ACT_SHIFT_IN;
+    case MENU_SEND_OUT:
+        return CUSTOM_MGBA_PARTY_ACT_SEND_OUT;
+    case MENU_ITEM:
+        return CUSTOM_MGBA_PARTY_ACT_ITEM;
+    case MENU_GIVE:
+        return CUSTOM_MGBA_PARTY_ACT_GIVE_ITEM;
+    case MENU_TAKE_ITEM:
+        return CUSTOM_MGBA_PARTY_ACT_TAKE_ITEM;
+    case MENU_MOVE_ITEM:
+        return CUSTOM_MGBA_PARTY_ACT_MOVE_ITEM;
+    case MENU_MAIL:
+        return CUSTOM_MGBA_PARTY_ACT_MAIL;
+    case MENU_READ:
+        return CUSTOM_MGBA_PARTY_ACT_READ_MAIL;
+    case MENU_TAKE_MAIL:
+        return CUSTOM_MGBA_PARTY_ACT_TAKE_MAIL;
+#if CUSTOM_STATE_EDITOR
+    case MENU_CUSTOM_STATUS:
+        return CUSTOM_MGBA_PARTY_ACT_CUSTOM_STATUS;
+#endif
+#if CUSTOM_MOVE_EDITOR
+    case MENU_CUSTOM_MOVES:
+        return CUSTOM_MGBA_PARTY_ACT_CUSTOM_MOVES;
+#endif
+    case MENU_CANCEL1:
+    case MENU_CANCEL2:
+        return CUSTOM_MGBA_PARTY_ACT_CANCEL;
+    default:
+        return CUSTOM_MGBA_PARTY_ACT_NONE;
+    }
+}
+
+static void SyncCustomPartyUiOverlay(void)
+{
+    struct CustomPartyUiMenuSnapshot snap;
+    s8 *slotPtr;
+    u32 i;
+
+    if (gMain.callback2 != CB2_UpdatePartyMenu || sPartyMenuInternal == NULL)
+    {
+        CustomPartyUi_Hide();
+        return;
+    }
+
+#if CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR
+    if (FuncIsActiveTask(Task_PartyMenuCustomHdEditor))
+    {
+        CustomPartyUi_NotifyYieldedToSubOverlay();
+        return;
+    }
+#endif
+
+    if (FuncIsActiveTask(Task_ClosePartyMenu) || FuncIsActiveTask(Task_ClosePartyMenuAndSetCB2))
+    {
+        CustomPartyUi_Hide();
+        return;
+    }
+
+    if (!CustomPartyUi_IsSupportedPartyMenu())
+    {
+        CustomPartyUi_Hide();
+        return;
+    }
+
+    memset(&snap, 0, sizeof(snap));
+    slotPtr = GetCurrentPartySlotPtr();
+    snap.cursorSlot = *slotPtr;
+    snap.reorderSrcSlot = (gPartyMenu.action == PARTY_ACTION_SWITCH) ? gPartyMenu.slotId : -1;
+
+#if CUSTOM_STATE_EDITOR
+    snap.canEditStatus = CanOpenCustomHdEditorFromPartyMenu(snap.cursorSlot) ? TRUE : FALSE;
+#endif
+#if CUSTOM_MOVE_EDITOR
+    snap.canEditMoves = CanOpenCustomHdEditorFromPartyMenu(snap.cursorSlot) ? TRUE : FALSE;
+#endif
+
+    if (FuncIsActiveTask(Task_HandleSelectionMenuInput))
+    {
+        u8 count = sPartyMenuInternal->numActions;
+        if (count > 8)
+            count = 8;
+        snap.subState = (count > 0 && (sPartyMenuInternal->actions[0] == MENU_GIVE
+                                    || sPartyMenuInternal->actions[0] == MENU_READ))
+            ? CUSTOM_MGBA_PARTY_SUB_ITEM_MENU
+            : CUSTOM_MGBA_PARTY_SUB_ACTION_MENU;
+        snap.actionCount = count;
+        snap.actionCursor = Menu_GetCursorPos();
+        for (i = 0; i < count; i++)
+            snap.actionIds[i] = MapPartyMenuActionToCustomCode(sPartyMenuInternal->actions[i], &snap.actionMoveIds[i]);
+    }
+    else if (FuncIsActiveTask(Task_HandleSwitchItemsYesNoInput)
+          || FuncIsActiveTask(Task_HandleTossHeldItemYesNoInput)
+          || FuncIsActiveTask(Task_HandleSendMailToPCYesNoInput))
+    {
+        snap.subState = CUSTOM_MGBA_PARTY_SUB_YESNO;
+        snap.yesNoCursorNo = (Menu_GetCursorPos() != 0) ? TRUE : FALSE;
+        snap.messageId = (sPartyUiBannerMsgId != CUSTOM_MGBA_PARTY_MSG_NONE)
+            ? sPartyUiBannerMsgId
+            : CUSTOM_MGBA_PARTY_MSG_ALREADY_HOLDING;
+        snap.bannerItemId = (sPartyUiBannerItemId != ITEM_NONE) ? sPartyUiBannerItemId : sPartyMenuItemId;
+        snap.bannerSpeciesId = sPartyUiBannerSpeciesId;
+    }
+    else if (FuncIsActiveTask(Task_ReturnToChooseMonAfterText)
+          || FuncIsActiveTask(Task_UpdateHeldItemSprite)
+          || IsPartyMenuTextPrinterActive())
+    {
+        snap.subState = CUSTOM_MGBA_PARTY_SUB_BANNER;
+        snap.messageId = (sPartyUiBannerMsgId != CUSTOM_MGBA_PARTY_MSG_NONE)
+            ? sPartyUiBannerMsgId
+            : CUSTOM_MGBA_PARTY_MSG_GENERIC_BUSY;
+        snap.bannerItemId = sPartyUiBannerItemId;
+        snap.bannerSpeciesId = sPartyUiBannerSpeciesId;
+    }
+    else if (gPartyMenu.action == PARTY_ACTION_SWITCH)
+    {
+        snap.subState = CUSTOM_MGBA_PARTY_SUB_REORDER;
+        snap.messageId = CUSTOM_MGBA_PARTY_MSG_MOVE_TO_WHERE;
+    }
+    else
+    {
+        snap.subState = CUSTOM_MGBA_PARTY_SUB_BROWSE;
+        sPartyUiBannerMsgId = CUSTOM_MGBA_PARTY_MSG_NONE;
+        sPartyUiBannerItemId = ITEM_NONE;
+        sPartyUiBannerSpeciesId = SPECIES_NONE;
+    }
+
+    CustomPartyUi_SyncPartyMenu(&snap);
+}
+#endif
 
 #if TESTING
 s8 Test_UpdatePartySelectionSingleLayout(s8 slotId, s8 movementDir, bool8 chooseNumber, u8 lastSelectedSlot)
