@@ -23,6 +23,9 @@
 #include "constants/species.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
@@ -219,6 +222,9 @@ static void RebuildItemCandidates(enum Item currentOverride)
     u16 selectedIdx = 0;
 
     // Index 0 always clears the override and reverts to the Box Pokemon's held item.
+#if CUSTOM_COLOSSEUM
+    CustomColosseum_SyncUnlockedItemPacks();
+#endif
     sEditorState.itemCandidates[count++] = ITEM_NONE;
 
     for (item = ITEM_NONE + 1; item < ITEMS_COUNT && count < CUSTOM_TEAM_EDITOR_MAX_ITEMS; item++)
