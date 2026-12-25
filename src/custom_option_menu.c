@@ -17,6 +17,7 @@
 #include "constants/songs.h"
 #include "gba/m4a_internal.h"
 #include "custom/battle_ui.h"
+#include "custom/economy.h"
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
@@ -387,6 +388,34 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = CUSTOM_SURRENDER_MODE_COUNT,
     },
     {
+        .id = CUSTOM_OPT_SCOUT_FREE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("SCOUT FREE"),
+        .description = COMPOUND_STRING("Make Gacha and Direct Scout cost 0 Yen."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_MOVE_EDIT_FREE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("MOVE EDIT FREE"),
+        .description = COMPOUND_STRING("Make Move Editor (HPT4) edits cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_STATE_EDIT_FREE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("STAT EDIT FREE"),
+        .description = COMPOUND_STRING("Make Status Editor (HPT3) edits cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_ITEM_PACK_FREE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("ITEM PACK FREE"),
+        .description = COMPOUND_STRING("Make Colosseum BP item packs cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_CLOSE,
         .category = CUSTOM_OPTION_CAT_ALL,
         .label = COMPOUND_STRING("SAVE & EXIT"),
@@ -579,6 +608,10 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->colosseumSandbox = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK) ? TRUE : FALSE;
     draft->battleBagEnabled = CustomBattleUi_IsBattleBagEnabled() ? TRUE : FALSE;
     draft->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
+    draft->scoutFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT) ? TRUE : FALSE;
+    draft->moveEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT) ? TRUE : FALSE;
+    draft->stateEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT) ? TRUE : FALSE;
+    draft->itemPackFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK) ? TRUE : FALSE;
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -637,6 +670,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     CustomBattleUi_SetBattleBagEnabled(draft->battleBagEnabled != FALSE);
     CustomBattleUi_SetSurrenderMode((enum CustomSurrenderMode)draft->surrenderMode);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT, draft->scoutFree != FALSE);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT, draft->moveEditFree != FALSE);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, draft->stateEditFree != FALSE);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, draft->itemPackFree != FALSE);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -680,6 +717,14 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return (draft->surrenderMode < CUSTOM_SURRENDER_MODE_COUNT)
             ? draft->surrenderMode
             : (u8)CUSTOM_SURRENDER_MODE_DIALOG;
+    case CUSTOM_OPT_SCOUT_FREE:
+        return draft->scoutFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_MOVE_EDIT_FREE:
+        return draft->moveEditFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_STATE_EDIT_FREE:
+        return draft->stateEditFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_ITEM_PACK_FREE:
+        return draft->itemPackFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -742,6 +787,18 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         draft->surrenderMode = (choice < CUSTOM_SURRENDER_MODE_COUNT)
             ? choice
             : (u8)CUSTOM_SURRENDER_MODE_DIALOG;
+        break;
+    case CUSTOM_OPT_SCOUT_FREE:
+        draft->scoutFree = (choice == 0);
+        break;
+    case CUSTOM_OPT_MOVE_EDIT_FREE:
+        draft->moveEditFree = (choice == 0);
+        break;
+    case CUSTOM_OPT_STATE_EDIT_FREE:
+        draft->stateEditFree = (choice == 0);
+        break;
+    case CUSTOM_OPT_ITEM_PACK_FREE:
+        draft->itemPackFree = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -913,6 +970,10 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_LEVEL_FIXED:
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
     case CUSTOM_OPT_BATTLE_BAG:
+    case CUSTOM_OPT_SCOUT_FREE:
+    case CUSTOM_OPT_MOVE_EDIT_FREE:
+    case CUSTOM_OPT_STATE_EDIT_FREE:
+    case CUSTOM_OPT_ITEM_PACK_FREE:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:

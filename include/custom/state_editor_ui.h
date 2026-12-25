@@ -187,6 +187,45 @@ bool32 CustomStateEditorUi_IsEditingMoves(void);
 bool32 CustomStateEditorUi_IsItemPickerActive(void);
 
 /*
+ * Computes the effective BP cost required to commit the current HPT3 draft
+ * relative to the session-start snapshot (after STATE_EDIT_FREE / SANDBOX_UNLOCK).
+ * Fields modified and later reverted to their snapshot values contribute 0 BP.
+ *
+ * Returns:
+ *   Effective BP cost (>= 0), or 0 when inactive, clean, or free.
+ */
+u16 CustomStateEditorUi_ComputePendingBpCost(void);
+
+/*
+ * Reports whether any billable/tracked field in the HPT3 working draft differs
+ * from the session-start snapshot.
+ *
+ * Returns:
+ *   TRUE when unsaved draft changes exist; FALSE otherwise.
+ */
+bool32 CustomStateEditorUi_IsDraftDirty(void);
+
+/*
+ * Validates BP balance, deducts the effective diff BP cost, persists the HPT3
+ * working draft to the backing Party or PC Box slot, and refreshes the snapshot.
+ * On insufficient BP, preserves the draft intact without modifying BP or backing storage.
+ *
+ * Params:
+ *   outPaidBp - Optional output receiving actual BP deducted (0 when free or clean).
+ * Returns:
+ *   CUSTOM_STATE_EDIT_OK on commit (or no-op when clean);
+ *   CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP when player BP < effective cost;
+ *   CUSTOM_STATE_EDIT_ERR_INVALID_MON when editor is inactive.
+ */
+enum CustomStateEditorResult CustomStateEditorUi_TryCommit(u16 *outPaidBp);
+
+/*
+ * Discards all unsaved HPT3 draft changes by restoring the session-start snapshot
+ * with 0 BP deducted and leaving backing Party/PC storage unmodified.
+ */
+void CustomStateEditorUi_DiscardDraft(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Status Editor HD):
  * Safely bypasses on stock mGBA / real GBA (sets gSpecialVar_Result = FALSE).
  * On Poketopia-extended mGBA, seeds sample competitive Pokemon into gParties[B_TRAINER_PLAYER]

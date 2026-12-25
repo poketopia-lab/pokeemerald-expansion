@@ -290,7 +290,15 @@ struct CustomMgbaStatusEditorPacket
     /*0x098*/ u16 itemScrollOffset;    /* First visible index in visibleItems[] */
     /*0x09A*/ u16 visibleItems[CUSTOM_MGBA_EDITOR_ITEM_VISIBLE]; /* 10 visible item IDs (0=remove) */
     /*0x0AE*/ u16 itemReserved2;       /* Explicit 4-byte alignment padding (0) */
-    /*0x0B0*/ u8 reserved[288];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x0B0*/ u16 pendingBpCost;       /* Effective diff BP cost to commit draft (0 when free or clean) */
+    /*0x0B2*/ u16 playerBp;            /* Current SaveBlock3 BP balance (0..9999) */
+    /*0x0B4*/ u16 rawBpCost;           /* Unadjusted diff BP cost before free-flag override */
+    /*0x0B6*/ u8 draftDirty;           /* 1 when working draft differs from session snapshot */
+    /*0x0B7*/ u8 billingDialog;        /* 0 = none, 1 = commit/discard confirmation modal open */
+    /*0x0B8*/ u8 billingCursor;        /* 0 = Commit, 1 = Discard, 2 = Continue editing */
+    /*0x0B9*/ u8 editFreeFlag;         /* 1 when STATE_EDIT_FREE or SANDBOX_UNLOCK is active */
+    /*0x0BA*/ u8 billingReserved[2];   /* Explicit 4-byte alignment padding (0) */
+    /*0x0BC*/ u8 reserved[276];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
@@ -419,7 +427,15 @@ struct CustomMgbaMoveEditorPacket
     /*0x117*/ u8 hasForgetEntry;       /* 1 = candidate index 0 is virtual "forget move" row */
     /*0x118*/ u8 detailOpen;           /* 0 = normal editor, 1 = Champions move detail modal */
     /*0x119*/ u8 detailPage;           /* 0 = page 1, 1 = page 2 (host clamps to totalPages) */
-    /*0x11A*/ u8 reserved[182];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x11A*/ u16 pendingBpCost;       /* Effective diff BP cost to commit draft (0 when free or clean) */
+    /*0x11C*/ u16 playerBp;            /* Current SaveBlock3 BP balance (0..9999) */
+    /*0x11E*/ u16 rawBpCost;           /* Unadjusted diff BP cost before free-flag override */
+    /*0x120*/ u8 draftDirty;           /* 1 when working draft differs from session snapshot */
+    /*0x121*/ u8 billingDialog;        /* 0 = none, 1 = commit/discard confirmation modal open */
+    /*0x122*/ u8 billingCursor;        /* 0 = Commit, 1 = Discard, 2 = Continue editing */
+    /*0x123*/ u8 editFreeFlag;         /* 1 when MOVE_EDIT_FREE or SANDBOX_UNLOCK is active */
+    /*0x124*/ u8 billingReserved[2];   /* Explicit alignment padding (0) */
+    /*0x126*/ u8 reserved[170];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);
@@ -753,7 +769,8 @@ struct CustomMgbaColosseumPacket
     /*0x033*/ u8 oppPreviewCount;      /* Populated entries in oppPreview[0..5] */
     /*0x034*/ u8 newlyUnlockedMask;    /* Bitmask of CUSTOM_MGBA_COLOSSEUM_NEW_* */
     /*0x035*/ u8 retireConfirm;        /* 1 = Intermission awaiting second B to forfeit */
-    /*0x036*/ u8 headerReserved[2];    /* Explicit 4-byte alignment padding (0) */
+    /*0x036*/ u8 economyFlags;         /* bit 0 = ITEM_PACK_FREE, bit 1 = SANDBOX_UNLOCK */
+    /*0x037*/ u8 headerReserved;       /* Explicit 4-byte alignment padding (0) */
 
     /*0x038*/ struct CustomMgbaColosseumCupView cups[CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
     /*0x074*/ struct CustomMgbaColosseumMonSlot previewTeam[6];

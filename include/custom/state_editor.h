@@ -72,6 +72,7 @@ enum CustomStateEditorResult
     CUSTOM_STATE_EDIT_ERR_LOCKED_BY_MODE,
     CUSTOM_STATE_EDIT_ERR_LOCKED_BY_SPECIES,
     CUSTOM_STATE_EDIT_ERR_INVALID_VALUE,
+    CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP,
 };
 
 /* -------------------------------------------------------------------------

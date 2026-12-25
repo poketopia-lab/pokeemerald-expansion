@@ -1,6 +1,7 @@
 #include "global.h"
 #include "config/general.h"
 #include "custom/battle_ui.h"
+#include "custom/economy.h"
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
 #include "custom/save_data.h"
@@ -34,7 +35,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 11); /* 10 Poketopia QoL/rule options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 15); /* 14 Poketopia QoL/rule/economy options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -142,6 +143,10 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(draft.colosseumSandbox, FALSE);
     EXPECT_EQ(draft.battleBagEnabled, FALSE);
     EXPECT_EQ(draft.surrenderMode, CUSTOM_SURRENDER_MODE_DIALOG);
+    EXPECT_EQ(draft.scoutFree, FALSE);
+    EXPECT_EQ(draft.moveEditFree, FALSE);
+    EXPECT_EQ(draft.stateEditFree, FALSE);
+    EXPECT_EQ(draft.itemPackFree, FALSE);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
@@ -152,6 +157,10 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE), CUSTOM_SURRENDER_MODE_DIALOG);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_STATE_EDIT_FREE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_ITEM_PACK_FREE), 1);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -170,6 +179,10 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX, 0);/* ON (sandbox unlock) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG, 0);       /* ON (Normal Mode) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE, 0);       /* ON (bit 16) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE, 0);   /* ON (bit 17) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_STATE_EDIT_FREE, 0);  /* ON (bit 18) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_ITEM_PACK_FREE, 0);   /* ON (bit 19) */
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -191,6 +204,10 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_FREE), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_STATE_EDIT_FREE), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_ITEM_PACK_FREE), TRUE);
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
     EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
@@ -213,6 +230,10 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(reloaded.colosseumSandbox, TRUE);
     EXPECT_EQ(reloaded.battleBagEnabled, TRUE);
     EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+    EXPECT_EQ(reloaded.scoutFree, TRUE);
+    EXPECT_EQ(reloaded.moveEditFree, TRUE);
+    EXPECT_EQ(reloaded.stateEditFree, TRUE);
+    EXPECT_EQ(reloaded.itemPackFree, TRUE);
 
     ResetOptionTestState();
 }

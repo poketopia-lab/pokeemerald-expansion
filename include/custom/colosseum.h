@@ -358,7 +358,20 @@ const struct CustomColosseumSaveData *CustomColosseum_GetSaveData(void);
 const struct CustomColosseumCupRecord *CustomColosseum_GetCupRecord(enum CustomColosseumId colosseumId);
 
 /*
+ * Returns the effective BP cost for a BP Exchange entry after applying
+ * ITEM_PACK_FREE (bit 19) for item packs and SANDBOX_UNLOCK (bit 11).
+ *
+ * Params:
+ *   shopId - Zero-based shop index in [0, CUSTOM_COLOSSEUM_SHOP_COUNT).
+ * Returns:
+ *   Effective BP cost (0 when free-override applies or shopId is invalid).
+ */
+u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId);
+
+/*
  * Purchases a BP Exchange entry (item pack, rental unlock, or cup pass).
+ * Item packs route cost/free/balance checks through CustomEconomy so
+ * ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11) apply consistently.
  *
  * Returns:
  *   CUSTOM_COLOSSEUM_OK on purchase (deducts BP, sets unlock bit, grants pack items);

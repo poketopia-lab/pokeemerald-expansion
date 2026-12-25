@@ -45,6 +45,10 @@ enum CustomOptionId
     CUSTOM_OPT_COLOSSEUM_SANDBOX,
     CUSTOM_OPT_BATTLE_BAG,
     CUSTOM_OPT_SURRENDER_MODE,
+    CUSTOM_OPT_SCOUT_FREE,
+    CUSTOM_OPT_MOVE_EDIT_FREE,
+    CUSTOM_OPT_STATE_EDIT_FREE,
+    CUSTOM_OPT_ITEM_PACK_FREE,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -72,6 +76,10 @@ struct CustomOptionDraft
     bool8 colosseumSandbox;     /* TRUE = Colosseum all cups/ranks/rentals unlocked (bit 11 set) */
     bool8 battleBagEnabled;     /* FALSE = Battle Mode (Bag OFF default, bit 12 clear), TRUE = Normal Mode */
     u8 surrenderMode;           /* enum CustomSurrenderMode (0=DIALOG, 1=HOLD, 2=HOLD+DIALOG, bits 13..14) */
+    bool8 scoutFree;            /* TRUE = Gacha & Direct Scout cost 0 Yen (bit 16) */
+    bool8 moveEditFree;         /* TRUE = HPT4 Move Editor changes cost 0 BP (bit 17) */
+    bool8 stateEditFree;        /* TRUE = HPT3 Status Editor changes cost 0 BP (bit 18) */
+    bool8 itemPackFree;         /* TRUE = Colosseum BP Item Packs cost 0 BP (bit 19) */
 };
 
 /*
