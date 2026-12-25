@@ -82,4 +82,21 @@
 #define CUSTOM_BATTLE_HD_UI TRUE
 #endif
 
+/*
+ * Enable the dual-currency economy layer (vanilla Money for Scout, existing
+ * SaveBlock3 BP for item packs / move edits / status edits) with per-category
+ * free-mode toggles and centralized ROM price tables.
+ */
+#ifndef CUSTOM_ECONOMY
+#define CUSTOM_ECONOMY TRUE
+#endif
+
+/*
+ * Enable the Poketopia Scout core (9-candidate no-duplicate rarity gacha &
+ * direct catalog scout gated by Colosseum cup clears).
+ */
+#ifndef CUSTOM_SCOUT
+#define CUSTOM_SCOUT TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
