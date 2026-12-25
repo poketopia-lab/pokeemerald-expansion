@@ -176,7 +176,11 @@ PoketopiaLobby_EventScript_ScoutReception::
 @ Lounge NPC & Signs
 @ ============================================================================
 PoketopiaLobby_EventScript_LoungeTrainer::
-	msgbox PoketopiaLobby_Text_LoungeTrainer, MSGBOX_NPC
+	lock
+	faceplayer
+	call Common_EventScript_GiveOmniRing
+	msgbox PoketopiaLobby_Text_LoungeTrainer, MSGBOX_DEFAULT
+	release
 	end
 
 PoketopiaLobby_EventScript_RulesBoard::

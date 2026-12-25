@@ -4,6 +4,7 @@
 #include "battle_controllers.h"
 #include "battle_interface.h"
 #include "battle_gimmick.h"
+#include "battle_terastal.h"
 #include "battle_setup.h"
 #include "battle_util.h"
 #include "event_data.h"
@@ -1702,7 +1703,7 @@ static void Detail_RefreshTeraTypeIndicator(void)
 
     Detail_DestroyTeraTypeIndicator();
 
-    if (!FlagGet(B_FLAG_TERA_ORB_CHARGED))
+    if (!IsTeraOrbCharged())
         return;
 
     enum Type teraType = GetBattlerTeraType(GetSelectedBattler());
@@ -1911,7 +1912,7 @@ static void Detail_DisplayGimmickIndicator(struct PrintText text)
 {
     Detail_DestroyGimmickIndicator();
 
-    if (FlagGet(B_FLAG_TERA_ORB_CHARGED) && IsOnPlayerSide(GetSelectedBattler()))
+    if (IsTeraOrbCharged() && IsOnPlayerSide(GetSelectedBattler()))
     {
         text.font = FONT_SMALL_NARROWER;
         text.left = 2;

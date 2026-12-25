@@ -40,4 +40,31 @@
 #define CUSTOM_BATTLE_TEAM_PREVIEW TRUE
 #endif
 
+/*
+ * Keep the Tera Orb permanently charged across battles so Terastallization is
+ * usable once per battle without visiting a Pokemon Center.
+ */
+#ifndef B_TERA_ORB_ALWAYS_CHARGED
+#error "Upstream B_TERA_ORB_ALWAYS_CHARGED macro was renamed or removed"
+#endif
+#undef B_TERA_ORB_ALWAYS_CHARGED
+#define B_TERA_ORB_ALWAYS_CHARGED TRUE
+
+/*
+ * Bypass the per-map B_FLAG_DYNAMAX_BATTLE requirement so Dynamax is usable
+ * once per battle whenever unlocked by Omni Ring or facility rules.
+ */
+#ifndef CUSTOM_DYNAMAX_ALWAYS_ENABLED
+#define CUSTOM_DYNAMAX_ALWAYS_ENABLED TRUE
+#endif
+
+/*
+ * Enable ITEM_OMNI_RING (Champions-inspired all-in-one gimmick bracelet)
+ * unlocking Mega Evolution, Ultra Burst, Z-Move, Dynamax, and Terastallization
+ * from a single Key Item.
+ */
+#ifndef CUSTOM_OMNI_RING
+#define CUSTOM_OMNI_RING TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H
