@@ -11,6 +11,7 @@
 #include "constants/pokemon.h"
 #include "constants/songs.h"
 #include "constants/species.h"
+#include "custom/battle_hud.h"
 #include "custom/battle_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/save_data.h"
@@ -89,12 +90,14 @@ static void BeginBattleUiFixture(bool32 isDoubles, bool32 isWild)
         gBattlerPartyIndexes[i] = (enum PartySlot)(i / 2u);
 
     CustomSave_InitDefaults();
+    CustomBattleHud_Reset();
     CustomBattleUi_Reset();
 }
 
 static void EndBattleUiFixture(void)
 {
     CustomBattleUi_Reset();
+    CustomBattleHud_Reset();
     CustomSave_InitDefaults();
     gBattleStruct = sSavedUiGlobals.battleStruct;
     gBattleTypeFlags = sSavedUiGlobals.battleTypeFlags;
@@ -713,6 +716,88 @@ TEST("CustomBattleUi: Party ball states report alive, status, fainted, empty, an
     EXPECT_EQ(pkt.oppBallState[3], CUSTOM_MGBA_BALL_EMPTY);
     EXPECT_EQ(pkt.oppBallState[4], CUSTOM_MGBA_BALL_EMPTY);
     EXPECT_EQ(pkt.oppBallState[5], CUSTOM_MGBA_BALL_EMPTY);
+    EndBattleUiFixture();
+}
+
+TEST("CustomBattleUi: Public effectiveness honors revealed abilities, unpopped Air Balloon, 3-type 8x/1/8x, and ally eff")
+{
+    static const enum Move sAtkMoves[4] = { MOVE_FLAMETHROWER, MOVE_EARTHQUAKE, MOVE_THOUSAND_ARROWS, MOVE_ENERGY_BALL };
+    static const enum Move sIdleMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaBattleUiPacket pkt;
+    struct CustomMgbaBattleHudPacket hudPkt;
+
+    // 1. Unrevealed opponent Flash Fire & Levitate must NOT leak; Air Balloon IS public until popped.
+    BeginBattleUiFixture(TRUE, FALSE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_CHARIZARD, 153, 153, ABILITY_BLAZE, ITEM_NONE, TYPE_FIRE, sAtkMoves);
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_HEATRAN, 198, 198, ABILITY_FLASH_FIRE, ITEM_NONE, TYPE_GRASS, sIdleMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_HEATRAN, 198, 198, ABILITY_FLASH_FIRE, ITEM_AIR_BALLOON, TYPE_GRASS, sIdleMoves);
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_ROTOM, 125, 125, ABILITY_LEVITATE, ITEM_NONE, TYPE_ELECTRIC, sIdleMoves);
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+
+    // Opponent Heatran before Flash Fire reveal: Fire=1x (no leak), Ground=0x (unpopped Air Balloon), Thousand Arrows=4x.
+    EXPECT_EQ(pkt.moves[0].effVsOpp0, CUSTOM_MGBA_EFF_NEUTRAL);
+    EXPECT_EQ(pkt.moves[1].effVsOpp0, CUSTOM_MGBA_EFF_IMMUNE);
+    EXPECT_EQ(pkt.moves[2].effVsOpp0, CUSTOM_MGBA_EFF_QUAD);
+    // Opponent Rotom before Levitate reveal: Ground=2x (no leak).
+    EXPECT_EQ(pkt.moves[1].effVsOpp1, CUSTOM_MGBA_EFF_SUPER);
+    // Player's own ally Heatran: ability is always known -> Fire=0x (Flash Fire), Ground=4x (no Air Balloon).
+    EXPECT_EQ(pkt.moves[0].effVsAlly, CUSTOM_MGBA_EFF_IMMUNE);
+    EXPECT_EQ(pkt.moves[1].effVsAlly, CUSTOM_MGBA_EFF_QUAD);
+
+    // 2. Once opponent Flash Fire and Levitate are publicly observed, matchups switch to IMMUNE.
+    CustomBattleHud_RecordPublicAbility(B_BATTLER_1, ABILITY_FLASH_FIRE);
+    CustomBattleHud_RecordPublicAbility(B_BATTLER_3, ABILITY_LEVITATE);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[0].effVsOpp0, CUSTOM_MGBA_EFF_IMMUNE);
+    EXPECT_EQ(pkt.moves[1].effVsOpp1, CUSTOM_MGBA_EFF_IMMUNE);
+
+    // 3. Gravity grounds Air Balloon + Levitate; popping Air Balloon restores 4x Ground without Gravity.
+    gFieldStatuses |= STATUS_FIELD_GRAVITY;
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[1].effVsOpp0, CUSTOM_MGBA_EFF_QUAD);
+    EXPECT_EQ(pkt.moves[1].effVsOpp1, CUSTOM_MGBA_EFF_SUPER);
+
+    gFieldStatuses &= ~STATUS_FIELD_GRAVITY;
+    gBattleMons[B_BATTLER_1].item = ITEM_NONE; /* Air Balloon popped */
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[1].effVsOpp0, CUSTOM_MGBA_EFF_QUAD);
+
+    // 4. Mold Breaker on attacker bypasses revealed Flash Fire and Levitate.
+    gBattleMons[B_BATTLER_0].ability = ABILITY_MOLD_BREAKER;
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[0].effVsOpp0, CUSTOM_MGBA_EFF_NEUTRAL);
+    EXPECT_EQ(pkt.moves[1].effVsOpp1, CUSTOM_MGBA_EFF_SUPER);
+    gBattleMons[B_BATTLER_0].ability = ABILITY_BLAZE;
+
+    // 5. 3rd type (Forest's Curse / Trick-or-Treat) reaches 8x (OCTUPLE) and 1/8x (EIGHTH), mirrored in HPT5.
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_SCIZOR, 177, 177, ABILITY_TECHNICIAN, ITEM_NONE, TYPE_STEEL, sIdleMoves);
+    gBattleMons[B_BATTLER_1].types[2] = TYPE_GRASS; /* Bug / Steel + Grass (Forest's Curse) -> Fire 8x */
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_HEATRAN, 198, 198, ABILITY_FLAME_BODY, ITEM_NONE, TYPE_FIRE, sIdleMoves);
+    gBattleMons[B_BATTLER_3].types[2] = TYPE_GRASS; /* Fire / Steel + Grass -> Grass 1/8x */
+    CustomBattleHud_Reset();
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[0].effVsOpp0, CUSTOM_MGBA_EFF_OCTUPLE);
+    EXPECT_EQ(pkt.moves[3].effVsOpp1, CUSTOM_MGBA_EFF_EIGHTH);
+
+    // Trick-or-Treat (Ghost 3rd type) + Tar Shot on Grass/Psychic also stacks to 8x; Telepathy ally is IMMUNE.
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_GARDEVOIR, 143, 143, ABILITY_TELEPATHY, ITEM_NONE, TYPE_FAIRY, sIdleMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_EXEGGUTOR, 202, 202, ABILITY_CHLOROPHYLL, ITEM_NONE, TYPE_GRASS, sIdleMoves);
+    gBattleMons[B_BATTLER_1].types[2] = TYPE_GHOST; /* Trick-or-Treat */
+    gBattleMons[B_BATTLER_1].volatiles.tarShot = TRUE; /* +2x Fire on Bug/Grass -> let's test Parasect Bug/Grass + Tar Shot */
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_PARASECT, 167, 167, ABILITY_EFFECT_SPORE, ITEM_NONE, TYPE_BUG, sIdleMoves);
+    gBattleMons[B_BATTLER_1].types[2] = TYPE_GHOST; /* Trick-or-Treat */
+    gBattleMons[B_BATTLER_1].volatiles.tarShot = TRUE; /* Fire vs Bug/Grass + Tar Shot = 8x */
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_TARGET_SINGLE);
+    EXPECT_EQ(pkt.moves[0].effVsOpp0, CUSTOM_MGBA_EFF_OCTUPLE);
+    EXPECT_EQ(pkt.moves[1].effVsAlly, CUSTOM_MGBA_EFF_IMMUNE);
+
+    // Verify HPT5 4-bit packed matchup agrees on 8x (7) and 1/8x (8).
+    CustomBattleHud_BuildPacket(&hudPkt);
+    EXPECT_EQ((hudPkt.playerMoveEffVsOpp[0][0] & 0x0Fu), CUSTOM_MGBA_EFF_OCTUPLE);
+    EXPECT_EQ(((hudPkt.playerMoveEffVsOpp[0][3] >> 4) & 0x0Fu), CUSTOM_MGBA_EFF_EIGHTH);
+
     EndBattleUiFixture();
 }
 

@@ -351,17 +351,20 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_MIRAIDON, 176, 176, ABILITY_HADRON_ENGINE, ITEM_NONE, TYPE_ELECTRIC, sMoves);
     SeedBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_FLUTTER_MANE, 131, 131, ABILITY_PROTOSYNTHESIS, ITEM_NONE, TYPE_FAIRY, sMoves);
 
-    // Open focused on acting battler 0 (Player Left).
+    // Open defaults to Page 0 (Field State) focused on acting battler 0 (Player Left).
     CustomBattleHud_Open(B_BATTLER_0, CUSTOM_MGBA_VKEY_ZL);
     EXPECT(CustomBattleHud_IsOpen());
     last = CustomMgbaExt_GetLastBattleHudPacket();
     EXPECT_EQ(last->focusSlot, 0u);
+    EXPECT_EQ(last->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD);
 
     // Holding ZL on the next frame must NOT close the HUD (edge-triggered).
     EXPECT(CustomBattleHud_StepInput(0, CUSTOM_MGBA_VKEY_ZL));
     EXPECT(CustomBattleHud_IsOpen());
 
-    // Release ZL and navigate: Right -> 2, Down -> 3, Left -> 1, L -> 0.
+    // Release ZL: [R] switches to Page 1 (Mon Detail), D-Pad moves focus, [L] returns to Page 0.
+    EXPECT(CustomBattleHud_StepInput(R_BUTTON, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
     EXPECT(CustomBattleHud_StepInput(DPAD_RIGHT, 0));
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 2u);
     EXPECT(CustomBattleHud_StepInput(DPAD_DOWN, 0));
@@ -369,19 +372,27 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     EXPECT(CustomBattleHud_StepInput(DPAD_LEFT, 0));
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 1u);
     EXPECT(CustomBattleHud_StepInput(L_BUTTON, 0));
-    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 0u);
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD);
 
-    // Dismiss via rising-edge ZL.
+    // Switch back to Detail page before dismissing via rising-edge ZL (remembers page within battle).
+    EXPECT(CustomBattleHud_StepInput(R_BUTTON, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
     EXPECT(!CustomBattleHud_StepInput(0, CUSTOM_MGBA_VKEY_ZL));
     EXPECT(!CustomBattleHud_IsOpen());
     EXPECT_EQ(CustomMgbaExt_GetLastPacket()->screenId, CUSTOM_MGBA_CMD_HIDE);
 
-    // Re-open on Player Right and dismiss via B button.
+    // Re-open on Player Right retains last viewed page; dismiss via B button; Reset clears page to 0.
     CustomBattleHud_Open(B_BATTLER_2, 0);
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 1u);
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
     EXPECT(!CustomBattleHud_StepInput(B_BUTTON, 0));
     EXPECT(!CustomBattleHud_IsOpen());
     EXPECT_EQ(CustomMgbaExt_GetLastPacket()->screenId, CUSTOM_MGBA_CMD_HIDE);
+
+    CustomBattleHud_Reset();
+    CustomBattleHud_Open(B_BATTLER_0, 0);
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD);
+    EXPECT(!CustomBattleHud_StepInput(B_BUTTON, 0));
 
     EndBattleHudFixture();
 }

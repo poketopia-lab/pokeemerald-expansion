@@ -525,58 +525,38 @@ static void PopulateSidePartySummary(enum BattleSide side, bool32 isWild, u8 *ou
     *outTotal = (u8)total;
 }
 
-static enum CustomMgbaTypeEffCode ComputePublicTypeEff(enum Move move, enum Type moveType, const struct CustomMgbaBattleUiSlot *defSlot)
+/*
+ * Computes public move effectiveness for HPT8 Move/Target UI by delegating to
+ * the shared fair-play engine in custom_battle_hud.c (or a safe 3-type chart
+ * fallback when CUSTOM_BATTLE_HUD is disabled).
+ */
+static enum CustomMgbaTypeEffCode ComputeBattleUiPublicEff(
+    enum BattlerId atkBattler,
+    u8 defSlotIdx,
+    bool32 isDoubles,
+    enum Move move,
+    enum Type moveType,
+    const struct CustomMgbaBattleUiSlot *defSlot)
 {
-    enum Type defTypes[2];
-    uq4_12_t totalMod = UQ_4_12(1.0);
-    u32 i;
+    enum BattlerId defBattler = B_BATTLER_0;
+    bool32 defHidden;
 
-    // Status moves, absent targets, and hidden-type opponents report NONE (never leak hidden Plates/Memories/Illusion).
-    if (move == MOVE_NONE || GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
-        return CUSTOM_MGBA_EFF_NONE;
     if (defSlot == NULL || (defSlot->flags & CUSTOM_MGBA_BATTLE_MON_FLAG_PRESENT) == 0 || defSlot->species == SPECIES_NONE)
         return CUSTOM_MGBA_EFF_NONE;
-    if (defSlot->typeDisplayPolicy != TYPE_DISPLAY_PUBLIC)
+    defHidden = (defSlot->typeDisplayPolicy != TYPE_DISPLAY_PUBLIC);
+    if (!TryResolveSlotBattler(defSlotIdx, isDoubles, &defBattler))
         return CUSTOM_MGBA_EFF_NONE;
 
-    if (moveType == TYPE_STELLAR)
-        return (defSlot->activeGimmick == GIMMICK_TERA) ? CUSTOM_MGBA_EFF_SUPER : CUSTOM_MGBA_EFF_NEUTRAL;
-
-    defTypes[0] = (enum Type)defSlot->type1;
-    defTypes[1] = (enum Type)defSlot->type2;
-
-    for (i = 0; i < 2u; i++)
-    {
-        enum Type t = defTypes[i];
-        uq4_12_t mod;
-
-        if (t == TYPE_NONE || t == TYPE_MYSTERY || t >= NUMBER_OF_MON_TYPES)
-            continue;
-        if (i == 1u && defTypes[0] == t)
-            continue;
-
-        mod = GetTypeModifier(moveType, t);
-        if (move == MOVE_FREEZE_DRY && t == TYPE_WATER)
-            mod = UQ_4_12(2.0);
-        else if (move == MOVE_THOUSAND_ARROWS && t == TYPE_FLYING)
-            mod = UQ_4_12(1.0);
-        if (move == MOVE_FLYING_PRESS)
-            mod = uq4_12_multiply(mod, GetTypeModifier(TYPE_FLYING, t));
-
-        totalMod = uq4_12_multiply(totalMod, mod);
-    }
-
-    if (totalMod == UQ_4_12(0.0))
-        return CUSTOM_MGBA_EFF_IMMUNE;
-    if (totalMod <= UQ_4_12(0.25))
-        return CUSTOM_MGBA_EFF_QUARTER;
-    if (totalMod < UQ_4_12(1.0))
-        return CUSTOM_MGBA_EFF_HALF;
-    if (totalMod == UQ_4_12(1.0))
-        return CUSTOM_MGBA_EFF_NEUTRAL;
-    if (totalMod >= UQ_4_12(4.0))
-        return CUSTOM_MGBA_EFF_QUAD;
-    return CUSTOM_MGBA_EFF_SUPER;
+#if CUSTOM_BATTLE_HUD
+    return CustomBattleHud_ComputePublicMoveEff(atkBattler, defBattler, move, moveType, defHidden);
+#else
+    (void)atkBattler;
+    (void)defBattler;
+    (void)move;
+    (void)moveType;
+    (void)defHidden;
+    return CUSTOM_MGBA_EFF_NONE;
+#endif
 }
 
 static enum CustomMgbaBattleUiTargetClass ClassifyMoveTarget(enum MoveTarget target)
@@ -1473,11 +1453,14 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             outPkt->moves[i].pp = mon->pp[i];
             outPkt->moves[i].maxPp = maxPp;
             outPkt->moves[i].targetClass = (u8)ClassifyMoveTarget(mTarget);
-            outPkt->moves[i].effVsOpp0 = (u8)ComputePublicTypeEff(baseMove, mvType, &outPkt->battlers[2]);
+            outPkt->moves[i].effVsOpp0 = (u8)ComputeBattleUiPublicEff(battler, 2u, isDoubles, baseMove, mvType, &outPkt->battlers[2]);
             outPkt->moves[i].effVsOpp1 = isDoubles
-                ? (u8)ComputePublicTypeEff(baseMove, mvType, &outPkt->battlers[3])
+                ? (u8)ComputeBattleUiPublicEff(battler, 3u, TRUE, baseMove, mvType, &outPkt->battlers[3])
                 : (u8)CUSTOM_MGBA_EFF_NONE;
             outPkt->moves[i].moveFlags = mvFlags;
+            outPkt->moves[i].effVsAlly = (isDoubles && actingSlot < 2u)
+                ? (u8)ComputeBattleUiPublicEff(battler, (u8)(actingSlot ^ 1u), TRUE, baseMove, mvType, &outPkt->battlers[actingSlot ^ 1u])
+                : (u8)CUSTOM_MGBA_EFF_NONE;
         }
 
         if (outPkt->moveCursor < MAX_MON_MOVES)
