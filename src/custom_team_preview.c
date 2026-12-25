@@ -610,8 +610,8 @@ bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 req
             return FALSE;
     }
 
-    // Require at least 2 alive player mons (otherwise nothing to choose/reorder) and 1 opponent mon.
-    if (CollectAlivePlayerParty(NULL, NULL) < 2)
+    // Require at least 1 alive player mon and 1 opponent mon (Doubles with 1 alive mon runs as 1v2).
+    if (CollectAlivePlayerParty(NULL, NULL) < 1)
         return FALSE;
     if (CollectOpponentParty(NULL) < 1)
         return FALSE;
@@ -636,7 +636,7 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
 
     playerCount = CollectAlivePlayerParty(playerMons, origSlotMap);
     opponentCount = CollectOpponentParty(opponentMons);
-    if (playerCount < 2 || opponentCount < 1)
+    if (playerCount < 1 || opponentCount < 1)
         return FALSE;
 
     // Singles default to 3 picks, Doubles default to 4 picks (clamped to available alive party).

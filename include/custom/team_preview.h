@@ -122,8 +122,9 @@ bool32 CustomTeamPreview_ToggleBattleAutoEnabled(void);
  *   requireHostProbe - TRUE in live gameplay so vanilla mGBA/hardware bypass safely;
  *                      FALSE allowed in unit tests that exercise rule/filter behavior.
  * Returns:
- *   TRUE when battle type, runtime toggle, party size (>= 2 alive non-egg mons),
- *   and opponent party (>= 1 valid non-egg mon) all qualify; FALSE otherwise.
+ *   TRUE when battle type, runtime toggle, party size (>= 1 alive non-egg mon;
+ *   Doubles with 1 alive mon runs as 1v2), and opponent party (>= 1 valid non-egg mon)
+ *   all qualify; FALSE otherwise.
  */
 bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 requireHostProbe);
 
