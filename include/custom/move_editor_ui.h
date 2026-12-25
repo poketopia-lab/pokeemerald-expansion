@@ -13,9 +13,9 @@ struct ScriptContext;
  * - All learnability queries, duplicate/last-move guards, left-compaction,
  *   slot swaps, and PP Max toggles are delegated strictly to
  *   include/custom/move_editor.h so validation rules are never duplicated.
- * - Edits persist immediately to gParties[B_TRAINER_PLAYER][slot] (Party mode)
- *   or gPokemonStoragePtr->boxes[box][slot] (Box mode), so exiting with B keeps
- *   every change without an extra confirmation step.
+ * - Move edits (HPT4) and Status edits (HPT3) share one working draft session
+ *   (include/custom/editor_session.h) so players can adjust stats, nature, and
+ *   moves across both screens and commit all changes together once with B.
  * - Pure state machine entry points (InitForParty / InitForBox / StepInput /
  *   BuildPacket) are public for automated unit tests and HPT3 ZR embedding.
  */
@@ -55,6 +55,29 @@ bool32 CustomMoveEditorUi_InitForParty(u8 partySlot);
  *   On TRUE, editor starts on SLOTS pane (slotCursor 0), ALL filter, bound to (boxId, boxSlot).
  */
 bool32 CustomMoveEditorUi_InitForBox(u8 boxId, u8 boxSlot);
+
+/*
+ * Initializes the HPT4 Move Editor attached to an already-active shared
+ * CustomEditorSession (e.g. when flipping from HPT3 via [ZR]), preserving all
+ * unsaved status and move edits without resetting the session snapshot.
+ *
+ * Params:
+ *   sourceKind  - enum CustomMgbaStatusSourceKind (PARTY or BOX).
+ *   sourceBoxId - Box index [0..TOTAL_BOXES_COUNT-1] for BOX, or 0xFF for PARTY.
+ *   sourceSlot  - Party [0..PARTY_SIZE-1] or Box [0..IN_BOX_COUNT-1] index.
+ * Returns:
+ *   TRUE when the shared session is active on the requested target; FALSE otherwise.
+ */
+bool32 CustomMoveEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
+
+/*
+ * Reports whether the most recent HPT4 exit closed the entire unified editor
+ * session (via B exit / Commit / Discard) rather than flipping via [ZL] back to HPT3.
+ *
+ * Returns:
+ *   TRUE when the parent HPT3 should also close immediately; FALSE on [ZL] flip.
+ */
+bool32 CustomMoveEditorUi_DidCloseSession(void);
 
 /*
  * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)

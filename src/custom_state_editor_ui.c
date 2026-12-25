@@ -15,6 +15,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/economy.h"
+#include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
@@ -95,8 +96,8 @@ static const u8 sMsgDynamaxOff[] = { 0xE3, 0x83, 0x80, 0xE3, 0x82, 0xA4, 0xE3, 0
 static const u8 sMsgSwitchedMon[] = { 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE5, 0xAF, 0xBE, 0xE8, 0xB1, 0xA1, 0xE3, 0x82, 0x92, 0xE5, 0x88, 0x87, 0xE3, 0x82, 0x8A, 0xE6, 0x9B, 0xBF, 0xE3, 0x81, 0x88, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* 他に編集できる個体がいません (43 B) */
 static const u8 sMsgNoOtherMon[] = { 0xE4, 0xBB, 0x96, 0xE3, 0x81, 0xAB, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE5, 0x80, 0x8B, 0xE4, 0xBD, 0x93, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
-/* 技の変更を反映しました (34 B) */
-static const u8 sMsgMovesUpdated[] = { 0xE6, 0x8A, 0x80, 0xE3, 0x81, 0xAE, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* わざ変更を引き継ぎ中 (Bで確定) (44 B) */
+static const u8 sMsgMovesUpdated[] = { 0xE3, 0x82, 0x8F, 0xE3, 0x81, 0x96, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x82, 0x92, 0xE5, 0xBC, 0x95, 0xE3, 0x81, 0x8D, 0xE7, 0xB6, 0x99, 0xE3, 0x81, 0x8E, 0xE4, 0xB8, 0xAD, 0x20, 0x28, 0x42, 0xE3, 0x81, 0xA7, 0xE7, 0xA2, 0xBA, 0xE5, 0xAE, 0x9A, 0x29, 0x00 };
 /* もちものを装備しました (34 B) */
 static const u8 sMsgItemEquipped[] = { 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xA1, 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xAE, 0xE3, 0x82, 0x92, 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* もちものを外しました (31 B) */
@@ -136,7 +137,6 @@ enum CustomStateBillingAction
     CUSTOM_STATE_BILLING_ACTION_NONE = 0,
     CUSTOM_STATE_BILLING_ACTION_EXIT = 1,
     CUSTOM_STATE_BILLING_ACTION_SWITCH_MON = 2,
-    CUSTOM_STATE_BILLING_ACTION_FLIP_MOVES = 3,
 };
 
 struct CustomStateEditorUiState
@@ -145,8 +145,8 @@ struct CustomStateEditorUiState
     bool8 launchedFromScript;
     bool8 editingMoves;
     bool8 embeddedInMoves;
+    bool8 sessionClosed;
     bool8 itemPickerActive;
-    bool8 draftInitialized;
     u8 itemCategory; /* enum CustomMgbaItemCategory */
     u8 sourceKind;   /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;  /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
@@ -167,8 +167,6 @@ struct CustomStateEditorUiState
 
 static EWRAM_DATA struct CustomStateEditorUiState sUiState = {0};
 static EWRAM_DATA u16 sStatusItemCandidates[CUSTOM_STATUS_ITEM_MAX_CANDIDATES];
-static EWRAM_DATA struct Pokemon sDraftSnapshot = {0};
-static EWRAM_DATA struct Pokemon sDraftMon = {0};
 
 static u8 GetTabRowCount(u8 tab)
 {
@@ -257,239 +255,26 @@ static bool32 IsEditableBoxSlot(u8 boxId, u8 boxSlot)
     return TRUE;
 }
 
-static bool32 ReadBackingMon(struct Pokemon *outMon)
-{
-    if (outMon == NULL || !sUiState.active)
-        return FALSE;
-
-    if (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-    {
-        if (!IsEditablePartySlot(sUiState.sourceSlot))
-            return FALSE;
-        *outMon = gParties[B_TRAINER_PLAYER][sUiState.sourceSlot];
-        CalculateMonStats(outMon);
-        return TRUE;
-    }
-
-    if (!IsEditableBoxSlot(sUiState.sourceBoxId, sUiState.sourceSlot))
-        return FALSE;
-
-    BoxMonToMon(&gPokemonStoragePtr->boxes[sUiState.sourceBoxId][sUiState.sourceSlot], outMon);
-    return TRUE;
-}
-
-static void WriteBackingMon(const struct Pokemon *mon)
-{
-    if (mon == NULL || !sUiState.active)
-        return;
-
-    if (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-    {
-        if (sUiState.sourceSlot < PARTY_SIZE)
-            gParties[B_TRAINER_PLAYER][sUiState.sourceSlot] = *mon;
-        return;
-    }
-
-    if (gPokemonStoragePtr != NULL
-     && sUiState.sourceBoxId < TOTAL_BOXES_COUNT
-     && sUiState.sourceSlot < IN_BOX_COUNT)
-    {
-        gPokemonStoragePtr->boxes[sUiState.sourceBoxId][sUiState.sourceSlot] = mon->box;
-    }
-}
-
-static bool32 TakeDraftSnapshot(void)
-{
-    if (!ReadBackingMon(&sDraftSnapshot))
-    {
-        sUiState.draftInitialized = FALSE;
-        return FALSE;
-    }
-
-    sDraftMon = sDraftSnapshot;
-    sUiState.draftInitialized = TRUE;
-    return TRUE;
-}
-
-/*
- * Synchronizes a 0-BP held-item change across the working draft, snapshot, and
- * backing storage simultaneously so Vanilla Bag mode never loses or duplicates items.
- */
-static void SyncHeldItemAcrossDraftAndBacking(u16 heldItem)
-{
-    struct Pokemon backing;
-
-    SetMonData(&sDraftMon, MON_DATA_HELD_ITEM, &heldItem);
-    SetMonData(&sDraftSnapshot, MON_DATA_HELD_ITEM, &heldItem);
-    if (ReadBackingMon(&backing))
-    {
-        SetMonData(&backing, MON_DATA_HELD_ITEM, &heldItem);
-        WriteBackingMon(&backing);
-    }
-}
-
-static void FormatShortfallToast(u16 shortfall)
-{
-    static const char sPrefix[] = "BP不足: あと ";
-    static const char sSuffix[] = " BP必要";
-    char numBuf[8];
-    u32 numLen = 0;
-    u32 pos = 0;
-    u32 i;
-    u16 n = shortfall;
-
-    if (n == 0)
-        numBuf[numLen++] = '0';
-    else
-    {
-        char rev[8];
-        u32 revLen = 0;
-        while (n > 0 && revLen < sizeof(rev))
-        {
-            rev[revLen++] = (char)('0' + (n % 10u));
-            n /= 10u;
-        }
-        while (revLen > 0)
-            numBuf[numLen++] = rev[--revLen];
-    }
-
-    sUiState.statusCode = (u8)CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP;
-    for (i = 0; sPrefix[i] != '\0' && pos + 1u < sizeof(sUiState.statusUtf8); i++)
-        sUiState.statusUtf8[pos++] = (u8)sPrefix[i];
-    for (i = 0; i < numLen && pos + 1u < sizeof(sUiState.statusUtf8); i++)
-        sUiState.statusUtf8[pos++] = (u8)numBuf[i];
-    for (i = 0; sSuffix[i] != '\0' && pos + 1u < sizeof(sUiState.statusUtf8); i++)
-        sUiState.statusUtf8[pos++] = (u8)sSuffix[i];
-    sUiState.statusUtf8[pos] = 0;
-}
-
-/*
- * Compares sDraftMon against sDraftSnapshot field-by-field to compute both the
- * raw BP cost and whether any tracked field differs (reverting returns 0 BP).
- */
-static void ComputeStateDraftDiff(u16 *outRawBp, bool32 *outDirty)
-{
-    const struct CustomEconomyPrices *prices = CustomEconomy_GetPrices();
-    u32 rawCost = 0;
-    bool32 dirty = FALSE;
-    bool32 evChanged = FALSE;
-    u32 i;
-
-    if (outRawBp != NULL)
-        *outRawBp = 0;
-    if (outDirty != NULL)
-        *outDirty = FALSE;
-
-    if (!sUiState.active || !sUiState.draftInitialized)
-        return;
-
-    // 1. EV / ability point spread (flat single fee when any of the 6 stats differ).
-    for (i = 0; i < NUM_STATS; i++)
-    {
-        if (GetMonData(&sDraftMon, MON_DATA_HP_EV + i) != GetMonData(&sDraftSnapshot, MON_DATA_HP_EV + i))
-        {
-            evChanged = TRUE;
-            dirty = TRUE;
-        }
-    }
-    if (evChanged)
-        rawCost += prices->stateEvSpreadBp;
-
-    // 2. IVs (per-stat fee for each stat whose IV differs from snapshot).
-    for (i = 0; i < NUM_STATS; i++)
-    {
-        if (GetMonData(&sDraftMon, MON_DATA_HP_IV + i) != GetMonData(&sDraftSnapshot, MON_DATA_HP_IV + i))
-        {
-            rawCost += prices->stateIvPerStatBp;
-            dirty = TRUE;
-        }
-    }
-
-    // 3. Level.
-    if (GetMonData(&sDraftMon, MON_DATA_LEVEL) != GetMonData(&sDraftSnapshot, MON_DATA_LEVEL))
-    {
-        rawCost += prices->stateLevelBp;
-        dirty = TRUE;
-    }
-
-    // 4. Nature, Ability slot, Tera Type.
-    if (GetMonData(&sDraftMon, MON_DATA_HIDDEN_NATURE) != GetMonData(&sDraftSnapshot, MON_DATA_HIDDEN_NATURE))
-    {
-        rawCost += prices->stateNatureBp;
-        dirty = TRUE;
-    }
-    if (GetMonData(&sDraftMon, MON_DATA_ABILITY_NUM) != GetMonData(&sDraftSnapshot, MON_DATA_ABILITY_NUM))
-    {
-        rawCost += prices->stateAbilityBp;
-        dirty = TRUE;
-    }
-    if (GetMonData(&sDraftMon, MON_DATA_TERA_TYPE) != GetMonData(&sDraftSnapshot, MON_DATA_TERA_TYPE))
-    {
-        rawCost += prices->stateTeraTypeBp;
-        dirty = TRUE;
-    }
-
-    // 5. Dynamax Level and Gigantamax Factor.
-    if (GetMonData(&sDraftMon, MON_DATA_DYNAMAX_LEVEL) != GetMonData(&sDraftSnapshot, MON_DATA_DYNAMAX_LEVEL))
-    {
-        rawCost += prices->stateDynamaxBp;
-        dirty = TRUE;
-    }
-    if ((GetMonData(&sDraftMon, MON_DATA_GIGANTAMAX_FACTOR) != 0)
-     != (GetMonData(&sDraftSnapshot, MON_DATA_GIGANTAMAX_FACTOR) != 0))
-    {
-        rawCost += prices->stateGmaxBp;
-        dirty = TRUE;
-    }
-
-    // 6. Cosmetics: Ball, Friendship, Gender (1 BP each).
-    if (GetMonData(&sDraftMon, MON_DATA_POKEBALL) != GetMonData(&sDraftSnapshot, MON_DATA_POKEBALL))
-    {
-        rawCost += prices->stateCosmeticBp;
-        dirty = TRUE;
-    }
-    if (GetMonData(&sDraftMon, MON_DATA_FRIENDSHIP) != GetMonData(&sDraftSnapshot, MON_DATA_FRIENDSHIP))
-    {
-        rawCost += prices->stateCosmeticBp;
-        dirty = TRUE;
-    }
-    if (GetMonGender(&sDraftMon) != GetMonGender(&sDraftSnapshot))
-    {
-        rawCost += prices->stateCosmeticBp;
-        dirty = TRUE;
-    }
-
-    if (rawCost > 9999u)
-        rawCost = 9999u;
-
-    if (outRawBp != NULL)
-        *outRawBp = (u16)rawCost;
-    if (outDirty != NULL)
-        *outDirty = dirty;
-}
-
 static bool32 LoadActiveMon(struct Pokemon *outMon)
 {
     // Guard NULL output buffer or inactive editor state.
     if (outMon == NULL || !sUiState.active)
         return FALSE;
 
-    if (!sUiState.draftInitialized && !TakeDraftSnapshot())
+    if (!CustomEditorSession_IsActive()
+     && !CustomEditorSession_ResetTarget(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
         return FALSE;
 
-    *outMon = sDraftMon;
-    CalculateMonStats(outMon);
-    return TRUE;
+    return CustomEditorSession_LoadDraft(outMon);
 }
 
 static void CommitActiveMon(const struct Pokemon *mon)
 {
-    // Mutate only the EWRAM working draft; backing storage updates only on explicit commit.
+    // Mutate only the shared EWRAM working draft; backing storage updates only on explicit commit.
     if (mon == NULL || !sUiState.active)
         return;
 
-    sDraftMon = *mon;
-    sUiState.draftInitialized = TRUE;
+    CustomEditorSession_SaveDraft(mon);
 }
 
 static void CountSourceOrdinals(u8 *outOrdinal, u8 *outTotal)
@@ -527,6 +312,14 @@ static void CountSourceOrdinals(u8 *outOrdinal, u8 *outTotal)
         *outTotal = total;
 }
 
+static bool32 HasOtherEditableTarget(void)
+{
+    u8 total = 0;
+
+    CountSourceOrdinals(NULL, &total);
+    return total > 1u;
+}
+
 static bool32 SwitchToNextTargetMon(void)
 {
     u8 limit;
@@ -545,7 +338,7 @@ static bool32 SwitchToNextTargetMon(void)
         {
             sUiState.sourceSlot = cand;
             sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
-            TakeDraftSnapshot();
+            CustomEditorSession_ResetTarget(sUiState.sourceKind, sUiState.sourceBoxId, cand);
             SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgSwitchedMon);
             return TRUE;
         }
@@ -793,7 +586,7 @@ static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
             }
             else if (CustomOwnedItems_TryTakeFromMon(&mon, NULL))
             {
-                SyncHeldItemAcrossDraftAndBacking((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
+                CustomEditorSession_SyncHeldItem((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
                 sUiState.itemPickerActive = FALSE;
                 SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemRemoved);
                 PlaySE(SE_SELECT);
@@ -808,7 +601,7 @@ static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
         {
             if (CustomOwnedItems_TryEquipToMon(&mon, chosen))
             {
-                SyncHeldItemAcrossDraftAndBacking((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
+                CustomEditorSession_SyncHeldItem((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
                 sUiState.itemPickerActive = FALSE;
                 SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemEquipped);
                 PlaySE(SE_SELECT);
@@ -1215,7 +1008,7 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
             }
             else if (CustomOwnedItems_TryTakeFromMon(mon, NULL))
             {
-                SyncHeldItemAcrossDraftAndBacking((u16)GetMonData(mon, MON_DATA_HELD_ITEM));
+                CustomEditorSession_SyncHeldItem((u16)GetMonData(mon, MON_DATA_HELD_ITEM));
                 SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemRemoved);
                 PlaySE(SE_SELECT);
             }
@@ -1426,7 +1219,11 @@ bool32 CustomStateEditorUi_InitForParty(u8 partySlot)
     sUiState.cursorRow = 0;
     sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
     sUiState.statusCode = CUSTOM_STATE_EDIT_OK;
-    TakeDraftSnapshot();
+    if (!CustomEditorSession_ResetTarget(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
+    {
+        sUiState.active = FALSE;
+        return FALSE;
+    }
 
     // Party target ready.
     return TRUE;
@@ -1452,10 +1249,53 @@ bool32 CustomStateEditorUi_InitForBox(u8 boxId, u8 boxSlot)
     sUiState.cursorRow = 0;
     sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
     sUiState.statusCode = CUSTOM_STATE_EDIT_OK;
-    TakeDraftSnapshot();
+    if (!CustomEditorSession_ResetTarget(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
+    {
+        sUiState.active = FALSE;
+        return FALSE;
+    }
 
     // Box target ready.
     return TRUE;
+}
+
+bool32 CustomStateEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    u8 normalizedBox = (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY) ? 0xFFu : sourceBoxId;
+
+    // Ensure SaveBlock3 mode flags exist before reading Champions/IV/Lv rules.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+    {
+        if (!IsEditablePartySlot(sourceSlot))
+            return FALSE;
+    }
+    else if (!IsEditableBoxSlot(normalizedBox, sourceSlot))
+    {
+        return FALSE;
+    }
+
+    // Attach to existing shared draft session (preserving all unsaved HPT4 edits).
+    if (!CustomEditorSession_AttachOrReset(sourceKind, normalizedBox, sourceSlot))
+        return FALSE;
+
+    memset(&sUiState, 0, sizeof(sUiState));
+    sUiState.active = TRUE;
+    sUiState.sourceKind = sourceKind;
+    sUiState.sourceBoxId = normalizedBox;
+    sUiState.sourceSlot = sourceSlot;
+    sUiState.activeTab = CUSTOM_MGBA_STATUS_TAB_EV;
+    sUiState.cursorRow = 0;
+    sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
+    sUiState.statusCode = CUSTOM_STATE_EDIT_OK;
+    return TRUE;
+}
+
+bool32 CustomStateEditorUi_DidCloseSession(void)
+{
+    return sUiState.sessionClosed != FALSE;
 }
 
 void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys)
@@ -1499,19 +1339,23 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     memcpy(outPkt->statusUtf8, sUiState.statusUtf8, sizeof(outPkt->statusUtf8));
     outPkt->statusUtf8[sizeof(outPkt->statusUtf8) - 1] = 0;
 
-    // Populate live diff-BP billing metadata (commit-time charging).
+    // Populate live combined diff-BP billing metadata (shared HPT3 + HPT4 session).
     {
-        u16 rawCost = 0;
-        bool32 dirty = FALSE;
+        struct CustomEditorDiffSummary diff;
 
-        ComputeStateDraftDiff(&rawCost, &dirty);
-        outPkt->rawBpCost = rawCost;
-        outPkt->pendingBpCost = CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_STATE_EDIT, rawCost);
+        CustomEditorSession_ComputeDiff(&diff);
+        outPkt->rawBpCost = diff.totalRawBp;
+        outPkt->pendingBpCost = diff.totalEffBp;
         outPkt->playerBp = CustomEconomy_GetBp();
-        outPkt->draftDirty = dirty ? 1u : 0u;
+        outPkt->draftDirty = diff.anyDirty ? 1u : 0u;
         outPkt->billingDialog = sUiState.billingDialog;
         outPkt->billingCursor = sUiState.billingCursor;
-        outPkt->editFreeFlag = CustomEconomy_IsCategoryFree(CUSTOM_ECON_CAT_STATE_EDIT) ? 1u : 0u;
+        outPkt->editFreeFlag = diff.anyDirty
+            ? ((diff.totalRawBp > 0 && diff.totalEffBp == 0) ? 1u : 0u)
+            : (diff.stateFree ? 1u : 0u);
+        outPkt->statePendingBp = (diff.stateEffBp > 255u) ? 255u : (u8)diff.stateEffBp;
+        outPkt->movePendingBp = (diff.moveEffBp > 255u) ? 255u : (u8)diff.moveEffBp;
+        outPkt->dirtyScopeMask = diff.dirtyScopeMask;
     }
 
     // Populate Held Item Picker metadata and visible slice when picker sub-pane is active.
@@ -1643,71 +1487,51 @@ bool32 CustomStateEditorUi_IsItemPickerActive(void)
 
 u16 CustomStateEditorUi_ComputePendingBpCost(void)
 {
-    u16 rawCost = 0;
+    if (!sUiState.active)
+        return 0;
 
-    ComputeStateDraftDiff(&rawCost, NULL);
-    return CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_STATE_EDIT, rawCost);
+    return CustomEditorSession_ComputeTotalPendingBp();
 }
 
 bool32 CustomStateEditorUi_IsDraftDirty(void)
 {
-    bool32 dirty = FALSE;
+    if (!sUiState.active)
+        return FALSE;
 
-    ComputeStateDraftDiff(NULL, &dirty);
-    return dirty;
+    return CustomEditorSession_IsDirty();
 }
 
 enum CustomStateEditorResult CustomStateEditorUi_TryCommit(u16 *outPaidBp)
 {
-    u16 rawCost = 0;
-    u16 effCost;
-    u16 playerBp;
-    u16 paid = 0;
-    bool32 dirty = FALSE;
+    u16 shortfall = 0;
 
     if (outPaidBp != NULL)
         *outPaidBp = 0;
 
-    if (!sUiState.active || !sUiState.draftInitialized)
+    if (!sUiState.active || !CustomEditorSession_IsActive())
         return CUSTOM_STATE_EDIT_ERR_INVALID_MON;
 
-    ComputeStateDraftDiff(&rawCost, &dirty);
-    if (!dirty)
-        return CUSTOM_STATE_EDIT_OK;
-
-    effCost = CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_STATE_EDIT, rawCost);
-    playerBp = CustomEconomy_GetBp();
-    if (effCost > playerBp)
+    if (!CustomEditorSession_TryCommit(outPaidBp, &shortfall))
     {
-        FormatShortfallToast((u16)(effCost - playerBp));
+        sUiState.statusCode = (u8)CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP;
+        CustomEditorSession_FormatShortfallToast(sUiState.statusUtf8, sizeof(sUiState.statusUtf8), shortfall);
         return CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP;
     }
 
-    if (!CustomEconomy_TrySpendBp(CUSTOM_ECON_CAT_STATE_EDIT, rawCost, &paid))
-    {
-        FormatShortfallToast((effCost > playerBp) ? (u16)(effCost - playerBp) : 1u);
-        return CUSTOM_STATE_EDIT_ERR_INSUFFICIENT_BP;
-    }
-
-    CalculateMonStats(&sDraftMon);
-    WriteBackingMon(&sDraftMon);
-    sDraftSnapshot = sDraftMon;
-    if (outPaidBp != NULL)
-        *outPaidBp = paid;
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"変更を確定しました");
     return CUSTOM_STATE_EDIT_OK;
 }
 
 void CustomStateEditorUi_DiscardDraft(void)
 {
-    if (!sUiState.active || !sUiState.draftInitialized)
+    if (!sUiState.active || !CustomEditorSession_IsActive())
         return;
 
-    sDraftMon = sDraftSnapshot;
+    CustomEditorSession_Discard();
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"変更を破棄して元に戻しました");
 }
 
-static bool32 ExecutePendingStateBillingAction(u16 vkeys)
+static bool32 ExecutePendingStateBillingAction(void)
 {
     u8 action = sUiState.billingAction;
 
@@ -1717,6 +1541,8 @@ static bool32 ExecutePendingStateBillingAction(u16 vkeys)
 
     if (action == CUSTOM_STATE_BILLING_ACTION_EXIT)
     {
+        CustomEditorSession_End();
+        sUiState.sessionClosed = TRUE;
         sUiState.active = FALSE;
         if (!sUiState.embeddedInMoves)
             CustomMgbaExt_HideOverlay();
@@ -1733,41 +1559,11 @@ static bool32 ExecutePendingStateBillingAction(u16 vkeys)
         return TRUE;
     }
 
-#if CUSTOM_MOVE_EDITOR
-    if (action == CUSTOM_STATE_BILLING_ACTION_FLIP_MOVES)
-    {
-        if (sUiState.embeddedInMoves)
-        {
-            sUiState.active = FALSE;
-            return FALSE;
-        }
-        {
-            bool32 opened = (sUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-                ? CustomMoveEditorUi_InitForParty(sUiState.sourceSlot)
-                : CustomMoveEditorUi_InitForBox(sUiState.sourceBoxId, sUiState.sourceSlot);
-            if (opened)
-            {
-                sUiState.editingMoves = TRUE;
-                CustomMoveEditorUi_SetEmbeddedInStatus(TRUE);
-                CustomMoveEditorUi_SyncInitialVkeys(vkeys);
-                PlaySE(SE_SELECT);
-                CustomMoveEditorUi_Publish();
-            }
-            else
-            {
-                PlaySE(SE_BOO);
-                CustomStateEditorUi_Publish();
-            }
-        }
-        return TRUE;
-    }
-#endif
-
     CustomStateEditorUi_Publish();
     return TRUE;
 }
 
-static bool32 HandleStateBillingDialogInput(u16 newKeys, u16 vkeys)
+static bool32 HandleStateBillingDialogInput(u16 newKeys)
 {
     // B closes modal cleanly and returns to editing without spending BP or losing draft.
     if (newKeys & B_BUTTON)
@@ -1801,12 +1597,12 @@ static bool32 HandleStateBillingDialogInput(u16 newKeys, u16 vkeys)
     {
         if (sUiState.billingCursor == 0)
         {
-            // Commit draft & deduct effective BP. On insufficient BP, preserve draft and stay in editor.
+            // Commit combined status + move draft & deduct effective BP. On insufficient BP, preserve draft and stay open.
             enum CustomStateEditorResult res = CustomStateEditorUi_TryCommit(NULL);
             if (res == CUSTOM_STATE_EDIT_OK)
             {
                 PlaySE(SE_SELECT);
-                return ExecutePendingStateBillingAction(vkeys);
+                return ExecutePendingStateBillingAction();
             }
             sUiState.billingDialog = 0;
             sUiState.billingCursor = 0;
@@ -1817,10 +1613,10 @@ static bool32 HandleStateBillingDialogInput(u16 newKeys, u16 vkeys)
         }
         if (sUiState.billingCursor == 1)
         {
-            // Discard draft & restore snapshot (0 BP spent).
+            // Discard combined status + move draft & restore snapshot (0 BP spent).
             CustomStateEditorUi_DiscardDraft();
             PlaySE(SE_SELECT);
-            return ExecutePendingStateBillingAction(vkeys);
+            return ExecutePendingStateBillingAction();
         }
 
         // Cursor 2: Continue editing without modifying draft.
@@ -1836,8 +1632,16 @@ static bool32 HandleStateBillingDialogInput(u16 newKeys, u16 vkeys)
     return TRUE;
 }
 
-static bool32 RequestStateBillingOrAction(enum CustomStateBillingAction action, u16 vkeys)
+static bool32 RequestStateBillingOrAction(enum CustomStateBillingAction action)
 {
+    if (action == CUSTOM_STATE_BILLING_ACTION_SWITCH_MON && !HasOtherEditableTarget())
+    {
+        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgNoOtherMon);
+        PlaySE(SE_BOO);
+        CustomStateEditorUi_Publish();
+        return TRUE;
+    }
+
     sUiState.billingAction = (u8)action;
     if (CustomStateEditorUi_IsDraftDirty())
     {
@@ -1849,7 +1653,7 @@ static bool32 RequestStateBillingOrAction(enum CustomStateBillingAction action, 
         return TRUE;
     }
 
-    return ExecutePendingStateBillingAction(vkeys);
+    return ExecutePendingStateBillingAction();
 }
 
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
@@ -1862,7 +1666,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         return FALSE;
 
 #if CUSTOM_MOVE_EDITOR
-    // Route all input to embedded HPT4 Move Editor until the player exits with B or flips back with ZL.
+    // Route all input to embedded HPT4 Move Editor until the player flips back ([ZL]) or finishes session (B).
     if (sUiState.editingMoves)
     {
         if (!CustomMoveEditorUi_StepInput(newKeys, vkeys))
@@ -1871,7 +1675,18 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             u8 retBox = 0;
             u8 retSlot = 0;
 
-            // Synchronize active Pokemon if the player switched targets inside HPT4.
+            // If player committed, discarded, or exited via B in HPT4, finish the unified session cleanly in one step.
+            if (CustomMoveEditorUi_DidCloseSession())
+            {
+                sUiState.editingMoves = FALSE;
+                sUiState.sessionClosed = TRUE;
+                sUiState.active = FALSE;
+                if (!sUiState.embeddedInMoves)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+
+            // Otherwise [ZL] flipped back to HPT3 while preserving the shared live draft session.
             if (CustomMoveEditorUi_GetTarget(&retKind, &retBox, &retSlot)
              && retKind == sUiState.sourceKind)
             {
@@ -1884,8 +1699,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             }
             sUiState.editingMoves = FALSE;
             sUiState.prevVkeys = vkeys;
-            TakeDraftSnapshot();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgMovesUpdated);
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, CustomEditorSession_IsDirty() ? sMsgMovesUpdated : NULL);
             PlaySE(SE_SELECT);
             CustomStateEditorUi_Publish();
         }
@@ -1898,15 +1712,15 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 
     // Billing commit/discard confirmation modal intercepts all input above editor tabs.
     if (sUiState.billingDialog != 0)
-        return HandleStateBillingDialogInput(newKeys, vkeys);
+        return HandleStateBillingDialogInput(newKeys);
 
     // Route all input to the Held Item Picker sub-pane while active.
     if (sUiState.itemPickerActive)
         return HandleStatusItemPickerInput(newKeys, newlyPressedVkeys);
 
-    // B exits immediately when clean, or opens the commit/discard modal when draft has unsaved changes.
+    // B exits immediately when clean, or opens the unified commit/discard modal when draft has unsaved changes.
     if (newKeys & B_BUTTON)
-        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_EXIT, vkeys);
+        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_EXIT);
 
     // Virtual [ZL] opens the Held Item Picker directly from any tab.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
@@ -1919,9 +1733,30 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     }
 
 #if CUSTOM_MOVE_EDITOR
-    // Virtual [ZR] flips cleanly back to parent HPT4 when embedded, or launches embedded HPT4.
+    // Virtual [ZR] flips seamlessly to/from HPT4 without prompting, carrying unsaved edits in the shared session.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_FLIP_MOVES, vkeys);
+    {
+        if (sUiState.embeddedInMoves)
+        {
+            sUiState.sessionClosed = FALSE;
+            sUiState.active = FALSE;
+            return FALSE;
+        }
+        if (CustomMoveEditorUi_InitFromSharedSession(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
+        {
+            sUiState.editingMoves = TRUE;
+            CustomMoveEditorUi_SetEmbeddedInStatus(TRUE);
+            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+            PlaySE(SE_SELECT);
+            CustomMoveEditorUi_Publish();
+        }
+        else
+        {
+            PlaySE(SE_BOO);
+            CustomStateEditorUi_Publish();
+        }
+        return TRUE;
+    }
 #endif
 
     // L/R switch across the 4 editor tabs with wrap-around and reset row cursor to 0.
@@ -1948,7 +1783,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 
     // Virtual [Y] cycles to the next editable Pokemon (prompting to commit/discard if dirty).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
-        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_SWITCH_MON, vkeys);
+        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_SWITCH_MON);
 
     // Vertical D-Pad navigation within the active tab's row list.
     if (newKeys & DPAD_UP)
