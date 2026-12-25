@@ -346,9 +346,59 @@ TEST("CustomTeamPreview CanInterceptCurrentBattle enforces battle type, toggle, 
     EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
     CustomTeamPreview_SetBattleAutoEnabled(TRUE);
 
-    /* Fewer than 2 alive player mons bypasses interception */
+    /* Single alive player mon still qualifies (Doubles runs as 1v2); 0 alive bypasses interception */
     SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP, &zeroHp);
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), TRUE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), TRUE);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP, &zeroHp);
     EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), FALSE);
+}
+
+TEST("CustomTeamPreview allows 1-mon live double session as 1v2 and restores fainted slots")
+{
+    const struct CustomTeamPreviewState *st;
+    u16 zeroHp = 0;
+
+    CustomSave_InitDefaults();
+    InitTrainerBattleParameter();
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_TREECKO, 20);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][1], SPECIES_TORCHIC, 20);
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP, &zeroHp);
+    gPartiesCount[B_TRAINER_PLAYER] = 2;
+
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_POOCHYENA, 18);
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][1], SPECIES_ZIGZAGOON, 18);
+    gPartiesCount[B_TRAINER_OPPONENT_A] = 2;
+
+    EXPECT_EQ(CustomTeamPreview_CanInterceptCurrentBattle(FALSE, FALSE), TRUE);
+    EXPECT_EQ(CustomTeamPreview_PrepareLiveBattleSession(FALSE, TRUE, FALSE), TRUE);
+    st = CustomTeamPreview_GetState();
+    EXPECT_EQ(st->playerCount, 1);
+    EXPECT_EQ(st->opponentCount, 2);
+    EXPECT_EQ(st->pickCount, 1);
+
+    /* [B] cannot cancel mandatory battle at 0/1; pick slot 0 -> [START] confirms 1v2 */
+    EXPECT_EQ(CustomTeamPreview_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(st->selectedCount, 1);
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), FALSE);
+    EXPECT_EQ(st->confirmed, TRUE);
+
+    EXPECT_EQ(CustomTeamPreview_CommitConfirmedPartyForBattle(), TRUE);
+    EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 1);
+    EXPECT_EQ(gPartiesCount[B_TRAINER_OPPONENT_A], 2);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_TREECKO);
+
+    CustomTeamPreview_RestorePartyAfterBattle();
+    EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 2);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_TREECKO);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_SPECIES), SPECIES_TORCHIC);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP), 0);
 }
 
 TEST("CustomTeamPreview mandatory trainer session blocks B cancel, preserves story EXP/HP, and restores unpicked slots")
