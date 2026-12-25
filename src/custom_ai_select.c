@@ -1,0 +1,525 @@
+#include "global.h"
+#include "battle.h"
+#include "battle_main.h"
+#include "pokemon.h"
+#include "constants/abilities.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/species.h"
+#include "custom/ai_team_select.h"
+
+/*
+ * Computes defensive type effectiveness of atkType against a public species
+ * using the ROM's gTypeEffectivenessTable (UQ_4_12 scale: 1.0 == 4096).
+ */
+static u32 ComputeTypeEffAgainstTypes(u8 atkType, u8 defType1, u8 defType2)
+{
+    u32 eff;
+
+    // Treat unknown or hidden defender types as neutral 1.0x.
+    if (atkType == TYPE_NONE || atkType >= NUMBER_OF_MON_TYPES
+     || defType1 == TYPE_NONE || defType1 == TYPE_MYSTERY || defType1 >= NUMBER_OF_MON_TYPES)
+        return UQ_4_12(1.0);
+
+    eff = gTypeEffectivenessTable[atkType][defType1];
+    if (defType2 != TYPE_NONE && defType2 != defType1 && defType2 != TYPE_MYSTERY && defType2 < NUMBER_OF_MON_TYPES)
+        eff = uq4_12_multiply(eff, gTypeEffectivenessTable[atkType][defType2]);
+
+    return eff;
+}
+
+/*
+ * Extracts strictly public species/type information from an opponent Pokemon
+ * without leaking Plate/Memory types when TypeDisplayPolicy hides them.
+ */
+static void ExtractPublicOppInfo(const struct Pokemon *mon, u16 *outSpecies, u8 *outType1, u8 *outType2, u8 *outPolicy, u8 *outLevel)
+{
+    struct Pokemon copy;
+    enum Species species;
+    u8 policy = TYPE_DISPLAY_PUBLIC;
+
+    *outSpecies = SPECIES_NONE;
+    *outType1 = TYPE_NONE;
+    *outType2 = TYPE_NONE;
+    *outPolicy = TYPE_DISPLAY_PUBLIC;
+    *outLevel = 50u;
+
+    if (mon == NULL)
+        return;
+
+    copy = *mon;
+    species = GetMonData(&copy, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+        return;
+
+    *outLevel = (u8)GetMonData(&copy, MON_DATA_LEVEL);
+#if CUSTOM_MGBA_EXT
+    policy = (u8)CustomMgbaExt_GetTypeDisplayPolicy(species);
+#endif
+    *outPolicy = policy;
+
+    if (policy == TYPE_DISPLAY_HIDDEN)
+    {
+        // Conceal Plate/Memory identity completely: collapse to base species and neutral TYPE_NONE.
+        *outSpecies = (u16)GetBaseSpecies(species);
+        *outType1 = TYPE_NONE;
+        *outType2 = TYPE_NONE;
+    }
+    else if (policy == TYPE_DISPLAY_BASE_ONLY)
+    {
+        enum Species baseSpecies = GetBaseSpecies(species);
+        *outSpecies = (u16)baseSpecies;
+        *outType1 = gSpeciesInfo[baseSpecies].types[0];
+        *outType2 = gSpeciesInfo[baseSpecies].types[1];
+    }
+    else
+    {
+        *outSpecies = (u16)species;
+        *outType1 = gSpeciesInfo[species].types[0];
+        *outType2 = gSpeciesInfo[species].types[1];
+    }
+}
+
+/*
+ * Scores one AI candidate on ROM using strictly public opponent preview types
+ * (fallback path when running on stock mGBA or real GBA hardware).
+ */
+static s32 ScoreSelfCandidateFallback(
+    const struct Pokemon *selfMon,
+    u8 selfSlot,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles)
+{
+    struct Pokemon selfCopy;
+    enum Species selfSpecies;
+    enum Move moves[MAX_MON_MOVES];
+    u8 moveTypes[MAX_MON_MOVES];
+    s32 score = 0;
+    u32 p;
+    u32 m;
+
+    if (selfMon == NULL)
+        return -10000;
+
+    selfCopy = *selfMon;
+    selfSpecies = GetMonData(&selfCopy, MON_DATA_SPECIES);
+    if (selfSpecies == SPECIES_NONE || selfSpecies >= NUM_SPECIES || GetMonData(&selfCopy, MON_DATA_IS_EGG))
+        return -10000;
+
+    for (m = 0; m < MAX_MON_MOVES; m++)
+    {
+        moves[m] = GetMonData(&selfCopy, MON_DATA_MOVE1 + m);
+        moveTypes[m] = (moves[m] != MOVE_NONE) ? GetMoveType(moves[m]) : TYPE_NONE;
+    }
+
+    // Score offensive and defensive type matchups against each visible opponent species.
+    for (p = 0; p < oppCount && p < PARTY_SIZE; p++)
+    {
+        u16 oppSpecies;
+        u8 oppType1;
+        u8 oppType2;
+        u8 oppPolicy;
+        u8 oppLevel;
+        u32 bestOffEff = 0;
+        u32 defEff;
+
+        ExtractPublicOppInfo(&oppRoster[p], &oppSpecies, &oppType1, &oppType2, &oppPolicy, &oppLevel);
+        if (oppSpecies == SPECIES_NONE)
+            continue;
+
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            if (moves[m] == MOVE_NONE || GetMoveCategory(moves[m]) == DAMAGE_CATEGORY_STATUS)
+                continue;
+            {
+                u32 eff = ComputeTypeEffAgainstTypes(moveTypes[m], oppType1, oppType2);
+                if (eff > bestOffEff)
+                    bestOffEff = eff;
+            }
+        }
+
+        if (bestOffEff >= UQ_4_12(4.0))
+            score += 20;
+        else if (bestOffEff >= UQ_4_12(2.0))
+            score += 10;
+        else if (bestOffEff == 0)
+            score -= 6;
+        else if (bestOffEff < UQ_4_12(1.0))
+            score -= 3;
+
+        if (oppPolicy != TYPE_DISPLAY_HIDDEN && oppType1 != TYPE_NONE)
+        {
+            defEff = ComputeTypeEffAgainstTypes(oppType1, gSpeciesInfo[selfSpecies].types[0], gSpeciesInfo[selfSpecies].types[1]);
+            if (oppType2 != oppType1 && oppType2 != TYPE_NONE)
+            {
+                u32 defEff2 = ComputeTypeEffAgainstTypes(oppType2, gSpeciesInfo[selfSpecies].types[0], gSpeciesInfo[selfSpecies].types[1]);
+                if (defEff2 > defEff)
+                    defEff = defEff2;
+            }
+
+            if (defEff >= UQ_4_12(4.0))
+                score -= 18;
+            else if (defEff >= UQ_4_12(2.0))
+                score -= 8;
+            else if (defEff == 0)
+                score += 10;
+            else if (defEff <= UQ_4_12(0.25))
+                score += 8;
+            else if (defEff < UQ_4_12(1.0))
+                score += 5;
+        }
+    }
+
+    // Format-specific adjustments: avoid dead Doubles support in Singles, value utility in Doubles.
+    if (!isDoubles)
+    {
+        if (selfSpecies == SPECIES_TATSUGIRI
+         || selfSpecies == SPECIES_TATSUGIRI_DROOPY
+         || selfSpecies == SPECIES_TATSUGIRI_STRETCHY)
+            score -= 80;
+
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            if (moves[m] == MOVE_FOLLOW_ME
+             || moves[m] == MOVE_RAGE_POWDER
+             || moves[m] == MOVE_HELPING_HAND
+             || moves[m] == MOVE_WIDE_GUARD)
+                score -= 18;
+        }
+
+        if (selfSlot == 0)
+            score += 6;
+    }
+    else
+    {
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            if (moves[m] == MOVE_FAKE_OUT
+             || moves[m] == MOVE_TAILWIND
+             || moves[m] == MOVE_TRICK_ROOM
+             || moves[m] == MOVE_FOLLOW_ME
+             || moves[m] == MOVE_RAGE_POWDER
+             || moves[m] == MOVE_WIDE_GUARD)
+                score += 4;
+        }
+    }
+
+    return score;
+}
+
+static u8 SelectIndicesFallbackRom(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 *outIndices)
+{
+    s32 scores[PARTY_SIZE];
+    bool8 picked[PARTY_SIZE];
+    u8 outCount = 0;
+    u8 i;
+
+    // Without visible opponent preview data, keep original deterministic roster order.
+    if (oppRoster == NULL || oppCount == 0)
+    {
+        for (i = 0; i < pickCount; i++)
+            outIndices[i] = i;
+        return pickCount;
+    }
+
+    memset(picked, 0, sizeof(picked));
+    for (i = 0; i < selfCount; i++)
+        scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles);
+
+    // Preserve explicit opening core hints in Doubles when running on stock mGBA fallback.
+    if (isDoubles && hintCoreMask != 0u)
+    {
+        for (i = 0; i < selfCount && outCount < pickCount && outCount < 2u; i++)
+        {
+            if (hintCoreMask & (1u << i))
+            {
+                outIndices[outCount++] = i;
+                picked[i] = TRUE;
+            }
+        }
+    }
+
+    // Greedily fill remaining slots by descending matchup score with deterministic tie-break.
+    while (outCount < pickCount)
+    {
+        u8 bestIdx = PARTY_SIZE;
+        s32 bestScore = -100000;
+
+        for (i = 0; i < selfCount; i++)
+        {
+            if (picked[i])
+                continue;
+            if (bestIdx == PARTY_SIZE || scores[i] > bestScore)
+            {
+                bestIdx = i;
+                bestScore = scores[i];
+            }
+        }
+        if (bestIdx >= selfCount)
+            break;
+
+        outIndices[outCount++] = bestIdx;
+        picked[bestIdx] = TRUE;
+    }
+
+    // In Singles with Ace ordering enabled, reserve the top counter in the final slot.
+    if (!isDoubles && aceReserveLast && outCount >= 2u)
+    {
+        u8 ace = outIndices[0];
+        for (i = 0; i + 1u < outCount; i++)
+            outIndices[i] = outIndices[i + 1u];
+        outIndices[outCount - 1u] = ace;
+    }
+
+    return outCount;
+}
+
+u8 CustomAiTeamSelect_ComputeTargetPickCount(u8 oppCount, bool32 isDoubles, bool32 trimAtFourOrMore)
+{
+    u8 clamped = (oppCount > PARTY_SIZE) ? PARTY_SIZE : oppCount;
+    u8 formatCap;
+
+    // Guard against empty rosters.
+    if (clamped == 0)
+        return 0;
+
+    // Only trim rosters with 4+ mons when trimming is enabled (user rule: >=4 trims to 3/4).
+    if (!trimAtFourOrMore || clamped < 4u)
+        return clamped;
+
+    formatCap = isDoubles ? 4u : 3u;
+    return (clamped < formatCap) ? clamped : formatCap;
+}
+
+bool32 CustomAiTeamSelect_ValidateIndices(const u8 *indices, u8 count, u8 exactCount, u8 rosterCount)
+{
+    bool8 seen[PARTY_SIZE];
+    u8 i;
+
+    // Reject NULL buffers, mismatched counts, or out-of-range roster sizes.
+    if (indices == NULL || count == 0 || count != exactCount || rosterCount == 0 || rosterCount > PARTY_SIZE)
+        return FALSE;
+
+    memset(seen, 0, sizeof(seen));
+    for (i = 0; i < count; i++)
+    {
+        u8 idx = indices[i];
+        if (idx >= rosterCount || seen[idx])
+            return FALSE;
+        seen[idx] = TRUE;
+    }
+
+    // Every index is unique and within [0, rosterCount).
+    return TRUE;
+}
+
+#if CUSTOM_MGBA_EXT
+bool32 CustomAiTeamSelect_BuildPacket(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    struct CustomMgbaAiSelectPacket *outPkt)
+{
+    u8 i;
+    u8 clampedSelf;
+    u8 clampedOpp;
+
+    // Guard invalid arguments or empty AI roster.
+    if (selfRoster == NULL || selfCount == 0 || outPkt == NULL)
+        return FALSE;
+
+    clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
+    clampedOpp = (oppRoster != NULL) ? ((oppCount > PARTY_SIZE) ? PARTY_SIZE : oppCount) : 0u;
+    if (pickCount == 0 || pickCount > clampedSelf)
+        pickCount = clampedSelf;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    outPkt->magic = CUSTOM_MGBA_EXT_AI_SELECT_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->commandId = CUSTOM_MGBA_CMD_AI_SELECT_V1;
+    outPkt->format = isDoubles ? 1u : 0u;
+    outPkt->selfCount = clampedSelf;
+    outPkt->oppCount = clampedOpp;
+    outPkt->pickCount = pickCount;
+    outPkt->hintCoreMask = hintCoreMask;
+    outPkt->aceReserveLast = aceReserveLast ? 1u : 0u;
+
+    // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).
+    for (i = 0; i < clampedSelf; i++)
+    {
+        struct Pokemon copy = selfRoster[i];
+        enum Species species = GetMonData(&copy, MON_DATA_SPECIES);
+        struct CustomMgbaAiSelectSelfMon *dst = &outPkt->selfParty[i];
+
+        if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+            continue;
+
+        dst->species = (u16)species;
+        dst->item = (u16)GetMonData(&copy, MON_DATA_HELD_ITEM);
+        dst->ability = (u16)GetMonAbility(&copy);
+        dst->moves[0] = (u16)GetMonData(&copy, MON_DATA_MOVE1);
+        dst->moves[1] = (u16)GetMonData(&copy, MON_DATA_MOVE2);
+        dst->moves[2] = (u16)GetMonData(&copy, MON_DATA_MOVE3);
+        dst->moves[3] = (u16)GetMonData(&copy, MON_DATA_MOVE4);
+        dst->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
+        dst->level = (u8)GetMonData(&copy, MON_DATA_LEVEL);
+        dst->type1 = gSpeciesInfo[species].types[0];
+        dst->type2 = gSpeciesInfo[species].types[1];
+        dst->stats[0] = (u16)GetMonData(&copy, MON_DATA_MAX_HP);
+        dst->stats[1] = (u16)GetMonData(&copy, MON_DATA_ATK);
+        dst->stats[2] = (u16)GetMonData(&copy, MON_DATA_DEF);
+        dst->stats[3] = (u16)GetMonData(&copy, MON_DATA_SPATK);
+        dst->stats[4] = (u16)GetMonData(&copy, MON_DATA_SPDEF);
+        dst->stats[5] = (u16)GetMonData(&copy, MON_DATA_SPEED);
+    }
+
+    // Serialize opponent's STRICTLY public Team Preview info (never hidden items/moves/stats).
+    for (i = 0; i < clampedOpp; i++)
+    {
+        struct CustomMgbaAiSelectOppMon *dst = &outPkt->oppParty[i];
+        ExtractPublicOppInfo(&oppRoster[i],
+                             &dst->species,
+                             &dst->type1,
+                             &dst->type2,
+                             &dst->typeDisplayPolicy,
+                             &dst->level);
+    }
+
+    return TRUE;
+}
+#endif
+
+u8 CustomAiTeamSelect_ChooseIndices(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 *outIndices,
+    u8 maxOutCount,
+    struct CustomAiTeamSelectDiag *outDiag)
+{
+    u8 clampedSelf;
+    u8 targetPick;
+    u8 fallbackCount;
+
+    if (outDiag != NULL)
+        memset(outDiag, 0, sizeof(*outDiag));
+
+    // Guard invalid pointers or empty capacity.
+    if (selfRoster == NULL || selfCount == 0 || outIndices == NULL || maxOutCount == 0)
+        return 0;
+
+    clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
+    targetPick = (pickCount > 0u) ? pickCount : (isDoubles ? 4u : 3u);
+    if (targetPick > clampedSelf)
+        targetPick = clampedSelf;
+    if (targetPick > maxOutCount)
+        targetPick = maxOutCount;
+
+    // Single-mon pick from a 1-mon roster needs no RPC round-trip.
+    if (clampedSelf == 1u)
+    {
+        outIndices[0] = 0u;
+        if (outDiag != NULL)
+            outDiag->selectedCount = 1u;
+        return 1u;
+    }
+
+#if CUSTOM_MGBA_EXT
+    // Attempt synchronous host RPC when Poketopia-extended mGBA is attached and opponent info exists.
+    if (oppRoster != NULL && oppCount > 0 && CustomMgbaExt_Probe())
+    {
+        struct CustomMgbaAiSelectPacket req;
+        struct CustomMgbaAiSelectPacket resp;
+
+        if (CustomAiTeamSelect_BuildPacket(
+                selfRoster, clampedSelf, oppRoster, oppCount,
+                isDoubles, targetPick, hintCoreMask, aceReserveLast, &req)
+         && CustomMgbaExt_RequestAiTeamSelect(&req, &resp)
+         && CustomAiTeamSelect_ValidateIndices(resp.outIndices, resp.outCount, targetPick, clampedSelf))
+        {
+            memcpy(outIndices, resp.outIndices, targetPick);
+            if (outDiag != NULL)
+            {
+                outDiag->usedHostRpc = TRUE;
+                outDiag->selectedCount = targetPick;
+                outDiag->plansEvaluated = resp.outPlansEvaluated;
+                outDiag->detectedSelfCombo = resp.outDetectedSelfCombo;
+                outDiag->detectedOppCombo = resp.outDetectedOppCombo;
+                outDiag->bestScore = resp.outBestScore;
+                outDiag->worstScore = resp.outWorstScore;
+            }
+            return targetPick;
+        }
+    }
+#endif
+
+    // Transparent deterministic fallback for stock mGBA, real GBA hardware, or missing host TSVs.
+    fallbackCount = SelectIndicesFallbackRom(
+        selfRoster, clampedSelf, oppRoster, oppCount,
+        isDoubles, targetPick, hintCoreMask, aceReserveLast, outIndices);
+    if (outDiag != NULL)
+        outDiag->selectedCount = fallbackCount;
+    return fallbackCount;
+}
+
+u8 CustomAiTeamSelect_ApplyToParty(
+    struct Pokemon *selfParty,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    struct CustomAiTeamSelectDiag *outDiag)
+{
+    struct Pokemon snapshot[PARTY_SIZE];
+    u8 selected[PARTY_SIZE];
+    u8 clampedSelf;
+    u8 outCount;
+    u8 i;
+
+    // Guard NULL party or zero count.
+    if (selfParty == NULL || selfCount == 0)
+        return 0;
+
+    clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
+    for (i = 0; i < clampedSelf; i++)
+        snapshot[i] = selfParty[i];
+
+    outCount = CustomAiTeamSelect_ChooseIndices(
+        snapshot, clampedSelf, oppRoster, oppCount,
+        isDoubles, pickCount, hintCoreMask, aceReserveLast,
+        selected, PARTY_SIZE, outDiag);
+    if (outCount == 0)
+        return 0;
+
+    // Materialize chosen order in front and clear any trimmed trailing slots.
+    for (i = 0; i < outCount; i++)
+        selfParty[i] = snapshot[selected[i]];
+    for (i = outCount; i < PARTY_SIZE; i++)
+        ZeroMonData(&selfParty[i]);
+
+    return outCount;
+}

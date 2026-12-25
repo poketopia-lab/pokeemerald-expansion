@@ -12,6 +12,7 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "constants/trainers.h"
+#include "custom/ai_team_select.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
@@ -1821,159 +1822,19 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     return opp;
 }
 
-/*
- * Computes combined type effectiveness multiplier of atkType against a Pokemon
- * species (using public species types only, matching Team Preview information).
- */
-static u32 ComputeTypeEffAgainstSpecies(u8 atkType, enum Species defSpecies)
-{
-    u8 defType1;
-    u8 defType2;
-    u32 mult;
-
-    if (atkType >= NUMBER_OF_MON_TYPES || defSpecies == SPECIES_NONE || defSpecies >= NUM_SPECIES)
-        return UQ_4_12(1.0);
-
-    defType1 = gSpeciesInfo[defSpecies].types[0];
-    defType2 = gSpeciesInfo[defSpecies].types[1];
-    mult = gTypeEffectivenessTable[atkType][defType1];
-    if (defType2 != defType1 && defType2 < NUMBER_OF_MON_TYPES)
-        mult = (mult * gTypeEffectivenessTable[atkType][defType2]) >> 12;
-
-    return mult;
-}
-
-/*
- * Scores one opponent roster candidate against the player's visible Team Preview
- * species (public species/types only — no hidden items, EVs, or unseen moves).
- */
-static s32 ScoreOpponentCandidateForPreview(
-    const struct Pokemon *oppMon,
-    u8 oppSlot,
-    enum CustomColosseumFormat format)
-{
-    struct Pokemon oppCopy = *oppMon;
-    enum Species oppSpecies = GetMonData(&oppCopy, MON_DATA_SPECIES);
-    u8 oppMoves[MAX_MON_MOVES];
-    enum Move moves[MAX_MON_MOVES];
-    s32 score = 0;
-    u32 p;
-    u32 m;
-
-    if (oppSpecies == SPECIES_NONE || oppSpecies >= NUM_SPECIES)
-        return -10000;
-
-    for (m = 0; m < MAX_MON_MOVES; m++)
-    {
-        moves[m] = GetMonData(&oppCopy, MON_DATA_MOVE1 + m);
-        oppMoves[m] = (moves[m] != MOVE_NONE) ? GetMoveType(moves[m]) : TYPE_NONE;
-    }
-
-    // Evaluate offensive & defensive type matchups against every visible player Pokemon.
-    for (p = 0; p < sRunState.playerRosterCount && p < PARTY_SIZE; p++)
-    {
-        struct Pokemon plCopy = sRunState.playerRoster[p];
-        enum Species plSpecies = GetMonData(&plCopy, MON_DATA_SPECIES);
-        u32 bestOffEff = 0;
-        u8 plType1;
-        u8 plType2;
-        u32 defEff;
-
-        if (plSpecies == SPECIES_NONE || plSpecies >= NUM_SPECIES)
-            continue;
-
-        for (m = 0; m < MAX_MON_MOVES; m++)
-        {
-            if (moves[m] == MOVE_NONE || GetMoveCategory(moves[m]) == DAMAGE_CATEGORY_STATUS)
-                continue;
-            {
-                u32 eff = ComputeTypeEffAgainstSpecies(oppMoves[m], plSpecies);
-                if (eff > bestOffEff)
-                    bestOffEff = eff;
-            }
-        }
-
-        if (bestOffEff >= UQ_4_12(4.0))
-            score += 20;
-        else if (bestOffEff >= UQ_4_12(2.0))
-            score += 10;
-        else if (bestOffEff == 0)
-            score -= 6;
-        else if (bestOffEff < UQ_4_12(1.0))
-            score -= 3;
-
-        // Evaluate defensive resistance to the player species' public STAB types.
-        plType1 = gSpeciesInfo[plSpecies].types[0];
-        plType2 = gSpeciesInfo[plSpecies].types[1];
-        defEff = ComputeTypeEffAgainstSpecies(plType1, oppSpecies);
-        if (plType2 != plType1)
-        {
-            u32 defEff2 = ComputeTypeEffAgainstSpecies(plType2, oppSpecies);
-            if (defEff2 > defEff)
-                defEff = defEff2;
-        }
-
-        if (defEff >= UQ_4_12(4.0))
-            score -= 18;
-        else if (defEff >= UQ_4_12(2.0))
-            score -= 8;
-        else if (defEff == 0)
-            score += 10;
-        else if (defEff <= UQ_4_12(0.25))
-            score += 8;
-        else if (defEff < UQ_4_12(1.0))
-            score += 5;
-    }
-
-    // Format-specific tactical scoring: avoid dead Doubles support slots in Singles,
-    // and value redirection / speed-control utility in Doubles.
-    if (format == CUSTOM_COLOSSEUM_FORMAT_SINGLES)
-    {
-        if (oppSpecies == SPECIES_TATSUGIRI || oppSpecies == SPECIES_TATSUGIRI_DROOPY || oppSpecies == SPECIES_TATSUGIRI_STRETCHY)
-            score -= 80;
-
-        for (m = 0; m < MAX_MON_MOVES; m++)
-        {
-            if (moves[m] == MOVE_FOLLOW_ME
-             || moves[m] == MOVE_RAGE_POWDER
-             || moves[m] == MOVE_HELPING_HAND
-             || moves[m] == MOVE_WIDE_GUARD)
-                score -= 18;
-        }
-
-        if (oppSlot == 0)
-            score += 6;
-    }
-    else
-    {
-        for (m = 0; m < MAX_MON_MOVES; m++)
-        {
-            if (moves[m] == MOVE_FAKE_OUT
-             || moves[m] == MOVE_TAILWIND
-             || moves[m] == MOVE_TRICK_ROOM
-             || moves[m] == MOVE_FOLLOW_ME
-             || moves[m] == MOVE_RAGE_POWDER
-             || moves[m] == MOVE_WIDE_GUARD)
-                score += 4;
-        }
-    }
-
-    return score;
-}
-
 u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
 {
     const struct CustomColosseumOpponentDef *opp;
-    s32 scores[PARTY_SIZE];
-    bool8 picked[PARTY_SIZE];
+    bool32 isDoubles;
+    bool32 aceReserveLast;
     u8 pickCount;
-    u8 outCount = 0;
-    u8 i;
+    u8 hintCoreMask = 0u;
 
     // Guard invalid output buffer, zero capacity, or idle run.
     if (outIndices == NULL || maxOutCount == 0 || !sRunState.runActive)
         return 0;
 
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
     pickCount = CustomColosseum_GetPickCount((enum CustomColosseumFormat)sRunState.format);
     if (pickCount > maxOutCount)
         pickCount = maxOutCount;
@@ -1981,74 +1842,24 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
         pickCount = PARTY_SIZE;
 
     opp = GetCurrentRoundOpponentDef();
+    if (isDoubles)
+        hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
 
-    // Fall back to deterministic leading core if no visible player preview roster exists.
-    if (sRunState.playerRosterCount == 0)
-    {
-        for (i = 0; i < pickCount; i++)
-            outIndices[i] = i;
-        return pickCount;
-    }
+    aceReserveLast = (!isDoubles && (sRunState.activeAiFlags & AI_FLAG_ACE_POKEMON) != 0);
 
-    memset(picked, 0, sizeof(picked));
-    for (i = 0; i < PARTY_SIZE; i++)
-        scores[i] = ScoreOpponentCandidateForPreview(
-            &sRunState.currentOpponentRoster[i],
-            i,
-            (enum CustomColosseumFormat)sRunState.format);
-
-    if (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
-    {
-        // Preserve opening Doubles synergy pair (weather/TR/Commander/screens) on lead slots,
-        // then pick the highest-scoring backline counters across the remaining roster.
-        u8 coreCount = (opp != NULL && opp->doublesCoreCount >= 2u) ? 2u : 1u;
-        if (coreCount > pickCount)
-            coreCount = pickCount;
-
-        for (i = 0; i < coreCount; i++)
-        {
-            outIndices[outCount++] = i;
-            picked[i] = TRUE;
-        }
-    }
-
-    // Greedily fill remaining slots by descending matchup score (deterministic tie-break).
-    while (outCount < pickCount)
-    {
-        u8 bestIdx = PARTY_SIZE;
-        s32 bestScore = -100000;
-
-        for (i = 0; i < PARTY_SIZE; i++)
-        {
-            if (picked[i])
-                continue;
-            if (bestIdx == PARTY_SIZE || scores[i] > bestScore)
-            {
-                bestIdx = i;
-                bestScore = scores[i];
-            }
-        }
-
-        if (bestIdx >= PARTY_SIZE)
-            break;
-
-        outIndices[outCount++] = bestIdx;
-        picked[bestIdx] = TRUE;
-    }
-
-    // In Singles with AI_FLAG_ACE_POKEMON active, move the highest-scoring counter to the
-    // final slot (Ace) so the AI reserves its strongest closer until last.
-    if (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_SINGLES
-     && (sRunState.activeAiFlags & AI_FLAG_ACE_POKEMON) != 0
-     && outCount >= 2u)
-    {
-        u8 ace = outIndices[0];
-        for (i = 0; i + 1u < outCount; i++)
-            outIndices[i] = outIndices[i + 1u];
-        outIndices[outCount - 1u] = ace;
-    }
-
-    return outCount;
+    // Delegate to unified AI selector (HPTB host RPC on Poketopia mGBA, deterministic ROM fallback otherwise).
+    return CustomAiTeamSelect_ChooseIndices(
+        sRunState.currentOpponentRoster,
+        PARTY_SIZE,
+        sRunState.playerRoster,
+        sRunState.playerRosterCount,
+        isDoubles,
+        pickCount,
+        hintCoreMask,
+        aceReserveLast,
+        outIndices,
+        maxOutCount,
+        NULL);
 }
 
 u8 CustomColosseum_BuildOpponentBattleSlice(struct Pokemon *outSlice, u8 maxOutCount)

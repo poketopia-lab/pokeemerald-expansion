@@ -1,0 +1,126 @@
+#ifndef GUARD_CUSTOM_AI_TEAM_SELECT_H
+#define GUARD_CUSTOM_AI_TEAM_SELECT_H
+
+#include "global.h"
+#include "pokemon.h"
+#include "custom/mgba_ext.h"
+
+/*
+ * Shared AI Team-Preview Selection facade for Poketopia Colosseum, scripted 6v4
+ * battles, and live overworld/facility trainer battles.
+ *
+ * Flow overview:
+ *   1. Build a 464-byte HPTB v1 request with AI's full party and strictly public
+ *      opponent preview metadata (species + disclosed types only).
+ *   2. When running under Poketopia-extended mGBA, execute synchronous host RPC
+ *      (CUSTOM_MGBA_CMD_AI_SELECT_V1) and validate all returned indices on ROM.
+ *   3. On stock mGBA, real hardware, or RPC rejection, fall back transparently
+ *      to the deterministic ROM matchup + format heuristic selector.
+ */
+
+struct CustomAiTeamSelectDiag
+{
+    bool8 usedHostRpc;
+    u8 selectedCount;
+    u16 plansEvaluated;
+    u32 detectedSelfCombo;
+    u32 detectedOppCombo;
+    s32 bestScore;
+    s32 worstScore;
+};
+
+/*
+ * Computes the opponent's target pick count for a battle.
+ *
+ * Rule:
+ *   - When trimAtFourOrMore is TRUE and oppCount >= 4, trims to 3 in Singles
+ *     or 4 in Doubles (symmetric with the player's Team Preview pick count).
+ *   - When oppCount < 4 (e.g. 2 or 3 mons), preserves all opponent mons and
+ *     optimizes lead + bench ordering without dropping members.
+ *
+ * Returns:
+ *   Target pick count clamped to [0, min(oppCount, PARTY_SIZE)].
+ */
+u8 CustomAiTeamSelect_ComputeTargetPickCount(u8 oppCount, bool32 isDoubles, bool32 trimAtFourOrMore);
+
+/*
+ * Validates that indices[0..count-1] contains exactCount distinct slot indices
+ * strictly within [0, rosterCount).
+ *
+ * Returns:
+ *   TRUE if valid; FALSE on NULL buffer, count mismatch, out-of-range, or duplicate.
+ */
+bool32 CustomAiTeamSelect_ValidateIndices(const u8 *indices, u8 count, u8 exactCount, u8 rosterCount);
+
+#if CUSTOM_MGBA_EXT
+/*
+ * Populates an HPTB v1 request packet from AI's full roster and opponent's
+ * strictly public preview roster (enforcing TypeDisplayPolicy redaction for
+ * Arceus / Silvally so hidden types never leave the ROM).
+ *
+ * Returns:
+ *   TRUE when outPkt was populated with >= 1 valid AI mon; FALSE on invalid args.
+ */
+bool32 CustomAiTeamSelect_BuildPacket(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    struct CustomMgbaAiSelectPacket *outPkt);
+#endif
+
+/*
+ * Selects up to pickCount distinct indices from selfRoster[0..selfCount-1]
+ * against opponent's public preview roster oppRoster[0..oppCount-1].
+ *
+ * Args:
+ *   selfRoster, selfCount - AI trainer's own party (full runtime data).
+ *   oppRoster, oppCount   - Player's pre-selection public roster (never pass the
+ *                           player's already-picked slice!).
+ *   isDoubles             - TRUE for Doubles, FALSE for Singles.
+ *   pickCount             - Desired number of picks (clamped to selfCount and maxOutCount).
+ *   hintCoreMask          - Optional soft bitmask for fixed Colosseum opening pairs (0 if none).
+ *   aceReserveLast        - TRUE in Singles to reserve highest-value closer last.
+ *   outIndices            - Caller buffer receiving chosen indices (must be non-NULL).
+ *   maxOutCount           - Capacity of outIndices[].
+ *   outDiag               - Optional diagnostic output (may be NULL).
+ *
+ * Returns:
+ *   Number of indices written to outIndices[], or 0 on invalid arguments.
+ */
+u8 CustomAiTeamSelect_ChooseIndices(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 *outIndices,
+    u8 maxOutCount,
+    struct CustomAiTeamSelectDiag *outDiag);
+
+/*
+ * Reorders and trims selfParty[0..selfCount-1] in place according to
+ * CustomAiTeamSelect_ChooseIndices(), clearing trailing unused slots with ZeroMonData().
+ *
+ * Returns:
+ *   Final party count placed into selfParty[0..return-1], or 0 on invalid arguments.
+ */
+u8 CustomAiTeamSelect_ApplyToParty(
+    struct Pokemon *selfParty,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    struct CustomAiTeamSelectDiag *outDiag);
+
+#endif // GUARD_CUSTOM_AI_TEAM_SELECT_H

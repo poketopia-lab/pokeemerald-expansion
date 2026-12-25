@@ -33,6 +33,7 @@
 #include "constants/pokemon.h"
 #include "constants/songs.h"
 #include "constants/species.h"
+#include "custom/ai_team_select.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
@@ -687,6 +688,64 @@ bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void)
     return TRUE;
 }
 
+u8 CustomTeamPreview_CommitOpponentSelectionForBattle(void)
+{
+    u8 selected[PARTY_SIZE];
+    u8 oppCount;
+    u8 oppPick;
+    u8 outCount;
+    bool32 isDoubles;
+    u32 i;
+
+    // Require an initialized opponent roster and never scramble 2-opponent tag-team arrays.
+    oppCount = sPreviewState.opponentCount;
+    if (oppCount == 0 || oppCount > PARTY_SIZE || sPreviewState.playerCount == 0)
+        return 0;
+    if ((gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS) != 0 && !sBattleSession.trimOpponentToPickCount)
+        return 0;
+
+    isDoubles = sBattleSession.trimOpponentToPickCount
+        ? TRUE
+        : ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) != 0);
+
+    if (sBattleSession.trimOpponentToPickCount)
+    {
+        // Scripted 6v4 preview battles always select up to preview pickCount (4).
+        oppPick = (oppCount < sPreviewState.pickCount) ? oppCount : sPreviewState.pickCount;
+    }
+    else
+    {
+        // Standard trainer / facility battles trim opponent teams with >= 4 mons to 3 (Singles) or 4 (Doubles),
+        // while keeping 1..3-mon teams intact and optimizing lead + bench order.
+        oppPick = CustomAiTeamSelect_ComputeTargetPickCount(oppCount, isDoubles, TRUE);
+    }
+
+    // Select using ONLY the player's pre-selection public roster (never builtEntryParty).
+    outCount = CustomAiTeamSelect_ChooseIndices(
+        sPreviewState.opponentParty,
+        oppCount,
+        sPreviewState.playerParty,
+        sPreviewState.playerCount,
+        isDoubles,
+        oppPick,
+        0u,
+        FALSE,
+        selected,
+        PARTY_SIZE,
+        NULL);
+    if (outCount == 0)
+        return 0;
+
+    // Write selected battle slice without mutating sPreviewState.opponentParty (keeps HPT9 tracker intact).
+    ZeroEnemyPartyMons();
+    for (i = 0; i < outCount && i < PARTY_SIZE; i++)
+        gParties[B_TRAINER_OPPONENT_A][i] = sPreviewState.opponentParty[selected[i]];
+    gPartiesCount[B_TRAINER_OPPONENT_A] = outCount;
+    CalculateEnemyPartyCount();
+
+    return outCount;
+}
+
 void CustomTeamPreview_RestorePartyAfterBattle(void)
 {
     u32 i;
@@ -883,20 +942,16 @@ static void Task_CustomTeamPreview(u8 taskId)
             {
                 if (sBattleSession.trimOpponentToPickCount)
                 {
-                    u32 i;
-                    u8 oppCount = (sPreviewState.opponentCount < sPreviewState.pickCount)
-                        ? sPreviewState.opponentCount
-                        : sPreviewState.pickCount;
-
                     InitTrainerBattleParameter();
                     TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
                     TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
                     gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
-                    ZeroEnemyPartyMons();
-                    for (i = 0; i < oppCount && i < PARTY_SIZE; i++)
-                        gParties[B_TRAINER_OPPONENT_A][i] = sPreviewState.opponentParty[i];
-                    CalculateEnemyPartyCount();
+                    CustomTeamPreview_CommitOpponentSelectionForBattle();
                     sBattleSession.transition = GetTrainerBattleTransition();
+                }
+                else
+                {
+                    CustomTeamPreview_CommitOpponentSelectionForBattle();
                 }
 
                 CustomTeamPreview_CommitConfirmedPartyForBattle();
