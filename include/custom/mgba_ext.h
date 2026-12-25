@@ -298,8 +298,11 @@ struct CustomMgbaStatusEditorPacket
     /*0x0B7*/ u8 billingDialog;        /* 0 = none, 1 = commit/discard confirmation modal open */
     /*0x0B8*/ u8 billingCursor;        /* 0 = Commit, 1 = Discard, 2 = Continue editing */
     /*0x0B9*/ u8 editFreeFlag;         /* 1 when STATE_EDIT_FREE or SANDBOX_UNLOCK is active */
-    /*0x0BA*/ u8 billingReserved[2];   /* Explicit 4-byte alignment padding (0) */
-    /*0x0BC*/ u8 reserved[276];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x0BA*/ u8 statePendingBp;       /* Effective BP from status edits (clamped 0..255) */
+    /*0x0BB*/ u8 movePendingBp;        /* Effective BP from move edits (clamped 0..255) */
+    /*0x0BC*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
+    /*0x0BD*/ u8 billingReserved[3];   /* Explicit 4-byte alignment padding (0) */
+    /*0x0C0*/ u8 reserved[272];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
@@ -435,8 +438,11 @@ struct CustomMgbaMoveEditorPacket
     /*0x121*/ u8 billingDialog;        /* 0 = none, 1 = commit/discard confirmation modal open */
     /*0x122*/ u8 billingCursor;        /* 0 = Commit, 1 = Discard, 2 = Continue editing */
     /*0x123*/ u8 editFreeFlag;         /* 1 when MOVE_EDIT_FREE or SANDBOX_UNLOCK is active */
-    /*0x124*/ u8 billingReserved[2];   /* Explicit alignment padding (0) */
-    /*0x126*/ u8 reserved[170];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x124*/ u8 statePendingBp;       /* Effective BP from status edits (clamped 0..255) */
+    /*0x125*/ u8 movePendingBp;        /* Effective BP from move edits (clamped 0..255) */
+    /*0x126*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
+    /*0x127*/ u8 billingReserved;      /* Explicit alignment padding (0) */
+    /*0x128*/ u8 reserved[168];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);

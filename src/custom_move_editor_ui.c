@@ -14,6 +14,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/economy.h"
+#include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor.h"
 #include "custom/move_editor_ui.h"
@@ -55,8 +56,8 @@ static const u8 sMsgErrNoCandidates[] = { 0xE8, 0xA9, 0xB2, 0xE5, 0xBD, 0x93, 0x
 static const u8 sMsgSwitchedMon[] = { 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE5, 0xAF, 0xBE, 0xE8, 0xB1, 0xA1, 0xE3, 0x82, 0x92, 0xE5, 0x88, 0x87, 0xE3, 0x82, 0x8A, 0xE6, 0x9B, 0xBF, 0xE3, 0x81, 0x88, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* 他に編集できる個体がいません (43 B) */
 static const u8 sMsgNoOtherMon[] = { 0xE4, 0xBB, 0x96, 0xE3, 0x81, 0xAB, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE5, 0x80, 0x8B, 0xE4, 0xBD, 0x93, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
-/* ステータス編集を反映しました (43 B) */
-static const u8 sMsgStatusSynced[] = { 0xE3, 0x82, 0xB9, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xBC, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xB9, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6, 0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
+/* 能力変更を引き継ぎ中 (Bで確定) (44 B) */
+static const u8 sMsgStatusSynced[] = { 0xE8, 0x83, 0xBD, 0xE5, 0x8A, 0x9B, 0xE5, 0xA4, 0x89, 0xE6, 0x9B, 0xB4, 0xE3, 0x82, 0x92, 0xE5, 0xBC, 0x95, 0xE3, 0x81, 0x8D, 0xE7, 0xB6, 0x99, 0xE3, 0x81, 0x8E, 0xE4, 0xB8, 0xAD, 0x20, 0x28, 0x42, 0xE3, 0x81, 0xA7, 0xE7, 0xA2, 0xBA, 0xE5, 0xAE, 0x9A, 0x29, 0x00 };
 /* 並替: 標準(ID順) (22 B) */
 static const u8 sMsgSortDefault[] = { 0xE4, 0xB8, 0xA6, 0xE6, 0x9B, 0xBF, 0x3A, 0x20, 0xE6, 0xA8, 0x99, 0xE6, 0xBA, 0x96, 0x28, 0x49, 0x44, 0xE9, 0xA0, 0x86, 0x29, 0x00 };
 /* 並替: 威力が高い順 (27 B) */
@@ -107,7 +108,6 @@ enum CustomMoveBillingAction
     CUSTOM_MOVE_BILLING_ACTION_NONE = 0,
     CUSTOM_MOVE_BILLING_ACTION_EXIT = 1,
     CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON = 2,
-    CUSTOM_MOVE_BILLING_ACTION_FLIP_STATUS = 3,
 };
 
 struct CustomMoveEditorUiState
@@ -116,7 +116,7 @@ struct CustomMoveEditorUiState
     bool8 launchedFromScript;
     bool8 embeddedInStatus;
     bool8 editingStatus;
-    bool8 draftInitialized;
+    bool8 sessionClosed;
     u8 sourceKind;        /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;       /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
     u8 sourceSlot;        /* Party [0..5] or Box [0..29] */
@@ -145,8 +145,6 @@ struct CustomMoveEditorUiState
 static EWRAM_DATA struct CustomMoveEditorUiState sMoveUiState = {0};
 /* Kept in static EWRAM (~4 KiB) to avoid large GBA stack frames when listing Smeargle/Mew pools. */
 static EWRAM_DATA struct CustomMoveCandidate sMoveCandidates[CUSTOM_MOVE_EDITOR_MAX_CANDIDATES + 1u];
-static EWRAM_DATA struct Pokemon sMoveDraftSnapshot = {0};
-static EWRAM_DATA struct Pokemon sMoveDraftMon = {0};
 
 static void SetStatusFeedback(enum CustomMoveEditorResult code, const u8 *utf8)
 {
@@ -217,191 +215,26 @@ static bool32 IsEditableBoxSlot(u8 boxId, u8 boxSlot)
     return TRUE;
 }
 
-static bool32 ReadMoveBackingMon(struct Pokemon *outMon)
-{
-    if (outMon == NULL || !sMoveUiState.active)
-        return FALSE;
-
-    if (sMoveUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-    {
-        if (!IsEditablePartySlot(sMoveUiState.sourceSlot))
-            return FALSE;
-        *outMon = gParties[B_TRAINER_PLAYER][sMoveUiState.sourceSlot];
-        CalculateMonStats(outMon);
-        return TRUE;
-    }
-
-    if (!IsEditableBoxSlot(sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
-        return FALSE;
-
-    BoxMonToMon(&gPokemonStoragePtr->boxes[sMoveUiState.sourceBoxId][sMoveUiState.sourceSlot], outMon);
-    return TRUE;
-}
-
-static void WriteMoveBackingMon(const struct Pokemon *mon)
-{
-    if (mon == NULL || !sMoveUiState.active)
-        return;
-
-    if (sMoveUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-    {
-        if (sMoveUiState.sourceSlot < PARTY_SIZE)
-            gParties[B_TRAINER_PLAYER][sMoveUiState.sourceSlot] = *mon;
-        return;
-    }
-
-    if (gPokemonStoragePtr != NULL
-     && sMoveUiState.sourceBoxId < TOTAL_BOXES_COUNT
-     && sMoveUiState.sourceSlot < IN_BOX_COUNT)
-    {
-        gPokemonStoragePtr->boxes[sMoveUiState.sourceBoxId][sMoveUiState.sourceSlot] = mon->box;
-    }
-}
-
-static bool32 TakeMoveDraftSnapshot(void)
-{
-    if (!ReadMoveBackingMon(&sMoveDraftSnapshot))
-    {
-        sMoveUiState.draftInitialized = FALSE;
-        return FALSE;
-    }
-
-    sMoveDraftMon = sMoveDraftSnapshot;
-    sMoveUiState.draftInitialized = TRUE;
-    return TRUE;
-}
-
-static void FormatMoveShortfallToast(u16 shortfall)
-{
-    static const char sPrefix[] = "BP不足: あと ";
-    static const char sSuffix[] = " BP必要";
-    char numBuf[8];
-    u32 numLen = 0;
-    u32 pos = 0;
-    u32 i;
-    u16 n = shortfall;
-
-    if (n == 0)
-        numBuf[numLen++] = '0';
-    else
-    {
-        char rev[8];
-        u32 revLen = 0;
-        while (n > 0 && revLen < sizeof(rev))
-        {
-            rev[revLen++] = (char)('0' + (n % 10u));
-            n /= 10u;
-        }
-        while (revLen > 0)
-            numBuf[numLen++] = rev[--revLen];
-    }
-
-    sMoveUiState.statusCode = (u8)CUSTOM_MOVE_EDIT_ERR_INSUFFICIENT_BP;
-    for (i = 0; sPrefix[i] != '\0' && pos + 1u < sizeof(sMoveUiState.statusUtf8); i++)
-        sMoveUiState.statusUtf8[pos++] = (u8)sPrefix[i];
-    for (i = 0; i < numLen && pos + 1u < sizeof(sMoveUiState.statusUtf8); i++)
-        sMoveUiState.statusUtf8[pos++] = (u8)numBuf[i];
-    for (i = 0; sSuffix[i] != '\0' && pos + 1u < sizeof(sMoveUiState.statusUtf8); i++)
-        sMoveUiState.statusUtf8[pos++] = (u8)sSuffix[i];
-    sMoveUiState.statusUtf8[pos] = 0;
-}
-
-/*
- * Computes raw diff BP cost and dirty state for sMoveDraftMon vs sMoveDraftSnapshot.
- * - Pure reordering or forgetting costs 0 BP (still marks dirty for explicit confirm/discard).
- * - Reverting any taught move or PP Max back to snapshot drops its cost back to 0 BP.
- * - Each newly learned move (absent from snapshot moves) costs moveTeachPerSlotBp.
- * - Each slot whose PP bonus increased over its snapshot PP bonus costs movePpMaxPerSlotBp.
- */
-static void ComputeMoveDraftDiff(u16 *outRawBp, bool32 *outDirty)
-{
-    const struct CustomEconomyPrices *prices = CustomEconomy_GetPrices();
-    u16 origMoves[MAX_MON_MOVES];
-    u8 origBonus[MAX_MON_MOVES];
-    u16 curMoves[MAX_MON_MOVES];
-    u8 curBonus[MAX_MON_MOVES];
-    u32 rawCost = 0;
-    bool32 dirty = FALSE;
-    u32 i;
-    u32 j;
-
-    if (outRawBp != NULL)
-        *outRawBp = 0;
-    if (outDirty != NULL)
-        *outDirty = FALSE;
-
-    if (!sMoveUiState.active || !sMoveUiState.draftInitialized)
-        return;
-
-    for (i = 0; i < MAX_MON_MOVES; i++)
-    {
-        origMoves[i] = (u16)GetMonData(&sMoveDraftSnapshot, MON_DATA_MOVE1 + i);
-        origBonus[i] = CustomMoveEditor_GetSlotPpBonus(&sMoveDraftSnapshot, (u8)i);
-        curMoves[i] = (u16)GetMonData(&sMoveDraftMon, MON_DATA_MOVE1 + i);
-        curBonus[i] = CustomMoveEditor_GetSlotPpBonus(&sMoveDraftMon, (u8)i);
-        if (origMoves[i] != curMoves[i] || origBonus[i] != curBonus[i])
-            dirty = TRUE;
-    }
-
-    if (!dirty)
-        return;
-
-    for (i = 0; i < MAX_MON_MOVES; i++)
-    {
-        bool32 existed = FALSE;
-        u8 baseBonus = 0;
-
-        if (curMoves[i] == MOVE_NONE)
-            continue;
-
-        for (j = 0; j < MAX_MON_MOVES; j++)
-        {
-            if (origMoves[j] == curMoves[i])
-            {
-                existed = TRUE;
-                baseBonus = origBonus[j];
-                break;
-            }
-        }
-
-        if (!existed)
-            rawCost += prices->moveTeachPerSlotBp;
-
-        if (curBonus[i] > baseBonus)
-            rawCost += prices->movePpMaxPerSlotBp;
-    }
-
-    if (rawCost > 9999u)
-        rawCost = 9999u;
-
-    if (outRawBp != NULL)
-        *outRawBp = (u16)rawCost;
-    if (outDirty != NULL)
-        *outDirty = dirty;
-}
-
 static bool32 LoadActiveMon(struct Pokemon *outMon)
 {
     // Guard NULL output buffer or inactive editor state.
     if (outMon == NULL || !sMoveUiState.active)
         return FALSE;
 
-    if (!sMoveUiState.draftInitialized && !TakeMoveDraftSnapshot())
+    if (!CustomEditorSession_IsActive()
+     && !CustomEditorSession_ResetTarget(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
         return FALSE;
 
-    *outMon = sMoveDraftMon;
-    CalculateMonStats(outMon);
-    return TRUE;
+    return CustomEditorSession_LoadDraft(outMon);
 }
 
 static void CommitActiveMon(const struct Pokemon *mon)
 {
-    // Mutate only the EWRAM working draft; backing storage updates only on explicit commit.
+    // Mutate only the shared EWRAM working draft; backing storage updates only on explicit commit.
     if (mon == NULL || !sMoveUiState.active)
         return;
 
-    sMoveDraftMon = *mon;
-    sMoveUiState.draftInitialized = TRUE;
+    CustomEditorSession_SaveDraft(mon);
 }
 
 static void CountSourceOrdinals(u8 *outOrdinal, u8 *outTotal)
@@ -696,6 +529,14 @@ static void RebuildCandidateCache(bool32 resetCursor)
         NormalizeCandidateScroll();
 }
 
+static bool32 HasOtherEditableTarget(void)
+{
+    u8 total = 0;
+
+    CountSourceOrdinals(NULL, &total);
+    return total > 1u;
+}
+
 static bool32 SwitchToNextTargetMon(void)
 {
     u8 limit;
@@ -717,7 +558,7 @@ static bool32 SwitchToNextTargetMon(void)
             sMoveUiState.detailOpen = 0;
             sMoveUiState.detailPage = 0;
             sMoveUiState.slotCursor = 0;
-            TakeMoveDraftSnapshot();
+            CustomEditorSession_ResetTarget(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, cand);
             RebuildCandidateCache(TRUE);
             if (sMoveUiState.candidateCount == 0 && sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
                 sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
@@ -899,9 +740,9 @@ static void SyncSlotForgetEntry(void)
         RebuildCandidateCache(TRUE);
 }
 
-static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action, u16 vkeys);
+static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action);
 
-static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 vkeys)
+static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 {
     // B cancels pending swap if active; otherwise prompts commit/discard if dirty or exits cleanly.
     if (newKeys & B_BUTTON)
@@ -914,7 +755,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 vkeys
             CustomMoveEditorUi_Publish();
             return TRUE;
         }
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_EXIT, vkeys);
+        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_EXIT);
     }
 
     // Up / Down cycle across the 4 active move slots.
@@ -959,7 +800,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 vkeys
 
     // Virtual [ZR] switches to the next editable Pokemon (prompting commit/discard if dirty).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON, vkeys);
+        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON);
 
     // Virtual [X] opens Champions move detail modal for the focused occupied slot.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
@@ -1203,7 +1044,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
     return TRUE;
 }
 
-static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 vkeys)
+static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 {
     // B returns cleanly to the Slots pane without closing HPT4.
     if (newKeys & B_BUTTON)
@@ -1233,7 +1074,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 
 
     // Virtual [ZR] switches to the next editable Pokemon (prompting commit/discard if dirty).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON, vkeys);
+        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON);
 
     // Virtual [Y] cycles candidate sort mode (Type [default] -> Power -> Category -> ID).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
@@ -1441,7 +1282,11 @@ bool32 CustomMoveEditorUi_InitForParty(u8 partySlot)
     sMoveUiState.activeFilter = CUSTOM_MOVE_FILTER_ALL;
     sMoveUiState.sortMode = CUSTOM_MGBA_MOVE_SORT_TYPE;
     sMoveUiState.statusCode = CUSTOM_MOVE_EDIT_OK;
-    TakeMoveDraftSnapshot();
+    if (!CustomEditorSession_ResetTarget(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
+    {
+        sMoveUiState.active = FALSE;
+        return FALSE;
+    }
     RebuildCandidateCache(TRUE);
 
     // Party move editor initialized cleanly.
@@ -1470,11 +1315,56 @@ bool32 CustomMoveEditorUi_InitForBox(u8 boxId, u8 boxSlot)
     sMoveUiState.activeFilter = CUSTOM_MOVE_FILTER_ALL;
     sMoveUiState.sortMode = CUSTOM_MGBA_MOVE_SORT_TYPE;
     sMoveUiState.statusCode = CUSTOM_MOVE_EDIT_OK;
-    TakeMoveDraftSnapshot();
+    if (!CustomEditorSession_ResetTarget(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
+    {
+        sMoveUiState.active = FALSE;
+        return FALSE;
+    }
     RebuildCandidateCache(TRUE);
 
     // Box move editor initialized cleanly.
     return TRUE;
+}
+
+bool32 CustomMoveEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    u8 normalizedBox = (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY) ? 0xFFu : sourceBoxId;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+    {
+        if (!IsEditablePartySlot(sourceSlot))
+            return FALSE;
+    }
+    else if (!IsEditableBoxSlot(normalizedBox, sourceSlot))
+    {
+        return FALSE;
+    }
+
+    // Attach to existing shared draft session (preserving all unsaved HPT3 edits).
+    if (!CustomEditorSession_AttachOrReset(sourceKind, normalizedBox, sourceSlot))
+        return FALSE;
+
+    memset(&sMoveUiState, 0, sizeof(sMoveUiState));
+    sMoveUiState.active = TRUE;
+    sMoveUiState.sourceKind = sourceKind;
+    sMoveUiState.sourceBoxId = normalizedBox;
+    sMoveUiState.sourceSlot = sourceSlot;
+    sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+    sMoveUiState.slotCursor = 0;
+    sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+    sMoveUiState.activeFilter = CUSTOM_MOVE_FILTER_ALL;
+    sMoveUiState.sortMode = CUSTOM_MGBA_MOVE_SORT_TYPE;
+    sMoveUiState.statusCode = CUSTOM_MOVE_EDIT_OK;
+    RebuildCandidateCache(TRUE);
+    return TRUE;
+}
+
+bool32 CustomMoveEditorUi_DidCloseSession(void)
+{
+    return sMoveUiState.sessionClosed != FALSE;
 }
 
 void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys)
@@ -1524,19 +1414,23 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     memcpy(outPkt->statusUtf8, sMoveUiState.statusUtf8, sizeof(outPkt->statusUtf8));
     outPkt->statusUtf8[sizeof(outPkt->statusUtf8) - 1] = 0;
 
-    // Populate live diff-BP billing metadata (commit-time charging).
+    // Populate live combined diff-BP billing metadata (shared HPT3 + HPT4 session).
     {
-        u16 rawCost = 0;
-        bool32 dirty = FALSE;
+        struct CustomEditorDiffSummary diff;
 
-        ComputeMoveDraftDiff(&rawCost, &dirty);
-        outPkt->rawBpCost = rawCost;
-        outPkt->pendingBpCost = CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_MOVE_EDIT, rawCost);
+        CustomEditorSession_ComputeDiff(&diff);
+        outPkt->rawBpCost = diff.totalRawBp;
+        outPkt->pendingBpCost = diff.totalEffBp;
         outPkt->playerBp = CustomEconomy_GetBp();
-        outPkt->draftDirty = dirty ? 1u : 0u;
+        outPkt->draftDirty = diff.anyDirty ? 1u : 0u;
         outPkt->billingDialog = sMoveUiState.billingDialog;
         outPkt->billingCursor = sMoveUiState.billingCursor;
-        outPkt->editFreeFlag = CustomEconomy_IsCategoryFree(CUSTOM_ECON_CAT_MOVE_EDIT) ? 1u : 0u;
+        outPkt->editFreeFlag = diff.anyDirty
+            ? ((diff.totalRawBp > 0 && diff.totalEffBp == 0) ? 1u : 0u)
+            : (diff.moveFree ? 1u : 0u);
+        outPkt->statePendingBp = (diff.stateEffBp > 255u) ? 255u : (u8)diff.stateEffBp;
+        outPkt->movePendingBp = (diff.moveEffBp > 255u) ? 255u : (u8)diff.moveEffBp;
+        outPkt->dirtyScopeMask = diff.dirtyScopeMask;
     }
 
     // Leave species == 0 if target Pokemon cannot be materialized.
@@ -1631,73 +1525,53 @@ bool32 CustomMoveEditorUi_IsEditingStatus(void)
 
 u16 CustomMoveEditorUi_ComputePendingBpCost(void)
 {
-    u16 rawCost = 0;
+    if (!sMoveUiState.active)
+        return 0;
 
-    ComputeMoveDraftDiff(&rawCost, NULL);
-    return CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_MOVE_EDIT, rawCost);
+    return CustomEditorSession_ComputeTotalPendingBp();
 }
 
 bool32 CustomMoveEditorUi_IsDraftDirty(void)
 {
-    bool32 dirty = FALSE;
+    if (!sMoveUiState.active)
+        return FALSE;
 
-    ComputeMoveDraftDiff(NULL, &dirty);
-    return dirty;
+    return CustomEditorSession_IsDirty();
 }
 
 enum CustomMoveEditorResult CustomMoveEditorUi_TryCommit(u16 *outPaidBp)
 {
-    u16 rawCost = 0;
-    u16 effCost;
-    u16 playerBp;
-    u16 paid = 0;
-    bool32 dirty = FALSE;
+    u16 shortfall = 0;
 
     if (outPaidBp != NULL)
         *outPaidBp = 0;
 
-    if (!sMoveUiState.active || !sMoveUiState.draftInitialized)
+    if (!sMoveUiState.active || !CustomEditorSession_IsActive())
         return CUSTOM_MOVE_EDIT_ERR_INVALID_MON;
 
-    ComputeMoveDraftDiff(&rawCost, &dirty);
-    if (!dirty)
-        return CUSTOM_MOVE_EDIT_OK;
-
-    effCost = CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_MOVE_EDIT, rawCost);
-    playerBp = CustomEconomy_GetBp();
-    if (effCost > playerBp)
+    if (!CustomEditorSession_TryCommit(outPaidBp, &shortfall))
     {
-        FormatMoveShortfallToast((u16)(effCost - playerBp));
+        sMoveUiState.statusCode = (u8)CUSTOM_MOVE_EDIT_ERR_INSUFFICIENT_BP;
+        CustomEditorSession_FormatShortfallToast(sMoveUiState.statusUtf8, sizeof(sMoveUiState.statusUtf8), shortfall);
         return CUSTOM_MOVE_EDIT_ERR_INSUFFICIENT_BP;
     }
 
-    if (!CustomEconomy_TrySpendBp(CUSTOM_ECON_CAT_MOVE_EDIT, rawCost, &paid))
-    {
-        FormatMoveShortfallToast((effCost > playerBp) ? (u16)(effCost - playerBp) : 1u);
-        return CUSTOM_MOVE_EDIT_ERR_INSUFFICIENT_BP;
-    }
-
-    CalculateMonStats(&sMoveDraftMon);
-    WriteMoveBackingMon(&sMoveDraftMon);
-    sMoveDraftSnapshot = sMoveDraftMon;
-    if (outPaidBp != NULL)
-        *outPaidBp = paid;
-    SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"技の変更を確定しました");
+    SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"変更を確定しました");
     return CUSTOM_MOVE_EDIT_OK;
 }
 
 void CustomMoveEditorUi_DiscardDraft(void)
 {
-    if (!sMoveUiState.active || !sMoveUiState.draftInitialized)
+    if (!sMoveUiState.active || !CustomEditorSession_IsActive())
         return;
 
-    sMoveDraftMon = sMoveDraftSnapshot;
+    CustomEditorSession_Discard();
     sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
     RebuildCandidateCache(FALSE);
-    SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"技の変更を破棄して元に戻しました");
+    SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"変更を破棄して元に戻しました");
 }
 
-static bool32 ExecutePendingMoveBillingAction(u16 vkeys)
+static bool32 ExecutePendingMoveBillingAction(void)
 {
     u8 action = sMoveUiState.billingAction;
 
@@ -1707,6 +1581,8 @@ static bool32 ExecutePendingMoveBillingAction(u16 vkeys)
 
     if (action == CUSTOM_MOVE_BILLING_ACTION_EXIT)
     {
+        CustomEditorSession_End();
+        sMoveUiState.sessionClosed = TRUE;
         sMoveUiState.active = FALSE;
         if (!sMoveUiState.embeddedInStatus)
             CustomMgbaExt_HideOverlay();
@@ -1723,46 +1599,11 @@ static bool32 ExecutePendingMoveBillingAction(u16 vkeys)
         return TRUE;
     }
 
-#if CUSTOM_STATE_EDITOR
-    if (action == CUSTOM_MOVE_BILLING_ACTION_FLIP_STATUS)
-    {
-        if (sMoveUiState.embeddedInStatus)
-        {
-            sMoveUiState.detailOpen = 0;
-            sMoveUiState.detailPage = 0;
-            sMoveUiState.active = FALSE;
-            return FALSE;
-        }
-        {
-            bool32 opened = (sMoveUiState.sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
-                ? CustomStateEditorUi_InitForParty(sMoveUiState.sourceSlot)
-                : CustomStateEditorUi_InitForBox(sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot);
-            if (opened)
-            {
-                sMoveUiState.editingStatus = TRUE;
-                sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
-                sMoveUiState.detailOpen = 0;
-                sMoveUiState.detailPage = 0;
-                CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
-                CustomStateEditorUi_SyncInitialVkeys(vkeys);
-                PlaySE(SE_SELECT);
-                CustomStateEditorUi_Publish();
-            }
-            else
-            {
-                PlaySE(SE_BOO);
-                CustomMoveEditorUi_Publish();
-            }
-        }
-        return TRUE;
-    }
-#endif
-
     CustomMoveEditorUi_Publish();
     return TRUE;
 }
 
-static bool32 HandleMoveBillingDialogInput(u16 newKeys, u16 vkeys)
+static bool32 HandleMoveBillingDialogInput(u16 newKeys)
 {
     // B dismisses modal and returns to editing without losing draft or spending BP.
     if (newKeys & B_BUTTON)
@@ -1799,7 +1640,7 @@ static bool32 HandleMoveBillingDialogInput(u16 newKeys, u16 vkeys)
             if (res == CUSTOM_MOVE_EDIT_OK)
             {
                 PlaySE(SE_SELECT);
-                return ExecutePendingMoveBillingAction(vkeys);
+                return ExecutePendingMoveBillingAction();
             }
             sMoveUiState.billingDialog = 0;
             sMoveUiState.billingCursor = 0;
@@ -1812,7 +1653,7 @@ static bool32 HandleMoveBillingDialogInput(u16 newKeys, u16 vkeys)
         {
             CustomMoveEditorUi_DiscardDraft();
             PlaySE(SE_SELECT);
-            return ExecutePendingMoveBillingAction(vkeys);
+            return ExecutePendingMoveBillingAction();
         }
 
         // Cursor 2: Continue editing.
@@ -1828,8 +1669,16 @@ static bool32 HandleMoveBillingDialogInput(u16 newKeys, u16 vkeys)
     return TRUE;
 }
 
-static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action, u16 vkeys)
+static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action)
 {
+    if (action == CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON && !HasOtherEditableTarget())
+    {
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, sMsgNoOtherMon);
+        PlaySE(SE_BOO);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+
     sMoveUiState.billingAction = (u8)action;
     if (CustomMoveEditorUi_IsDraftDirty())
     {
@@ -1843,7 +1692,7 @@ static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action, u1
         return TRUE;
     }
 
-    return ExecutePendingMoveBillingAction(vkeys);
+    return ExecutePendingMoveBillingAction();
 }
 
 bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
@@ -1855,7 +1704,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
         return FALSE;
 
 #if CUSTOM_STATE_EDITOR
-    // Forward all input to embedded HPT3 Status Editor until player exits (B) or flips back (ZR).
+    // Forward all input to embedded HPT3 Status Editor until player flips back ([ZR]) or finishes session (B).
     if (sMoveUiState.editingStatus)
     {
         if (!CustomStateEditorUi_StepInput(newKeys, vkeys))
@@ -1864,7 +1713,18 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             u8 retBox = 0;
             u8 retSlot = 0;
 
-            // Synchronize active Pokemon if the player cycled targets via [Y] inside HPT3.
+            // If player committed, discarded, or exited via B in HPT3, finish the unified session cleanly in one step.
+            if (CustomStateEditorUi_DidCloseSession())
+            {
+                sMoveUiState.editingStatus = FALSE;
+                sMoveUiState.sessionClosed = TRUE;
+                sMoveUiState.active = FALSE;
+                if (!sMoveUiState.embeddedInStatus)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+
+            // Otherwise [ZR] flipped back to HPT4 while preserving the shared live draft session.
             if (CustomStateEditorUi_GetTarget(&retKind, &retBox, &retSlot)
              && retKind == sMoveUiState.sourceKind)
             {
@@ -1878,11 +1738,10 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             }
             sMoveUiState.editingStatus = FALSE;
             sMoveUiState.prevVkeys = vkeys;
-            TakeMoveDraftSnapshot();
             RebuildCandidateCache(FALSE);
             if (sMoveUiState.candidateCount == 0 && sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
                 sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
-            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, sMsgStatusSynced);
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, CustomEditorSession_IsDirty() ? sMsgStatusSynced : NULL);
             PlaySE(SE_SELECT);
             CustomMoveEditorUi_Publish();
         }
@@ -1895,23 +1754,49 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
 
     // Billing commit/discard modal intercepts input above panes and detail modal.
     if (sMoveUiState.billingDialog != 0)
-        return HandleMoveBillingDialogInput(newKeys, vkeys);
+        return HandleMoveBillingDialogInput(newKeys);
 
     // Champions Move Detail modal intercepts navigation/dismiss input cleanly above both panes.
     if (sMoveUiState.detailOpen)
         return HandleDetailOverlayInput(newKeys, newlyPressedVkeys);
 
 #if CUSTOM_STATE_EDITOR
-    // Virtual [ZL] flips seamlessly to HPT3 Status Editor (prompting commit/discard if dirty).
+    // Virtual [ZL] flips seamlessly to/from HPT3 without prompting, carrying unsaved edits in the shared session.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_FLIP_STATUS, vkeys);
+    {
+        if (sMoveUiState.embeddedInStatus)
+        {
+            sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
+            sMoveUiState.sessionClosed = FALSE;
+            sMoveUiState.active = FALSE;
+            return FALSE;
+        }
+        if (CustomStateEditorUi_InitFromSharedSession(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
+        {
+            sMoveUiState.editingStatus = TRUE;
+            sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+            sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
+            CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
+            CustomStateEditorUi_SyncInitialVkeys(vkeys);
+            PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+        }
+        else
+        {
+            PlaySE(SE_BOO);
+            CustomMoveEditorUi_Publish();
+        }
+        return TRUE;
+    }
 #endif
 
     // Route input based on active focus pane (Slots vs Candidate List).
     if (sMoveUiState.pane == CUSTOM_MGBA_MOVE_PANE_CANDIDATES)
-        return HandleCandidatesPaneInput(newKeys, newlyPressedVkeys, vkeys);
+        return HandleCandidatesPaneInput(newKeys, newlyPressedVkeys);
 
-    return HandleSlotsPaneInput(newKeys, newlyPressedVkeys, vkeys);
+    return HandleSlotsPaneInput(newKeys, newlyPressedVkeys);
 }
 
 static void SeedMoveSandboxPartyIfEmpty(void)

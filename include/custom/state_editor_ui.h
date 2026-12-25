@@ -13,9 +13,9 @@ struct ScriptContext;
  * - All stat calculations, bounds checks, mode locks, and species locks are
  *   delegated strictly to include/custom/state_editor.h so validation rules are
  *   never duplicated in UI code.
- * - Edits apply immediately to the backing Pokemon (gParties[B_TRAINER_PLAYER][slot] for
- *   Party mode, or written straight back into gPokemonStoragePtr->boxes[box][slot]
- *   for Box mode) so exiting with B preserves every change with zero extra step.
+ * - Status edits (HPT3) and Move edits (HPT4) share one working draft session
+ *   (include/custom/editor_session.h) so players can edit EVs, IVs, Level,
+ *   Nature, Ability, Tera, Cosmetics, and Moves together and commit once with B.
  * - Pure state machine entry points (InitForParty / InitForBox / StepInput /
  *   BuildPacket) are public so automated unit tests can exercise all 4 tabs,
  *   lock notifications, quick actions, target switching, and HPT2 round-trips
@@ -102,6 +102,29 @@ bool32 CustomStateEditorUi_InitForParty(u8 partySlot);
  *   On TRUE, editor starts at Tab 0 (EV), cursorRow 0, bound to (boxId, boxSlot).
  */
 bool32 CustomStateEditorUi_InitForBox(u8 boxId, u8 boxSlot);
+
+/*
+ * Initializes the HPT3 Status Editor attached to an already-active shared
+ * CustomEditorSession (e.g. when flipping from HPT4 via [ZL]), preserving all
+ * unsaved status and move edits without resetting the session snapshot.
+ *
+ * Params:
+ *   sourceKind  - enum CustomMgbaStatusSourceKind (PARTY or BOX).
+ *   sourceBoxId - Box index [0..TOTAL_BOXES_COUNT-1] for BOX, or 0xFF for PARTY.
+ *   sourceSlot  - Party [0..PARTY_SIZE-1] or Box [0..IN_BOX_COUNT-1] index.
+ * Returns:
+ *   TRUE when the shared session is active on the requested target; FALSE otherwise.
+ */
+bool32 CustomStateEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
+
+/*
+ * Reports whether the most recent HPT3 exit closed the entire unified editor
+ * session (via B exit / Commit / Discard) rather than flipping via [ZR] back to HPT4.
+ *
+ * Returns:
+ *   TRUE when the parent HPT4 should also close immediately; FALSE on [ZR] flip.
+ */
+bool32 CustomStateEditorUi_DidCloseSession(void);
 
 /*
  * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
