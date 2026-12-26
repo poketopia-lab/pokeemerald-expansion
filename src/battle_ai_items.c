@@ -201,7 +201,7 @@ static bool32 AI_ShouldHeal(enum BattlerId battler, u32 healAmount)
     //calculate max expected damage from the opponent
     for (enum BattlerId battlerIndex = 0; battlerIndex < gBattlersCount; battlerIndex++)
     {
-        if (IsOnPlayerSide(battlerIndex))
+        if (!IsBattlerAlly(battlerIndex, battler))
         {
             dmg = GetBestDmgFromBattler(battlerIndex, battler, AI_DEFENDING);
 

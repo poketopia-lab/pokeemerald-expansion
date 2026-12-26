@@ -44,6 +44,7 @@ enum CustomOptionId
     CUSTOM_OPT_LEVEL_FIXED,
     CUSTOM_OPT_COLOSSEUM_SANDBOX,
     CUSTOM_OPT_BATTLE_BAG,
+    CUSTOM_OPT_AFFECTION_ASSIST,
     CUSTOM_OPT_SURRENDER_MODE,
     CUSTOM_OPT_SCOUT_FREE,
     CUSTOM_OPT_MOVE_EDIT_FREE,
@@ -75,6 +76,7 @@ struct CustomOptionDraft
     bool8 levelFixed;           /* TRUE = Lv50 lock ON (bit 10 clear), FALSE = 1..100 unlocked */
     bool8 colosseumSandbox;     /* TRUE = Colosseum all cups/ranks/rentals unlocked (bit 11 set) */
     bool8 battleBagEnabled;     /* FALSE = Battle Mode (Bag OFF default, bit 12 clear), TRUE = Normal Mode */
+    bool8 affectionAssist;      /* FALSE = OFF (default, bit 15 clear), TRUE = ON (assist mode) */
     u8 surrenderMode;           /* enum CustomSurrenderMode (0=DIALOG, 1=HOLD, 2=HOLD+DIALOG, bits 13..14) */
     bool8 scoutFree;            /* TRUE = Gacha & Direct Scout cost 0 Yen (bit 16) */
     bool8 moveEditFree;         /* TRUE = HPT4 Move Editor changes cost 0 BP (bit 17) */

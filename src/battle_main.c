@@ -70,6 +70,7 @@
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
+#include "custom/ai_team_select.h"
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -1796,6 +1797,7 @@ static void FreeRestoreBattleData(void)
     FreeBattleSpritesData();
     FreeBattleResources();
     ResetDynamicAiFunctions();
+    CustomAiTeamSelect_ResetBattlePlan();
 }
 
 void CB2_QuitRecordedBattle(void)

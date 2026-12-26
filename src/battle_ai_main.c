@@ -23,6 +23,7 @@
 #include "random.h"
 #include "recorded_battle.h"
 #include "util.h"
+#include "custom/ai_battle.h"
 #include "script.h"
 #include "constants/abilities.h"
 #include "constants/battle_ai.h"
@@ -85,6 +86,7 @@ static s32 AI_PowerfulStatus(enum BattlerId battlerAtk, enum BattlerId battlerDe
 static s32 AI_DynamicFunc(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
 static s32 AI_PredictSwitch(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
 static s32 AI_CheckPpStall(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score);
+static inline bool32 ShouldConsiderMoveForBattler(enum BattlerId battlerAi, enum BattlerId battlerDef, enum Move move);
 
 static s32 (*const sBattleAiFuncTable[])(enum BattlerId, enum BattlerId, enum Move, s32) =
 {
@@ -611,6 +613,7 @@ enum MoveSlot BattleAI_ChooseMoveIndex(enum BattlerId battler)
     SetupRandomRollsForAIMoveSelection(battler);
 
     DecideTerastal(battler);
+    CustomAiBattle_DecideGimmick(battler);
 
     struct ChosenAction chosen = ChooseMoveOrAction(battler);
     gAiBattleData->chosenTarget[battler] = chosen.target;
@@ -991,6 +994,20 @@ static void DoAIScoreProcessing(enum BattlerId battlerAtk, enum BattlerId battle
         }
         flags >>= (u64)1;
         gAiThinkingStruct->aiLogicId++;
+    }
+
+    for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
+    {
+        enum Move move = gBattleMons[battlerAtk].moves[moveIndex];
+        if (gBattleMons[battlerAtk].pp[moveIndex] == 0
+         || move == MOVE_NONE
+         || gAiThinkingStruct->score[moveIndex] <= 0
+         || !ShouldConsiderMoveForBattler(battlerAtk, battlerDef, move))
+            continue;
+        if (IsTargetingPartner(battlerAtk, battlerDef))
+            gAiThinkingStruct->score[moveIndex] = CustomAiBattle_AdjustPartnerMoveScore(battlerAtk, battlerDef, move, gAiThinkingStruct->score[moveIndex]);
+        else
+            gAiThinkingStruct->score[moveIndex] = CustomAiBattle_AdjustTacticalMoveScore(battlerAtk, battlerDef, move, gAiThinkingStruct->score[moveIndex]);
     }
 
     if (gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CHECK_VIABILITY)

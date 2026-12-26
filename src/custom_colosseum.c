@@ -1951,6 +1951,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
             sRunState.runActive = FALSE;
             sRunState.runCleared = TRUE;
+            CustomAiTeamSelect_ResetBattlePlan();
             return CUSTOM_COLOSSEUM_OK;
         }
 
@@ -1969,6 +1970,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     sRunState.lastBattleBpAwarded = 0;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
+    CustomAiTeamSelect_ResetBattlePlan();
     return CUSTOM_COLOSSEUM_OK;
 }
 
@@ -1976,6 +1978,7 @@ void CustomColosseum_AbortRun(void)
 {
     // Clear live battle context and active run flags cleanly.
     memset(&sRunState, 0, sizeof(sRunState));
+    CustomAiTeamSelect_ResetBattlePlan();
 }
 
 const struct CustomColosseumRunState *CustomColosseum_GetRunState(void)

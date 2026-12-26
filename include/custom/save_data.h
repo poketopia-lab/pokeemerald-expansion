@@ -52,6 +52,8 @@
 /* Bits 13..14 (byte 1): 2-bit Surrender trigger mode (00=DIALOG default, 01=HOLD, 10=HOLD+DIALOG). */
 #define CUSTOM_SAVE_FLAG_SURRENDER_MODE_LO        13u
 #define CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI        14u
+/* Bit 15 (byte 1): Default-OFF affection battle assist toggle (0 = default OFF, 1 = ON). */
+#define CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON      15u
 /* Bits 16..19 (byte 2): Per-category economy free-mode flags (0 = default PAID, 1 = FREE). */
 #define CUSTOM_SAVE_FLAG_SCOUT_FREE               16u
 #define CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE           17u

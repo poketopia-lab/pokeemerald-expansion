@@ -20,6 +20,7 @@
 #include "constants/battle_move_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "custom/ai_battle.h"
 
 // this file's functions
 struct IncomingHealInfo
@@ -1450,6 +1451,9 @@ bool32 ShouldSwitch(enum BattlerId battler)
     if (gDynamicAiSwitchFunc != NULL && gDynamicAiSwitchFunc(&switchContext)) // Create custom AI functions for specific battles via "setdynamicswitchaifunc" cmd
         return TRUE;
 
+    if (CustomAiBattle_ShouldSwitchForTactics(switchContext.battler))
+        return SetSwitchinAndSwitch(switchContext.battler, PARTY_SLOT_NONE);
+
     // NOTE: The sequence of the below functions matter! Do not change unless you have carefully considered the outcome.
     // Since the order is sequential, and some of these functions prompt switch to specific party members.
 
@@ -2669,6 +2673,10 @@ enum PartySlot GetMostSuitableMonToSwitchInto(enum BattlerId battler, enum Switc
         bestMonId = GetNextMonInParty(&switchContext);
         return bestMonId;
     }
+
+    bestMonId = CustomAiBattle_GetPrioritySwitchIn(battler, switchType);
+    if (bestMonId != PARTY_SLOT_NONE)
+        return bestMonId;
 
     // Only use better mon selection if AI_FLAG_SMART_MON_CHOICES is set for the trainer.
     if (gAiThinkingStruct->aiFlags[battler] & AI_FLAG_SMART_MON_CHOICES && !IsDoubleBattle()) // Double Battles aren't included in AI_FLAG_SMART_MON_CHOICE. Defaults to regular switch in logic
