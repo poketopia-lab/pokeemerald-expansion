@@ -1670,15 +1670,21 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     uncovered_dex = sorted(dex_has_non_evo - dex_has_eligible)
     assert not uncovered_dex, f"Non-unevolved National Dex entries with zero eligible final-stage forms: {uncovered_dex}"
 
-    # Verify all existing Scout catalog species in src/custom_scout.c are SCOUT_ELIGIBLE.
-    scout_path = repo_root / "src" / "custom_scout.c"
-    scout_text = scout_path.read_text(encoding="utf-8")
-    catalog_match = re.search(r"sScoutCatalog\[\]\s*=\s*\{(.*?)\n\};", scout_text, re.DOTALL)
-    assert catalog_match is not None, "Could not locate sScoutCatalog in src/custom_scout.c"
-    scout_species = re.findall(r"\{\s*(SPECIES_[A-Z0-9_]+)\s*,", catalog_match.group(1))
-    assert len(scout_species) == 92, f"Expected 92 Scout catalog species, found {len(scout_species)}"
+    # Verify all 92 curated Scout catalog species in curated_scout_sets.tsv are SCOUT_ELIGIBLE.
+    curated_path = repo_root / "tools" / "custom_scout" / "curated_scout_sets.tsv"
+    assert curated_path.is_file(), f"Missing curated Scout sets TSV: {curated_path}"
+    scout_species: list[str] = []
+    for lineno, raw_line in enumerate(curated_path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        col0 = raw_line.split("\t", 1)[0].strip()
+        if lineno == 1 and col0 == "species":
+            continue
+        scout_species.append(col0)
+    assert len(scout_species) == 92, f"Expected 92 curated Scout catalog species, found {len(scout_species)}"
     ineligible_scout = [sym for sym in scout_species if not (get_res(sym).flags & FLAG_SCOUT_ELIGIBLE)]
-    assert not ineligible_scout, f"Existing Scout catalog species missing SCOUT_ELIGIBLE: {ineligible_scout}"
+    assert not ineligible_scout, f"Curated Scout catalog species missing SCOUT_ELIGIBLE: {ineligible_scout}"
 
     # Verify no duplicate designated initializer keys appear in rendered header.
     init_keys = re.findall(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=", header1)

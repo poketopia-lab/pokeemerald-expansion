@@ -15,6 +15,11 @@
  * - Progression unlocks tiers 0..3 from Colosseum cup clears
  *   (gSaveBlock3Ptr->custom.colosseum.cups[].singlesClearRank / doublesClearRank),
  *   with Sandbox Unlock (customFlags bit 11) opening all tiers immediately.
+ * - Uses the generated 675-species rank-synced catalog
+ *   (src/data/custom/generated_scout_catalog.h), mapping Phase A-1 tiers
+ *   deterministically (F..C -> N/Tier 0, B -> R/Tier 1, A..S -> SR/Tier 2,
+ *   SS..EX -> UR/Tier 3) and balancing Gacha sub-bands by tier (Low-N vs Core-N
+ *   across Tiers 0..3, S vs A and EX vs SS at Tier 3).
  * - Gacha draws 9 distinct-species Lv50 6V candidates (deduped by National Dex
  *   number) using rarity weights with automatic 1-rarity-tier fallback when a
  *   higher rarity pool is exhausted.
@@ -198,6 +203,22 @@ u16 CustomScout_GetCatalogCount(void);
  * Returns the catalog entry at `catalogIndex`, or NULL if out of range.
  */
 const struct CustomScoutEntry *CustomScout_GetCatalogEntry(u16 catalogIndex);
+
+/*
+ * Returns the precomputed ROM sort permutation array for Direct Scout.
+ *
+ * Params:
+ *   sortMode - enum CustomMgbaScoutDirectSort value [0..CUSTOM_MGBA_SCOUT_SORT_COUNT-1].
+ * Returns:
+ *   Non-NULL pointer to a ROM array of CustomScout_GetCatalogCount() catalog indices
+ *   forming an exact permutation of [0..count-1]. Out-of-range sortMode falls back
+ *   safely to CUSTOM_MGBA_SCOUT_SORT_TIER (0).
+ * Preconditions:
+ *   None (reads immutable ROM lookup data only).
+ * Postconditions:
+ *   Does not mutate global or caller state (0 B EWRAM).
+ */
+const u16 *CustomScout_GetDirectSortOrder(u8 sortMode);
 
 /*
  * Reports whether the catalog entry at `catalogIndex` is unlocked for Direct Scout.

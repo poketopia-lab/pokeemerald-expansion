@@ -74,3 +74,4 @@ memory
 tools/custom_poryscript/poryscript
 src/data/custom/generated_learnables.h
 src/data/custom/generated_species_rank.h
+src/data/custom/generated_scout_catalog.h

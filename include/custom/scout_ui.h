@@ -32,7 +32,8 @@ struct CustomScoutUiState
     u8 selectedTier;   /* 0..3 */
     u8 gachaCursor;    /* 0..8 */
     u8 confirmCursor;  /* 0 = NO, 1 = YES */
-    u8 directSortMode; /* enum CustomMgbaScoutDirectSort */
+    u8 directSortMode;   /* enum CustomMgbaScoutDirectSort */
+    u8 directRankFilter; /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
     u16 directCursor;  /* 0..directTotal-1 */
     u16 directScroll;  /* first visible row index */
     u16 resultSpecies;

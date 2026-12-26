@@ -10,6 +10,7 @@
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
+#include "custom/species_rank.h"
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_SCOUT
@@ -35,6 +36,9 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(sizeof(struct CustomMgbaScoutCard), 16u);
     EXPECT_EQ(sizeof(struct CustomMgbaScoutCatalogRow), 16u);
     EXPECT_EQ(sizeof(struct CustomMgbaScoutPacket), 464u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directRankFilter), 0x188u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x189u);
+    EXPECT_EQ(sizeof(pkt.reserved), 71u);
 
     CustomScoutUi_Init();
     CustomScoutUi_BuildPacket(&pkt);
@@ -50,6 +54,8 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(pkt.activeCost, 3000u);
     EXPECT_EQ(pkt.activeWeights[0], 75u);
     EXPECT_EQ(pkt.activeWeights[1], 25u);
+    EXPECT_EQ(pkt.directTotal, 675u);
+    EXPECT_EQ(pkt.directRankFilter, 0u);
     EXPECT_EQ(pkt.directVisibleCount, CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
 
     CustomScoutUi_Publish();
@@ -171,7 +177,7 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->mode, CUSTOM_MGBA_SCOUT_MODE_DIRECT);
 
-    /* Cycle sort mode via virtual [Y] through Type -> Price Asc -> Price Desc (UR locked at top) */
+    /* Cycle sort mode via virtual [Y] through all 6 modes */
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_TYPE);
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
@@ -186,6 +192,21 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_SETUP);
     EXPECT_EQ(CustomScoutUi_GetState()->statusCode, CUSTOM_SCOUT_ERR_TIER_LOCKED);
     EXPECT_EQ(CustomEconomy_GetMoney(), 20000u);
+
+    /* Advance to COST_DESC (EX at top) and COST_ASC (F at top) */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_COST_DESC);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CustomSpeciesRank_GetTier(pkt.directRows[0].species), CUSTOM_SPECIES_TIER_EX);
+    EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, "並替：コスト高い順"), 0);
+
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_COST_ASC);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CustomSpeciesRank_GetTier(pkt.directRows[0].species), CUSTOM_SPECIES_TIER_F);
+    EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, "並替：コスト低い順"), 0);
 
     /* Cycle back to TIER sort (Tier 0 N entry at top) and buy it for 15,000 yen */
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
@@ -204,6 +225,106 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_GetState()->resultSpecies, firstSpecies);
     EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), firstSpecies);
+}
+
+TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump operate over ROM sort order")
+{
+    static const u16 sExpectedCounts[CUSTOM_SPECIES_TIER_COUNT + 1] = {
+        675u, 3u, 16u, 27u, 209u, 266u, 98u, 27u, 24u, 5u,
+    };
+    static const char *const sExpectedToasts[CUSTOM_SPECIES_TIER_COUNT + 1] = {
+        "絞込：全ランク",
+        "絞込：ランクF",
+        "絞込：ランクE",
+        "絞込：ランクD",
+        "絞込：ランクC",
+        "絞込：ランクB",
+        "絞込：ランクA",
+        "絞込：ランクS",
+        "絞込：ランクSS",
+        "絞込：ランクEX",
+    };
+    struct CustomMgbaScoutPacket pkt;
+    const u16 *tierOrder;
+    u32 i;
+    u8 filterState;
+    u16 boughtSpecies;
+
+    ResetScoutUiTestEnv();
+    CustomEconomy_AddMoney(20000u);
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
+
+    /* [ZL] clamps at 0; [ZR] jumps +40 rows (5 pages) and keeps cursor visible */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 0u);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 40u);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 80u);
+
+    CustomScoutUi_BuildPacket(&pkt);
+    tierOrder = CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_TIER);
+    EXPECT_EQ(pkt.directTotal, 675u);
+    EXPECT_EQ(pkt.directVisibleCount, 8u);
+    EXPECT_LE(pkt.directScroll, pkt.directCursor);
+    EXPECT_LT(pkt.directCursor, pkt.directScroll + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
+    for (i = 0; i < pkt.directVisibleCount; i++)
+        EXPECT_EQ(pkt.directRows[i].catalogIndex, tierOrder[pkt.directScroll + i]);
+
+    /* Jump past end clamps cleanly to 674; [ZL] steps back to 634 */
+    for (i = 0; i < 20; i++)
+    {
+        EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+        EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    }
+    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 674u);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 634u);
+
+    /* Cycle [X] through all 10 filter states: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0 (ALL) */
+    for (filterState = 1; filterState <= CUSTOM_SPECIES_TIER_COUNT; filterState++)
+    {
+        u8 expectedVis = (sExpectedCounts[filterState] < CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE)
+            ? (u8)sExpectedCounts[filterState]
+            : CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE;
+        EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+        EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+        CustomScoutUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.directRankFilter, filterState);
+        EXPECT_EQ(pkt.directCursor, 0u);
+        EXPECT_EQ(pkt.directScroll, 0u);
+        EXPECT_EQ(pkt.directTotal, sExpectedCounts[filterState]);
+        EXPECT_EQ(pkt.directVisibleCount, expectedVis);
+        EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[filterState]), 0);
+        for (i = 0; i < pkt.directVisibleCount; i++)
+            EXPECT_EQ(CustomSpeciesRank_GetTier(pkt.directRows[i].species), (enum CustomSpeciesTier)(filterState - 1u));
+    }
+
+    /* Wrap back to 0 (ALL) */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.directRankFilter, 0u);
+    EXPECT_EQ(pkt.directTotal, 675u);
+    EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[0]), 0);
+
+    /* Filter to Rank F (1) and confirm direct purchase grants the filtered Rank F species */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.directRankFilter, 1u);
+    boughtSpecies = pkt.directRows[0].species;
+    EXPECT_EQ(CustomSpeciesRank_GetTier(boughtSpecies), CUSTOM_SPECIES_TIER_F);
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_RESULT);
+    EXPECT_EQ(CustomScoutUi_GetState()->resultSpecies, boughtSpecies);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), boughtSpecies);
 }
 
 TEST("CustomScoutUi ScriptLaunch safely bypasses on stock mGBA without HD host")

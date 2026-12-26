@@ -1535,11 +1535,13 @@ enum CustomMgbaScoutPhase
  */
 enum CustomMgbaScoutDirectSort
 {
-    CUSTOM_MGBA_SCOUT_SORT_TIER = 0,       /* Tier / rarity ascending */
-    CUSTOM_MGBA_SCOUT_SORT_TYPE = 1,       /* Primary type ascending */
-    CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC = 2,  /* Effective price ascending */
-    CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC = 3, /* Effective price descending */
-    CUSTOM_MGBA_SCOUT_SORT_COUNT = 4,
+    CUSTOM_MGBA_SCOUT_SORT_TIER = 0,
+    CUSTOM_MGBA_SCOUT_SORT_TYPE = 1,
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC = 2,
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC = 3,
+    CUSTOM_MGBA_SCOUT_SORT_COST_DESC = 4,
+    CUSTOM_MGBA_SCOUT_SORT_COST_ASC = 5,
+    CUSTOM_MGBA_SCOUT_SORT_COUNT = 6,
 };
 
 /*
@@ -1608,7 +1610,7 @@ struct CustomMgbaScoutPacket
     /*0x02A*/ u8 sandboxUnlocked;     /* 1 = Sandbox Unlock (bit 11) ON */
     /*0x02B*/ u8 gachaCursor;         /* Focused cell [0..8] in 3x3 PICK9 grid */
     /*0x02C*/ u8 confirmCursor;       /* 0 = NO (safe default for EXIT_CONFIRM), 1 = YES */
-    /*0x02D*/ u8 directSortMode;      /* enum CustomMgbaScoutDirectSort (0..3) */
+    /*0x02D*/ u8 directSortMode;      /* enum CustomMgbaScoutDirectSort (0..5) */
     /*0x02E*/ u8 directVisibleCount;  /* Populated entries in directRows[] (0..8) */
     /*0x02F*/ u8 resultRarity;        /* Granted rarity [0..3] */
     /*0x030*/ u8 resultDest;          /* enum CustomScoutGrantDest (0..2) */
@@ -1620,7 +1622,8 @@ struct CustomMgbaScoutPacket
     /*0x038*/ struct CustomMgbaScoutCard candidates[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT];
     /*0x0C8*/ struct CustomMgbaScoutCatalogRow directRows[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
     /*0x148*/ u8 statusUtf8[64];      /* NUL-terminated UTF-8 feedback or error toast */
-    /*0x188*/ u8 reserved[72];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x188*/ u8 directRankFilter;    /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
+    /*0x189*/ u8 reserved[71];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);
