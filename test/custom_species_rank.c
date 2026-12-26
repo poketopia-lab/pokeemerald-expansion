@@ -1,5 +1,6 @@
 #include <string.h>
 #include "global.h"
+#include "custom/battle_rules.h"
 #include "custom/species_rank.h"
 #include "pokemon.h"
 #include "test/test.h"
@@ -203,4 +204,135 @@ TEST("CustomSpeciesRank CalcPartyCostQuarter skips empty/egg slots without mutat
     // Mixed party sums only valid non-egg entries and leaves caller storage bit-for-bit intact.
     EXPECT_EQ(CustomSpeciesRank_CalcPartyCostQuarter(party, ARRAY_COUNT(party)), expected);
     EXPECT_EQ(memcmp(party, snapshot, sizeof(party)), 0);
+}
+
+TEST("CustomSpeciesRank CustomBattleRules zero-initialized rules allow unlimited cost and report totalCostQuarter")
+{
+    struct Pokemon party[3];
+    struct CustomBattleRules rules = { 0 };
+    struct CustomBattleRuleResult res;
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_ARCEUS, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[1], SPECIES_MIRAIDON, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[2], SPECIES_KORAIDON, 50, 0, OTID_STRUCT_PLAYER_ID);
+
+    // Pre-fill result so the test also verifies InitRuleResult() zeroes new cost fields.
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 114);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+}
+
+TEST("CustomSpeciesRank CustomBattleRules enforces maxTotalCostQuarter at exact boundary and rejects excess")
+{
+    struct Pokemon party[4];
+    struct CustomBattleRules rules = {
+        .maxTotalCostQuarter = 40,
+    };
+    struct CustomBattleRuleResult res;
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_ARCEUS, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[1], SPECIES_CATERPIE, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[2], SPECIES_LEDYBA, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[3], SPECIES_CHERRIM, 50, 0, OTID_STRUCT_PLAYER_ID);
+
+    // 38 + 1 + 1 == 40 passes at the exact inclusive cap.
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 40);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+
+    // Adding Cherrim (4) pushes total to 44 > 40 and fails with COST_LIMIT_EXCEEDED.
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 4, &rules, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED);
+    EXPECT_EQ(res.slotA, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.slotB, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.dupItem, ITEM_NONE);
+    EXPECT_EQ(res.dupSpecies, SPECIES_NONE);
+    EXPECT_EQ(res.totalCostQuarter, 44);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+}
+
+TEST("CustomSpeciesRank CustomBattleRules enforces maxSpeciesCostQuarter and reports offending slot")
+{
+    struct Pokemon party[3];
+    struct CustomBattleRules rules = {
+        .maxSpeciesCostQuarter = 14,
+    };
+    struct CustomBattleRuleResult res;
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_MANAPHY, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[1], SPECIES_PHIONE, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[2], SPECIES_CHERRIM, 50, 0, OTID_STRUCT_PLAYER_ID);
+
+    // 13 + 6 + 4 == 23, every species <= 14.
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 23);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+
+    // Replacing slot 1 with Garchomp (21) raises total to 38 and fails per-species cap.
+    CreateMon(&party[1], SPECIES_GARCHOMP, 50, 0, OTID_STRUCT_PLAYER_ID);
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
+    EXPECT_EQ(res.slotA, 1);
+    EXPECT_EQ(res.slotB, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.dupItem, ITEM_NONE);
+    EXPECT_EQ(res.dupSpecies, SPECIES_GARCHOMP);
+    EXPECT_EQ(res.offendingCostQuarter, 21);
+    EXPECT_EQ(res.totalCostQuarter, 38);
+}
+
+TEST("CustomSpeciesRank CustomBattleRules cost checks ignore empty and Egg slots when allowEggs is TRUE")
+{
+    struct Pokemon party[3];
+    struct CustomBattleRules rules = {
+        .allowEggs = TRUE,
+        .maxTotalCostQuarter = 40,
+    };
+    struct CustomBattleRuleResult res;
+    bool8 isEgg = TRUE;
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_ARCEUS, 50, 0, OTID_STRUCT_PLAYER_ID);
+    // party[1] remains zeroed (empty slot).
+    CreateMon(&party[2], SPECIES_GARCHOMP, 50, 0, OTID_STRUCT_PLAYER_ID);
+    SetMonData(&party[2], MON_DATA_IS_EGG, &isEgg);
+
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 38);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+}
+
+TEST("CustomSpeciesRank CustomBattleRules cost checks handle NULL outResult on pass and fail")
+{
+    struct Pokemon party[4];
+    struct CustomBattleRules totalRules = {
+        .maxTotalCostQuarter = 40,
+    };
+    struct CustomBattleRules speciesRules = {
+        .maxSpeciesCostQuarter = 14,
+    };
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_ARCEUS, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[1], SPECIES_CATERPIE, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[2], SPECIES_LEDYBA, 50, 0, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&party[3], SPECIES_CHERRIM, 50, 0, OTID_STRUCT_PLAYER_ID);
+
+    // Total cost pass/fail with NULL outResult.
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &totalRules, NULL), TRUE);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 4, &totalRules, NULL), FALSE);
+
+    // Species cost fail/pass with NULL outResult.
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &speciesRules, NULL), FALSE);
+    CreateMon(&party[0], SPECIES_MANAPHY, 50, 0, OTID_STRUCT_PLAYER_ID);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &speciesRules, NULL), TRUE);
 }
