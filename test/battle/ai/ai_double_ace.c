@@ -40,8 +40,10 @@ AI_DOUBLE_BATTLE_TEST("AI_FLAG_DOUBLE_ACE_POKEMON: U-Turn won't send out any of 
                 EXPECT_SEND_OUT(opponentLeft, 3);
                 EXPECT_SEND_OUT(opponentRight, 2);
             } else {
-                EXPECT_SEND_OUT(opponentLeft, 4);
-                EXPECT_SEND_OUT(opponentRight, 5);
+                // With 2-foe Doubles AI_FLAG_SMART_MON_CHOICES enabled (custom_ai_battle.c),
+                // Mightyena (slot 5) legitimately outranks Poochyena (slot 4) on Crunch damage.
+                EXPECT_SEND_OUT(opponentLeft, 5);
+                EXPECT_SEND_OUT(opponentRight, 4);
             }
         }
     }
