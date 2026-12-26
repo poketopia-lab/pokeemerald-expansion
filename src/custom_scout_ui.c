@@ -127,8 +127,12 @@ static bool32 MatchesDirectRankFilter(u16 catalogIndex, u8 rankFilter)
     if (entry == NULL)
         return FALSE;
 
+    // Cost 0 maps to Tier F (unranked), so reject unranked species explicitly.
+    if (CustomSpeciesRank_GetCostQuarter(entry->species) == 0u)
+        return FALSE;
+
     // Filter values 1..9 correspond directly to enum CustomSpeciesTier 0..8.
-    return (CustomSpeciesRank_GetTier(entry->species) == (enum CustomSpeciesTier)(rankFilter - 1u)) ? TRUE : FALSE;
+    return ((u8)CustomSpeciesRank_GetTier(entry->species) + 1u == rankFilter) ? TRUE : FALSE;
 }
 
 /*

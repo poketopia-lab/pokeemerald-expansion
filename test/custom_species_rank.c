@@ -414,7 +414,7 @@ TEST("CustomSpeciesRank CustomBattleRules cost checks handle NULL outResult on p
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &speciesRules, NULL), TRUE);
 }
 
-TEST("Colosseum and TeamPreview early-return rule results zero-initialize cost fields")
+TEST("CustomSpeciesRank Colosseum and TeamPreview early-return rule results zero-initialize cost fields")
 {
     struct CustomBattleRuleResult res;
 
