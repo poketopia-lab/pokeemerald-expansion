@@ -50,7 +50,7 @@ TEST("CustomFieldQoL wires WE_FLAG_NO_ENCOUNTER and OW_HIDE_REPEAT_MAP_POPUP")
     EXPECT_EQ(CustomFieldQoL_IsNoEncounterEnabled(), FALSE);
 }
 
-TEST("CustomFieldQoL Poke Rider Fly follows Field Kit + Fly flag OR 6 badges")
+TEST("CustomFieldQoL Poke Rider Fly follows Field Kit + Fly flag only, ignoring Badges")
 {
     ClearQoLFlags();
 
@@ -64,16 +64,17 @@ TEST("CustomFieldQoL Poke Rider Fly follows Field Kit + Fly flag OR 6 badges")
     FlagSet(FLAG_RECEIVED_HM_FLY);
     EXPECT_EQ(CustomFieldMove_CanPokeRiderFly(), TRUE);
 
-    /* Any 6 badges unlock Poke Rider Fly even without Field Kit */
+    /* Even all 8 Gym Badges must NOT unlock Poke Rider Fly without Field Kit */
     ClearQoLFlags();
     FlagSet(FLAG_BADGE01_GET);
     FlagSet(FLAG_BADGE02_GET);
     FlagSet(FLAG_BADGE03_GET);
     FlagSet(FLAG_BADGE04_GET);
     FlagSet(FLAG_BADGE05_GET);
-    EXPECT_EQ(CustomFieldMove_CanPokeRiderFly(), FALSE);
+    FlagSet(FLAG_BADGE06_GET);
+    FlagSet(FLAG_BADGE07_GET);
     FlagSet(FLAG_BADGE08_GET);
-    EXPECT_EQ(CustomFieldMove_CanPokeRiderFly(), TRUE);
+    EXPECT_EQ(CustomFieldMove_CanPokeRiderFly(), FALSE);
 }
 
 TEST("CustomFieldQoL trainer battle aftercare defaults ON and filters special battles")

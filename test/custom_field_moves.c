@@ -54,9 +54,11 @@ TEST("CustomFieldMoves identifies all 8 HMs and hides them in party menu")
     EXPECT_EQ(CustomFieldMove_ShouldHideInPartyMenu(FIELD_MOVE_TELEPORT), FALSE);
 }
 
-TEST("CustomFieldMoves unlocks via badge count OR Field Kit + capability flag, never HM item alone")
+TEST("CustomFieldMoves unlocks via Field Kit + capability flag only, ignoring Badges and HM items")
 {
     ClearAllFieldMoveTestFlags();
+
+    EXPECT_EQ(CUSTOM_FIELD_MOVE_UNLOCK_MODE, CUSTOM_FIELD_MOVE_UNLOCK_KIT_FLAG_ONLY);
 
     /* Owning the HM item alone must NOT unlock the field move */
     AddBagItem(ITEM_HM_CUT, 1);
@@ -78,24 +80,25 @@ TEST("CustomFieldMoves unlocks via badge count OR Field Kit + capability flag, n
     EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_CUT), TRUE);
     EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_SURF), FALSE);
 
-    /* Any single badge (not specifically Badge 01) unlocks Cut via badge count */
+    /* All 8 Gym Badges alone must NOT unlock any HM field move */
     ClearAllFieldMoveTestFlags();
-    FlagSet(FLAG_BADGE08_GET);
-    EXPECT_EQ(CustomFieldMove_GetBadgeCount(), 1u);
-    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_CUT), TRUE);
-    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_FLASH), FALSE);
-
-    /* 5 badges unlock Surf regardless of which 5 badges are held */
-    FlagSet(FLAG_BADGE07_GET);
-    FlagSet(FLAG_BADGE06_GET);
-    FlagSet(FLAG_BADGE04_GET);
+    FlagSet(FLAG_BADGE01_GET);
     FlagSet(FLAG_BADGE02_GET);
-    EXPECT_EQ(CustomFieldMove_GetBadgeCount(), 5u);
-    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_SURF), TRUE);
+    FlagSet(FLAG_BADGE03_GET);
+    FlagSet(FLAG_BADGE04_GET);
+    FlagSet(FLAG_BADGE05_GET);
+    FlagSet(FLAG_BADGE06_GET);
+    FlagSet(FLAG_BADGE07_GET);
+    FlagSet(FLAG_BADGE08_GET);
+    EXPECT_EQ(CustomFieldMove_GetBadgeCount(), 8u);
+    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_CUT), FALSE);
+    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_FLASH), FALSE);
+    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_SURF), FALSE);
     EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_FLY), FALSE);
+    EXPECT_EQ(CustomFieldMove_IsUnlocked(FIELD_MOVE_WATERFALL), FALSE);
 }
 
-TEST("CustomFieldMoves auto-enables Flash in caves once unlocked")
+TEST("CustomFieldMoves auto-enables Flash in caves once unlocked via Field Kit")
 {
     bool32 savedCave = gMapHeader.cave;
 
@@ -106,11 +109,13 @@ TEST("CustomFieldMoves auto-enables Flash in caves once unlocked")
     CustomFieldMove_TryAutoFlashOnMapLoad();
     EXPECT_EQ(FlagGet(FLAG_SYS_USE_FLASH), FALSE);
 
-    /* Unlocked via badge count (2 badges, order-independent): cave lights up */
+    /* Gym Badges alone must NOT auto-enable Flash in caves */
+    FlagSet(FLAG_BADGE01_GET);
+    FlagSet(FLAG_BADGE02_GET);
     FlagSet(FLAG_BADGE03_GET);
     FlagSet(FLAG_BADGE06_GET);
     CustomFieldMove_TryAutoFlashOnMapLoad();
-    EXPECT_EQ(FlagGet(FLAG_SYS_USE_FLASH), TRUE);
+    EXPECT_EQ(FlagGet(FLAG_SYS_USE_FLASH), FALSE);
 
     /* Unlocked via Field Kit + FLAG_RECEIVED_HM_FLASH (0 badges): cave lights up */
     ClearAllFieldMoveTestFlags();
