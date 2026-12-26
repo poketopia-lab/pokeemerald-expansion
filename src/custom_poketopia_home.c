@@ -1,0 +1,1154 @@
+#include "global.h"
+#include "bg.h"
+#include "battle.h"
+#include "event_data.h"
+#include "field_screen_effect.h"
+#include "gpu_regs.h"
+#include "item.h"
+#include "load_save.h"
+#include "main.h"
+#include "money.h"
+#include "new_game.h"
+#include "option_menu.h"
+#include "overworld.h"
+#include "palette.h"
+#include "play_time.h"
+#include "pokedex.h"
+#include "pokemon.h"
+#include "pokemon_storage_system.h"
+#include "save.h"
+#include "scanline_effect.h"
+#include "script_pokemon_util.h"
+#include "sound.h"
+#include "sprite.h"
+#include "string_util.h"
+#include "task.h"
+#include "text.h"
+#include "constants/characters.h"
+#include "constants/flags.h"
+#include "constants/game_stat.h"
+#include "constants/items.h"
+#include "constants/map_groups.h"
+#include "constants/maps.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/rgb.h"
+#include "constants/songs.h"
+#include "constants/species.h"
+#include "custom/battle_teams.h"
+#include "custom/colosseum.h"
+#include "custom/colosseum_lobby.h"
+#include "custom/colosseum_ui.h"
+#include "custom/economy.h"
+#include "custom/mgba_ext.h"
+#include "custom/poketopia_home.h"
+#include "custom/save_data.h"
+#include "custom/scout.h"
+#include "custom/scout_ui.h"
+#include "custom/state_editor_ui.h"
+#include "custom/team_editor.h"
+
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+
+static EWRAM_DATA struct CustomHomeState sHomeState = {0};
+
+/*
+ * Default GBA-encoded trainer name used when New Game bypasses Birch speech.
+ */
+static const u8 sDefaultPoketopiaTrainerName[] = _("POKE");
+
+/*
+ * Gen 1 Kanto initial 6-Pokemon Lv50 6V starter party (Red-inspired roster,
+ * no held items so BP item-pack progression remains meaningful).
+ * Raichu is used rather than itemless Pikachu because HPT3 has no stone
+ * evolution and Lightning Rod protects Charizard/Blastoise/Lapras in Doubles.
+ */
+static const struct CustomColosseumMonSpec sKantoStarterSpecs[CUSTOM_HOME_STARTER_COUNT] =
+{
+    [0] = {
+        .species = SPECIES_RAICHU,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 2, /* ABILITY_LIGHTNING_ROD */
+        .nature = NATURE_TIMID,
+        .teraType = TYPE_FLYING,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 2, 0, 0, 32, 0, 32 },
+        .moves = { MOVE_FAKE_OUT, MOVE_THUNDERBOLT, MOVE_VOLT_SWITCH, MOVE_ENCORE },
+    },
+    [1] = {
+        .species = SPECIES_CHARIZARD,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 0, /* ABILITY_BLAZE */
+        .nature = NATURE_TIMID,
+        .teraType = TYPE_FIRE,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 2, 0, 0, 32, 0, 32 },
+        .moves = { MOVE_HEAT_WAVE, MOVE_AIR_SLASH, MOVE_TAILWIND, MOVE_PROTECT },
+    },
+    [2] = {
+        .species = SPECIES_VENUSAUR,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 0, /* ABILITY_OVERGROW */
+        .nature = NATURE_MODEST,
+        .teraType = TYPE_WATER,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 32, 0, 0, 32, 2, 0 },
+        .moves = { MOVE_GIGA_DRAIN, MOVE_SLUDGE_BOMB, MOVE_SLEEP_POWDER, MOVE_PROTECT },
+    },
+    [3] = {
+        .species = SPECIES_BLASTOISE,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 0, /* ABILITY_TORRENT */
+        .nature = NATURE_MODEST,
+        .teraType = TYPE_GRASS,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 32, 0, 2, 32, 0, 0 },
+        .moves = { MOVE_MUDDY_WATER, MOVE_ICE_BEAM, MOVE_FAKE_OUT, MOVE_PROTECT },
+    },
+    [4] = {
+        .species = SPECIES_SNORLAX,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 1, /* ABILITY_THICK_FAT */
+        .nature = NATURE_ADAMANT,
+        .teraType = TYPE_GHOST,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 32, 32, 2, 0, 0, 0 },
+        .moves = { MOVE_BODY_SLAM, MOVE_HIGH_HORSEPOWER, MOVE_CRUNCH, MOVE_PROTECT },
+    },
+    [5] = {
+        .species = SPECIES_LAPRAS,
+        .heldItem = ITEM_NONE,
+        .abilitySlot = 0, /* ABILITY_WATER_ABSORB */
+        .nature = NATURE_MODEST,
+        .teraType = TYPE_FAIRY,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 32, 0, 0, 32, 2, 0 },
+        .moves = { MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_THUNDERBOLT, MOVE_PROTECT },
+    },
+};
+
+static void Task_PoketopiaHomeMain(u8 taskId);
+
+static void CopyUtf8(u8 *dst, const char *src, u32 maxBytes)
+{
+    u32 i;
+
+    if (dst == NULL || maxBytes == 0)
+        return;
+    if (src == NULL)
+    {
+        dst[0] = 0;
+        return;
+    }
+
+    for (i = 0; i + 1u < maxBytes && src[i] != '\0'; i++)
+        dst[i] = (u8)src[i];
+    dst[i] = 0;
+}
+
+static void SetStatus(enum CustomMgbaHomeStatusCode code, const char *utf8)
+{
+    sHomeState.statusCode = (u8)code;
+    CopyUtf8(sHomeState.statusUtf8, utf8, sizeof(sHomeState.statusUtf8));
+}
+
+static void ClearStatus(void)
+{
+    sHomeState.statusCode = CUSTOM_HOME_STATUS_NONE;
+    sHomeState.statusUtf8[0] = 0;
+}
+
+/*
+ * Decodes SaveBlock2.playerName (GBA charset) into compact UTF-8 ASCII for
+ * the HPTC header bar, falling back to "POKE" when empty or non-ASCII only.
+ */
+static void CopyGbaPlayerNameUtf8(u8 *dst, u32 maxBytes)
+{
+    u32 i;
+    u32 out = 0;
+
+    if (dst == NULL || maxBytes == 0)
+        return;
+
+    for (i = 0; i < PLAYER_NAME_LENGTH && out + 1u < maxBytes; i++)
+    {
+        u8 ch = gSaveBlock2Ptr->playerName[i];
+        char ascii = 0;
+
+        if (ch == EOS)
+            break;
+        if (ch >= CHAR_A && ch <= CHAR_Z)
+            ascii = (char)('A' + (ch - CHAR_A));
+        else if (ch >= CHAR_a && ch <= CHAR_z)
+            ascii = (char)('a' + (ch - CHAR_a));
+        else if (ch >= CHAR_0 && ch <= CHAR_9)
+            ascii = (char)('0' + (ch - CHAR_0));
+        else if (ch == CHAR_SPACE)
+            ascii = ' ';
+        else if (ch == CHAR_HYPHEN)
+            ascii = '-';
+        else if (ch == CHAR_PERIOD)
+            ascii = '.';
+
+        if (ascii != 0)
+            dst[out++] = (u8)ascii;
+    }
+
+    if (out == 0)
+    {
+        CopyUtf8(dst, "POKE", maxBytes);
+        return;
+    }
+
+    dst[out] = 0;
+}
+
+static u8 EncodeStatus1Code(u32 status1)
+{
+    if (status1 & STATUS1_SLEEP)
+        return CUSTOM_MGBA_BATTLE_STATUS_SLP;
+    if (status1 & STATUS1_TOXIC_POISON)
+        return CUSTOM_MGBA_BATTLE_STATUS_TOX;
+    if (status1 & STATUS1_POISON)
+        return CUSTOM_MGBA_BATTLE_STATUS_PSN;
+    if (status1 & STATUS1_BURN)
+        return CUSTOM_MGBA_BATTLE_STATUS_BRN;
+    if (status1 & STATUS1_PARALYSIS)
+        return CUSTOM_MGBA_BATTLE_STATUS_PAR;
+    if (status1 & STATUS1_FREEZE)
+        return CUSTOM_MGBA_BATTLE_STATUS_FRZ;
+    if (status1 & STATUS1_FROSTBITE)
+        return CUSTOM_MGBA_BATTLE_STATUS_FRB;
+    return CUSTOM_MGBA_BATTLE_STATUS_NONE;
+}
+
+static u8 ComputeHpPercent(u16 hp, u16 maxHp)
+{
+    u32 pct;
+
+    if (maxHp == 0 || hp == 0)
+        return 0;
+    pct = ((u32)hp * 100u) / (u32)maxHp;
+    if (pct == 0)
+        pct = 1;
+    if (pct > 100u)
+        pct = 100u;
+    return (u8)pct;
+}
+
+static u16 CountStoredPcMons(void)
+{
+    u32 box;
+    u32 pos;
+    u16 count = 0;
+
+    if (gPokemonStoragePtr == NULL)
+        return 0;
+
+    for (box = 0; box < TOTAL_BOXES_COUNT; box++)
+    {
+        for (pos = 0; pos < IN_BOX_COUNT; pos++)
+        {
+            u16 species = GetBoxMonData(&gPokemonStoragePtr->boxes[box][pos], MON_DATA_SPECIES);
+            if (species != SPECIES_NONE && species < NUM_SPECIES)
+                count++;
+        }
+    }
+
+    return count;
+}
+
+static void EnsurePoketopiaLobbyMapLocation(void)
+{
+    const struct MapHeader *header;
+
+    // Keep SaveBlock1 location and continueGameWarp anchored at PoketopiaLobby
+    // so Flash .sav files load cleanly on stock mGBA as well as field transitions.
+    gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(MAP_POKETOPIA_LOBBY);
+    gSaveBlock1Ptr->location.mapNum = MAP_NUM(MAP_POKETOPIA_LOBBY);
+    gSaveBlock1Ptr->location.warpId = WARP_ID_NONE;
+    gSaveBlock1Ptr->location.x = CUSTOM_COLOSSEUM_LOBBY_SPAWN_X;
+    gSaveBlock1Ptr->location.y = CUSTOM_COLOSSEUM_LOBBY_SPAWN_Y;
+    gSaveBlock1Ptr->pos.x = CUSTOM_COLOSSEUM_LOBBY_SPAWN_X;
+    gSaveBlock1Ptr->pos.y = CUSTOM_COLOSSEUM_LOBBY_SPAWN_Y;
+
+    gSaveBlock1Ptr->continueGameWarp.mapGroup = MAP_GROUP(MAP_POKETOPIA_LOBBY);
+    gSaveBlock1Ptr->continueGameWarp.mapNum = MAP_NUM(MAP_POKETOPIA_LOBBY);
+    gSaveBlock1Ptr->continueGameWarp.warpId = WARP_ID_NONE;
+    gSaveBlock1Ptr->continueGameWarp.x = CUSTOM_COLOSSEUM_LOBBY_SPAWN_X;
+    gSaveBlock1Ptr->continueGameWarp.y = CUSTOM_COLOSSEUM_LOBBY_SPAWN_Y;
+    SetContinueGameWarpStatus();
+
+    CustomColosseumLobby_EnsureValidReturnWarp();
+
+    header = Overworld_GetMapHeaderByGroupAndId(MAP_GROUP(MAP_POKETOPIA_LOBBY), MAP_NUM(MAP_POKETOPIA_LOBBY));
+    if (header != NULL)
+        gMapHeader = *header;
+}
+
+/* =========================================================================
+ * New Game / Continue bootstrap & Kanto starter seeding
+ * ========================================================================= */
+
+void CustomHome_InitNewGameData(void)
+{
+    u32 i;
+
+    // Seed SaveBlock2 trainer identity before NewGameInitData() initializes save blocks.
+    gSaveBlock2Ptr->playerGender = MALE;
+    StringCopy(gSaveBlock2Ptr->playerName, sDefaultPoketopiaTrainerName);
+
+    NewGameInitData();
+
+    // Preserve default trainer identity in case Sav2 fields were reset.
+    gSaveBlock2Ptr->playerGender = MALE;
+    StringCopy(gSaveBlock2Ptr->playerName, sDefaultPoketopiaTrainerName);
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Anchor save coordinates to PoketopiaLobby and set valid Littleroot return warp.
+    SetWarpDestination(
+        MAP_GROUP(MAP_POKETOPIA_LOBBY),
+        MAP_NUM(MAP_POKETOPIA_LOBBY),
+        WARP_ID_NONE,
+        CUSTOM_COLOSSEUM_LOBBY_SPAWN_X,
+        CUSTOM_COLOSSEUM_LOBBY_SPAWN_Y);
+    SetDynamicWarpWithCoords(
+        0,
+        MAP_GROUP(MAP_LITTLEROOT_TOWN),
+        MAP_NUM(MAP_LITTLEROOT_TOWN),
+        WARP_ID_NONE,
+        CUSTOM_COLOSSEUM_LOBBY_FALLBACK_X,
+        CUSTOM_COLOSSEUM_LOBBY_FALLBACK_Y);
+    EnsurePoketopiaLobbyMapLocation();
+
+    // Grant starting dual-currency funds, Omni Ring, and field convenience flags.
+    SetMoney(&gSaveBlock1Ptr->money, CUSTOM_HOME_STARTING_MONEY);
+    CustomColosseum_AddBp(CUSTOM_HOME_STARTING_BP);
+    AddBagItem(ITEM_OMNI_RING, 1);
+    FlagSet(FLAG_SYS_POKEMON_GET);
+    FlagSet(FLAG_SYS_B_DASH);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
+
+    // Populate the 6 Lv50 6V Gen 1 Kanto starter Pokemon directly into the party.
+    ZeroPlayerPartyMons();
+    for (i = 0; i < CUSTOM_HOME_STARTER_COUNT; i++)
+    {
+        struct Pokemon *dst = &gParties[B_TRAINER_PLAYER][i];
+        u16 natDex;
+
+        CustomColosseum_BuildMonFromSpec(dst, &sKantoStarterSpecs[i], CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+        natDex = SpeciesToNationalPokedexNum(sKantoStarterSpecs[i].species);
+        GetSetPokedexFlag(natDex, FLAG_SET_SEEN);
+        GetSetPokedexFlag(natDex, FLAG_SET_CAUGHT);
+    }
+    CalculatePlayerPartyCount();
+}
+
+bool32 CustomHome_TryStartNewGame(void)
+{
+    // Leave stock mGBA / real GBA hardware completely on vanilla Birch intro.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    CustomHome_InitNewGameData();
+    PlayTimeCounter_Start();
+    CustomHome_Init();
+    SetStatus(CUSTOM_HOME_STATUS_OK, "カントー6体・¥12,000・15BPを受け取りました！");
+    SetMainCallback2(CB2_PoketopiaHome);
+    return TRUE;
+}
+
+bool32 CustomHome_TryContinueSavedGame(void)
+{
+    // Only take over Continue on Poketopia-extended mGBA when saved from Home Hub.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (!CustomSave_IsValid())
+        return FALSE;
+    if (!CustomSave_GetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE))
+        return FALSE;
+
+    CustomColosseum_SyncUnlockedItemPacks();
+    PlayTimeCounter_Start();
+    EnsurePoketopiaLobbyMapLocation();
+    CustomHome_Init();
+    SetMainCallback2(CB2_PoketopiaHome);
+    return TRUE;
+}
+
+bool32 CustomHome_StartFromOverworld(void)
+{
+    // Refuse when host HD extension is absent or inside restricted link/facility rooms.
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    if (!CustomColosseumLobby_IsInLobby() && !CustomColosseumLobby_CanEnterFromCurrentMap())
+        return FALSE;
+
+    if (!CustomColosseumLobby_IsInLobby())
+        CustomColosseumLobby_PrepareReturnWarp();
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
+    EnsurePoketopiaLobbyMapLocation();
+    CustomHome_Init();
+    SetMainCallback2(CB2_PoketopiaHome);
+    return TRUE;
+}
+
+/* =========================================================================
+ * Pure HPTC state machine & packet serializer (unit-testable headless)
+ * ========================================================================= */
+
+void CustomHome_Init(void)
+{
+    memset(&sHomeState, 0, sizeof(sHomeState));
+    sHomeState.active = TRUE;
+    sHomeState.cursor = CUSTOM_HOME_ITEM_COLOSSEUM;
+    sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
+    sHomeState.modalCursor = 0;
+    sHomeState.previewSource = 0;
+}
+
+const struct CustomHomeState *CustomHome_GetState(void)
+{
+    return &sHomeState;
+}
+
+u8 CustomHome_ConsumePendingAction(void)
+{
+    u8 action = sHomeState.pendingAction;
+    sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
+    return action;
+}
+
+/*
+ * Applies 2D directional navigation across the Champions-style dashboard:
+ *   Left column : [0] Colosseum (hero card)
+ *   Right grid  : [1] Scout    [2] Training
+ *                 [3] Teams    [4] Organize
+ *                 [5] BP Shop  [6] Records
+ *   Sub bar     : [7] Options  [8] Save     [9] Field
+ */
+static bool32 StepDashboardNavigation(u16 newKeys)
+{
+    u8 cur = sHomeState.cursor;
+    u8 next = cur;
+
+    if (newKeys & DPAD_RIGHT)
+    {
+        switch (cur)
+        {
+        case CUSTOM_HOME_ITEM_COLOSSEUM: next = CUSTOM_HOME_ITEM_SCOUT; break;
+        case CUSTOM_HOME_ITEM_SCOUT:     next = CUSTOM_HOME_ITEM_TRAINING; break;
+        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_ORGANIZE; break;
+        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_RECORDS; break;
+        case CUSTOM_HOME_ITEM_OPTIONS:   next = CUSTOM_HOME_ITEM_SAVE; break;
+        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_FIELD; break;
+        default: break;
+        }
+    }
+    else if (newKeys & DPAD_LEFT)
+    {
+        switch (cur)
+        {
+        case CUSTOM_HOME_ITEM_SCOUT:
+        case CUSTOM_HOME_ITEM_TEAMS:
+        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_COLOSSEUM; break;
+        case CUSTOM_HOME_ITEM_TRAINING:  next = CUSTOM_HOME_ITEM_SCOUT; break;
+        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_TEAMS; break;
+        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_SHOP; break;
+        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_OPTIONS; break;
+        case CUSTOM_HOME_ITEM_FIELD:     next = CUSTOM_HOME_ITEM_SAVE; break;
+        default: break;
+        }
+    }
+    else if (newKeys & DPAD_DOWN)
+    {
+        switch (cur)
+        {
+        case CUSTOM_HOME_ITEM_COLOSSEUM: next = CUSTOM_HOME_ITEM_OPTIONS; break;
+        case CUSTOM_HOME_ITEM_SCOUT:     next = CUSTOM_HOME_ITEM_TEAMS; break;
+        case CUSTOM_HOME_ITEM_TRAINING:  next = CUSTOM_HOME_ITEM_ORGANIZE; break;
+        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_SHOP; break;
+        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_RECORDS; break;
+        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_SAVE; break;
+        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_FIELD; break;
+        default: break;
+        }
+    }
+    else if (newKeys & DPAD_UP)
+    {
+        switch (cur)
+        {
+        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_SCOUT; break;
+        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_TRAINING; break;
+        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_TEAMS; break;
+        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_ORGANIZE; break;
+        case CUSTOM_HOME_ITEM_OPTIONS:   next = CUSTOM_HOME_ITEM_COLOSSEUM; break;
+        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_SHOP; break;
+        case CUSTOM_HOME_ITEM_FIELD:     next = CUSTOM_HOME_ITEM_RECORDS; break;
+        default: break;
+        }
+    }
+
+    if (next != cur)
+    {
+        sHomeState.cursor = next;
+        ClearStatus();
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+static void OpenModal(enum CustomMgbaHomeModal kind)
+{
+    sHomeState.modalKind = (u8)kind;
+    // Save (0=YES) and Organize (0=Party) default to primary action; Field defaults to safe NO (0).
+    sHomeState.modalCursor = 0;
+    ClearStatus();
+    PlaySE(SE_SELECT);
+}
+
+static bool32 StepModalInput(u16 newKeys)
+{
+    if (newKeys & (DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+    {
+        sHomeState.modalCursor ^= 1u;
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+
+    if (newKeys & B_BUTTON)
+    {
+        sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
+        sHomeState.modalCursor = 0;
+        PlaySE(SE_PC_OFF);
+        return TRUE;
+    }
+
+    if (newKeys & A_BUTTON)
+    {
+        u8 kind = sHomeState.modalKind;
+        u8 choice = sHomeState.modalCursor;
+
+        sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
+        sHomeState.modalCursor = 0;
+
+        if (kind == CUSTOM_HOME_MODAL_SAVE_CONFIRM)
+        {
+            if (choice == 0)
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_SAVE;
+            }
+            else
+            {
+                PlaySE(SE_PC_OFF);
+            }
+        }
+        else if (kind == CUSTOM_HOME_MODAL_ORGANIZE_PICK)
+        {
+            if (choice == 0)
+            {
+                if (CalculatePlayerPartyCount() == 0)
+                {
+                    PlaySE(SE_BOO);
+                    SetStatus(CUSTOM_HOME_STATUS_ERR, "手持ちポケモンがいません（PCまたはスカウトで準備してください）");
+                }
+                else
+                {
+                    PlaySE(SE_SELECT);
+                    sHomeState.pendingAction = CUSTOM_HOME_ACTION_PARTY_HPT9;
+                }
+            }
+            else
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_PC_STORAGE;
+            }
+        }
+        else if (kind == CUSTOM_HOME_MODAL_FIELD_CONFIRM)
+        {
+            // Choice 0 is safe default NO; choice 1 confirms leaving Home Hub for PoketopiaLobby.
+            if (choice == 1)
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_ENTER_FIELD;
+            }
+            else
+            {
+                PlaySE(SE_PC_OFF);
+            }
+        }
+
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
+{
+    u16 newVkeys = (u16)(vkeys & ~sHomeState.prevVkeys);
+    bool32 dirty = FALSE;
+
+    sHomeState.prevVkeys = vkeys;
+
+    if (!sHomeState.active)
+        return FALSE;
+
+    // Route all inputs into the active modal before allowing dashboard navigation.
+    if (sHomeState.modalKind != CUSTOM_HOME_MODAL_NONE)
+    {
+        if (StepModalInput(newKeys))
+            CustomHome_Publish();
+        return TRUE;
+    }
+
+    if (StepDashboardNavigation(newKeys))
+        dirty = TRUE;
+
+    // [L]/[R] cycles the left-side 6-mon preview between Party and Battle Teams 1..6.
+    if (newKeys & L_BUTTON)
+    {
+        sHomeState.previewSource = (sHomeState.previewSource == 0)
+            ? CUSTOM_BATTLE_TEAM_COUNT
+            : (u8)(sHomeState.previewSource - 1u);
+        PlaySE(SE_SELECT);
+        dirty = TRUE;
+    }
+    else if (newKeys & R_BUTTON)
+    {
+        sHomeState.previewSource = (sHomeState.previewSource >= CUSTOM_BATTLE_TEAM_COUNT)
+            ? 0u
+            : (u8)(sHomeState.previewSource + 1u);
+        PlaySE(SE_SELECT);
+        dirty = TRUE;
+    }
+    else if (newVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        // Quick Save shortcut ([X]).
+        OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
+        dirty = TRUE;
+    }
+    else if (newVkeys & CUSTOM_MGBA_VKEY_Y)
+    {
+        // Instant full party heal shortcut ([Y]).
+        if (CalculatePlayerPartyCount() == 0)
+        {
+            PlaySE(SE_BOO);
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "手持ちポケモンがいません");
+        }
+        else
+        {
+            HealPlayerParty();
+            PlaySE(SE_USE_ITEM);
+            SetStatus(CUSTOM_HOME_STATUS_OK, "手持ちポケモンを全回復しました！");
+        }
+        dirty = TRUE;
+    }
+    else if (newKeys & START_BUTTON)
+    {
+        // Direct Option Menu shortcut ([START]).
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
+        dirty = TRUE;
+    }
+    else if (newKeys & A_BUTTON)
+    {
+        switch (sHomeState.cursor)
+        {
+        case CUSTOM_HOME_ITEM_COLOSSEUM:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_CUPS;
+            break;
+        case CUSTOM_HOME_ITEM_SCOUT:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_SCOUT;
+            break;
+        case CUSTOM_HOME_ITEM_TRAINING:
+            if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
+            {
+                PlaySE(SE_BOO);
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで入手してください）");
+            }
+            else
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+            }
+            break;
+        case CUSTOM_HOME_ITEM_TEAMS:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
+            break;
+        case CUSTOM_HOME_ITEM_ORGANIZE:
+            OpenModal(CUSTOM_HOME_MODAL_ORGANIZE_PICK);
+            break;
+        case CUSTOM_HOME_ITEM_SHOP:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
+            break;
+        case CUSTOM_HOME_ITEM_RECORDS:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS;
+            break;
+        case CUSTOM_HOME_ITEM_OPTIONS:
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
+            break;
+        case CUSTOM_HOME_ITEM_SAVE:
+            OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
+            break;
+        case CUSTOM_HOME_ITEM_FIELD:
+            OpenModal(CUSTOM_HOME_MODAL_FIELD_CONFIRM);
+            break;
+        default:
+            break;
+        }
+        dirty = TRUE;
+    }
+
+    if (dirty)
+        CustomHome_Publish();
+
+    return TRUE;
+}
+
+static void FillPreviewSlotFromPartyMon(struct CustomMgbaHomeMonSlot *dst, const struct Pokemon *mon)
+{
+    u16 species;
+    u16 hp;
+    u16 maxHp;
+    u32 status1;
+
+    memset(dst, 0, sizeof(*dst));
+    if (mon == NULL)
+        return;
+
+    species = GetMonData((struct Pokemon *)mon, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData((struct Pokemon *)mon, MON_DATA_IS_EGG))
+        return;
+
+    hp = GetMonData((struct Pokemon *)mon, MON_DATA_HP);
+    maxHp = GetMonData((struct Pokemon *)mon, MON_DATA_MAX_HP);
+    status1 = GetMonData((struct Pokemon *)mon, MON_DATA_STATUS);
+
+    dst->species = species;
+    dst->heldItem = GetMonData((struct Pokemon *)mon, MON_DATA_HELD_ITEM);
+    dst->level = GetMonData((struct Pokemon *)mon, MON_DATA_LEVEL);
+    dst->type1 = gSpeciesInfo[species].types[0];
+    dst->type2 = gSpeciesInfo[species].types[1];
+    dst->teraType = GetMonData((struct Pokemon *)mon, MON_DATA_TERA_TYPE);
+    dst->hpPercent = ComputeHpPercent(hp, maxHp);
+    dst->status1Code = EncodeStatus1Code(status1);
+    dst->isShiny = IsMonShiny((struct Pokemon *)mon) ? 1u : 0u;
+}
+
+static void FillPreviewSlotFromTeam(struct CustomMgbaHomeMonSlot *dst, u8 teamId, u8 slotIdx)
+{
+    struct CustomBattleTeamSlot slot;
+    struct BoxPokemon *boxMon;
+    u16 species;
+
+    memset(dst, 0, sizeof(*dst));
+    if (!CustomBattleTeams_TryGetMember(teamId, slotIdx, &slot))
+        return;
+    if (slot.boxId >= TOTAL_BOXES_COUNT || slot.boxPosition >= IN_BOX_COUNT || gPokemonStoragePtr == NULL)
+        return;
+
+    boxMon = &gPokemonStoragePtr->boxes[slot.boxId][slot.boxPosition];
+    species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || GetBoxMonData(boxMon, MON_DATA_IS_EGG))
+        return;
+
+    dst->species = species;
+    dst->heldItem = (slot.heldItemOverride != ITEM_NONE)
+        ? slot.heldItemOverride
+        : GetBoxMonData(boxMon, MON_DATA_HELD_ITEM);
+    dst->level = 50u;
+    dst->type1 = gSpeciesInfo[species].types[0];
+    dst->type2 = gSpeciesInfo[species].types[1];
+    dst->teraType = GetBoxMonData(boxMon, MON_DATA_TERA_TYPE);
+    dst->hpPercent = 100u;
+    dst->status1Code = CUSTOM_MGBA_BATTLE_STATUS_NONE;
+    dst->isShiny = GetBoxMonData(boxMon, MON_DATA_IS_SHINY) ? 1u : 0u;
+}
+
+void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
+{
+    const struct CustomColosseumSaveData *colSave;
+    u32 i;
+    u16 totalClears = 0;
+    u8 configuredTeams = 0;
+    u8 previewCount = 0;
+
+    if (outPkt == NULL)
+        return;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    outPkt->magic = CUSTOM_MGBA_EXT_HOME_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->screenId = CUSTOM_MGBA_CMD_HOME_V1;
+
+    outPkt->cursor = sHomeState.cursor;
+    outPkt->modalKind = sHomeState.modalKind;
+    outPkt->modalCursor = sHomeState.modalCursor;
+    outPkt->previewSource = sHomeState.previewSource;
+    outPkt->trainerGender = (gSaveBlock2Ptr->playerGender == FEMALE) ? 1u : 0u;
+    outPkt->omniRingOwned = CheckBagHasItem(ITEM_OMNI_RING, 1) ? 1u : 0u;
+    outPkt->sandboxUnlocked = CustomColosseum_IsSandboxUnlocked() ? 1u : 0u;
+    outPkt->freeFlagsMask = CustomEconomy_GetEffectiveFreeMask();
+
+    colSave = CustomColosseum_GetSaveData();
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const struct CustomColosseumCupRecord *rec = CustomColosseum_GetCupRecord((enum CustomColosseumId)i);
+
+        if (CustomColosseum_IsCupUnlocked((enum CustomColosseumId)i))
+            outPkt->cupsUnlockedMask |= (u8)(1u << i);
+        if (rec != NULL)
+        {
+            if (rec->singlesClearRank >= 1u || rec->doublesClearRank >= 1u)
+                outPkt->cupsClearedStdMask |= (u8)(1u << i);
+            if (rec->singlesClearRank >= 2u || rec->doublesClearRank >= 2u)
+                outPkt->cupsClearedMasterMask |= (u8)(1u << i);
+            totalClears = (u16)(totalClears + rec->singlesClears + rec->doublesClears);
+        }
+    }
+
+    for (i = 0; i < CUSTOM_BATTLE_TEAM_COUNT; i++)
+    {
+        if (CustomBattleTeams_GetRegisteredCount((u8)i) > 0)
+            configuredTeams++;
+    }
+
+    outPkt->scoutUnlockedTier = CustomScout_GetUnlockedTier();
+    outPkt->teamCountConfigured = configuredTeams;
+    outPkt->playTimeMinutes = gSaveBlock2Ptr->playTimeMinutes;
+    outPkt->statusCode = sHomeState.statusCode;
+
+    outPkt->playerMoney = CustomEconomy_GetMoney();
+    outPkt->playerBp = CustomColosseum_GetBp();
+    if (colSave != NULL)
+    {
+        outPkt->totalWins = colSave->totalWins;
+        outPkt->currentStreak = colSave->currentStreak;
+    }
+    outPkt->totalClears = totalClears;
+    outPkt->pcMonCount = CountStoredPcMons();
+    outPkt->playTimeHours = gSaveBlock2Ptr->playTimeHours;
+
+    CopyGbaPlayerNameUtf8(outPkt->trainerNameUtf8, sizeof(outPkt->trainerNameUtf8));
+    CopyUtf8(outPkt->statusUtf8, (const char *)sHomeState.statusUtf8, sizeof(outPkt->statusUtf8));
+
+    if (sHomeState.previewSource == 0)
+    {
+        u8 partyCount = CalculatePlayerPartyCount();
+        for (i = 0; i < partyCount && i < PARTY_SIZE; i++)
+        {
+            FillPreviewSlotFromPartyMon(&outPkt->previewMons[i], &gParties[B_TRAINER_PLAYER][i]);
+            if (outPkt->previewMons[i].species != SPECIES_NONE)
+                previewCount++;
+        }
+    }
+    else
+    {
+        u8 teamId = (u8)(sHomeState.previewSource - 1u);
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            FillPreviewSlotFromTeam(&outPkt->previewMons[i], teamId, (u8)i);
+            if (outPkt->previewMons[i].species != SPECIES_NONE)
+                previewCount++;
+        }
+    }
+    outPkt->previewCount = previewCount;
+}
+
+void CustomHome_Publish(void)
+{
+    struct CustomMgbaHomePacket pkt;
+
+    CustomHome_BuildPacket(&pkt);
+    CustomMgbaExt_PublishHome(&pkt);
+}
+
+/* =========================================================================
+ * Standalone CB2_PoketopiaHome runtime & sub-screen dispatch
+ * ========================================================================= */
+
+static void VBlankCB_PoketopiaHome(void)
+{
+    LoadOam();
+    ProcessSpriteCopyRequests();
+    TransferPlttBuffer();
+}
+
+static void CB2_PoketopiaHomeMain(void)
+{
+    PlayTimeCounter_Update();
+    RunTasks();
+    AnimateSprites();
+    BuildOamBuffer();
+    UpdatePaletteFade();
+}
+
+static void InitStandaloneHomeHardware(bool32 restartBgm)
+{
+    SetVBlankCallback(NULL);
+    SetHBlankCallback(NULL);
+    SetGpuReg(REG_OFFSET_DISPCNT, 0);
+    SetGpuReg(REG_OFFSET_BG0CNT, 0);
+    SetGpuReg(REG_OFFSET_BG1CNT, 0);
+    SetGpuReg(REG_OFFSET_BG2CNT, 0);
+    SetGpuReg(REG_OFFSET_BG3CNT, 0);
+
+    DmaFill16(3, 0, (void *)VRAM, VRAM_SIZE);
+    DmaFill32(3, 0, (void *)OAM, OAM_SIZE);
+    DmaFill16(3, 0, (void *)(PLTT + 2), PLTT_SIZE - 2);
+
+    ResetPaletteFade();
+    ScanlineEffect_Stop();
+    ResetTasks();
+    ResetSpriteData();
+    FreeAllSpritePalettes();
+    ResetBgsAndClearDma3BusyFlags(0);
+    DeactivateAllTextPrinters();
+
+    EnsurePoketopiaLobbyMapLocation();
+
+    EnableInterrupts(INTR_FLAG_VBLANK);
+    SetVBlankCallback(VBlankCB_PoketopiaHome);
+    SetMainCallback1(NULL);
+    SetMainCallback2(CB2_PoketopiaHomeMain);
+    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
+
+    if (restartBgm || GetCurrentMapMusic() != MUS_B_TOWER_RS)
+        PlayBGM(MUS_B_TOWER_RS);
+}
+
+static void ExecuteSaveFromHome(void)
+{
+    u8 saveStatus;
+
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
+    EnsurePoketopiaLobbyMapLocation();
+    IncrementGameStat(GAME_STAT_SAVED_GAME);
+
+    if (gDifferentSaveFile == TRUE)
+    {
+        saveStatus = TrySavingData(SAVE_OVERWRITE_DIFFERENT_FILE);
+        gDifferentSaveFile = FALSE;
+    }
+    else
+    {
+        saveStatus = TrySavingData(SAVE_NORMAL);
+    }
+
+    if (saveStatus == SAVE_STATUS_OK)
+    {
+        PlaySE(SE_SAVE);
+        SetStatus(CUSTOM_HOME_STATUS_OK, "レポートに しっかり かきこんだ！");
+    }
+    else
+    {
+        PlaySE(SE_BOO);
+        SetStatus(CUSTOM_HOME_STATUS_ERR, "セーブに失敗しました（Flash保存エラー）");
+    }
+    CustomHome_Publish();
+}
+
+static void DispatchPendingAction(u8 taskId, u8 action)
+{
+    switch (action)
+    {
+    case CUSTOM_HOME_ACTION_COLOSSEUM_CUPS:
+        sHomeState.subOverlayActive = TRUE;
+        DestroyTask(taskId);
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+        break;
+    case CUSTOM_HOME_ACTION_COLOSSEUM_SHOP:
+        sHomeState.subOverlayActive = TRUE;
+        DestroyTask(taskId);
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+        break;
+    case CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS:
+        sHomeState.subOverlayActive = TRUE;
+        DestroyTask(taskId);
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+        break;
+    case CUSTOM_HOME_ACTION_SCOUT:
+        sHomeState.subOverlayActive = TRUE;
+        DestroyTask(taskId);
+        CustomScoutUi_StartFromHome();
+        break;
+    case CUSTOM_HOME_ACTION_TRAINING:
+        if (CustomStateEditorUi_StartFromHome())
+        {
+            sHomeState.subOverlayActive = TRUE;
+            DestroyTask(taskId);
+        }
+        else
+        {
+            PlaySE(SE_BOO);
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません");
+            CustomHome_Publish();
+        }
+        break;
+    case CUSTOM_HOME_ACTION_TEAMS:
+        if (CustomTeamEditor_StartFromHome())
+        {
+            sHomeState.subOverlayActive = TRUE;
+            DestroyTask(taskId);
+        }
+        break;
+    case CUSTOM_HOME_ACTION_PARTY_HPT9:
+        CustomMgbaExt_HideOverlay();
+        DestroyTask(taskId);
+        SetMainCallback2(CustomHome_EnterPartyMenuDirect);
+        break;
+    case CUSTOM_HOME_ACTION_PC_STORAGE:
+        sHomeState.returningFromStorage = TRUE;
+        CustomMgbaExt_HideOverlay();
+        DestroyTask(taskId);
+        SetMainCallback2(CustomHome_EnterPokeStorageDirect);
+        break;
+    case CUSTOM_HOME_ACTION_OPTIONS:
+        CustomMgbaExt_HideOverlay();
+        DestroyTask(taskId);
+        gMain.state = 0;
+        gMain.savedCallback = CB2_PoketopiaHome;
+        SetMainCallback2(CB2_InitOptionMenu);
+        break;
+    case CUSTOM_HOME_ACTION_SAVE:
+        // Show "Saving..." toast for 2 frames before blocking on 128 KiB Flash write.
+        SetStatus(CUSTOM_HOME_STATUS_OK, "レポートに 書きこんでいます…");
+        CustomHome_Publish();
+        gTasks[taskId].data[1] = 2;
+        break;
+    case CUSTOM_HOME_ACTION_ENTER_FIELD:
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
+        EnsurePoketopiaLobbyMapLocation();
+        CustomMgbaExt_HideOverlay();
+        sHomeState.active = FALSE;
+        DestroyTask(taskId);
+        gMain.state = 0;
+        SetMainCallback2(CB2_ContinueSavedGame);
+        break;
+    default:
+        break;
+    }
+}
+
+static void Task_PoketopiaHomeMain(u8 taskId)
+{
+    u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
+    u8 action;
+
+    // Deferred Flash save executes once the "Saving..." toast has been rendered.
+    if (gTasks[taskId].data[1] > 0)
+    {
+        gTasks[taskId].data[1]--;
+        if (gTasks[taskId].data[1] == 0)
+            ExecuteSaveFromHome();
+        return;
+    }
+
+    // Debounce opening/resume frame so keys held across scene handoff never fire twice.
+    if (gTasks[taskId].data[0] != 0)
+    {
+        gTasks[taskId].data[0] = 0;
+        sHomeState.prevVkeys = vkeys;
+        return;
+    }
+
+    CustomHome_StepInput(gMain.newKeys, vkeys);
+    action = CustomHome_ConsumePendingAction();
+    if (action != CUSTOM_HOME_ACTION_NONE)
+        DispatchPendingAction(taskId, action);
+}
+
+void CB2_PoketopiaHome(void)
+{
+    u8 taskId;
+
+    if (!sHomeState.active)
+        CustomHome_Init();
+
+    sHomeState.subOverlayActive = FALSE;
+    sHomeState.returningFromStorage = FALSE;
+    sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
+
+    InitStandaloneHomeHardware(FALSE);
+    CustomHome_Publish();
+
+    taskId = CreateTask(Task_PoketopiaHomeMain, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+void CB2_PoketopiaHome_ResumeColosseum(void)
+{
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    InitStandaloneHomeHardware(TRUE);
+    CustomColosseumUi_ResumeInHome();
+}
+
+void CB2_PoketopiaHome_ResumeScout(void)
+{
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    InitStandaloneHomeHardware(FALSE);
+    CustomScoutUi_ResumeInHome();
+}
+
+void CustomHome_OnSubOverlayClosed(void)
+{
+    u8 taskId;
+
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = FALSE;
+    sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
+    ClearStatus();
+    CustomHome_Publish();
+
+    taskId = CreateTask(Task_PoketopiaHomeMain, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+bool32 CustomHome_TryResumeFromStorage(void)
+{
+    // Leave normal overworld PC exits untouched when not launched from Home Hub.
+    if (!sHomeState.returningFromStorage)
+        return FALSE;
+
+    sHomeState.returningFromStorage = FALSE;
+    SetMainCallback2(CB2_PoketopiaHome);
+    return TRUE;
+}
+
+#endif // CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT

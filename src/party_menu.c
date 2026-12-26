@@ -84,6 +84,9 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "custom/owned_items.h"
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+#include "custom/poketopia_home.h"
+#endif
 #if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
 #include "custom/mgba_ext.h"
 #include "custom/state_editor_ui.h"
@@ -7426,6 +7429,13 @@ void CB2_PartyMenuFromStartMenu(void)
 {
     InitPartyMenu(PARTY_MENU_TYPE_FIELD, PARTY_LAYOUT_SINGLE, PARTY_ACTION_CHOOSE_MON, FALSE, PARTY_MSG_CHOOSE_MON, Task_HandleChooseMonInput, CB2_ReturnToFieldWithOpenMenu);
 }
+
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+void CustomHome_EnterPartyMenuDirect(void)
+{
+    InitPartyMenu(PARTY_MENU_TYPE_FIELD, PARTY_LAYOUT_SINGLE, PARTY_ACTION_CHOOSE_MON, FALSE, PARTY_MSG_CHOOSE_MON, Task_HandleChooseMonInput, CB2_PoketopiaHome);
+}
+#endif
 
 // Giving an item by selecting Give from the bag menu
 // As opposted to by selecting Give in the party menu, which is handled by CursorCb_Give

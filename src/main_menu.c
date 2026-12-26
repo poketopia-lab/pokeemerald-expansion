@@ -41,6 +41,9 @@
 #include "window.h"
 #include "mystery_gift_menu.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+#include "custom/poketopia_home.h"
+#endif
 
 /*
  * Main menu state machine
@@ -1101,11 +1104,25 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
 
             gPlttBufferUnfaded[0] = RGB_BLACK;
             gPlttBufferFaded[0] = RGB_BLACK;
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+            if (CustomHome_TryStartNewGame())
+            {
+                DestroyTask(taskId);
+                break;
+            }
+#endif
             gTasks[taskId].func = Task_NewGameBirchSpeech_Init;
             break;
         case ACTION_CONTINUE:
             gPlttBufferUnfaded[0] = RGB_BLACK;
             gPlttBufferFaded[0] = RGB_BLACK;
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+            if (CustomHome_TryContinueSavedGame())
+            {
+                DestroyTask(taskId);
+                break;
+            }
+#endif
             SetMainCallback2(CB2_ContinueSavedGame);
             DestroyTask(taskId);
             break;

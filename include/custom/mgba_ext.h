@@ -30,6 +30,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_PARTY_UI_MAGIC    0x39545048u /* "HPT9" */
 #define CUSTOM_MGBA_EXT_SCOUT_MAGIC       0x41545048u /* "HPTA" */
 #define CUSTOM_MGBA_EXT_AI_SELECT_MAGIC   0x42545048u /* "HPTB" */
+#define CUSTOM_MGBA_EXT_HOME_MAGIC        0x43545048u /* "HPTC" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -44,6 +45,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_PARTY_UI_V1       0x0009u
 #define CUSTOM_MGBA_CMD_SCOUT_V1          0x000Au
 #define CUSTOM_MGBA_CMD_AI_SELECT_V1      0x000Bu
+#define CUSTOM_MGBA_CMD_HOME_V1           0x000Cu
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -823,7 +825,9 @@ struct CustomMgbaColosseumPacket
     /*0x0C4*/ u8 opponentThemeUtf8[64]; /* NUL-terminated UTF-8 opponent archetype */
     /*0x104*/ u8 teamLabelUtf8[48];     /* NUL-terminated UTF-8 entry team / rental title */
     /*0x134*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
-    /*0x194*/ u8 reserved[60];          /* Explicit zero-filled padding to exact 464 B */
+    /*0x194*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
+    /*0x198*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
+    /*0x19C*/ u8 reserved[52];          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaColosseumCupView) == 12, CustomMgbaColosseumCupViewAbiSize);
@@ -1687,6 +1691,122 @@ bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *
  * recent RPC attempt (valid for diagnostics and unit tests).
  */
 const struct CustomMgbaAiSelectPacket *CustomMgbaExt_GetLastAiSelectPacket(void);
+
+/*
+ * Top-level focus item indices on the 720x480 Poketopia Home Hub (HPTC v1).
+ */
+enum CustomMgbaHomeItem
+{
+    CUSTOM_HOME_ITEM_COLOSSEUM = 0,
+    CUSTOM_HOME_ITEM_SCOUT     = 1,
+    CUSTOM_HOME_ITEM_TRAINING  = 2,
+    CUSTOM_HOME_ITEM_TEAMS     = 3,
+    CUSTOM_HOME_ITEM_ORGANIZE  = 4,
+    CUSTOM_HOME_ITEM_SHOP      = 5,
+    CUSTOM_HOME_ITEM_RECORDS   = 6,
+    CUSTOM_HOME_ITEM_OPTIONS   = 7,
+    CUSTOM_HOME_ITEM_SAVE      = 8,
+    CUSTOM_HOME_ITEM_FIELD     = 9,
+    CUSTOM_HOME_ITEM_COUNT     = 10,
+};
+
+/*
+ * Active modal overlay state inside HPTC v1.
+ */
+enum CustomMgbaHomeModal
+{
+    CUSTOM_HOME_MODAL_NONE          = 0,
+    CUSTOM_HOME_MODAL_SAVE_CONFIRM  = 1, /* 0 = YES (default), 1 = NO */
+    CUSTOM_HOME_MODAL_ORGANIZE_PICK = 2, /* 0 = Party (HPT9), 1 = PC Box */
+    CUSTOM_HOME_MODAL_FIELD_CONFIRM = 3, /* 0 = NO (safe default), 1 = YES */
+};
+
+/*
+ * Status toast severity code for HPTC v1.
+ */
+enum CustomMgbaHomeStatusCode
+{
+    CUSTOM_HOME_STATUS_NONE = 0,
+    CUSTOM_HOME_STATUS_OK   = 1,
+    CUSTOM_HOME_STATUS_ERR  = 2,
+};
+
+/*
+ * 12-byte compact Pokemon preview card slot serialized into HPTC v1 (2-byte aligned).
+ */
+struct CustomMgbaHomeMonSlot
+{
+    /*0x00*/ u16 species;      /* Species ID (0 = empty slot) */
+    /*0x02*/ u16 heldItem;     /* Effective held item ID (0 = none) */
+    /*0x04*/ u8 level;         /* Display level (1..100) */
+    /*0x05*/ u8 type1;         /* Primary enum Type */
+    /*0x06*/ u8 type2;         /* Secondary enum Type */
+    /*0x07*/ u8 teraType;      /* Tera enum Type */
+    /*0x08*/ u8 hpPercent;     /* 0..100 (100 for Box/Team preview) */
+    /*0x09*/ u8 status1Code;   /* enum CustomMgbaBattleStatus1 (0..7) */
+    /*0x0A*/ u8 isShiny;       /* 1 if shiny */
+    /*0x0B*/ u8 reserved;      /* Explicit 2-byte alignment padding (0) */
+};
+
+/*
+ * 464-byte HPTC v1 Poketopia Home Hub dashboard packet mirrored symmetrically
+ * by mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaHomePacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_HOME_MAGIC ("HPTC") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_HOME_V1 (0x000C) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 cursor;                  /* enum CustomMgbaHomeItem (0..9) */
+    /*0x00D*/ u8 modalKind;               /* enum CustomMgbaHomeModal (0..3) */
+    /*0x00E*/ u8 modalCursor;             /* 0 or 1 inside active modal */
+    /*0x00F*/ u8 previewSource;           /* 0 = Party, 1..6 = Battle Team 1..6 */
+    /*0x010*/ u8 previewCount;            /* Populated slots in previewMons[0..5] */
+    /*0x011*/ u8 trainerGender;           /* 0 = MALE, 1 = FEMALE */
+    /*0x012*/ u8 omniRingOwned;           /* 1 if ITEM_OMNI_RING is in Bag */
+    /*0x013*/ u8 sandboxUnlocked;         /* 1 if SANDBOX UNLOCK bit is ON */
+    /*0x014*/ u8 freeFlagsMask;           /* bits 0..3: SCOUT/MOVE/STATE/ITEM_PACK */
+    /*0x015*/ u8 cupsUnlockedMask;        /* bits 0..4 unlocked Colosseum cups */
+    /*0x016*/ u8 cupsClearedStdMask;      /* bits 0..4 Standard-or-higher cleared cups */
+    /*0x017*/ u8 cupsClearedMasterMask;   /* bits 0..4 Master-cleared cups */
+    /*0x018*/ u8 scoutUnlockedTier;       /* Highest unlocked Scout tier (0..3) */
+    /*0x019*/ u8 teamCountConfigured;     /* Number of non-empty Battle Teams (0..6) */
+    /*0x01A*/ u8 playTimeMinutes;         /* SaveBlock2 playTimeMinutes (0..59) */
+    /*0x01B*/ u8 statusCode;              /* enum CustomMgbaHomeStatusCode */
+
+    /*0x01C*/ u32 playerMoney;            /* Current spendable yen (0..999999) */
+    /*0x020*/ u16 playerBp;               /* Current spendable BP (0..9999) */
+    /*0x022*/ u16 totalWins;              /* Lifetime Colosseum victories */
+    /*0x024*/ u16 currentStreak;          /* Current Colosseum win streak */
+    /*0x026*/ u16 totalClears;            /* Combined cup clear count across facilities */
+    /*0x028*/ u16 pcMonCount;             /* Total non-empty Pokemon stored in PC Boxes */
+    /*0x02A*/ u16 playTimeHours;          /* SaveBlock2 playTimeHours */
+
+    /*0x02C*/ u8 trainerNameUtf8[16];     /* NUL-terminated UTF-8 trainer name */
+    /*0x03C*/ u8 statusUtf8[64];          /* NUL-terminated UTF-8 feedback toast */
+    /*0x07C*/ struct CustomMgbaHomeMonSlot previewMons[6]; /* 72 B */
+    /*0x0C4*/ u8 reserved[268];           /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaHomePacket) == 464, CustomMgbaHomePacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTC Poketopia Home Hub packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_HOME_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTC Home Hub
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaHomePacket *CustomMgbaExt_GetLastHomePacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

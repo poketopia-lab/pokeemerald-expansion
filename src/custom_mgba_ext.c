@@ -20,6 +20,7 @@ static EWRAM_DATA struct CustomMgbaBattleUiPacket sCustomMgbaBattleUiPacket = {0
 static EWRAM_DATA struct CustomMgbaPartyUiPacket sCustomMgbaPartyUiPacket = {0};
 static EWRAM_DATA struct CustomMgbaScoutPacket sCustomMgbaScoutPacket = {0};
 static EWRAM_DATA struct CustomMgbaAiSelectPacket sCustomMgbaAiSelectPacket = {0};
+static EWRAM_DATA struct CustomMgbaHomePacket sCustomMgbaHomePacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -783,6 +784,34 @@ const struct CustomMgbaAiSelectPacket *CustomMgbaExt_GetLastAiSelectPacket(void)
 {
     // Returns static EWRAM HPTB buffer for host inspection and unit tests.
     return &sCustomMgbaAiSelectPacket;
+}
+
+void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy packet into EWRAM transfer buffer and enforce HPTC v1 header invariants.
+    nextSeq = sCustomMgbaHomePacket.sequence + 1u;
+    sCustomMgbaHomePacket = *pkt;
+    sCustomMgbaHomePacket.magic = CUSTOM_MGBA_EXT_HOME_MAGIC;
+    sCustomMgbaHomePacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaHomePacket.screenId = CUSTOM_MGBA_CMD_HOME_V1;
+    sCustomMgbaHomePacket.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaHomePacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_HOME_V1;
+}
+
+const struct CustomMgbaHomePacket *CustomMgbaExt_GetLastHomePacket(void)
+{
+    // Returns static EWRAM HPTC buffer for host inspection and unit tests.
+    return &sCustomMgbaHomePacket;
 }
 
 #endif // CUSTOM_MGBA_EXT

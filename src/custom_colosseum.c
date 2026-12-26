@@ -96,6 +96,10 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .bpPerWinMaster = 4,
         .bpClearStandard = 20,
         .bpClearMaster = 40,
+        .moneyPerWinStandard = 1000,
+        .moneyPerWinMaster = 2000,
+        .moneyClearStandard = 5000,
+        .moneyClearMaster = 10000,
     },
     [CUSTOM_COLOSSEUM_SUNSET] = {
         .id = CUSTOM_COLOSSEUM_SUNSET,
@@ -114,6 +118,10 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .bpPerWinMaster = 4,
         .bpClearStandard = 22,
         .bpClearMaster = 44,
+        .moneyPerWinStandard = 1200,
+        .moneyPerWinMaster = 2400,
+        .moneyClearStandard = 6000,
+        .moneyClearMaster = 12000,
     },
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .id = CUSTOM_COLOSSEUM_FACTORY,
@@ -132,6 +140,10 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .bpPerWinMaster = 4,
         .bpClearStandard = 24,
         .bpClearMaster = 48,
+        .moneyPerWinStandard = 1200,
+        .moneyPerWinMaster = 2400,
+        .moneyClearStandard = 6000,
+        .moneyClearMaster = 12000,
     },
     [CUSTOM_COLOSSEUM_CASTLE] = {
         .id = CUSTOM_COLOSSEUM_CASTLE,
@@ -150,6 +162,10 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .bpPerWinMaster = 5,
         .bpClearStandard = 30,
         .bpClearMaster = 60,
+        .moneyPerWinStandard = 1500,
+        .moneyPerWinMaster = 3000,
+        .moneyClearStandard = 10000,
+        .moneyClearMaster = 20000,
     },
     [CUSTOM_COLOSSEUM_STARVIEW] = {
         .id = CUSTOM_COLOSSEUM_STARVIEW,
@@ -168,6 +184,10 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .bpPerWinMaster = 6,
         .bpClearStandard = 40,
         .bpClearMaster = 80,
+        .moneyPerWinStandard = 2000,
+        .moneyPerWinMaster = 4000,
+        .moneyClearStandard = 15000,
+        .moneyClearMaster = 30000,
     },
 };
 
@@ -1912,62 +1932,73 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 
         sRunState.battlesWonInRun++;
         awardedBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
-
-        // Track best consecutive wins per format inside this cup's record.
-        if (isDoubles)
         {
-            if (sRunState.battlesWonInRun > rec->doublesBestWins)
-                rec->doublesBestWins = sRunState.battlesWonInRun;
-        }
-        else
-        {
-            if (sRunState.battlesWonInRun > rec->singlesBestWins)
-                rec->singlesBestWins = sRunState.battlesWonInRun;
-        }
+            u32 awardedMoney = isMaster ? cup->moneyPerWinMaster : cup->moneyPerWinStandard;
 
-        // Battle 7 victory clears the Colosseum Cup and awards the Clear Bonus BP.
-        if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
-        {
-            u8 achievedRank = isMaster ? 2u : 1u;
-
-            awardedBp = (u16)(awardedBp + (isMaster ? cup->bpClearMaster : cup->bpClearStandard));
+            // Track best consecutive wins per format inside this cup's record.
             if (isDoubles)
             {
-                if (achievedRank > rec->doublesClearRank)
-                    rec->doublesClearRank = achievedRank;
-                if (rec->doublesClears < 0xFFFFu)
-                    rec->doublesClears++;
+                if (sRunState.battlesWonInRun > rec->doublesBestWins)
+                    rec->doublesBestWins = sRunState.battlesWonInRun;
             }
             else
             {
-                if (achievedRank > rec->singlesClearRank)
-                    rec->singlesClearRank = achievedRank;
-                if (rec->singlesClears < 0xFFFFu)
-                    rec->singlesClears++;
+                if (sRunState.battlesWonInRun > rec->singlesBestWins)
+                    rec->singlesBestWins = sRunState.battlesWonInRun;
             }
 
+            // Battle 7 victory clears the Colosseum Cup and awards the Clear Bonus BP and prize money.
+            if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+            {
+                u8 achievedRank = isMaster ? 2u : 1u;
+
+                awardedBp = (u16)(awardedBp + (isMaster ? cup->bpClearMaster : cup->bpClearStandard));
+                awardedMoney += isMaster ? cup->moneyClearMaster : cup->moneyClearStandard;
+                if (isDoubles)
+                {
+                    if (achievedRank > rec->doublesClearRank)
+                        rec->doublesClearRank = achievedRank;
+                    if (rec->doublesClears < 0xFFFFu)
+                        rec->doublesClears++;
+                }
+                else
+                {
+                    if (achievedRank > rec->singlesClearRank)
+                        rec->singlesClearRank = achievedRank;
+                    if (rec->singlesClears < 0xFFFFu)
+                        rec->singlesClears++;
+                }
+
+                CustomColosseum_AddBp(awardedBp);
+                CustomEconomy_AddMoney(awardedMoney);
+                sRunState.lastBattleBpAwarded = awardedBp;
+                sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
+                sRunState.lastBattleMoneyAwarded = awardedMoney;
+                sRunState.moneyEarnedInRun += awardedMoney;
+                sRunState.runActive = FALSE;
+                sRunState.runCleared = TRUE;
+                CustomAiTeamSelect_ResetBattlePlan();
+                return CUSTOM_COLOSSEUM_OK;
+            }
+
+            // Advance to the next round within the 7-battle cup.
             CustomColosseum_AddBp(awardedBp);
+            CustomEconomy_AddMoney(awardedMoney);
             sRunState.lastBattleBpAwarded = awardedBp;
             sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
-            sRunState.runActive = FALSE;
-            sRunState.runCleared = TRUE;
-            CustomAiTeamSelect_ResetBattlePlan();
+            sRunState.lastBattleMoneyAwarded = awardedMoney;
+            sRunState.moneyEarnedInRun += awardedMoney;
+            sRunState.battleIndex++;
             return CUSTOM_COLOSSEUM_OK;
         }
-
-        // Advance to the next round within the 7-battle cup.
-        CustomColosseum_AddBp(awardedBp);
-        sRunState.lastBattleBpAwarded = awardedBp;
-        sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
-        sRunState.battleIndex++;
-        return CUSTOM_COLOSSEUM_OK;
     }
 
-    // Defeat, draw, or forfeit ends the run cleanly while preserving earlier BP.
+    // Defeat, draw, or forfeit ends the run cleanly while preserving earlier BP and prize money.
     if (save->totalLosses < 0xFFFFu)
         save->totalLosses++;
     save->currentStreak = 0;
     sRunState.lastBattleBpAwarded = 0;
+    sRunState.lastBattleMoneyAwarded = 0;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
     CustomAiTeamSelect_ResetBattlePlan();

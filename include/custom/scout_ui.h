@@ -25,6 +25,7 @@ struct ScriptContext;
 struct CustomScoutUiState
 {
     bool8 active;
+    bool8 fromHomeHub;
     bool8 pendingSummary;
     u8 mode;           /* enum CustomMgbaScoutMode */
     u8 phase;          /* enum CustomMgbaScoutPhase */
@@ -98,5 +99,18 @@ void CustomScoutUi_AckPendingSummary(void);
  *     gSpecialVar_Result = TRUE, and resumes script execution on clean exit.
  */
 void CustomScoutUi_ScriptLaunch(struct ScriptContext *ctx);
+
+/*
+ * Launches HPTA Scout UI as a child task inside CB2_PoketopiaHome (no
+ * overworld locks; Summary Screen returns via CB2_PoketopiaHome_ResumeScout
+ * and clean exit notifies CustomHome_OnSubOverlayClosed).
+ */
+void CustomScoutUi_StartFromHome(void);
+
+/*
+ * Resumes HPTA Scout UI inside CB2_PoketopiaHome after standard GBA Summary
+ * Screen exits, preserving all 9 gacha candidates and cursor position.
+ */
+void CustomScoutUi_ResumeInHome(void);
 
 #endif // GUARD_CUSTOM_SCOUT_UI_H

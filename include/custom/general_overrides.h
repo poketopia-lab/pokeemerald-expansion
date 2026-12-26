@@ -108,4 +108,13 @@
 #define CUSTOM_PARTY_HD_UI TRUE
 #endif
 
+/*
+ * Enable the standalone CB2_PoketopiaHome dashboard (HPTC) booting directly
+ * from New Game / Continue on Poketopia-extended mGBA while keeping stock
+ * mGBA and optional field-mode switching intact.
+ */
+#ifndef CUSTOM_POKETOPIA_HOME
+#define CUSTOM_POKETOPIA_HOME TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

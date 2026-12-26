@@ -164,6 +164,10 @@ struct CustomColosseumCupDef
     u8 bpPerWinMaster;
     u8 bpClearStandard;
     u8 bpClearMaster;
+    u16 moneyPerWinStandard;
+    u16 moneyPerWinMaster;
+    u16 moneyClearStandard;
+    u16 moneyClearMaster;
 };
 
 /*
@@ -227,6 +231,8 @@ struct CustomColosseumRunState
     u8 battlesWonInRun;          /* Wins accrued during this challenge [0..7] */
     u16 bpEarnedInRun;           /* Total BP earned so far during this challenge */
     u16 lastBattleBpAwarded;     /* BP awarded by the most recent RecordBattleOutcome() */
+    u32 moneyEarnedInRun;        /* Total prize money earned so far during this challenge */
+    u32 lastBattleMoneyAwarded;  /* Prize money awarded by the most recent RecordBattleOutcome() */
     u8 playerRosterCount;        /* Valid entries in playerRoster[] */
     u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP]; /* 6 unique pool indices drawn from [0..9] */
     u8 activeGimmickMask;        /* Cached allowedGimmickMask for active battle hooks */

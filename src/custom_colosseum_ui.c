@@ -13,12 +13,14 @@
 #include "main.h"
 #include "mirage_tower.h"
 #include "overworld.h"
+#include "palette.h"
 #include "pokemon.h"
 #include "script.h"
 #include "sound.h"
 #include "task.h"
 #include "wild_encounter_ow.h"
 #include "constants/battle.h"
+#include "constants/rgb.h"
 #include "constants/songs.h"
 #include "constants/trainers.h"
 #include "custom/battle_rules.h"
@@ -27,6 +29,7 @@
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
 
@@ -795,6 +798,8 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     outPkt->battlesWonInRun = run->battlesWonInRun;
     outPkt->bpEarnedInRun = run->bpEarnedInRun;
     outPkt->lastBattleBpAwarded = run->lastBattleBpAwarded;
+    outPkt->moneyEarnedInRun = run->moneyEarnedInRun;
+    outPkt->lastBattleMoneyAwarded = run->lastBattleMoneyAwarded;
     outPkt->runCleared = run->runCleared ? 1u : 0u;
     outPkt->opponentIsLeader = sUiState.opponentIsLeader;
     outPkt->previewCount = sUiState.previewCount;
@@ -895,6 +900,11 @@ static void CB2_ColosseumBattleReturn(void)
     CustomColosseum_EndBattleContext();
     RestoreRealPlayerParty();
     CustomColosseumUi_OnBattleFinished(gBattleOutcome);
+    if (sUiState.fromHomeHub)
+    {
+        CB2_PoketopiaHome_ResumeColosseum();
+        return;
+    }
     Overworld_PlaySpecialMapMusic();
     gFieldCallback = FieldCB_ResumeColosseumUi;
     CB2_ReturnToField();
@@ -906,6 +916,27 @@ static void CB2_ColosseumBattleReturn(void)
 static void Task_ColosseumBattleStart(u8 taskId)
 {
     s16 *data = gTasks[taskId].data;
+
+    if (sUiState.fromHomeHub)
+    {
+        // Standalone Home Hub path skips all overworld tilemap/sprite transitions.
+        switch (tBattleStartState)
+        {
+        case 0:
+            BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+            tBattleStartState++;
+            break;
+        case 1:
+            if (!gPaletteFade.active)
+            {
+                gMain.savedCallback = CB2_ColosseumBattleReturn;
+                SetMainCallback2(CB2_InitBattle);
+                DestroyTask(taskId);
+            }
+            break;
+        }
+        return;
+    }
 
     switch (tBattleStartState)
     {
@@ -940,6 +971,7 @@ static void LaunchConfirmedColosseumBattle(void)
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
     const struct CustomTeamPreviewState *preview = CustomTeamPreview_GetState();
     bool32 isDoubles = (run->format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    u16 battleBgm;
     u8 oppCount;
     u8 taskId;
     u32 i;
@@ -965,12 +997,24 @@ static void LaunchConfirmedColosseumBattle(void)
     CustomColosseum_BeginBattleContext();
     CustomMgbaExt_HideOverlay();
 
+    battleBgm = (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        ? MUS_VS_FRONTIER_BRAIN
+        : MUS_VS_TRAINER;
+
     taskId = CreateTask(Task_ColosseumBattleStart, 1);
     gTasks[taskId].data[0] = 0;
-    gTasks[taskId].data[1] = GetTrainerBattleTransition();
-    PlayMapChosenOrBattleBGM(run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
-        ? MUS_VS_FRONTIER_BRAIN
-        : MUS_VS_TRAINER);
+    if (sUiState.fromHomeHub)
+    {
+        // Indoor stadium environment avoids reading uninitialized overworld weather/terrain.
+        gBattleEnvironment = BATTLE_ENVIRONMENT_BUILDING;
+        gTasks[taskId].data[1] = 0;
+        PlayBGM(battleBgm);
+    }
+    else
+    {
+        gTasks[taskId].data[1] = GetTrainerBattleTransition();
+        PlayMapChosenOrBattleBGM(battleBgm);
+    }
 }
 
 static void BeginRoundTeamPreview(void)
@@ -1036,8 +1080,16 @@ static void Task_CustomColosseumUi(u8 taskId)
 
     if (!CustomColosseumUi_StepInput(gMain.newKeys, vkeys))
     {
-        gSpecialVar_Result = TRUE;
+        bool8 fromHome = sUiState.fromHomeHub;
+
+        sUiState.fromHomeHub = FALSE;
         DestroyTask(taskId);
+        if (fromHome)
+        {
+            CustomHome_OnSubOverlayClosed();
+            return;
+        }
+        gSpecialVar_Result = TRUE;
         UnfreezeObjectEvents();
         UnlockPlayerFieldControls();
         ScriptContext_Enable();
@@ -1110,6 +1162,33 @@ void CustomColosseumUi_ScriptLaunchTab(struct ScriptContext *ctx)
         ? (u8)gSpecialVar_0x8004
         : CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
     LaunchColosseumUiFromScript(ctx, tab);
+}
+
+void CustomColosseumUi_StartFromHome(u8 initialTab)
+{
+    u8 taskId;
+
+    // Preserve Home Hub ownership across the HPT7 session and any 7-battle run.
+    CustomColosseumUi_InitOnTab(initialTab);
+    sUiState.fromHomeHub = TRUE;
+    CustomColosseumUi_Publish();
+    sUiState.dirty = FALSE;
+
+    taskId = CreateTask(Task_CustomColosseumUi, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+void CustomColosseumUi_ResumeInHome(void)
+{
+    u8 taskId;
+
+    // Re-publish updated Intermission/Result state inside standalone CB2_PoketopiaHome.
+    sUiState.fromHomeHub = TRUE;
+    CustomColosseumUi_Publish();
+    sUiState.dirty = FALSE;
+
+    taskId = CreateTask(Task_CustomColosseumUi, 8);
+    gTasks[taskId].data[0] = 1;
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
