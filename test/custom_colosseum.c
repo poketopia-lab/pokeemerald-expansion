@@ -2,6 +2,8 @@
 #include "battle.h"
 #include "battle_ai_main.h"
 #include "battle_gimmick.h"
+#include "battle_message.h"
+#include "battle_setup.h"
 #include "battle_util.h"
 #include "data.h"
 #include "event_data.h"
@@ -1262,4 +1264,47 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
     /* Kanto player back-pic lookup resolves to Red (male) / Leaf (female). */
     EXPECT_EQ(GetPlayerTrainerPic(MALE, VERSION_FIRE_RED), TRAINER_PIC_RED);
     EXPECT_EQ(GetPlayerTrainerPic(FEMALE, VERSION_FIRE_RED), TRAINER_PIC_LEAF);
+
+    /* Battle intro text uses Colosseum trainer gbaName rather than FRLG rival placeholder ("MAY"/"BRENDAN"). */
+    {
+        static const u8 sFmt[] = _("{B_TRAINER1_CLASS} {B_TRAINER1_NAME}");
+        u8 buf[64];
+        u32 r;
+
+        ResetColosseumTestEnv();
+        CustomColosseum_SetSandboxUnlocked(TRUE);
+        gSaveBlock2Ptr->playerGender = MALE;
+        gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+        TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
+
+        /* Gate Battle 7: TRAINER_CLASS_RIVAL_LATE_FRLG -> "RIVAL GREEN" */
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        CustomColosseum_BeginBattleContext();
+        BattleStringExpandPlaceholders(sFmt, buf, sizeof(buf));
+        EXPECT_EQ(StringCompare(buf, COMPOUND_STRING("RIVAL GREEN")), 0);
+        CustomColosseum_EndBattleContext();
+
+        /* Starview Battle 7: TRAINER_CLASS_CHAMPION_FRLG -> "CHAMPION RED" */
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 5, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        CustomColosseum_BeginBattleContext();
+        BattleStringExpandPlaceholders(sFmt, buf, sizeof(buf));
+        EXPECT_EQ(StringCompare(buf, COMPOUND_STRING("CHAMPION RED")), 0);
+        CustomColosseum_EndBattleContext();
+
+        ResetColosseumTestEnv();
+    }
 }
