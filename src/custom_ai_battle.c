@@ -3,6 +3,7 @@
 #include "battle_ai_main.h"
 #include "battle_ai_switch.h"
 #include "battle_ai_util.h"
+#include "battle_controllers.h"
 #include "battle_gimmick.h"
 #include "battle_terastal.h"
 #include "battle_util.h"
@@ -204,6 +205,78 @@ static bool32 IsProtectedAllyAbility(enum Ability ability)
 }
 
 /*
+ * Returns TRUE for abilities that already grant burn immunity or benefit from
+ * being burned (so Fire Tera would be wasted against Will-O-Wisp).
+ */
+static bool32 IsBurnImmuneAbility(enum Ability ability)
+{
+    switch (ability)
+    {
+    case ABILITY_THERMAL_EXCHANGE:
+    case ABILITY_WATER_VEIL:
+    case ABILITY_PURIFYING_SALT:
+    case ABILITY_COMATOSE:
+    case ABILITY_GUTS:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+/*
+ * Counts alive, non-egg, non-statused party members contributing Beat Up strikes.
+ */
+static u32 CountBeatUpHits(enum BattlerId battler)
+{
+    struct Pokemon *party = GetBattlerParty(battler);
+    s32 lastId = GetAILastPartyIndex(battler);
+    u32 hits = 0;
+
+    for (enum PartySlot i = PARTY_SLOT_0; i < lastId && i < PARTY_SIZE; i++)
+    {
+        if (IsMonValidAndAliveForBattle(&party[i])
+         && GetMonData(&party[i], MON_DATA_STATUS) == STATUS1_NONE)
+            hits++;
+    }
+
+    return hits;
+}
+
+/*
+ * Recomputes gAiLogicData->simulatedDmg[battler][foe][m] assuming no Tera on
+ * battler so subsequent move scoring matches a NO_GIMMICK decision.
+ */
+static void RefreshNoTeraDealtDamage(enum BattlerId battler)
+{
+    u32 weather = AI_GetWeather();
+    u32 aiLimits = gAiLogicData->moveLimitations[battler];
+    struct SimulatedDamage noDmg = {0};
+
+    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    {
+        struct AiCalcValues calc = {0};
+
+        if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+            continue;
+
+        calc.gimmickAtk = GIMMICK_NONE;
+        calc.gimmickDef = GIMMICK_NONE;
+        calc.weather = weather;
+        calc.terrain = gFieldTimers.terrain;
+
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+        {
+            calc.move = gBattleMons[battler].moves[m];
+            if (calc.move != MOVE_NONE && gBattleMons[battler].pp[m] > 0
+             && !IsMoveUnusable(m, calc.move, aiLimits) && !IsBattleMoveStatus(calc.move))
+                gAiLogicData->simulatedDmg[battler][foe][m] = AI_CalcDamage(&calc, battler, foe);
+            else
+                gAiLogicData->simulatedDmg[battler][foe][m] = noDmg;
+        }
+    }
+}
+
+/*
  * Returns TRUE if partner knows a self-setup or Stored Power / Power Trip move
  * that benefits strongly from Simple.
  */
@@ -219,8 +292,11 @@ static bool32 PartnerHasSimpleSynergyMove(enum BattlerId partner)
         effect = GetMoveEffect(move);
         if (effect == EFFECT_STORED_POWER
          || effect == EFFECT_STOCKPILE
-         || effect == EFFECT_BELLY_DRUM
-         || effect == EFFECT_GEOMANCY)
+         || effect == EFFECT_GEOMANCY
+         || effect == EFFECT_TAKE_HEART
+         || effect == EFFECT_CURSE
+         || effect == EFFECT_CLANGOROUS_SOUL
+         || effect == EFFECT_STAT_CHANGE_HALF_HP)
             return TRUE;
         if (effect == EFFECT_STAT_CHANGE && IsStatRaisingMove(move))
             return TRUE;
@@ -231,10 +307,10 @@ static bool32 PartnerHasSimpleSynergyMove(enum BattlerId partner)
 
 /*
  * Evaluates 2v2 Tera value for battler and keeps gAiLogicData damage caches
- * consistent with the final USE_GIMMICK / DO_NOT_USE_GIMMICK decision.
+ * consistent with the final USE_GIMMICK / NO_GIMMICK decision.
  * Uses only small stack scalars to stay IWRAM-stack safe.
  */
-static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
+static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent, bool32 isRecTeraSlot)
 {
     u32 hp = gBattleMons[battler].hp;
     u32 aliveSide = CountAliveSideMons(battler);
@@ -244,6 +320,8 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
     bool32 foeFasterAndOhkosAfterTera = FALSE;
     bool32 burnImmunitySave = FALSE;
     bool32 isPhysical = (gBattleMons[battler].attack >= gBattleMons[battler].spAttack);
+    enum Move koUnlockMove = MOVE_NONE;
+    s32 koUnlockPriority = -100;
     u32 maxTakenNoTera = 0;
     u32 maxTakenWithTera = 0;
     u32 maxDealtGainPct = 0;
@@ -256,11 +334,11 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
     if (hp == 0)
         return;
 
+    // Pass 1: evaluate offensive Tera gain, KO-unlock move, and burn threat.
     for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
     {
         u32 foeHp;
-        u32 foeLimits;
-        struct AiCalcValues calc;
+        struct AiCalcValues calc = {0};
         struct SimulatedDamage dmgNo;
         struct SimulatedDamage dmgTera;
 
@@ -268,9 +346,10 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
             continue;
 
         foeHp = gBattleMons[foe].hp;
-        foeLimits = gAiLogicData->moveLimitations[foe];
 
         if (GetBattlerTeraType(battler) == TYPE_FIRE
+         && !IS_BATTLER_OF_TYPE(battler, TYPE_FIRE)
+         && !IsBurnImmuneAbility(gAiLogicData->abilities[battler])
          && isPhysical
          && gBattleMons[battler].status1 == STATUS1_NONE
          && DoesFoeHaveBurnStatusMove(foe))
@@ -295,7 +374,18 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
                 if (dmgNo.median >= foeHp)
                     canKoNoTera = TRUE;
                 if (dmgTera.median >= foeHp)
+                {
                     canKoWithTera = TRUE;
+                    if (dmgNo.median < foeHp)
+                    {
+                        s32 prio = GetBattleMovePriority(battler, gAiLogicData->abilities[battler], move);
+                        if (koUnlockMove == MOVE_NONE || prio > koUnlockPriority)
+                        {
+                            koUnlockMove = move;
+                            koUnlockPriority = prio;
+                        }
+                    }
+                }
                 if (foeHp > 0 && dmgTera.median > dmgNo.median)
                 {
                     u32 gainPct = ((u32)(dmgTera.median - dmgNo.median) * 100u) / foeHp;
@@ -304,7 +394,20 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
                 }
             }
         }
+    }
 
+    // Pass 2: evaluate incoming damage before/after Tera against koUnlockMove priority.
+    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    {
+        u32 foeLimits;
+        struct AiCalcValues calc = {0};
+        struct SimulatedDamage dmgNo;
+        struct SimulatedDamage dmgTera;
+
+        if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+            continue;
+
+        foeLimits = gAiLogicData->moveLimitations[foe];
         for (u32 m = 0; m < MAX_MON_MOVES; m++)
         {
             enum Move move = gBattleMons[foe].moves[m];
@@ -327,7 +430,7 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
                     maxTakenWithTera = (u32)dmgTera.median;
 
                 if ((u32)dmgTera.median >= hp
-                 && AI_IsFaster(foe, battler, move, MOVE_NONE, CONSIDER_PRIORITY))
+                 && AI_IsFaster(foe, battler, move, koUnlockMove, CONSIDER_PRIORITY))
                     foeFasterAndOhkosAfterTera = TRUE;
             }
         }
@@ -335,8 +438,8 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
 
     if ((maxTakenNoTera >= (hp * 85u) / 100u
       && maxTakenWithTera < (hp * 70u) / 100u
-      && (!isSupport || aliveSide == 1))
-     || (!canKoNoTera && canKoWithTera && !foeFasterAndOhkosAfterTera && (!isSupport || aliveSide == 1))
+      && (!isSupport || aliveSide == 1 || isRecTeraSlot))
+     || (!canKoNoTera && canKoWithTera && !foeFasterAndOhkosAfterTera && (!isSupport || aliveSide == 1 || isRecTeraSlot))
      || (burnImmunitySave && !isSupport)
      || (aliveSide == 1 && (maxDealtGainPct >= 15u || maxTakenWithTera < maxTakenNoTera)))
     {
@@ -344,22 +447,24 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
     }
 
     // Keep gAiLogicData damage and effectiveness caches aligned with final Tera choice.
-    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    if (res == USE_GIMMICK)
     {
-        struct AiCalcValues calc;
         struct SimulatedDamage noDmg = {0};
 
-        if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
-            continue;
-
-        calc.weather = weather;
-        calc.terrain = gFieldTimers.terrain;
-
-        if (res == USE_GIMMICK)
+        for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
         {
-            u32 foeLimits = gAiLogicData->moveLimitations[foe];
+            struct AiCalcValues calc = {0};
+            u32 foeLimits;
+
+            if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+                continue;
+
+            foeLimits = gAiLogicData->moveLimitations[foe];
             calc.gimmickAtk = gBattleStruct->gimmick.usableGimmick[foe];
             calc.gimmickDef = GIMMICK_TERA;
+            calc.weather = weather;
+            calc.terrain = gFieldTimers.terrain;
+
             for (u32 m = 0; m < MAX_MON_MOVES; m++)
             {
                 calc.move = gBattleMons[foe].moves[m];
@@ -376,20 +481,10 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent)
                 }
             }
         }
-        else
-        {
-            calc.gimmickAtk = GIMMICK_NONE;
-            calc.gimmickDef = GIMMICK_NONE;
-            for (u32 m = 0; m < MAX_MON_MOVES; m++)
-            {
-                calc.move = gBattleMons[battler].moves[m];
-                if (calc.move != MOVE_NONE && gBattleMons[battler].pp[m] > 0
-                 && !IsMoveUnusable(m, calc.move, aiLimits) && !IsBattleMoveStatus(calc.move))
-                    gAiLogicData->simulatedDmg[battler][foe][m] = AI_CalcDamage(&calc, battler, foe);
-                else
-                    gAiLogicData->simulatedDmg[battler][foe][m] = noDmg;
-            }
-        }
+    }
+    else
+    {
+        RefreshNoTeraDealtDamage(battler);
     }
 
     SetAIUsingGimmick(battler, res);
@@ -399,6 +494,7 @@ void CustomAiBattle_DecideGimmick(enum BattlerId battler)
 {
     const struct CustomAiBattlePlan *plan;
     bool32 usePlan;
+    bool32 isRecTeraSlot = FALSE;
     u8 slot;
     u8 teraIntent = CUSTOM_MGBA_AI_TERA_INTENT_AUTO;
 
@@ -416,6 +512,7 @@ void CustomAiBattle_DecideGimmick(enum BattlerId battler)
 
         if (plan->recTeraIntent <= CUSTOM_MGBA_AI_TERA_INTENT_STATUS)
             teraIntent = plan->recTeraIntent;
+        isRecTeraSlot = (plan->recTeraSlot < PARTY_SIZE && slot == plan->recTeraSlot);
 
         // Part A: Multi-gimmick mediation with strict priority Mega > Ultra Burst > Dynamax > Tera.
         if (plan->recMegaSlot < PARTY_SIZE && slot == plan->recMegaSlot
@@ -459,6 +556,7 @@ void CustomAiBattle_DecideGimmick(enum BattlerId battler)
          && aliveSide > 1
          && IsPassiveSupport(battler, TRUE))
         {
+            RefreshNoTeraDealtDamage(battler);
             SetAIUsingGimmick(battler, NO_GIMMICK);
             return;
         }
@@ -470,7 +568,7 @@ void CustomAiBattle_DecideGimmick(enum BattlerId battler)
      && gBattleStruct->gimmick.usableGimmick[battler] == GIMMICK_TERA
      && (gAiThinkingStruct->aiFlags[battler] & AI_FLAG_SMART_TERA))
     {
-        DecideDoublesSmartTera(battler, teraIntent);
+        DecideDoublesSmartTera(battler, teraIntent, isRecTeraSlot);
     }
 }
 
@@ -542,12 +640,16 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     partnerHp = gBattleMons[battlerDef].hp;
     dmgToPartner = gAiLogicData->simulatedDmg[battlerAtk][battlerDef][moveIdx].median;
     effectiveness = gAiLogicData->effectiveness[battlerAtk][battlerDef][moveIdx];
-    baseScore = (score < AI_SCORE_DEFAULT) ? AI_SCORE_DEFAULT : score;
+    if (score <= AI_SCORE_DEFAULT - 20)
+        return score;
+    baseScore = (score >= AI_SCORE_DEFAULT - 15 && score < AI_SCORE_DEFAULT) ? AI_SCORE_DEFAULT : score;
 
-    // 2c. Simple Beam -> ally setup / Stored Power sweeper (skip protected abilities).
+    // 2c. Simple Beam -> ally setup / Stored Power sweeper (skip protected abilities and Substitute).
     if (effect == EFFECT_OVERWRITE_ABILITY && GetMoveOverwriteAbility(move) == ABILITY_SIMPLE)
     {
-        if (!IsProtectedAllyAbility(partnerAbility) && PartnerHasSimpleSynergyMove(battlerDef))
+        if (!gBattleMons[battlerDef].volatiles.substitute
+         && !IsProtectedAllyAbility(partnerAbility)
+         && PartnerHasSimpleSynergyMove(battlerDef))
             return baseScore + GOOD_EFFECT + DECENT_EFFECT;
         return score;
     }
@@ -557,10 +659,15 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     if (gAiLogicData->simulatedDmg[battlerAtk][battlerDef][moveIdx].maximum >= partnerHp)
         return score;
 
-    // 2b. Beat Up -> Stamina / Rattled / Weak Armor (keep total damage safe).
+    // 2b. Beat Up -> Stamina / Rattled / Weak Armor.
+    // Upstream CalcDynamicMoveDamage() (src/battle_ai_util.c:733) overwrites its summed
+    // Beat Up median with a single-hit value, so scale conservatively by alive non-statused hits.
     if (effect == EFFECT_BEAT_UP && !IsSubstituteProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move))
     {
-        if (dmgToPartner < (partnerHp * 45u) / 100u
+        u32 aliveHits = CountBeatUpHits(battlerAtk);
+        if (aliveHits > 0
+         && (u32)gAiLogicData->simulatedDmg[battlerAtk][battlerDef][moveIdx].maximum * aliveHits < partnerHp
+         && dmgToPartner * aliveHits < (partnerHp * 45u) / 100u
          && !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move))
         {
             if ((partnerAbility == ABILITY_STAMINA && gBattleMons[battlerDef].statStages[STAT_DEF] < MAX_STAT_STAGE)
@@ -676,6 +783,8 @@ enum PartySlot CustomAiBattle_GetPrioritySwitchIn(enum BattlerId battler, enum S
 
     partner = GetPartnerBattler(battler);
     if (!IsBattlerAlive(partner)
+     || gBattleStruct->monToSwitchIntoId[partner] != PARTY_SLOT_NONE
+     || GetBattlerTrainer(battler) != GetBattlerTrainer(partner)
      || gBattleMons[partner].species != SPECIES_DONDOZO
      || gBattleStruct->battlerState[partner].commanderSpecies != SPECIES_NONE)
         return PARTY_SLOT_NONE;

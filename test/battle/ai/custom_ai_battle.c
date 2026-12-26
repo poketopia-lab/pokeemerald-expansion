@@ -94,7 +94,7 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: single-target Aqua Jet triggers ally Stea
     }
 }
 
-AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Beat Up targets ally with Stamina")
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Beat Up targets ally with Stamina across a 4-mon party")
 {
     GIVEN {
         ASSUME(GetMoveEffect(MOVE_BEAT_UP) == EFFECT_BEAT_UP);
@@ -103,6 +103,8 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Beat Up targets ally with Stamina")
         PLAYER(SPECIES_WOBBUFFET) { Level(100); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WEAVILE) { Level(10); Attack(10); Speed(200); Moves(MOVE_BEAT_UP, MOVE_SCRATCH); }
         OPPONENT(SPECIES_MUDSDALE) { Level(100); HP(400); Defense(300); Speed(50); Ability(ABILITY_STAMINA); Moves(MOVE_BODY_PRESS); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(300); Speed(30); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_TYRANITAR) { Level(50); HP(300); Speed(40); Moves(MOVE_ROCK_SLIDE); }
     } WHEN {
         TURN {
             EXPECT_MOVE(opponentLeft, MOVE_BEAT_UP, target: opponentRight);
@@ -202,5 +204,69 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera activates Fire Tera ag
         }
     } SCENE {
         MESSAGE("The opposing Garchomp terastallized into the Fire type!");
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera does not waste Tera Fire on an already-Fire physical mon vs Will-O-Wisp")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_TERA);
+        PLAYER(SPECIES_SABLEYE) { Level(50); HP(200); Speed(80); Moves(MOVE_WILL_O_WISP, MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_ARCANINE) { Level(50); HP(200); Attack(160); SpAttack(80); Speed(100); Moves(MOVE_FLARE_BLITZ, MOVE_EXTREME_SPEED); TeraType(TYPE_FIRE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_WILL_O_WISP, target: opponentLeft);
+            MOVE(playerRight, MOVE_CELEBRATE);
+        }
+    } SCENE {
+        NOT MESSAGE("The opposing Arcanine terastallized into the Fire type!");
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Simple Beam does not target a setup ally behind Substitute")
+{
+    GIVEN {
+        ASSUME(GetMoveEffect(MOVE_SIMPLE_BEAM) == EFFECT_OVERWRITE_ABILITY);
+        ASSUME(GetMoveEffect(MOVE_SHED_TAIL) == EFFECT_SHED_TAIL);
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        PLAYER(SPECIES_WOBBUFFET) { Level(100); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(100); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_AUDINO) { Level(50); Speed(10); Moves(MOVE_SIMPLE_BEAM, MOVE_POUND); }
+        OPPONENT(SPECIES_CYCLIZAR) { Level(50); HP(400); Speed(150); Moves(MOVE_SHED_TAIL); }
+        OPPONENT(SPECIES_ESPEON) { Level(50); HP(400); Speed(100); Ability(ABILITY_SYNCHRONIZE); Moves(MOVE_CALM_MIND, MOVE_STORED_POWER); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentRight, MOVE_SHED_TAIL);
+            EXPECT_SEND_OUT(opponentRight, 2);
+        }
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            SCORE_LT_VAL(opponentLeft, MOVE_SIMPLE_BEAM, AI_SCORE_DEFAULT, target: opponentRight);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera activates when a priority KO-unlock move outspeeds a faster OHKO")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_TERA);
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(24); Defense(100); Speed(100); Moves(MOVE_EARTHQUAKE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); HP(10); Attack(100); Speed(1); Moves(MOVE_ICE_SHARD, MOVE_SCRATCH); TeraType(TYPE_ICE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN {
+            EXPECT_MOVE(opponentLeft, MOVE_ICE_SHARD, target: playerLeft, gimmick: GIMMICK_TERA);
+            SEND_OUT(playerLeft, 2);
+        }
+    } SCENE {
+        MESSAGE("The opposing Wobbuffet terastallized into the Ice type!");
+        MESSAGE("Wobbuffet fainted!");
     }
 }
