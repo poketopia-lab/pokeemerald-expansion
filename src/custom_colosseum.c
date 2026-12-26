@@ -2082,13 +2082,12 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     struct Pokemon candidateParty[PARTY_SIZE];
     u8 candidateCount = 0;
 
+    // Zero the full rule result (including cost fields) before any early return.
     if (outRuleResult != NULL)
     {
-        outRuleResult->violation = CUSTOM_RULE_OK;
+        memset(outRuleResult, 0, sizeof(*outRuleResult));
         outRuleResult->slotA = CUSTOM_RULE_SLOT_NONE;
         outRuleResult->slotB = CUSTOM_RULE_SLOT_NONE;
-        outRuleResult->dupItem = ITEM_NONE;
-        outRuleResult->dupSpecies = SPECIES_NONE;
     }
 
     // Guard out-of-range selectors before accessing tables or SaveBlock3.

@@ -44,6 +44,7 @@ struct CustomBoxUiState
     u8 holdingSlot;
     u8 filterTypeIdx;   /* index into sBoxFilterTypes[0..18] */
     u8 filterAttr;      /* enum CustomMgbaBoxFilterAttr */
+    u8 filterRank;      /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
     u8 sortMode;        /* enum CustomMgbaBoxSortMode */
     u8 statusCode;      /* enum CustomMgbaBoxStatusCode */
     u16 prevVkeys;

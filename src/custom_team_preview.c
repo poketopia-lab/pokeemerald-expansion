@@ -345,15 +345,15 @@ bool32 CustomTeamPreview_BuildSelectedParty(struct Pokemon *outParty, u8 maxOutC
 
     if (outCount != NULL)
         *outCount = 0;
+    // Reject invalid output buffers or pick counts and zero-initialize cost fields.
     if (outParty == NULL || count == 0 || count > maxOutCount)
     {
         if (outResult != NULL)
         {
+            memset(outResult, 0, sizeof(*outResult));
             outResult->violation = CUSTOM_RULE_ERR_INVALID_PARTY;
             outResult->slotA = CUSTOM_RULE_SLOT_NONE;
             outResult->slotB = CUSTOM_RULE_SLOT_NONE;
-            outResult->dupItem = ITEM_NONE;
-            outResult->dupSpecies = SPECIES_NONE;
         }
         return FALSE;
     }

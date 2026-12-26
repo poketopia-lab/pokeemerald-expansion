@@ -91,6 +91,20 @@ static void FormatBattleTeamLabel(u8 teamId, u8 *dst, u32 maxBytes)
     CopyUtf8(dst, sLabels[teamId], maxBytes);
 }
 
+/*
+ * Maps a battle rule violation code to a concise Japanese UTF-8 message for
+ * the HPT7 Colosseum UI status toast.
+ *
+ * Params:
+ *   violation - enum CustomBattleRuleViolation reported by rule validation.
+ * Returns:
+ *   Static NUL-terminated UTF-8 string; falls back to a generic entry-rule
+ *   message for unhandled violation codes.
+ * Preconditions:
+ *   None (pure switch lookup).
+ * Postconditions:
+ *   Returned pointer refers to static ROM storage; callers must not modify or free it.
+ */
 static const char *DescribeRuleViolation(enum CustomBattleRuleViolation violation)
 {
     switch (violation)
@@ -109,6 +123,10 @@ static const char *DescribeRuleViolation(enum CustomBattleRuleViolation violatio
         return "禁止伝説ポケモンの参加上限を超えています";
     case CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED:
         return "幻のポケモンはこのカップに参加できません";
+    case CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED:
+        return "単体コスト上限を超えるポケモンが含まれます";
+    case CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED:
+        return "合計コスト上限を超えています";
     default:
         return "エントリー条件を満たしていません";
     }

@@ -1921,7 +1921,7 @@ enum CustomMgbaBoxModal
 {
     CUSTOM_BOX_MODAL_NONE            = 0,
     CUSTOM_BOX_MODAL_ACTION_MENU     = 1, /* 0=Move, 1=Deposit/Withdraw, 2=HPT3, 3=HPT4, 4=Release */
-    CUSTOM_BOX_MODAL_SORT_FILTER     = 2, /* 0=Type, 1=Attr, 2=SortNow, 3=ResetFilter */
+    CUSTOM_BOX_MODAL_SORT_FILTER     = 2, /* 0=Type, 1=Attr, 2=Rank, 3=SortNow, 4=ResetFilter */
     CUSTOM_BOX_MODAL_RELEASE_CONFIRM = 3, /* 0=NO (safe default), 1=YES */
     CUSTOM_BOX_MODAL_ASSIST          = 4, /* 0=BalancedAuto, 1=BstAuto, 2=KantoRecall, 3=Sparring */
 };
@@ -1966,7 +1966,9 @@ enum CustomMgbaBoxSortMode
     CUSTOM_BOX_SORT_TYPE            = 2,
     CUSTOM_BOX_SORT_BST_DESC        = 3,
     CUSTOM_BOX_SORT_SHINY_TEAM      = 4,
-    CUSTOM_BOX_SORT_COUNT           = 5,
+    CUSTOM_BOX_SORT_COST_DESC       = 5,
+    CUSTOM_BOX_SORT_COST_ASC        = 6,
+    CUSTOM_BOX_SORT_COUNT           = 7,
 };
 
 enum CustomMgbaBoxStatusCode
@@ -2028,7 +2030,7 @@ struct CustomMgbaBoxUiPacket
     /*0x01A*/ u16 holdingSpecies;         /* Carried Pokemon species ID */
     /*0x01C*/ u8 filterType;              /* 0=ALL, or enum Type (skipping TYPE_MYSTERY) */
     /*0x01D*/ u8 filterAttr;              /* enum CustomMgbaBoxFilterAttr (0..5) */
-    /*0x01E*/ u8 sortMode;                /* enum CustomMgbaBoxSortMode (0..4) */
+    /*0x01E*/ u8 sortMode;                /* enum CustomMgbaBoxSortMode (0..6) */
     /*0x01F*/ u8 statusCode;              /* enum CustomMgbaBoxStatusCode */
     /*0x020*/ u16 totalPcMons;            /* Total stored Pokemon across all 14 boxes */
     /*0x022*/ u16 totalMatchedMons;       /* Total filter matches across all boxes + party */
@@ -2052,7 +2054,8 @@ struct CustomMgbaBoxUiPacket
     /*0x1BC*/ u8 assistCursor;            /* Focused row [0..3] in CUSTOM_BOX_MODAL_ASSIST */
     /*0x1BD*/ u8 sparringFormat;          /* 0 = Singles 3v3, 1 = Doubles 4v4 */
     /*0x1BE*/ u8 assistFlags;             /* CUSTOM_BOX_ASSIST_FLAG_* */
-    /*0x1BF*/ u8 reserved[17];            /* Explicit zero-filled padding to exact 464 B */
+    /*0x1BF*/ u8 filterRank;              /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
+    /*0x1C0*/ u8 reserved[16];            /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBoxCell) == 8, CustomMgbaBoxCellAbiSize);
