@@ -226,6 +226,61 @@ TEST("CustomAiTeamSelect ROM fallback populates battle plan and ResetBattlePlan 
         RemoveBagItem(ITEM_OMNI_RING, 1);
 }
 
+TEST("CustomAiTeamSelect ROM fallback excludes G-Max Mega/Z holders and BLOCK_AI_DYNAMAX from recDmaxSlot")
+{
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    const struct CustomAiBattlePlan *plan;
+#if CUSTOM_MGBA_EXT
+    struct CustomMgbaAiSelectPacket pkt;
+#endif
+    u8 gmax = 1;
+    u8 dmaxOk = 10;
+    u8 dmaxBlock = BLOCK_AI_DYNAMAX;
+    u8 count;
+    bool32 hadOmniRing = CheckBagHasItem(ITEM_OMNI_RING, 1);
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    if (!hadOmniRing)
+        EXPECT_EQ(AddBagItem(ITEM_OMNI_RING, 1), TRUE);
+
+    SeedMon(&oppParty[0], SPECIES_PELIPPER, ITEM_DAMP_ROCK, MOVE_SCALD, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_PROTECT);
+
+    // Case 1: G-Max Charizard holding a Mega Stone must get recMegaSlot, never recDmaxSlot.
+    SeedMon(&selfParty[0], SPECIES_CHARIZARD, ITEM_CHARIZARDITE_Y, MOVE_FLAMETHROWER, MOVE_SOLAR_BEAM, MOVE_AIR_SLASH, MOVE_PROTECT);
+    SetMonData(&selfParty[0], MON_DATA_GIGANTAMAX_FACTOR, &gmax);
+    SetMonData(&selfParty[0], MON_DATA_DYNAMAX_LEVEL, &dmaxOk);
+
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->recMegaSlot, 0u);
+    EXPECT_EQ(plan->recDmaxSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+
+    // Case 2: G-Max Lapras with BLOCK_AI_DYNAMAX must omit CAN_DYNAMAX in HPTB and leave recDmaxSlot unset.
+    memset(selfParty, 0, sizeof(selfParty));
+    SeedMon(&selfParty[0], SPECIES_LAPRAS, ITEM_LIGHT_CLAY, MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_THUNDER, MOVE_PROTECT);
+    SetMonData(&selfParty[0], MON_DATA_GIGANTAMAX_FACTOR, &gmax);
+    SetMonData(&selfParty[0], MON_DATA_DYNAMAX_LEVEL, &dmaxBlock);
+
+#if CUSTOM_MGBA_EXT
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.selfParty[0].gimmickFlags & CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX, 0u);
+#endif
+
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->recDmaxSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+
+    CustomAiTeamSelect_ResetBattlePlan();
+    if (!hadOmniRing)
+        RemoveBagItem(ITEM_OMNI_RING, 1);
+}
+
 TEST("CustomAiTeamSelect ROM fallback penalizes passive support in Singles")
 {
     struct Pokemon selfParty[PARTY_SIZE];

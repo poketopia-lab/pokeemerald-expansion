@@ -214,6 +214,7 @@ static bool32 IsBurnImmuneAbility(enum Ability ability)
     {
     case ABILITY_THERMAL_EXCHANGE:
     case ABILITY_WATER_VEIL:
+    case ABILITY_WATER_BUBBLE:
     case ABILITY_PURIFYING_SALT:
     case ABILITY_COMATOSE:
     case ABILITY_GUTS:
@@ -277,6 +278,49 @@ static void RefreshNoTeraDealtDamage(enum BattlerId battler)
 }
 
 /*
+ * Recomputes gAiLogicData->simulatedDmg[foe][battler][m] and
+ * gAiLogicData->effectiveness[foe][battler][m] assuming no Tera on battler.
+ * Mirrors DecideTerastal() so cancelling Tera in Part B never leaves stale
+ * Tera-defensive incoming damage or effectiveness values in the AI cache.
+ */
+static void RefreshNoTeraIncomingDamage(enum BattlerId battler)
+{
+    u32 weather = AI_GetWeather();
+    struct SimulatedDamage noDmg = {0};
+
+    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    {
+        struct AiCalcValues calc = {0};
+        u32 foeLimits;
+
+        if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+            continue;
+
+        foeLimits = gAiLogicData->moveLimitations[foe];
+        calc.gimmickAtk = gBattleStruct->gimmick.usableGimmick[foe];
+        calc.gimmickDef = GIMMICK_NONE;
+        calc.weather = weather;
+        calc.terrain = gFieldTimers.terrain;
+
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+        {
+            calc.move = gBattleMons[foe].moves[m];
+            if (calc.move != MOVE_NONE && gBattleMons[foe].pp[m] > 0
+             && !IsMoveUnusable(m, calc.move, foeLimits) && !IsBattleMoveStatus(calc.move))
+            {
+                gAiLogicData->simulatedDmg[foe][battler][m] = AI_CalcDamage(&calc, foe, battler);
+                gAiLogicData->effectiveness[foe][battler][m] = calc.typeEffectiveness;
+            }
+            else
+            {
+                gAiLogicData->simulatedDmg[foe][battler][m] = noDmg;
+                gAiLogicData->effectiveness[foe][battler][m] = UQ_4_12(0.0);
+            }
+        }
+    }
+}
+
+/*
  * Returns TRUE if partner knows a self-setup or Stored Power / Power Trip move
  * that benefits strongly from Simple.
  */
@@ -294,9 +338,11 @@ static bool32 PartnerHasSimpleSynergyMove(enum BattlerId partner)
          || effect == EFFECT_STOCKPILE
          || effect == EFFECT_GEOMANCY
          || effect == EFFECT_TAKE_HEART
-         || effect == EFFECT_CURSE
          || effect == EFFECT_CLANGOROUS_SOUL
          || effect == EFFECT_STAT_CHANGE_HALF_HP)
+            return TRUE;
+        // Ghost-type Curse sacrifices HP instead of raising stats.
+        if (effect == EFFECT_CURSE && !IS_BATTLER_OF_TYPE(partner, TYPE_GHOST))
             return TRUE;
         if (effect == EFFECT_STAT_CHANGE && IsStatRaisingMove(move))
             return TRUE;
@@ -557,6 +603,7 @@ void CustomAiBattle_DecideGimmick(enum BattlerId battler)
          && IsPassiveSupport(battler, TRUE))
         {
             RefreshNoTeraDealtDamage(battler);
+            RefreshNoTeraIncomingDamage(battler);
             SetAIUsingGimmick(battler, NO_GIMMICK);
             return;
         }
@@ -685,6 +732,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     // 2a. Single-target ally Weakness Policy / Steam Engine / Water Compaction triggers.
     // Spread moves are already scored by upstream AI_DoubleBattle.
     if (!IsSpreadMove(moveTarget) && dmgToPartner < (partnerHp * 35u) / 100u
+     && !IsSubstituteProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move)
      && (dmgToPartner > 0 || GetMovePower(move) <= 65))
     {
         SetTypeBeforeUsingMove(move, battlerAtk, gAiLogicData->abilities[battlerAtk], gAiLogicData->holdEffects[battlerAtk]);
@@ -703,6 +751,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
         {
             if (partnerAbility == ABILITY_STEAM_ENGINE
              && (moveType == TYPE_WATER || moveType == TYPE_FIRE)
+             && effectiveness > UQ_4_12(0.0)
              && gBattleMons[battlerDef].statStages[STAT_SPEED] < MAX_STAT_STAGE)
             {
                 return baseScore + GOOD_EFFECT + DECENT_EFFECT;
@@ -710,6 +759,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
 
             if (partnerAbility == ABILITY_WATER_COMPACTION
              && moveType == TYPE_WATER
+             && effectiveness > UQ_4_12(0.0)
              && gBattleMons[battlerDef].statStages[STAT_DEF] < MAX_STAT_STAGE)
             {
                 return baseScore + GOOD_EFFECT;

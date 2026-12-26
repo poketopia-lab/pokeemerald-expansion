@@ -155,14 +155,18 @@ static void PopulateFallbackBattlePlan(
         if (allowZ && sActiveBattlePlan.recZSlot == CUSTOM_MGBA_AI_SLOT_NONE && holdEffect == HOLD_EFFECT_Z_CRYSTAL)
             sActiveBattlePlan.recZSlot = i;
 
-        if (allowDmax && GetMonData(&copy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
+        // Match CanDynamax(): Mega/Primal/Z-Crystal holders and BLOCK_AI_DYNAMAX cannot Dynamax/G-Max.
+        if (allowDmax
+         && !isMegaCandidate
+         && holdEffect != HOLD_EFFECT_Z_CRYSTAL
+         && GetMonData(&copy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
         {
             if (sActiveBattlePlan.recDmaxSlot == CUSTOM_MGBA_AI_SLOT_NONE
              && GetMonData(&copy, MON_DATA_GIGANTAMAX_FACTOR) != 0)
             {
                 sActiveBattlePlan.recDmaxSlot = i;
             }
-            else if (!isMegaCandidate && (dmaxFallbackSlot == CUSTOM_MGBA_AI_SLOT_NONE || bst > dmaxFallbackBst))
+            else if (dmaxFallbackSlot == CUSTOM_MGBA_AI_SLOT_NONE || bst > dmaxFallbackBst)
             {
                 dmaxFallbackSlot = i;
                 dmaxFallbackBst = bst;

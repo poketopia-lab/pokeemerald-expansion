@@ -1,6 +1,10 @@
 #include "global.h"
 #include "test/battle.h"
 #include "battle_ai_util.h"
+#include "item.h"
+#include "pokemon.h"
+#include "custom/ai_team_select.h"
+#include "custom/colosseum.h"
 
 AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera holds Tera on Turn 1 for a passive support mon")
 {
@@ -268,5 +272,60 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera activates when a prior
     } SCENE {
         MESSAGE("The opposing Wobbuffet terastallized into the Ice type!");
         MESSAGE("Wobbuffet fainted!");
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomAiBattle: Singles Part B Tera cancel refreshes incoming non-Tera damage cache")
+{
+    PASSES_RANDOMLY(100, 100, RNG_AI_CONSERVE_TERA);
+    struct Pokemon selfParty[2];
+    struct Pokemon oppParty[1];
+    u8 outIndices[PARTY_SIZE];
+    u8 teraNormal = TYPE_NORMAL;
+    bool32 hadOmniRing = CheckBagHasItem(ITEM_OMNI_RING, 1);
+
+    GIVEN {
+        ASSUME(GetMoveType(MOVE_SLUDGE_BOMB) == TYPE_POISON);
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_TERA | AI_FLAG_OMNISCIENT);
+        CustomColosseum_AbortRun();
+        if (!hadOmniRing)
+            AddBagItem(ITEM_OMNI_RING, 1);
+        memset(selfParty, 0, sizeof(selfParty));
+        memset(oppParty, 0, sizeof(oppParty));
+        CreateMonWithIVs(&selfParty[0], SPECIES_CLEFAIRY, 50, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+        SetMonMoveSlot(&selfParty[0], MOVE_MOONBLAST, 0);
+        SetMonMoveSlot(&selfParty[0], MOVE_PROTECT, 1);
+        SetMonMoveSlot(&selfParty[0], MOVE_HELPING_HAND, 2);
+        SetMonMoveSlot(&selfParty[0], MOVE_SING, 3);
+        CalculateMonStats(&selfParty[0]);
+        CreateMonWithIVs(&selfParty[1], SPECIES_DRAGONITE, 50, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+        SetMonMoveSlot(&selfParty[1], MOVE_EXTREME_SPEED, 0);
+        SetMonMoveSlot(&selfParty[1], MOVE_OUTRAGE, 1);
+        SetMonMoveSlot(&selfParty[1], MOVE_EARTHQUAKE, 2);
+        SetMonMoveSlot(&selfParty[1], MOVE_FIRE_PUNCH, 3);
+        SetMonData(&selfParty[1], MON_DATA_TERA_TYPE, &teraNormal);
+        CalculateMonStats(&selfParty[1]);
+        CreateMonWithIVs(&oppParty[0], SPECIES_WOBBUFFET, 50, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+        SetMonMoveSlot(&oppParty[0], MOVE_SLUDGE_BOMB, 0);
+        CalculateMonStats(&oppParty[0]);
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndices(selfParty, 2, oppParty, 1, FALSE, 2, 0u, TRUE, outIndices, PARTY_SIZE, NULL), 2u);
+        EXPECT_EQ(CustomAiTeamSelect_GetBattlePlan()->valid, TRUE);
+        EXPECT_EQ(CustomAiTeamSelect_GetBattlePlan()->recTeraSlot, 1u);
+
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(200); Speed(100); Moves(MOVE_SLUDGE_BOMB, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_CLEFAIRY) { Level(50); HP(40); Speed(100); Moves(MOVE_MOONBLAST, MOVE_PROTECT, MOVE_HELPING_HAND, MOVE_SING); TeraType(TYPE_STEEL); }
+        OPPONENT(SPECIES_DRAGONITE) { Level(50); HP(200); Speed(100); Moves(MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_FIRE_PUNCH); TeraType(TYPE_NORMAL); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+        }
+    } SCENE {
+        NOT MESSAGE("The opposing Clefairy terastallized into the Steel type!");
+    } THEN {
+        EXPECT_EQ(gAiLogicData->effectiveness[B_POSITION_PLAYER_LEFT][B_POSITION_OPPONENT_LEFT][0], UQ_4_12(2.0));
+        EXPECT(gAiLogicData->simulatedDmg[B_POSITION_PLAYER_LEFT][B_POSITION_OPPONENT_LEFT][0].median > 0);
+        CustomAiTeamSelect_ResetBattlePlan();
+        if (!hadOmniRing)
+            RemoveBagItem(ITEM_OMNI_RING, 1);
     }
 }
