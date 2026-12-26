@@ -50,6 +50,24 @@ struct Pokemon;
 #define CUSTOM_MGBA_AI_SELECT_STATUS_ERR_INVALID 2u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_ERR_NO_DB   3u
 
+#define CUSTOM_MGBA_AI_GIMMICK_MASK_EXPLICIT     (1u << 0)
+#define CUSTOM_MGBA_AI_GIMMICK_MEGA              (1u << 1)
+#define CUSTOM_MGBA_AI_GIMMICK_ULTRA_BURST       (1u << 2)
+#define CUSTOM_MGBA_AI_GIMMICK_Z_MOVE            (1u << 3)
+#define CUSTOM_MGBA_AI_GIMMICK_DYNAMAX           (1u << 4)
+#define CUSTOM_MGBA_AI_GIMMICK_TERA              (1u << 5)
+#define CUSTOM_MGBA_AI_GIMMICK_ALL               0x3Eu
+
+#define CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX     (1u << 0)
+#define CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX    (1u << 1)
+#define CUSTOM_MGBA_AI_EXT_FLAG_GIMMICK_PLAN     (1u << 0)
+#define CUSTOM_MGBA_AI_SLOT_NONE                 0xFFu
+
+#define CUSTOM_MGBA_AI_TERA_INTENT_AUTO          0u
+#define CUSTOM_MGBA_AI_TERA_INTENT_DEFENSIVE     1u
+#define CUSTOM_MGBA_AI_TERA_INTENT_OFFENSIVE     2u
+#define CUSTOM_MGBA_AI_TERA_INTENT_STATUS        3u
+
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
@@ -1562,7 +1580,22 @@ void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt);
 const struct CustomMgbaScoutPacket *CustomMgbaExt_GetLastScoutPacket(void);
 
 /*
- * 32-byte AI-side full roster slot serialized into HPTB v1.
+ * 8-byte host gimmick plan returned at HPTB v1.1 offset 0x120.
+ */
+struct CustomMgbaAiGimmickPlan
+{
+    u8 recMegaSlot;       /* 0..outCount-1 in selected party, or 0xFF */
+    u8 recDmaxSlot;       /* 0..outCount-1 in selected party, or 0xFF */
+    u8 recTeraSlot;       /* 0..outCount-1 in selected party, or 0xFF */
+    u8 recZSlot;          /* 0..outCount-1 in selected party, or 0xFF */
+    u8 recTeraIntent;     /* CUSTOM_MGBA_AI_TERA_INTENT_* */
+    u8 oppPrimaryMegaIdx; /* 0..5 in oppParty, or 0xFF */
+    u8 oppPrimaryDmaxIdx; /* 0..5 in oppParty, or 0xFF */
+    u8 oppPrimaryTeraIdx; /* 0..5 in oppParty, or 0xFF */
+};
+
+/*
+ * 32-byte AI-side full roster slot serialized into HPTB v1.1.
  */
 struct CustomMgbaAiSelectSelfMon
 {
@@ -1575,7 +1608,8 @@ struct CustomMgbaAiSelectSelfMon
     /*0x10*/ u8 type1;
     /*0x11*/ u8 type2;
     /*0x12*/ u16 stats[6]; /* HP, Atk, Def, SpA, SpD, Spe */
-    /*0x1E*/ u8 pad[2];
+    /*0x1E*/ u8 gimmickFlags; /* CUSTOM_MGBA_AI_SELF_GFLAG_* */
+    /*0x1F*/ u8 pad;
 };
 
 /*
@@ -1593,10 +1627,10 @@ struct CustomMgbaAiSelectOppMon
 };
 
 /*
- * 464-byte HPTB v1 synchronous RPC packet for host-side AI team selection.
+ * 464-byte HPTB v1.1 synchronous RPC packet for host-side AI team selection.
  * Mirrored byte-for-byte in mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
- * Host writes outStatus..outPlansEvaluated back into EWRAM synchronously without
- * changing HD overlay visibility or activeScreen.
+ * Host writes outStatus..outPlansEvaluated and outExtFlags/outGimmickPlan back
+ * into EWRAM synchronously without changing HD overlay visibility or activeScreen.
  */
 struct CustomMgbaAiSelectPacket
 {
@@ -1614,19 +1648,23 @@ struct CustomMgbaAiSelectPacket
     /*0x012*/ u8 outStatus;            /* Host write-back: CUSTOM_MGBA_AI_SELECT_STATUS_* */
     /*0x013*/ u8 outCount;             /* Host write-back: number of selected slots */
     /*0x014*/ u8 outIndices[6];        /* Host write-back: selected indices into selfParty[] */
-    /*0x01A*/ u8 reserved0[2];
+    /*0x01A*/ u8 allowedGimmickMask;   /* CUSTOM_MGBA_AI_GIMMICK_* bitmask */
+    /*0x01B*/ u8 reserved0;
     /*0x01C*/ u32 outDetectedSelfCombo;/* Host write-back: detected AI combo bitmask */
     /*0x020*/ u32 outDetectedOppCombo; /* Host write-back: inferred opponent combo bitmask */
     /*0x024*/ s32 outBestScore;        /* Host write-back: rank-1 blended score */
     /*0x028*/ s32 outWorstScore;       /* Host write-back: rank-1 worst-case score */
     /*0x02C*/ u16 outPlansEvaluated;   /* Host write-back: number of plans scored */
-    /*0x02E*/ u8 reserved1[2];
+    /*0x02E*/ u8 outExtFlags;          /* Host write-back: CUSTOM_MGBA_AI_EXT_FLAG_* */
+    /*0x02F*/ u8 reserved1;
 
     /*0x030*/ struct CustomMgbaAiSelectSelfMon selfParty[6];
     /*0x0F0*/ struct CustomMgbaAiSelectOppMon oppParty[6];
-    /*0x120*/ u8 reservedTail[176];
+    /*0x120*/ struct CustomMgbaAiGimmickPlan outGimmickPlan;
+    /*0x128*/ u8 reservedTail[168];
 };
 
+STATIC_ASSERT(sizeof(struct CustomMgbaAiGimmickPlan) == 8, CustomMgbaAiGimmickPlanAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectSelfMon) == 32, CustomMgbaAiSelectSelfMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectOppMon) == 8, CustomMgbaAiSelectOppMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectPacket) == 464, CustomMgbaAiSelectPacketAbiSize);
