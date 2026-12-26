@@ -186,6 +186,14 @@ SINGLE_BASE_FORM_DEX: dict[str, str] = {
     "NATIONAL_DEX_SILVALLY": "SPECIES_SILVALLY_NORMAL",
 }
 
+# Battle form changes whose targets must not score below their END_BATTLE base override.
+# Scoped to Terastallization and battle switch-in forms (e.g. Ogerpon Tera, Terapagos) so
+# Mega/Primal/Ultra/G-Max entries keep their independent scoring rules.
+BATTLE_FLOOR_CHANGE_KINDS: frozenset[str] = frozenset({
+    "FORM_CHANGE_BATTLE_TERASTALLIZATION",
+    "FORM_CHANGE_BATTLE_SWITCH_IN",
+})
+
 
 @dataclass(frozen=True)
 class SpeciesRecord:
@@ -796,14 +804,17 @@ def parse_ability_ratings(cpp: str, repo_root: pathlib.Path, str_defs: list[str]
     return ratings
 
 
-def parse_battle_only_targets(cpp: str, repo_root: pathlib.Path) -> set[str]:
-    """Collect species entered exclusively in battle via form_change_tables.h.
+def parse_battle_form_tables(cpp: str, repo_root: pathlib.Path) -> tuple[set[str], dict[str, set[str]]]:
+    """Extract battle-only form targets and battle-form floor links from form_change_tables.h.
 
     Args:
       cpp: C preprocessor binary path.
       repo_root: Path to the emerald-poketopia repository root.
     Returns:
-      Set of SPECIES_* symbols that should be treated as battle-only forms.
+      Tuple (battle_only_targets, battle_floor_links):
+        - battle_only_targets: SPECIES_* symbols entered only via battle form changes.
+        - battle_floor_links: Map from BATTLE_FLOOR_CHANGE_KINDS target symbols to the
+          FORM_CHANGE_END_BATTLE base symbols they revert to.
     """
     fct_pp = run_cpp(
         cpp,
@@ -824,6 +835,7 @@ def parse_battle_only_targets(cpp: str, repo_root: pathlib.Path) -> set[str]:
     )
     battle_targets: set[str] = set()
     end_battle_bases: set[str] = set()
+    battle_floor_links: dict[str, set[str]] = {}
     hdr_pat = re.compile(r"\b(s[A-Za-z0-9_]+FormChangeTable)\s*\[\s*\]\s*=\s*\{")
     pos = 0
     while True:
@@ -834,18 +846,31 @@ def parse_battle_only_targets(cpp: str, repo_root: pathlib.Path) -> set[str]:
         if parsed is None:
             break
         body, pos = parsed
+        table_bases: set[str] = set()
+        table_floor_targets: set[str] = set()
         for entry_match in re.finditer(r"\{([^{}]+)\}", body):
             toks = [tok.strip() for tok in entry_match.group(1).split(",") if tok.strip()]
             if len(toks) < 2 or not toks[1].startswith("SPECIES_"):
                 continue
             kind, target = toks[0], toks[1]
             if kind == "FORM_CHANGE_END_BATTLE":
+                table_bases.add(target)
                 end_battle_bases.add(target)
             elif kind.startswith("FORM_CHANGE_BATTLE_") or kind == "FORM_CHANGE_BEGIN_BATTLE":
                 battle_targets.add(target)
+                if kind in BATTLE_FLOOR_CHANGE_KINDS:
+                    table_floor_targets.add(target)
+        # Link Tera/switch-in targets to the base form(s) their table reverts to after battle.
+        for target in table_floor_targets - table_bases:
+            battle_floor_links.setdefault(target, set()).update(table_bases)
 
-    # Keep canonical base forms that FORM_CHANGE_END_BATTLE reverts to.
-    return battle_targets - end_battle_bases
+    # Exclude canonical base forms that FORM_CHANGE_END_BATTLE reverts to from battle-only sets.
+    filtered_floor_links = {
+        target: bases
+        for target, bases in battle_floor_links.items()
+        if target not in end_battle_bases and bases
+    }
+    return battle_targets - end_battle_bases, filtered_floor_links
 
 
 def _has_real_evolutions(block: str) -> bool:
@@ -972,21 +997,24 @@ def extract_species_records(
     return records
 
 
-def identify_excluded_forms(
+def identify_excluded_and_cosmetic_bases(
     records: dict[int, SpeciesRecord],
     battle_only_targets: set[str],
     alias_map: dict[str, str],
-) -> set[int]:
-    """Identify battle-only, unobtainable, and redundant cosmetic-duplicate species IDs.
+) -> tuple[set[int], dict[int, int]]:
+    """Identify excluded forms and map Pass 2 cosmetic duplicates to their canonical base ID.
 
     Args:
       records: Active canonical species records keyed by species_id.
       battle_only_targets: Species symbols entered only via battle form changes.
       alias_map: Flattened alias-to-canonical species symbol mapping.
     Returns:
-      Set of canonical species IDs excluded from FINAL_STAGE and SCOUT_ELIGIBLE.
+      Tuple (excluded_ids, cosmetic_base_by_variant):
+        - excluded_ids: Canonical species IDs excluded from FINAL_STAGE and SCOUT_ELIGIBLE.
+        - cosmetic_base_by_variant: Map from excluded Pass 2 duplicate ID to kept base ID.
     """
     excluded: set[int] = set()
+    cosmetic_base_by_variant: dict[int, int] = {}
     canon_battle_targets = {alias_map.get(s, s) for s in battle_only_targets}
     canon_explicit = {alias_map.get(s, s) for s in EXPLICIT_EXCLUDED_SPECIES}
 
@@ -1029,9 +1057,83 @@ def identify_excluded_forms(
         if len(sids) > 1:
             sids.sort()
             # Keep index 0 (canonical base form) and exclude remaining cosmetic variants.
-            excluded.update(sids[1:])
+            base_sid = sids[0]
+            for variant_sid in sids[1:]:
+                excluded.add(variant_sid)
+                cosmetic_base_by_variant[variant_sid] = base_sid
 
-    return excluded
+    return excluded, cosmetic_base_by_variant
+
+
+def resolve_form_override_adjustments(
+    records: dict[int, SpeciesRecord],
+    species_ids: dict[str, int],
+    alias_map: dict[str, str],
+    overrides: dict[int, int],
+    cosmetic_base_by_variant: dict[int, int],
+    battle_floor_links: dict[str, set[str]],
+) -> tuple[dict[int, int], dict[int, int]]:
+    """Derive inherited override costs and battle-form cost floors from curated base overrides.
+
+    Explicit entries in overrides always take precedence and are the only entries that set
+    FLAG_HAS_OVERRIDE. Variants returned here inherit their cost without setting that flag so
+    curated override counts stay exact.
+
+    Args:
+      records: Active canonical species records keyed by species_id.
+      species_ids: Map from SPECIES_* enum name to numeric ID.
+      alias_map: Flattened alias-to-canonical species symbol mapping.
+      overrides: Explicit canonical_id -> cost_quarter entries from rank_overrides.tsv.
+      cosmetic_base_by_variant: Pass 2 duplicate ID -> kept canonical base ID map.
+      battle_floor_links: Target symbol -> END_BATTLE base symbol(s) for Tera/switch-in forms.
+    Returns:
+      Tuple (propagated_overrides, battle_form_floors):
+        - propagated_overrides: Exact inherited cost for SINGLE_BASE_FORM_DEX variants and
+          Pass 2 identical-signature cosmetic duplicates with no explicit override.
+        - battle_form_floors: Minimum cost floor for Tera/switch-in targets whose base form
+          has an explicit or propagated override (preserving higher auto-scores).
+    """
+    propagated_overrides: dict[int, int] = {}
+
+    def lookup_sid(symbol: str) -> int | None:
+        canon = alias_map.get(symbol, symbol)
+        sid = species_ids.get(canon)
+        return sid if sid is not None else species_ids.get(symbol)
+
+    # Propagate explicit SINGLE_BASE_FORM_DEX overrides (e.g. Arceus Plate forms, Silvally later).
+    for dex, base_sym in SINGLE_BASE_FORM_DEX.items():
+        base_sid = lookup_sid(base_sym)
+        if base_sid is None or base_sid not in overrides:
+            continue
+        base_cost = overrides[base_sid]
+        for sid, rec in records.items():
+            if rec.nat_dex_symbol == dex and sid != base_sid and sid not in overrides:
+                propagated_overrides[sid] = base_cost
+
+    # Propagate explicit overrides to Pass 2 identical-signature cosmetic duplicates.
+    for variant_sid, base_sid in cosmetic_base_by_variant.items():
+        if variant_sid not in overrides and base_sid in overrides:
+            propagated_overrides[variant_sid] = overrides[base_sid]
+
+    # Floor Tera and battle switch-in forms at their END_BATTLE base form's override cost.
+    battle_form_floors: dict[int, int] = {}
+    for target_sym, base_syms in battle_floor_links.items():
+        target_sid = lookup_sid(target_sym)
+        if target_sid is None or target_sid not in records or target_sid in overrides:
+            continue
+        base_costs: list[int] = []
+        for base_sym in base_syms:
+            base_sid = lookup_sid(base_sym)
+            if base_sid is None:
+                continue
+            if base_sid in overrides:
+                base_costs.append(overrides[base_sid])
+            elif base_sid in propagated_overrides:
+                base_costs.append(propagated_overrides[base_sid])
+        if base_costs:
+            battle_form_floors[target_sid] = max(base_costs)
+
+    return propagated_overrides, battle_form_floors
 
 
 def render_header(results: list[SpeciesRankResult]) -> str:
@@ -1070,16 +1172,27 @@ def render_header(results: list[SpeciesRankResult]) -> str:
         " * Note: SPECIES_NONE (0) is zero-initialized (cost 0, flags 0).",
         " *       SPECIES_EGG equals NUM_SPECIES and is outside array bounds;",
         " *       callers must guard (species == SPECIES_NONE || species >= NUM_SPECIES).",
+        " *       CUSTOM_SPECIES_RANK_FLAG_HAS_OVERRIDE marks explicit rank_overrides.tsv",
+        " *       entries only; propagated Plate/Memory/cosmetic copies and Tera/switch-in",
+        " *       floors inherit cost without setting that flag.",
         " */",
         "#ifndef GUARD_CUSTOM_GENERATED_SPECIES_RANK_H",
         "#define GUARD_CUSTOM_GENERATED_SPECIES_RANK_H",
         "",
         '#include "constants/species.h"',
         "",
+        "#ifndef CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE",
         "#define CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE    (1u << 0)",
+        "#endif",
+        "#ifndef CUSTOM_SPECIES_RANK_FLAG_HAS_OVERRIDE",
         "#define CUSTOM_SPECIES_RANK_FLAG_HAS_OVERRIDE      (1u << 1)",
+        "#endif",
+        "#ifndef CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION",
         "#define CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION (1u << 2)",
+        "#endif",
+        "#ifndef CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE",
         "#define CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE       (1u << 3)",
+        "#endif",
         "",
         "static const u8 sCustomSpeciesCostQuarter[NUM_SPECIES] =",
         "{",
@@ -1160,9 +1273,9 @@ def generate_ranks(repo_root: pathlib.Path) -> tuple[list[SpeciesRankResult], di
     type_ids = parse_enum_values(enum_pp, "TYPE_")
     _, alias_map = parse_species_aliases(repo_root / "include" / "constants" / "species.h")
 
-    # Step 2: Extract abilities, battle-only targets, and active species metadata.
+    # Step 2: Extract abilities, battle-only targets, floor links, and active species metadata.
     ability_ratings = parse_ability_ratings(cpp, repo_root, str_defs)
-    battle_only_targets = parse_battle_only_targets(cpp, repo_root)
+    battle_only_targets, battle_floor_links = parse_battle_form_tables(cpp, repo_root)
     records = extract_species_records(cpp, repo_root, species_ids, type_ids, str_defs)
     active_ids = set(records.keys())
 
@@ -1171,10 +1284,15 @@ def generate_ranks(repo_root: pathlib.Path) -> tuple[list[SpeciesRankResult], di
     overrides = load_rank_overrides(curated_dir / "rank_overrides.tsv", species_ids, alias_map, active_ids)
     allowlist = load_pre_evo_allowlist(curated_dir / "scout_pre_evo_allowlist.tsv", species_ids, alias_map, active_ids)
 
-    # Step 4: Determine excluded battle-only / cosmetic duplicate forms.
-    excluded_ids = identify_excluded_forms(records, battle_only_targets, alias_map)
+    # Step 4: Determine excluded forms, cosmetic base links, and inherited override adjustments.
+    excluded_ids, cosmetic_base_by_variant = identify_excluded_and_cosmetic_bases(
+        records, battle_only_targets, alias_map
+    )
+    propagated_overrides, battle_form_floors = resolve_form_override_adjustments(
+        records, species_ids, alias_map, overrides, cosmetic_base_by_variant, battle_floor_links
+    )
 
-    # Step 5: Compute auto-scores, apply overrides, and pack per-species flags.
+    # Step 5: Compute auto-scores, apply explicit/propagated overrides and floors, and pack flags.
     results: list[SpeciesRankResult] = []
     for sid in sorted(active_ids):
         rec = records[sid]
@@ -1185,6 +1303,13 @@ def generate_ranks(repo_root: pathlib.Path) -> tuple[list[SpeciesRankResult], di
         if sid in overrides:
             cost = overrides[sid]
             flags |= FLAG_HAS_OVERRIDE
+        else:
+            # Propagated variants and Tera/switch-in floors inherit cost without FLAG_HAS_OVERRIDE
+            # so HAS_OVERRIDE strictly tracks explicit rank_overrides.tsv rows.
+            if sid in propagated_overrides:
+                cost = propagated_overrides[sid]
+            if sid in battle_form_floors:
+                cost = max(cost, battle_form_floors[sid])
 
         is_excluded = sid in excluded_ids
         is_final_stage = (not rec.can_evolve) and (not is_excluded)
@@ -1326,19 +1451,95 @@ def run_self_test(repo_root: pathlib.Path) -> int:
             else:
                 raise AssertionError(f"Expected ValueError for bad override case: {label}")
 
+    # Synthetic propagation and battle-form floor checks.
+    syn_silvally_base = SpeciesRecord(
+        species_id=10, symbol="SPECIES_SILVALLY_NORMAL", nat_dex_symbol="NATIONAL_DEX_SILVALLY",
+        base_hp=95, base_atk=95, base_def=95, base_spa=95, base_spd=95, base_spe=95,
+        types=("TYPE_NORMAL", "TYPE_NORMAL"), abilities=("ABILITY_RKS_SYSTEM",),
+        can_evolve=False, is_mega=False, is_primal=False, is_ultra_burst=False,
+        is_gigantamax=False, is_totem=False, is_frontier_banned=False, no_flip=False,
+        species_name="Silvally", form_change_table="", form_species_table="",
+    )
+    syn_silvally_fire = SpeciesRecord(
+        species_id=11, symbol="SPECIES_SILVALLY_FIRE", nat_dex_symbol="NATIONAL_DEX_SILVALLY",
+        base_hp=95, base_atk=95, base_def=95, base_spa=95, base_spd=95, base_spe=95,
+        types=("TYPE_FIRE", "TYPE_FIRE"), abilities=("ABILITY_RKS_SYSTEM",),
+        can_evolve=False, is_mega=False, is_primal=False, is_ultra_burst=False,
+        is_gigantamax=False, is_totem=False, is_frontier_banned=False, no_flip=False,
+        species_name="Silvally", form_change_table="", form_species_table="",
+    )
+    syn_silvally_water = SpeciesRecord(
+        species_id=12, symbol="SPECIES_SILVALLY_WATER", nat_dex_symbol="NATIONAL_DEX_SILVALLY",
+        base_hp=95, base_atk=95, base_def=95, base_spa=95, base_spd=95, base_spe=95,
+        types=("TYPE_WATER", "TYPE_WATER"), abilities=("ABILITY_RKS_SYSTEM",),
+        can_evolve=False, is_mega=False, is_primal=False, is_ultra_burst=False,
+        is_gigantamax=False, is_totem=False, is_frontier_banned=False, no_flip=False,
+        species_name="Silvally", form_change_table="", form_species_table="",
+    )
+    syn_cos_base = mk_rec(20, "SYN_COS_BASE", (60, 60, 60, 60, 60, 60), ("TYPE_NORMAL", "TYPE_NORMAL"), ())
+    syn_cos_dup = mk_rec(21, "SYN_COS_DUP", (60, 60, 60, 60, 60, 60), ("TYPE_NORMAL", "TYPE_NORMAL"), ())
+    syn_tera_tgt = mk_rec(22, "SYN_TERA_TGT", (60, 60, 60, 60, 60, 60), ("TYPE_NORMAL", "TYPE_NORMAL"), ())
+    syn_records = {
+        r.species_id: r
+        for r in (syn_silvally_base, syn_silvally_fire, syn_silvally_water, syn_cos_base, syn_cos_dup, syn_tera_tgt)
+    }
+    syn_ids = {r.symbol: r.species_id for r in syn_records.values()}
+    syn_prop, syn_floors = resolve_form_override_adjustments(
+        syn_records,
+        syn_ids,
+        {},
+        {10: 19, 12: 24, 20: 15},
+        {21: 20},
+        {"SYN_TERA_TGT": {"SYN_COS_BASE"}},
+    )
+    assert syn_prop == {11: 19, 21: 15}, f"Unexpected propagated overrides: {syn_prop}"
+    assert syn_floors == {22: 15}, f"Unexpected battle form floors: {syn_floors}"
+
     # End-to-end real repository generation and determinism check.
     results1, records1, header1 = generate_ranks(repo_root)
     results2, _, header2 = generate_ranks(repo_root)
     assert header1 == header2, "Generated C header is not deterministic across two runs"
     assert len(results1) > 1000, f"Too few active species generated: {len(results1)}"
 
-    by_sym = {r.symbol: r for r in results1}
+    by_id = {r.species_id: r for r in results1}
+    cpp = find_cpp()
+    enum_pp = run_cpp(
+        cpp,
+        repo_root,
+        """
+        #include "config/general.h"
+        #include "config/pokemon.h"
+        #include "config/battle.h"
+        #include "constants/global.h"
+        #include "constants/species.h"
+        #include "constants/pokemon.h"
+        """,
+    )
+    species_ids = parse_enum_values(enum_pp, "SPECIES_")
     _, alias_map = parse_species_aliases(repo_root / "include" / "constants" / "species.h")
+    curated_overrides = load_rank_overrides(
+        repo_root / "tools" / "custom_species_rank" / "rank_overrides.tsv",
+        species_ids,
+        alias_map,
+        set(records1.keys()),
+    )
 
     def get_res(sym: str) -> SpeciesRankResult:
         canon = alias_map.get(sym, sym)
-        assert canon in by_sym, f"Missing canonical species {canon} (from {sym})"
-        return by_sym[canon]
+        sid = species_ids.get(canon)
+        if sid is None:
+            sid = species_ids.get(sym)
+        assert sid is not None and sid in by_id, f"Missing canonical species {canon} (from {sym})"
+        return by_id[sid]
+
+    # Verify alias-named Battle Bond lookup resolves cleanly via species_id.
+    assert get_res("SPECIES_GRENINJA_BATTLE_BOND").symbol == "SPECIES_GRENINJA_BATTLE_BOND"
+
+    # Verify FLAG_HAS_OVERRIDE matches explicit rank_overrides.tsv entries exactly.
+    override_flagged = {r.species_id for r in results1 if r.flags & FLAG_HAS_OVERRIDE}
+    assert override_flagged == set(curated_overrides.keys()), (
+        f"FLAG_HAS_OVERRIDE mismatch: flagged={len(override_flagged)} explicit={len(curated_overrides)}"
+    )
 
     # Verify all active species stay strictly inside [1..40].
     for r in results1:
@@ -1385,6 +1586,55 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert not (get_res("SPECIES_UNOWN_B").flags & FLAG_SCOUT_ELIGIBLE)
     assert get_res("SPECIES_FURFROU_NATURAL").flags & FLAG_SCOUT_ELIGIBLE
     assert not (get_res("SPECIES_FURFROU_HEART").flags & FLAG_SCOUT_ELIGIBLE)
+
+    # Propagated override and battle-form floor regressions.
+    arceus_base = get_res("SPECIES_ARCEUS_NORMAL")
+    assert arceus_base.cost_quarter == 38 and arceus_base.tier == "EX"
+    for sym in ("SPECIES_ARCEUS_FAIRY", "SPECIES_ARCEUS_GHOST"):
+        r = get_res(sym)
+        assert r.cost_quarter == arceus_base.cost_quarter and r.tier == "EX", f"Unexpected Arceus form rank: {r}"
+        assert not (r.flags & FLAG_HAS_OVERRIDE), f"Propagated form must not set FLAG_HAS_OVERRIDE: {sym}"
+    arceus_rows = [r for r in results1 if records1[r.species_id].nat_dex_symbol == "NATIONAL_DEX_ARCEUS"]
+    assert len(arceus_rows) == 18, f"Expected 18 Arceus forms, found {len(arceus_rows)}"
+    bad_arceus = [r.symbol for r in arceus_rows if r.cost_quarter != 38 or r.tier != "EX"]
+    assert not bad_arceus, f"Arceus Plate forms drifted from base override: {bad_arceus}"
+
+    unown_base = get_res("SPECIES_UNOWN")
+    assert unown_base.cost_quarter == 1 and unown_base.tier == "F"
+    assert get_res("SPECIES_UNOWN_B").cost_quarter == unown_base.cost_quarter
+    assert get_res("SPECIES_UNOWN_B").tier == "F"
+    unown_rows = [r for r in results1 if records1[r.species_id].nat_dex_symbol == "NATIONAL_DEX_UNOWN"]
+    bad_unown = [r.symbol for r in unown_rows if r.cost_quarter != 1 or r.tier != "F"]
+    assert not bad_unown, f"Unown cosmetic variants drifted from base override: {bad_unown}"
+
+    magearna_base = get_res("SPECIES_MAGEARNA")
+    assert magearna_base.cost_quarter == 26 and magearna_base.tier == "S"
+    magearna_orig = get_res("SPECIES_MAGEARNA_ORIGINAL")
+    assert magearna_orig.cost_quarter == magearna_base.cost_quarter and magearna_orig.tier == "S"
+    assert not (magearna_orig.flags & FLAG_SCOUT_ELIGIBLE)
+
+    for base_sym, tera_sym in (
+        ("SPECIES_OGERPON_TEAL", "SPECIES_OGERPON_TEAL_TERA"),
+        ("SPECIES_OGERPON_WELLSPRING", "SPECIES_OGERPON_WELLSPRING_TERA"),
+        ("SPECIES_OGERPON_HEARTHFLAME", "SPECIES_OGERPON_HEARTHFLAME_TERA"),
+        ("SPECIES_OGERPON_CORNERSTONE", "SPECIES_OGERPON_CORNERSTONE_TERA"),
+        ("SPECIES_TERAPAGOS_NORMAL", "SPECIES_TERAPAGOS_TERASTAL"),
+        ("SPECIES_TERAPAGOS_NORMAL", "SPECIES_TERAPAGOS_STELLAR"),
+    ):
+        b_res = get_res(base_sym)
+        t_res = get_res(tera_sym)
+        assert t_res.cost_quarter >= b_res.cost_quarter, (
+            f"Battle form {tera_sym} ({t_res.cost_quarter}) scored below base {base_sym} ({b_res.cost_quarter})"
+        )
+
+    # Verify flag macros emitted into the generated header are #ifndef-guarded.
+    for macro in (
+        "CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE",
+        "CUSTOM_SPECIES_RANK_FLAG_HAS_OVERRIDE",
+        "CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION",
+        "CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE",
+    ):
+        assert f"#ifndef {macro}\n#define {macro}" in header1, f"Missing #ifndef guard for {macro}"
 
     # Minior regression: exactly one canonical out-of-battle form (CORE_RED) is eligible.
     minior_rows = [r for r in results1 if records1[r.species_id].nat_dex_symbol == "NATIONAL_DEX_MINIOR"]

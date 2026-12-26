@@ -179,6 +179,54 @@ TEST("CustomSpeciesRank Scout eligibility and metadata flags")
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_GROUDON_PRIMAL), FALSE);
 }
 
+TEST("CustomSpeciesRank propagated Plate, cosmetic, and Tera/Stellar form ranks match bases")
+{
+    u8 arceusBase = CustomSpeciesRank_GetCostQuarter(SPECIES_ARCEUS_NORMAL);
+    struct Pokemon party[1];
+    struct CustomBattleRules rules = {
+        .maxSpeciesCostQuarter = 32,
+    };
+    struct CustomBattleRuleResult res;
+
+    // Arceus Plate forms inherit Normal base override (38 / EX) and cannot bypass EX caps.
+    EXPECT_EQ(arceusBase, 38);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_ARCEUS_FAIRY), arceusBase);
+    EXPECT_EQ(CustomSpeciesRank_GetTier(SPECIES_ARCEUS_FAIRY), CUSTOM_SPECIES_TIER_EX);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_ARCEUS_GHOST), arceusBase);
+    EXPECT_EQ(CustomSpeciesRank_GetTier(SPECIES_ARCEUS_GHOST), CUSTOM_SPECIES_TIER_EX);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_ARCEUS_FAIRY), FALSE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_ARCEUS_GHOST), FALSE);
+
+    memset(party, 0, sizeof(party));
+    CreateMon(&party[0], SPECIES_ARCEUS_FAIRY, 50, 0, OTID_STRUCT_PLAYER_ID);
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
+    EXPECT_EQ(res.slotA, 0);
+    EXPECT_EQ(res.dupSpecies, SPECIES_ARCEUS_FAIRY);
+    EXPECT_EQ(res.offendingCostQuarter, 38);
+    EXPECT_EQ(res.totalCostQuarter, 38);
+
+    // Cosmetic duplicates inherit their overridden anchor cost and tier.
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_UNOWN), 1);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_UNOWN_B), CustomSpeciesRank_GetCostQuarter(SPECIES_UNOWN));
+    EXPECT_EQ(CustomSpeciesRank_GetTier(SPECIES_UNOWN_B), CUSTOM_SPECIES_TIER_F);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_UNOWN_B), FALSE);
+
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_MAGEARNA), 26);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_MAGEARNA_ORIGINAL), CustomSpeciesRank_GetCostQuarter(SPECIES_MAGEARNA));
+    EXPECT_EQ(CustomSpeciesRank_GetTier(SPECIES_MAGEARNA_ORIGINAL), CUSTOM_SPECIES_TIER_S);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_MAGEARNA_ORIGINAL), FALSE);
+
+    // Battle-only Tera and Terapagos forms never score below their respective base forms.
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_TEAL_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_TEAL));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_WELLSPRING_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_WELLSPRING));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_HEARTHFLAME_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_HEARTHFLAME));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_CORNERSTONE_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_CORNERSTONE));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_TERAPAGOS_TERASTAL), CustomSpeciesRank_GetCostQuarter(SPECIES_TERAPAGOS_NORMAL));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_TERAPAGOS_STELLAR), CustomSpeciesRank_GetCostQuarter(SPECIES_TERAPAGOS_NORMAL));
+}
+
 TEST("CustomSpeciesRank CalcPartyCostQuarter skips empty/egg slots without mutating party")
 {
     struct Pokemon party[4];
@@ -287,6 +335,24 @@ TEST("CustomSpeciesRank CustomBattleRules enforces maxSpeciesCostQuarter and rep
     EXPECT_EQ(res.dupSpecies, SPECIES_GARCHOMP);
     EXPECT_EQ(res.offendingCostQuarter, 21);
     EXPECT_EQ(res.totalCostQuarter, 38);
+
+    // Exact inclusive per-species boundary: Manaphy (13) passes cap 13.
+    rules.maxSpeciesCostQuarter = 13;
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 1, &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 13);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+
+    // When both species and total caps fail, SPECIES_COST_EXCEEDED takes precedence.
+    rules.maxSpeciesCostQuarter = 14;
+    rules.maxTotalCostQuarter = 20;
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
+    EXPECT_EQ(res.slotA, 1);
+    EXPECT_EQ(res.dupSpecies, SPECIES_GARCHOMP);
+    EXPECT_EQ(res.offendingCostQuarter, 21);
+    EXPECT_EQ(res.totalCostQuarter, 38);
 }
 
 TEST("CustomSpeciesRank CustomBattleRules cost checks ignore empty and Egg slots when allowEggs is TRUE")
@@ -308,6 +374,15 @@ TEST("CustomSpeciesRank CustomBattleRules cost checks ignore empty and Egg slots
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), TRUE);
     EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
     EXPECT_EQ(res.totalCostQuarter, 38);
+    EXPECT_EQ(res.offendingCostQuarter, 0);
+
+    // Egg wrapping high-cost Garchomp (21) does not trigger maxSpeciesCostQuarter (14).
+    rules.maxSpeciesCostQuarter = 14;
+    rules.maxTotalCostQuarter = 0;
+    CreateMon(&party[0], SPECIES_MANAPHY, 50, 0, OTID_STRUCT_PLAYER_ID);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, ARRAY_COUNT(party), &rules, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.totalCostQuarter, 13);
     EXPECT_EQ(res.offendingCostQuarter, 0);
 }
 
