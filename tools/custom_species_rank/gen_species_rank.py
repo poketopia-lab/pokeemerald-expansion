@@ -1009,6 +1009,9 @@ def identify_excluded_forms(
 
     # Pass 2: collapse identical-signature cosmetic duplicates per National Dex number,
     # keeping only the lowest canonical species ID in each equivalent group.
+    # This naturally retains a single canonical out-of-battle base form for multi-color
+    # families such as Minior (Pass 1 keeps FORM_CHANGE_END_BATTLE targets CORE_* and
+    # excludes METEOR_* battle targets, so Pass 2 selects SPECIES_MINIOR_CORE_RED).
     groups: dict[tuple, list[int]] = {}
     for sid, rec in records.items():
         if sid in excluded or rec.nat_dex_symbol == "NATIONAL_DEX_NONE":
@@ -1027,11 +1030,6 @@ def identify_excluded_forms(
             sids.sort()
             # Keep index 0 (canonical base form) and exclude remaining cosmetic variants.
             excluded.update(sids[1:])
-
-    # Pass 3: keep only the canonical Meteor Red base form for Minior (Core variants change mid-battle).
-    for sid, rec in records.items():
-        if rec.nat_dex_symbol == "NATIONAL_DEX_MINIOR" and rec.symbol != "SPECIES_MINIOR_METEOR_RED":
-            excluded.add(sid)
 
     return excluded
 
@@ -1329,7 +1327,7 @@ def run_self_test(repo_root: pathlib.Path) -> int:
                 raise AssertionError(f"Expected ValueError for bad override case: {label}")
 
     # End-to-end real repository generation and determinism check.
-    results1, _, header1 = generate_ranks(repo_root)
+    results1, records1, header1 = generate_ranks(repo_root)
     results2, _, header2 = generate_ranks(repo_root)
     assert header1 == header2, "Generated C header is not deterministic across two runs"
     assert len(results1) > 1000, f"Too few active species generated: {len(results1)}"
@@ -1387,6 +1385,40 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert not (get_res("SPECIES_UNOWN_B").flags & FLAG_SCOUT_ELIGIBLE)
     assert get_res("SPECIES_FURFROU_NATURAL").flags & FLAG_SCOUT_ELIGIBLE
     assert not (get_res("SPECIES_FURFROU_HEART").flags & FLAG_SCOUT_ELIGIBLE)
+
+    # Minior regression: exactly one canonical out-of-battle form (CORE_RED) is eligible.
+    minior_rows = [r for r in results1 if records1[r.species_id].nat_dex_symbol == "NATIONAL_DEX_MINIOR"]
+    minior_eligible = [r.symbol for r in minior_rows if r.flags & FLAG_SCOUT_ELIGIBLE]
+    minior_finals = [r.symbol for r in minior_rows if r.flags & FLAG_FINAL_STAGE]
+    assert len(minior_rows) == 14, f"Expected 14 Minior forms, found {len(minior_rows)}"
+    assert minior_eligible == ["SPECIES_MINIOR_CORE_RED"], f"Unexpected eligible Minior forms: {minior_eligible}"
+    assert minior_finals == ["SPECIES_MINIOR_CORE_RED"], f"Unexpected final-stage Minior forms: {minior_finals}"
+
+    # Per-dex coverage regression: every National Dex with a non-gimmick, non-explicitly-excluded
+    # final form (ignoring Mega/Primal/Ultra/G-Max/Totem/event variants of evolving species such
+    # as Pikachu, Eevee, Meowth, Pichu, and Duraludon) has >= 1 eligible final-stage form.
+    dex_has_non_evo: set[str] = set()
+    dex_has_eligible: set[str] = set()
+    canon_explicit = {alias_map.get(s, s) for s in EXPLICIT_EXCLUDED_SPECIES}
+    for r in results1:
+        rec = records1[r.species_id]
+        dex = rec.nat_dex_symbol
+        if dex == "NATIONAL_DEX_NONE":
+            continue
+        is_special_variant = (
+            rec.is_mega
+            or rec.is_primal
+            or rec.is_ultra_burst
+            or rec.is_gigantamax
+            or rec.is_totem
+            or rec.symbol in canon_explicit
+        )
+        if not rec.can_evolve and not is_special_variant:
+            dex_has_non_evo.add(dex)
+        if (r.flags & FLAG_FINAL_STAGE) and (r.flags & FLAG_SCOUT_ELIGIBLE):
+            dex_has_eligible.add(dex)
+    uncovered_dex = sorted(dex_has_non_evo - dex_has_eligible)
+    assert not uncovered_dex, f"Non-unevolved National Dex entries with zero eligible final-stage forms: {uncovered_dex}"
 
     # Verify all existing Scout catalog species in src/custom_scout.c are SCOUT_ELIGIBLE.
     scout_path = repo_root / "src" / "custom_scout.c"
