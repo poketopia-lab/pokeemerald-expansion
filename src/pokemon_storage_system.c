@@ -29,6 +29,9 @@
 #include "pokemon_icon.h"
 #include "pokemon_summary_screen.h"
 #include "pokemon_storage_system.h"
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+#include "custom/poketopia_home.h"
+#endif
 #include "script.h"
 #include "sound.h"
 #include "string_util.h"
@@ -1681,6 +1684,10 @@ static void CreateMainMenu(u8 whichMenu, s16 *windowIdPtr)
 static void CB2_ExitPokeStorage(void)
 {
     sPreviousBoxOption = GetCurrentBoxOption();
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+    if (CustomHome_TryResumeFromStorage())
+        return;
+#endif
     gFieldCallback = FieldTask_ReturnToPcMenu;
     SetMainCallback2(CB2_ReturnToField);
 }
@@ -10280,6 +10287,13 @@ void ChooseMonFromStorage(void)
 {
     EnterPokeStorage(OPTION_SELECT_MON);
 }
+
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+void CustomHome_EnterPokeStorageDirect(void)
+{
+    EnterPokeStorage(OPTION_MOVE_MONS);
+}
+#endif
 
 void RemoveSelectedPcMon(struct Pokemon *mon)
 {

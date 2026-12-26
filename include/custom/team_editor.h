@@ -103,4 +103,14 @@ void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx);
  */
 void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx);
 
+/*
+ * Launches HPT2 Battle Team Editor as a child task inside CB2_PoketopiaHome
+ * against real boxes/teams (no seed, no overworld locks, notifies
+ * CustomHome_OnSubOverlayClosed on exit).
+ *
+ * Returns:
+ *   TRUE when launched; FALSE if host extension is unavailable.
+ */
+bool32 CustomTeamEditor_StartFromHome(void);
+
 #endif // GUARD_CUSTOM_TEAM_EDITOR_H

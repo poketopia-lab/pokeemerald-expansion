@@ -4,6 +4,9 @@
 #include "custom/mgba_ext.h"
 #include "custom/team_editor.h"
 #endif
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+#include "custom/poketopia_home.h"
+#endif
 #include "battle_pike.h"
 #include "battle_pyramid.h"
 #include "battle_pyramid_bag.h"
@@ -76,6 +79,9 @@ enum
 #if CUSTOM_TEAM_EDITOR && CUSTOM_MGBA_EXT
     MENU_ACTION_TEAMS,
 #endif
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+    MENU_ACTION_HOME,
+#endif
 };
 
 // Save status
@@ -95,7 +101,7 @@ EWRAM_DATA static u8 sSafariBallsWindowId = 0;
 EWRAM_DATA static u8 sBattlePyramidFloorWindowId = 0;
 EWRAM_DATA static u8 sStartMenuCursorPos = 0;
 EWRAM_DATA static u8 sNumStartMenuActions = 0;
-EWRAM_DATA static u8 sCurrentStartMenuActions[9] = {0};
+EWRAM_DATA static u8 sCurrentStartMenuActions[10] = {0};
 EWRAM_DATA static s8 sInitStartMenuData[2] = {0};
 
 EWRAM_DATA static u8 (*sSaveDialogCallback)(void) = NULL;
@@ -120,6 +126,9 @@ static bool8 StartMenuDebugCallback(void);
 static bool8 StartMenuDexNavCallback(void);
 #if CUSTOM_TEAM_EDITOR && CUSTOM_MGBA_EXT
 static bool8 StartMenuTeamsCallback(void);
+#endif
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+static bool8 StartMenuHomeCallback(void);
 #endif
 
 // Menu callbacks
@@ -201,6 +210,9 @@ static const u8 sText_MenuDebug[] = _("DEBUG");
 #if CUSTOM_TEAM_EDITOR && CUSTOM_MGBA_EXT
 static const u8 sText_MenuTeams[] = _("TEAMS");
 #endif
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+static const u8 sText_MenuHome[] = _("HOME");
+#endif
 
 static const struct MenuAction sStartMenuItems[] =
 {
@@ -221,6 +233,9 @@ static const struct MenuAction sStartMenuItems[] =
     [MENU_ACTION_DEXNAV]          = {gText_MenuDexNav,  {.u8_void = StartMenuDexNavCallback}},
 #if CUSTOM_TEAM_EDITOR && CUSTOM_MGBA_EXT
     [MENU_ACTION_TEAMS]           = {sText_MenuTeams,   {.u8_void = StartMenuTeamsCallback}},
+#endif
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+    [MENU_ACTION_HOME]            = {sText_MenuHome,    {.u8_void = StartMenuHomeCallback}},
 #endif
 };
 
@@ -340,6 +355,10 @@ static void AddStartMenuAction(u8 action)
 
 static void BuildNormalStartMenu(void)
 {
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+    if (CustomMgbaExt_Probe())
+        AddStartMenuAction(MENU_ACTION_HOME);
+#endif
     if (FlagGet(FLAG_SYS_POKEDEX_GET) == TRUE)
         AddStartMenuAction(MENU_ACTION_POKEDEX);
 
@@ -369,6 +388,10 @@ static void BuildNormalStartMenu(void)
 static void BuildDebugStartMenu(void)
 {
     AddStartMenuAction(MENU_ACTION_DEBUG);
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+    if (CustomMgbaExt_Probe())
+        AddStartMenuAction(MENU_ACTION_HOME);
+#endif
     if (FlagGet(FLAG_SYS_POKEDEX_GET) == TRUE)
         AddStartMenuAction(MENU_ACTION_POKEDEX);
     if (FlagGet(FLAG_SYS_POKEMON_GET) == TRUE)
@@ -834,6 +857,21 @@ static bool8 StartMenuTeamsCallback(void)
         UnlockPlayerFieldControls();
         UnfreezeObjectEvents();
     }
+    return TRUE;
+}
+#endif
+
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+static bool8 StartMenuHomeCallback(void)
+{
+    RemoveExtraStartMenuWindows();
+    HideStartMenuDebug();
+    if (!CustomHome_StartFromOverworld())
+    {
+        PlaySE(SE_BOO);
+        return FALSE;
+    }
+    CleanupOverworldWindowsAndTilemaps();
     return TRUE;
 }
 #endif

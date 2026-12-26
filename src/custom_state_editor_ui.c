@@ -22,6 +22,7 @@
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -146,6 +147,7 @@ struct CustomStateEditorUiState
 {
     bool8 active;
     bool8 launchedFromScript;
+    bool8 launchedFromHome;
     bool8 editingMoves;
     bool8 embeddedInMoves;
     bool8 sessionClosed;
@@ -1939,10 +1941,14 @@ static void Task_CustomStateEditorUi(u8 taskId)
     if (!CustomStateEditorUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sUiState.launchedFromScript;
+        bool8 fromHome = sUiState.launchedFromHome;
 
+        sUiState.launchedFromHome = FALSE;
         PlaySE(SE_PC_OFF);
         DestroyTask(taskId);
-        if (fromScript)
+        if (fromHome)
+            CustomHome_OnSubOverlayClosed();
+        else if (fromScript)
             ScriptContext_Enable();
     }
 }
@@ -2014,6 +2020,44 @@ void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx)
     LaunchStateEditorFromScript(ctx, FALSE);
 }
 
+bool32 CustomStateEditorUi_StartFromHome(void)
+{
+    u8 taskId;
+    bool32 initialized = FALSE;
+
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Prefer real Party first, falling back to the first populated PC Box.
+    initialized = CustomStateEditorUi_InitForParty(CUSTOM_STATUS_AUTO_SLOT);
+    if (!initialized)
+    {
+        u8 boxId;
+        for (boxId = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
+        {
+            if (CustomStateEditorUi_InitForBox(boxId, CUSTOM_STATUS_AUTO_SLOT))
+            {
+                initialized = TRUE;
+                break;
+            }
+        }
+    }
+
+    if (!initialized)
+        return FALSE;
+
+    sUiState.launchedFromScript = FALSE;
+    sUiState.launchedFromHome = TRUE;
+    CustomStateEditorUi_Publish();
+
+    taskId = CreateTask(Task_CustomStateEditorUi, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
 #else
 
 bool32 CustomStateEditorUi_InitForParty(u8 partySlot) { (void)partySlot; return FALSE; }
@@ -2028,5 +2072,6 @@ bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
 bool32 CustomStateEditorUi_IsItemPickerActive(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+bool32 CustomStateEditorUi_StartFromHome(void) { return FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

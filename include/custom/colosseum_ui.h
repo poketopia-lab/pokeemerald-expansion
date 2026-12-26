@@ -22,6 +22,7 @@ struct ScriptContext;
 struct CustomColosseumUiState
 {
     bool8 active;
+    bool8 fromHomeHub;
     bool8 dirty;
     bool8 pendingBattlePreview;
     bool8 inTeamPreview;
@@ -135,6 +136,22 @@ void CustomColosseumUi_ScriptLaunch(struct ScriptContext *ctx);
  * Sets VAR_RESULT = TRUE when opened on Poketopia mGBA; FALSE on stock mGBA / GBA.
  */
 void CustomColosseumUi_ScriptLaunchTab(struct ScriptContext *ctx);
+
+/*
+ * Launches HPT7 Colosseum UI on initialTab as a child task inside
+ * CB2_PoketopiaHome (no overworld locks, direct battle fade, direct return
+ * via CB2_PoketopiaHome_ResumeColosseum / CustomHome_OnSubOverlayClosed).
+ *
+ * Params:
+ *   initialTab - Target CUSTOM_MGBA_COLOSSEUM_TAB_* index (0=Cups, 2=Shop, 3=Records).
+ */
+void CustomColosseumUi_StartFromHome(u8 initialTab);
+
+/*
+ * Resumes HPT7 Intermission/Result inside CB2_PoketopiaHome immediately after
+ * a Colosseum battle returns via CB2_PoketopiaHome_ResumeColosseum().
+ */
+void CustomColosseumUi_ResumeInHome(void);
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
 

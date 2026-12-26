@@ -20,6 +20,7 @@
 #include "constants/species.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -901,6 +902,11 @@ static void FieldCB_ResumeScoutUi(void)
 
 static void CB2_ReturnFromScoutSummary(void)
 {
+    if (sScoutUi.fromHomeHub)
+    {
+        CB2_PoketopiaHome_ResumeScout();
+        return;
+    }
     gFieldCallback = FieldCB_ResumeScoutUi;
     CB2_ReturnToField();
 }
@@ -916,11 +922,15 @@ static void Task_ScoutOpenSummary(u8 taskId)
     candidates = CustomScout_GetSessionCandidatesMutable();
     if (candidates == NULL)
     {
-        FieldCB_ResumeScoutUi();
+        if (sScoutUi.fromHomeHub)
+            CustomScoutUi_ResumeInHome();
+        else
+            FieldCB_ResumeScoutUi();
         return;
     }
 
-    CleanupOverworldWindowsAndTilemaps();
+    if (!sScoutUi.fromHomeHub)
+        CleanupOverworldWindowsAndTilemaps();
     ShowPokemonSummaryScreen(
         SUMMARY_MODE_LOCK_MOVES,
         candidates,
@@ -945,9 +955,17 @@ static void Task_CustomScoutUi(u8 taskId)
     inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomScoutUi_StepInput(inputKeys, vkeys))
     {
+        bool8 fromHome = sScoutUi.fromHomeHub;
+
         PlaySE(SE_PC_OFF);
-        gSpecialVar_Result = TRUE;
+        sScoutUi.fromHomeHub = FALSE;
         DestroyTask(taskId);
+        if (fromHome)
+        {
+            CustomHome_OnSubOverlayClosed();
+            return;
+        }
+        gSpecialVar_Result = TRUE;
         UnfreezeObjectEvents();
         UnlockPlayerFieldControls();
         ScriptContext_Enable();
@@ -989,6 +1007,29 @@ void CustomScoutUi_ScriptLaunch(struct ScriptContext *ctx)
     gTasks[taskId].data[0] = 1;
 }
 
+void CustomScoutUi_StartFromHome(void)
+{
+    u8 taskId;
+
+    CustomScoutUi_Init();
+    sScoutUi.fromHomeHub = TRUE;
+    CustomScoutUi_Publish();
+
+    taskId = CreateTask(Task_CustomScoutUi, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+void CustomScoutUi_ResumeInHome(void)
+{
+    u8 taskId;
+
+    sScoutUi.fromHomeHub = TRUE;
+    CustomScoutUi_Publish();
+
+    taskId = CreateTask(Task_CustomScoutUi, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
 #else
 
 void CustomScoutUi_Init(void) {}
@@ -998,5 +1039,7 @@ void CustomScoutUi_Publish(void) {}
 const struct CustomScoutUiState *CustomScoutUi_GetState(void) { return NULL; }
 void CustomScoutUi_AckPendingSummary(void) {}
 void CustomScoutUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+void CustomScoutUi_StartFromHome(void) {}
+void CustomScoutUi_ResumeInHome(void) {}
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_SCOUT

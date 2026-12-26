@@ -29,6 +29,7 @@
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor_ui.h"
 #include "custom/team_editor.h"
@@ -142,6 +143,7 @@ struct CustomTeamEditorState
     u16 itemCandidates[CUSTOM_TEAM_EDITOR_MAX_ITEMS];
     u8 statusUtf8[48];
     bool8 launchedFromScript;
+    bool8 launchedFromHome;
     bool8 editingStatus;
     bool8 editingMoves;
 };
@@ -1068,10 +1070,16 @@ static void Task_CustomTeamEditor(u8 taskId)
     if (!CustomTeamEditor_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sEditorState.launchedFromScript;
+        bool8 fromHome = sEditorState.launchedFromHome;
 
+        sEditorState.launchedFromHome = FALSE;
         PlaySE(SE_PC_OFF);
         DestroyTask(taskId);
-        if (fromScript)
+        if (fromHome)
+        {
+            CustomHome_OnSubOverlayClosed();
+        }
+        else if (fromScript)
         {
             ScriptContext_Enable();
         }
@@ -1216,6 +1224,26 @@ void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx)
     LaunchTeamEditorFromScript(ctx, FALSE);
 }
 
+bool32 CustomTeamEditor_StartFromHome(void)
+{
+    u8 taskId;
+
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    CustomTeamEditor_Init(0xFFu);
+    sEditorState.launchedFromScript = FALSE;
+    sEditorState.launchedFromHome = TRUE;
+    CustomTeamEditor_Publish();
+
+    taskId = CreateTask(Task_CustomTeamEditor, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
 #else
 
 void CustomTeamEditor_Init(u8 initialTeamId) { (void)initialTeamId; }
@@ -1225,5 +1253,6 @@ bool32 CustomTeamEditor_IsEditingMoves(void) { return FALSE; }
 bool32 CustomTeamEditor_StartFromOverworld(void) { return FALSE; }
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
+bool32 CustomTeamEditor_StartFromHome(void) { return FALSE; }
 
 #endif // CUSTOM_MGBA_EXT

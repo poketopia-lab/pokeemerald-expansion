@@ -59,6 +59,8 @@
 #define CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE           17u
 #define CUSTOM_SAVE_FLAG_STATE_EDIT_FREE          18u
 #define CUSTOM_SAVE_FLAG_ITEM_PACK_FREE           19u
+/* Bit 20 (byte 2): 1 when save resumes directly into CB2_PoketopiaHome on Poketopia mGBA. */
+#define CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE    20u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

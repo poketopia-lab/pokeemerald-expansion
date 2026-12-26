@@ -6,6 +6,7 @@
 #include "data.h"
 #include "event_data.h"
 #include "item.h"
+#include "money.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "string_util.h"
@@ -711,6 +712,53 @@ TEST("CustomColosseum Berry Pack unlocks all 47 battle-effect berries and backfi
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HABAN_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CUSTAP_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MARANGA_BERRY), TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum awards prize money alongside BP on wins and clears")
+{
+    const struct CustomColosseumRunState *run;
+    u32 i;
+
+    ResetColosseumTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+
+    /* Gate Standard: 1,000 yen/win + 5,000 yen clear = 12,000 yen total (plus 34 BP). */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->moneyEarnedInRun, 6000u);
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 1000u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 6000u);
+
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->runCleared, TRUE);
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 6000u);
+    EXPECT_EQ(run->moneyEarnedInRun, 12000u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 12000u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 34u);
+
+    /* Defeat preserves prior earned prize money while resetting lastBattleMoneyAwarded to 0. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 16000u);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 0u);
+    EXPECT_EQ(run->moneyEarnedInRun, 4000u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 16000u);
 
     ResetColosseumTestEnv();
 }

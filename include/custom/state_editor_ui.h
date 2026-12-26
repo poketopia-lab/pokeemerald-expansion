@@ -269,4 +269,15 @@ void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx);
  */
 void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx);
 
+/*
+ * Launches HPT3 Status Editor (with seamless [ZR] HPT4 shared draft session)
+ * as a child task inside CB2_PoketopiaHome against real party or first
+ * populated PC Box without seeding or touching overworld controls.
+ *
+ * Returns:
+ *   TRUE when launched; FALSE when host extension is absent or both Party and
+ *   PC Boxes contain zero Pokemon.
+ */
+bool32 CustomStateEditorUi_StartFromHome(void);
+
 #endif // GUARD_CUSTOM_STATE_EDITOR_UI_H

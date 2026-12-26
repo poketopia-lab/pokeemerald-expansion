@@ -1,0 +1,180 @@
+#ifndef GUARD_CUSTOM_POKETOPIA_HOME_H
+#define GUARD_CUSTOM_POKETOPIA_HOME_H
+
+#include "global.h"
+#include "custom/mgba_ext.h"
+
+/*
+ * Standalone CB2_PoketopiaHome dashboard (HPTC v1, command 0x000C) and
+ * direct New Game / Continue bootstrap for Poketopia-extended mGBA.
+ *
+ * Architecture & invariants:
+ * - Runs completely independent of CB2_Overworld (no map load, no field flicker)
+ *   while preserving valid SaveBlock1.location (MAP_POKETOPIA_LOBBY) and
+ *   dynamicWarp (MAP_LITTLEROOT_TOWN) so any Flash .sav stays 100% loadable
+ *   on stock mGBA or real GBA hardware.
+ * - SaveBlock3 stays at 404 B / CUSTOM_SAVE_VERSION = 5u using customFlags bit 20
+ *   (CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE).
+ * - Stock mGBA / real GBA (CustomMgbaExt_Probe() == FALSE) bypasses all Home
+ *   Hub boot and menu hooks transparently.
+ */
+
+#define CUSTOM_HOME_STARTING_MONEY   12000u
+#define CUSTOM_HOME_STARTING_BP      15u
+#define CUSTOM_HOME_STARTER_COUNT    6u
+
+/*
+ * Deferred runtime action queued by CustomHome_StepInput() for execution by
+ * Task_PoketopiaHomeMain().
+ */
+enum CustomHomePendingAction
+{
+    CUSTOM_HOME_ACTION_NONE = 0,
+    CUSTOM_HOME_ACTION_COLOSSEUM_CUPS,
+    CUSTOM_HOME_ACTION_COLOSSEUM_SHOP,
+    CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS,
+    CUSTOM_HOME_ACTION_SCOUT,
+    CUSTOM_HOME_ACTION_TRAINING,
+    CUSTOM_HOME_ACTION_TEAMS,
+    CUSTOM_HOME_ACTION_PARTY_HPT9,
+    CUSTOM_HOME_ACTION_PC_STORAGE,
+    CUSTOM_HOME_ACTION_OPTIONS,
+    CUSTOM_HOME_ACTION_SAVE,
+    CUSTOM_HOME_ACTION_ENTER_FIELD,
+};
+
+/*
+ * Compact EWRAM state driving the HPTC Home Hub dashboard and its sub-overlay
+ * return routing.
+ */
+struct CustomHomeState
+{
+    bool8 active;
+    bool8 subOverlayActive;
+    bool8 returningFromStorage;
+    u8 cursor;         /* enum CustomMgbaHomeItem (0..9) */
+    u8 modalKind;      /* enum CustomMgbaHomeModal (0..3) */
+    u8 modalCursor;    /* 0 or 1 */
+    u8 previewSource;  /* 0 = Party, 1..6 = Battle Team 1..6 */
+    u8 statusCode;     /* enum CustomMgbaHomeStatusCode */
+    u8 pendingAction;  /* enum CustomHomePendingAction */
+    u16 prevVkeys;
+    u8 statusUtf8[64];
+};
+
+#if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+
+/*
+ * Initializes a brand-new Poketopia save in RAM without entering Birch speech
+ * or the truck sequence: runs NewGameInitData(), sets default trainer metadata
+ * ("POKE" / MALE), configures PoketopiaLobby + Littleroot dynamicWarp, grants
+ * 12,000 yen, 15 BP, ITEM_OMNI_RING, and the 6 Lv50 6V Kanto starter Pokemon
+ * (Raichu, Charizard, Venusaur, Blastoise, Snorlax, Lapras), and sets
+ * CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE.
+ *
+ * Postconditions:
+ *   CalculatePlayerPartyCount() == 6, CustomSave_IsValid() == TRUE,
+ *   CustomSave_GetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE) == TRUE.
+ */
+void CustomHome_InitNewGameData(void);
+
+/*
+ * Main-menu NEW GAME hook: bypasses Birch speech and boots straight into
+ * CB2_PoketopiaHome when a Poketopia-extended mGBA host is detected.
+ *
+ * Returns:
+ *   TRUE when Home Hub New Game was started; FALSE on stock mGBA / real GBA
+ *   (caller must fall through to vanilla Task_NewGameBirchSpeech_Init).
+ */
+bool32 CustomHome_TryStartNewGame(void);
+
+/*
+ * Main-menu CONTINUE hook: boots straight into CB2_PoketopiaHome without
+ * loading the overworld when Poketopia-extended mGBA is active and the save
+ * has CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE set.
+ *
+ * Returns:
+ *   TRUE when Home Hub Continue was started; FALSE otherwise (caller falls
+ *   through to vanilla CB2_ContinueSavedGame).
+ */
+bool32 CustomHome_TryContinueSavedGame(void);
+
+/*
+ * Overworld Start Menu hook ("HOME"): switches cleanly from any non-restricted
+ * field map into CB2_PoketopiaHome, setting HOME_ACTIVE and preserving a valid
+ * return warp.
+ *
+ * Returns:
+ *   TRUE when transition to CB2_PoketopiaHome was queued; FALSE if host
+ *   extension is absent or current map cannot safely exit to Home.
+ */
+bool32 CustomHome_StartFromOverworld(void);
+
+/*
+ * Standalone GBA MainCallback2 initializing and driving the 720x480 Poketopia
+ * Home Hub (HPTC) completely independent of CB2_Overworld.
+ */
+void CB2_PoketopiaHome(void);
+
+/*
+ * Standalone return callback invoked by HPT7 Colosseum after a battle finishes
+ * when launched from CB2_PoketopiaHome. Restores Home CB2/BGM and reopens HPT7
+ * Intermission/Result without touching CB2_Overworld.
+ */
+void CB2_PoketopiaHome_ResumeColosseum(void);
+
+/*
+ * Standalone return callback invoked by HPTA Scout after standard GBA Summary
+ * Screen exits when launched from CB2_PoketopiaHome. Restores Home CB2 and
+ * reopens HPTA with exact preserved 9 candidates and cursor.
+ */
+void CB2_PoketopiaHome_ResumeScout(void);
+
+/*
+ * Sub-overlay completion hook called by HPT7/HPTA/HPT2/HPT3 child tasks when
+ * closing back into CB2_PoketopiaHome. Republishes HPTC immediately with zero
+ * fade and re-arms Task_PoketopiaHomeMain.
+ */
+void CustomHome_OnSubOverlayClosed(void);
+
+/*
+ * PC Storage exit hook called at the top of CB2_ExitPokeStorage().
+ *
+ * Returns:
+ *   TRUE after transitioning back to CB2_PoketopiaHome when Storage was opened
+ *   from Home Hub; FALSE for normal overworld PC usage.
+ */
+bool32 CustomHome_TryResumeFromStorage(void);
+
+/*
+ * Direct CB2 entry points implemented in src/party_menu.c and
+ * src/pokemon_storage_system.c for Home Hub Phase A Organize modal.
+ */
+void CustomHome_EnterPartyMenuDirect(void);
+void CustomHome_EnterPokeStorageDirect(void);
+
+/*
+ * Pure state-machine API exposed for deterministic unit tests and runtime task.
+ */
+void CustomHome_Init(void);
+bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys);
+void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt);
+void CustomHome_Publish(void);
+const struct CustomHomeState *CustomHome_GetState(void);
+u8 CustomHome_ConsumePendingAction(void);
+
+#else
+
+static inline void CustomHome_InitNewGameData(void) {}
+static inline bool32 CustomHome_TryStartNewGame(void) { return FALSE; }
+static inline bool32 CustomHome_TryContinueSavedGame(void) { return FALSE; }
+static inline bool32 CustomHome_StartFromOverworld(void) { return FALSE; }
+static inline void CB2_PoketopiaHome(void) {}
+static inline void CB2_PoketopiaHome_ResumeColosseum(void) {}
+static inline void CB2_PoketopiaHome_ResumeScout(void) {}
+static inline void CustomHome_OnSubOverlayClosed(void) {}
+static inline bool32 CustomHome_TryResumeFromStorage(void) { return FALSE; }
+
+#endif // CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
+
+#endif // GUARD_CUSTOM_POKETOPIA_HOME_H
