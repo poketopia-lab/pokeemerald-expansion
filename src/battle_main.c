@@ -5165,6 +5165,12 @@ static void HandleEndTurn_BattleWon(void)
         BattleStopLowHpSound();
         gBattlescriptCurrInstr = BattleScript_FrontierTrainerBattleWon;
 
+#if CUSTOM_COLOSSEUM && CUSTOM_KANTO_PRESENTATION
+        if (CustomColosseum_IsBattleActive())
+            PlayBGM(CustomColosseum_GetVictoryBgm(
+                CustomColosseum_GetRunState()->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX));
+        else
+#endif
         if (TRAINER_BATTLE_PARAM.opponentA == TRAINER_FRONTIER_BRAIN
 #if CUSTOM_COLOSSEUM
             || (CustomColosseum_IsBattleActive()

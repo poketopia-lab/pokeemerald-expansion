@@ -72,6 +72,8 @@ static void SetStatusText(const char *utf8)
     CopyUtf8(sUiState.statusUtf8, utf8, sizeof(sUiState.statusUtf8));
 }
 
+static void SyncColosseumUiBgm(bool32 forceRestart);
+
 static void FormatBattleTeamLabel(u8 teamId, u8 *dst, u32 maxBytes)
 {
     static const char *const sLabels[CUSTOM_BATTLE_TEAM_COUNT] =
@@ -322,7 +324,46 @@ static void TryStartSelectedCup(void)
     sUiState.pendingBattlePreview = FALSE;
     SetStatusText("第1戦の準備が整いました！ Aボタンで選出画面へ");
     PlaySE(SE_SELECT);
+    SyncColosseumUiBgm(FALSE);
     sUiState.dirty = TRUE;
+}
+
+/*
+ * Plays the BGM corresponding to the current HPT7 screen mode:
+ * - INTERMISSION: per-facility FRLG intermission track
+ * - RESULT (7-win Cup Clear): FRLG Hall of Fame track
+ * - LOBBY / Defeat / Opening Result: Poketopia Home/Lobby track
+ *
+ * Preconditions:
+ *   sUiState.screenMode and CustomColosseum_GetRunState() reflect the screen
+ *   being entered. No-op when music is globally disabled.
+ */
+static void SyncColosseumUiBgm(bool32 forceRestart)
+{
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    u16 targetSong;
+
+    // Select screen-appropriate track from the centralized BGM lookup table.
+    if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION)
+    {
+        enum CustomColosseumId cupId = run->runActive
+            ? (enum CustomColosseumId)run->colosseumId
+            : (enum CustomColosseumId)sUiState.selectedCup;
+        targetSong = CustomColosseum_GetIntermissionBgm(cupId);
+    }
+    else if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_RESULT
+          && sUiState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+          && run->runCleared)
+    {
+        targetSong = CustomColosseum_GetClearResultBgm();
+    }
+    else
+    {
+        targetSong = CustomColosseum_GetHomeBgm();
+    }
+
+    // Apply track change without glitching an already-playing matching track.
+    CustomColosseum_PlayBgmIfChanged(targetSong, forceRestart);
 }
 
 static u8 FindFirstEligibleRental(enum CustomColosseumId cupId)
@@ -662,6 +703,7 @@ static void EnterResultAfterVoluntaryRetire(void)
         SetStatusText("途中撤退しました（釜倍率込みのBP・賞金をすべて持ち帰り！）");
     else
         SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
+    SyncColosseumUiBgm(FALSE);
     sUiState.dirty = TRUE;
 }
 
@@ -1024,6 +1066,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
             RefreshLobbyPreviewAndEligibility();
             SetStatusText("挑戦するコロシアムを選んでください");
             PlaySE(SE_PC_OFF);
+            SyncColosseumUiBgm(FALSE);
             sUiState.dirty = TRUE;
             return TRUE;
         }
@@ -1053,6 +1096,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
                 RefreshLobbyPreviewAndEligibility();
                 SetStatusText("チームやルールを変更して再挑戦できます");
                 PlaySE(SE_SELECT);
+                SyncColosseumUiBgm(FALSE);
                 sUiState.dirty = TRUE;
                 return TRUE;
             }
@@ -1092,6 +1136,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
             RefreshLobbyPreviewAndEligibility();
             SetStatusText("挑戦するコロシアムを選んでください");
             PlaySE(SE_SELECT);
+            SyncColosseumUiBgm(FALSE);
             sUiState.dirty = TRUE;
             return TRUE;
         }
@@ -1106,6 +1151,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
         RefreshLobbyPreviewAndEligibility();
         SetStatusText("挑戦するコロシアムを選んでください");
         PlaySE(SE_SELECT);
+        SyncColosseumUiBgm(FALSE);
         sUiState.dirty = TRUE;
     }
 
@@ -1459,6 +1505,7 @@ static void FieldCB_ResumeColosseumUi(void)
     LockPlayerFieldControls();
     FreezeObjectEvents();
     StopPlayerAvatar();
+    SyncColosseumUiBgm(FALSE);
     CustomColosseumUi_Publish();
     sUiState.dirty = FALSE;
     taskId = CreateTask(Task_CustomColosseumUi, 8);
@@ -1617,9 +1664,12 @@ static void LaunchConfirmedColosseumBattle(void)
     CustomColosseum_BeginBattleContext();
     CustomMgbaExt_HideOverlay();
 
-    battleBgm = (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
-        ? MUS_VS_FRONTIER_BRAIN
-        : MUS_VS_TRAINER;
+    battleBgm = CustomColosseum_GetBattleBgm(
+        (enum CustomColosseumId)run->colosseumId,
+        (enum CustomColosseumRank)run->rank,
+        run->battleIndex,
+        run->cauldronLevel,
+        run->specialBattleKind);
 
     taskId = CreateTask(Task_ColosseumBattleStart, 1);
     gTasks[taskId].data[0] = 0;
@@ -1669,18 +1719,27 @@ static void LaunchDirectSpecialBattle(void)
     CustomColosseum_BeginBattleContext();
     CustomMgbaExt_HideOverlay();
 
-    taskId = CreateTask(Task_ColosseumBattleStart, 1);
-    gTasks[taskId].data[0] = 0;
-    if (sUiState.fromHomeHub)
     {
-        gBattleEnvironment = BATTLE_ENVIRONMENT_BUILDING;
-        gTasks[taskId].data[1] = 0;
-        PlayBGM(MUS_VS_TRAINER);
-    }
-    else
-    {
-        gTasks[taskId].data[1] = GetTrainerBattleTransition();
-        PlayMapChosenOrBattleBGM(MUS_VS_TRAINER);
+        u16 battleBgm = CustomColosseum_GetBattleBgm(
+            (enum CustomColosseumId)run->colosseumId,
+            (enum CustomColosseumRank)run->rank,
+            run->battleIndex,
+            run->cauldronLevel,
+            run->specialBattleKind);
+
+        taskId = CreateTask(Task_ColosseumBattleStart, 1);
+        gTasks[taskId].data[0] = 0;
+        if (sUiState.fromHomeHub)
+        {
+            gBattleEnvironment = BATTLE_ENVIRONMENT_BUILDING;
+            gTasks[taskId].data[1] = 0;
+            PlayBGM(battleBgm);
+        }
+        else
+        {
+            gTasks[taskId].data[1] = GetTrainerBattleTransition();
+            PlayMapChosenOrBattleBGM(battleBgm);
+        }
     }
 }
 
@@ -1801,6 +1860,7 @@ static void Task_CustomColosseumUi(u8 taskId)
                 CustomHome_OnSubOverlayClosed();
             return;
         }
+        CustomColosseum_PlayBgmIfChanged(CustomColosseum_GetHomeBgm(), FALSE);
         gSpecialVar_Result = TRUE;
         UnfreezeObjectEvents();
         UnlockPlayerFieldControls();
@@ -1935,6 +1995,7 @@ void CustomColosseumUi_StartOpeningFromHome(void)
         return;
     }
 
+    SyncColosseumUiBgm(FALSE);
     CustomColosseumUi_Publish();
     sUiState.dirty = FALSE;
     taskId = CreateTask(Task_CustomColosseumUi, 8);
@@ -1964,6 +2025,7 @@ void CustomColosseumUi_ResumeInHome(void)
 
     // Re-publish updated Intermission/Result state inside standalone CB2_PoketopiaHome.
     sUiState.fromHomeHub = TRUE;
+    SyncColosseumUiBgm(TRUE);
     CustomColosseumUi_Publish();
     sUiState.dirty = FALSE;
 

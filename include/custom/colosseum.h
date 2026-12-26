@@ -652,4 +652,89 @@ const char *CustomColosseum_GetActiveTrainerNameUtf8(void);
 u64 CustomColosseum_GetActiveAiFlags(void);
 bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick);
 
+/* -------------------------------------------------------------------------
+ * BGM presentation lookup (single table for FRLG defaults & future custom MIDI)
+ * ------------------------------------------------------------------------- */
+
+/*
+ * Returns the BGM song ID for Poketopia Home Hub, PoketopiaLobby, and HPT7 Lobby.
+ *
+ * Preconditions:
+ *   None (pure ROM constant lookup).
+ * Postconditions:
+ *   Returns MUS_RG_TRAINER_TOWER when CUSTOM_KANTO_PRESENTATION is TRUE,
+ *   or MUS_B_TOWER_RS otherwise.
+ */
+u16 CustomColosseum_GetHomeBgm(void);
+
+/*
+ * Returns the BGM song ID played on the 7-win Cup Clear Result screen.
+ *
+ * Preconditions:
+ *   None (pure ROM constant lookup).
+ * Postconditions:
+ *   Returns MUS_RG_HALL_OF_FAME when CUSTOM_KANTO_PRESENTATION is TRUE,
+ *   or MUS_B_TOWER_RS otherwise.
+ */
+u16 CustomColosseum_GetClearResultBgm(void);
+
+/*
+ * Returns the per-facility Intermission BGM song ID for colosseumId.
+ *
+ * Params:
+ *   colosseumId - Facility index in [0, CUSTOM_COLOSSEUM_COUNT).
+ * Returns:
+ *   Facility-specific FRLG BGM when CUSTOM_KANTO_PRESENTATION is TRUE;
+ *   falls back to CustomColosseum_GetHomeBgm() if colosseumId is out of range
+ *   or CUSTOM_KANTO_PRESENTATION is FALSE.
+ */
+u16 CustomColosseum_GetIntermissionBgm(enum CustomColosseumId colosseumId);
+
+/*
+ * Resolves the battle BGM song ID for a Colosseum, Opening Exhibition, or
+ * Sparring battle from a single static per-facility table.
+ *
+ * Params:
+ *   colosseumId       - Facility index in [0, CUSTOM_COLOSSEUM_COUNT).
+ *   rank              - Standard or Master rank.
+ *   battleIndex       - Current round [0..6]; 6 selects the Leader track.
+ *   cauldronLevel     - Fiend's Cauldron level [0..4]; >= 4 escalates Battle 7
+ *                       to the Master Leader track even in Standard rank.
+ *   specialBattleKind - 0=Normal cup, 1=Opening Exhibition, 2=Sparring.
+ * Returns:
+ *   Non-zero MUS_* song ID. Special battles (Opening/Sparring) and invalid
+ *   colosseumId fall back to MUS_RG_VS_TRAINER (or MUS_VS_TRAINER when Kanto
+ *   presentation is disabled).
+ */
+u16 CustomColosseum_GetBattleBgm(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumRank rank,
+    u8 battleIndex,
+    u8 cauldronLevel,
+    u8 specialBattleKind);
+
+/*
+ * Returns the post-battle Victory BGM song ID for an active Colosseum battle.
+ *
+ * Params:
+ *   isLeaderBattle - TRUE for Round 7 (Colosseum Leader), FALSE for Rounds 1..6.
+ * Returns:
+ *   FRLG victory BGM (MUS_RG_VICTORY_GYM_LEADER / MUS_RG_VICTORY_TRAINER) when
+ *   CUSTOM_KANTO_PRESENTATION is TRUE; Hoenn defaults otherwise.
+ */
+u16 CustomColosseum_GetVictoryBgm(bool32 isLeaderBattle);
+
+/*
+ * Starts songNum on the BGM player via PlayBGM() unless that exact song header
+ * is already actively playing (when forceRestart is FALSE).
+ *
+ * Params:
+ *   songNum      - Target MUS_* song ID (MUS_NONE is a safe no-op).
+ *   forceRestart - TRUE restarts songNum unconditionally; FALSE avoids
+ *                  stuttering when songNum is already playing.
+ * Postconditions:
+ *   Respects sound.c global music mute state via PlayBGM().
+ */
+void CustomColosseum_PlayBgmIfChanged(u16 songNum, bool32 forceRestart);
+
 #endif // GUARD_CUSTOM_COLOSSEUM_H

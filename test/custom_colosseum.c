@@ -10,17 +10,20 @@
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "string_util.h"
+#include "trainer.h"
 #include "constants/battle.h"
 #include "constants/battle_ai.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/songs.h"
 #include "constants/species.h"
 #include "constants/trainers.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
+#include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -1165,4 +1168,98 @@ TEST("CustomColosseum Neon Colosseum enables 1-for-1 post-win trade with Species
     EXPECT_NE(CustomColosseum_ExecuteNeonTrade(validOppSlot, 1, NULL), CUSTOM_COLOSSEUM_OK);
 
     ResetColosseumTestEnv();
+}
+
+static bool32 IsKantoTrainerPic(enum TrainerPicID pic)
+{
+    return (pic == TRAINER_PIC_RED
+         || pic == TRAINER_PIC_LEAF
+         || (pic >= TRAINER_PIC_POKEMON_RANGER_M_FRLG && pic <= TRAINER_PIC_PAINTER_FRLG));
+}
+
+static bool32 IsKantoTrainerClass(enum TrainerClassID cls)
+{
+    return (cls >= TRAINER_CLASS_YOUNGSTER_FRLG && cls <= TRAINER_CLASS_PAINTER_FRLG);
+}
+
+TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rosters")
+{
+    u32 cup;
+    u32 tier;
+    u32 idx;
+    const struct CustomColosseumOpponentDef *opening;
+
+    /* Home, Clear Result, and Victory BGM resolve to FRLG tracks. */
+    EXPECT_EQ(CustomColosseum_GetHomeBgm(), MUS_RG_TRAINER_TOWER);
+    EXPECT_EQ(CustomColosseum_GetClearResultBgm(), MUS_RG_HALL_OF_FAME);
+    EXPECT_EQ(CustomColosseum_GetVictoryBgm(FALSE), MUS_RG_VICTORY_TRAINER);
+    EXPECT_EQ(CustomColosseum_GetVictoryBgm(TRUE), MUS_RG_VICTORY_GYM_LEADER);
+
+    /* Per-cup intermission & battle BGM checks across all 8 facilities + escalation. */
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_GATE), MUS_RG_GYM);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_SUNSET), MUS_RG_ROUTE24);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_FACTORY), MUS_RG_SILPH);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_CASTLE), MUS_RG_VICTORY_ROAD);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_STARVIEW), MUS_RG_SEVII_67);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_REVERSE), MUS_RG_POKE_TOWER);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_SURVIVAL), MUS_RG_ROCKET_HIDEOUT);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_NEON), MUS_RG_GAME_CORNER);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_COUNT), MUS_RG_TRAINER_TOWER);
+
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_TRAINER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_GYM_LEADER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_STANDARD, 2, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_WILD);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_MEWTWO);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_DEOXYS);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_DEOXYS);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING), MUS_RG_VS_TRAINER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING), MUS_RG_VS_TRAINER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_COUNT, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_TRAINER);
+
+    /* Every cup leader, standard/master leader roster, regular pool trainer, and opening opponent uses FRLG graphics/class + <=10-char GBA name. */
+    for (cup = 0; cup < CUSTOM_COLOSSEUM_COUNT; cup++)
+    {
+        const struct CustomColosseumCupDef *cupDef = CustomColosseum_GetCupDef((enum CustomColosseumId)cup);
+        const struct CustomColosseumOpponentDef *stdLeader = CustomColosseum_GetLeaderOpponentDefForRank((enum CustomColosseumId)cup, CUSTOM_COLOSSEUM_RANK_STANDARD);
+        const struct CustomColosseumOpponentDef *mstLeader = CustomColosseum_GetLeaderOpponentDefForRank((enum CustomColosseumId)cup, CUSTOM_COLOSSEUM_RANK_MASTER);
+
+        EXPECT_NE(cupDef, NULL);
+        EXPECT_NE(stdLeader, NULL);
+        EXPECT_NE(mstLeader, NULL);
+        EXPECT_EQ(IsKantoTrainerPic(cupDef->leaderPic), TRUE);
+        EXPECT_EQ(IsKantoTrainerClass(cupDef->leaderClass), TRUE);
+        EXPECT_LE(StringLength(cupDef->leaderGbaName), TRAINER_NAME_LENGTH);
+        EXPECT_EQ(stdLeader->trainerPic, cupDef->leaderPic);
+        EXPECT_EQ(stdLeader->trainerClass, cupDef->leaderClass);
+        EXPECT_EQ(mstLeader->trainerPic, cupDef->leaderPic);
+        EXPECT_EQ(mstLeader->trainerClass, cupDef->leaderClass);
+    }
+
+    for (tier = 0; tier < 3u; tier++)
+    {
+        for (idx = 0; idx < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; idx++)
+        {
+            const struct CustomColosseumOpponentDef *opp = CustomColosseum_GetRegularOpponentDef((u8)tier, (u8)idx);
+            EXPECT_NE(opp, NULL);
+            EXPECT_EQ(IsKantoTrainerPic(opp->trainerPic), TRUE);
+            EXPECT_EQ(IsKantoTrainerClass(opp->trainerClass), TRUE);
+            EXPECT_LE(StringLength(opp->gbaName), TRAINER_NAME_LENGTH);
+        }
+    }
+
+    opening = CustomColosseum_GetOpeningOpponentDef();
+    EXPECT_NE(opening, NULL);
+    EXPECT_EQ(opening->trainerPic, TRAINER_PIC_YOUNGSTER_FRLG);
+    EXPECT_EQ(opening->trainerClass, TRAINER_CLASS_YOUNGSTER_FRLG);
+    EXPECT_LE(StringLength(opening->gbaName), TRAINER_NAME_LENGTH);
+
+    /* Kanto player back-pic lookup resolves to Red (male) / Leaf (female). */
+    EXPECT_EQ(GetPlayerTrainerPic(MALE, VERSION_FIRE_RED), TRAINER_PIC_RED);
+    EXPECT_EQ(GetPlayerTrainerPic(FEMALE, VERSION_FIRE_RED), TRAINER_PIC_LEAF);
 }
