@@ -363,13 +363,14 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     EXPECT(CustomBattleHud_StepInput(0, CUSTOM_MGBA_VKEY_ZL));
     EXPECT(CustomBattleHud_IsOpen());
 
-    // Release ZL: [R] switches to Page 1 (Mon Detail), D-Pad moves focus, [L] returns to Page 0.
+    // Release ZL: [R] switches to Page 1 (Mon Detail), D-Pad moves focus across screen-aligned rows
+    // (Player Top 0 <-> Opp Top/Screen-Left 3, Player Bottom 1 <-> Opp Bottom/Screen-Right 2).
     EXPECT(CustomBattleHud_StepInput(R_BUTTON, 0));
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
     EXPECT(CustomBattleHud_StepInput(DPAD_RIGHT, 0));
-    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 2u);
-    EXPECT(CustomBattleHud_StepInput(DPAD_DOWN, 0));
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 3u);
+    EXPECT(CustomBattleHud_StepInput(DPAD_DOWN, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 2u);
     EXPECT(CustomBattleHud_StepInput(DPAD_LEFT, 0));
     EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 1u);
     EXPECT(CustomBattleHud_StepInput(L_BUTTON, 0));

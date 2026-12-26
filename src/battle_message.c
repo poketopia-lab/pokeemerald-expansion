@@ -3867,9 +3867,23 @@ void BattlePutTextOnWindow(const u8 *text, u8 windowId)
     }
     else
     {
-        FillWindowPixelBuffer(windowId, textInfo[windowId].fillValue);
-        copyToVram = TRUE;
+#if CUSTOM_MGBA_EXT
+        if (CustomBattleMsgHd_ShouldSkipVanillaBattleWindow(windowId))
+        {
+            copyToVram = FALSE;
+        }
+        else
+#endif
+        {
+            FillWindowPixelBuffer(windowId, textInfo[windowId].fillValue);
+            copyToVram = TRUE;
+        }
     }
+
+#if CUSTOM_MGBA_EXT
+    if (windowId != B_WIN_MSG && CustomBattleMsgHd_ShouldSkipVanillaBattleWindow(windowId))
+        return;
+#endif
 
     printerTemplate.currentChar = text;
     printerTemplate.type = WINDOW_TEXT_PRINTER;
@@ -3923,7 +3937,11 @@ void BattlePutTextOnWindow(const u8 *text, u8 windowId)
         gTextFlags.canABSpeedUpPrint = 1;
 #if CUSTOM_MGBA_EXT
         if (windowId == B_WIN_MSG)
+        {
             CustomBattleMsgHd_OnPutMsgText(text);
+            if (CustomBattleMsgHd_ShouldUseHeadlessPrinter())
+                speed = 1;
+        }
 #endif
     }
     else

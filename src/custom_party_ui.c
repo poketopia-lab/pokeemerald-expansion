@@ -995,10 +995,12 @@ void CustomPartyUi_SyncPartyMenu(const struct CustomPartyUiMenuSnapshot *snap)
     }
 #endif
 
-    // Hide cleanly when fading out to Summary / Bag / Battle / Field so no overlay lingers.
+    // Keep HPT9 visible throughout fade-out so the vanilla English PartyMenu never flashes;
+    // release the overlay only once the screen reaches pure black (y >= 15).
     if (gPaletteFade.active && gPaletteFade.yDec == FALSE && gPaletteFade.targetY == 16)
     {
-        CustomPartyUi_Hide();
+        if (gPaletteFade.y >= 15)
+            CustomPartyUi_Hide();
         return;
     }
 

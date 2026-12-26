@@ -14,6 +14,7 @@
 #include "pokemon.h"
 #include "sound.h"
 #include "sprite.h"
+#include "test_runner.h"
 #include "constants/battle.h"
 #include "constants/battle_move_effects.h"
 #include "constants/items.h"
@@ -99,6 +100,22 @@ void CustomBattleUi_SetSurrenderMode(enum CustomSurrenderMode mode)
  * Transient HPT8 Battle UI & Surrender state machine (EWRAM)
  * ========================================================================= */
 
+#define CUSTOM_POPUP_SLIDE_IN_FRAMES  10u
+#define CUSTOM_POPUP_IDLE_FRAMES      36u
+#define CUSTOM_POPUP_SLIDE_OUT_FRAMES  8u
+
+struct CustomBattlePopupRuntime
+{
+    u16 entryId;
+    u8 kind;
+    u8 state;
+    u8 progress;
+    u8 flags;
+    u8 timer;
+    u8 battlerId;
+    bool8 autoDestroy;
+};
+
 struct CustomBattleUiState
 {
     bool8 surrenderDialogOpen;
@@ -114,6 +131,7 @@ struct CustomBattleUiState
     u8 framePhase;                 /* Active enum CustomMgbaBattleUiPhase observed in CB1 */
     u8 frameBattler;               /* Active player battler observed in CB1 */
     bool8 hasPublished;
+    struct CustomBattlePopupRuntime popups[4]; /* [0..1] Player, [2..3] Opponent HD popups */
     struct CustomMgbaBattleUiPacket lastPublished;
 };
 
@@ -1382,8 +1400,25 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
         // Apply logical healthbox mask when driven by live battle hooks; fall back to present slots in synthetic unit tests.
         if (sBattleUi.logicalHealthboxMask != 0)
             outPkt->slotHudVisibleMask = (u8)(sBattleUi.logicalHealthboxMask & presentMask);
-        else if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
+        else if (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE && !CustomBattleUi_HasActivePopups())
             outPkt->slotHudVisibleMask = presentMask;
+    }
+
+    // Export [L] Move Detail modal open state strictly during Move Select.
+    outPkt->moveDetailOpen = (phase == CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE
+                           && gBattleStruct != NULL
+                           && gBattleStruct->descriptionSubmenu) ? 1u : 0u;
+
+    // Export up to 4 simultaneous HD Ability/Item popups into HPT8.
+    for (slot = 0; slot < 4u; slot++)
+    {
+        outPkt->popups[slot].entryId = sBattleUi.popups[slot].entryId;
+        outPkt->popups[slot].kind = sBattleUi.popups[slot].kind;
+        outPkt->popups[slot].state = sBattleUi.popups[slot].state;
+        outPkt->popups[slot].progress = sBattleUi.popups[slot].progress;
+        outPkt->popups[slot].flags = sBattleUi.popups[slot].flags;
+        outPkt->popups[slot].reserved[0] = 0u;
+        outPkt->popups[slot].reserved[1] = 0u;
     }
 
     // Count remaining alive party members and populate 6-slot ball states (opp hidden in wild).
@@ -1738,21 +1773,30 @@ void CustomBattleUi_SyncOverlay(void)
         && !IsUnsupportedBattleType()
         && gBattleStruct != NULL;
 
+    // Advance active HD Ability/Item popups every live battle frame so battle scripts waiting
+    // on IsAnyAbilityPopUpActive() always unblock cleanly across fades and animations.
+    if (inLiveBattle && CustomBattleUi_HasActivePopups())
+    {
+        u16 popupSe = 0;
+        CustomBattleUi_TickPopups(gBattleScripting.fixedPopup, &popupSe);
+        if (popupSe != 0)
+            PlaySE(popupSe);
+    }
+
     canShowCommand = inLiveBattle
         && (cmdPhase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE)
         && !gPaletteFade.active
         && !gDoingBattleAnim
-        && !gBattleStruct->descriptionSubmenu
         && !gBattleStruct->ackBallUseBtn
         && battler < gBattlersCount
         && battler < MAX_BATTLERS_COUNT
         && IsBattleControllerActiveOnLocal(battler);
 
-    // Keep HD healthbar plates continuously visible across LIVE turns & move animations,
+    // Keep HD healthbar plates and popups continuously visible across LIVE turns & move animations,
     // hiding cleanly only during full-screen fades (outside move anims) or before send-out.
     canShowLive = inLiveBattle
         && (gDoingBattleAnim || !gPaletteFade.active)
-        && (sBattleUi.logicalHealthboxMask != 0);
+        && (sBattleUi.logicalHealthboxMask != 0 || CustomBattleUi_HasActivePopups());
 
     if (canShowCommand)
     {
@@ -1785,6 +1829,184 @@ void CustomBattleUi_SyncOverlay(void)
     CustomMgbaExt_PublishBattleUi(&pkt);
     sBattleUi.lastPublished = *CustomMgbaExt_GetLastBattleUiPacket();
     sBattleUi.hasPublished = TRUE;
+}
+
+bool32 CustomBattleUi_ShouldSkipVanillaPartySummary(void)
+{
+    // Only suppress GBA's 6-ball summary bar on live Poketopia mGBA outside test runner.
+    if (gTestRunnerEnabled)
+        return FALSE;
+
+    return CustomBattleUi_ShouldHideVanillaHud();
+}
+
+bool32 CustomBattleUi_BeginPopupSlot(enum BattlerId battler, u8 kind, u16 entryId)
+{
+    u8 slot;
+
+    // Guard invalid battler, missing battle struct, unknown kind, or empty ID.
+    if (gBattleStruct == NULL || battler >= MAX_BATTLERS_COUNT || entryId == 0u)
+        return FALSE;
+    if (kind != CUSTOM_MGBA_BATTLE_POPUP_ABILITY && kind != CUSTOM_MGBA_BATTLE_POPUP_ITEM)
+        return FALSE;
+
+    slot = PositionToSlot(GetBattlerPosition(battler));
+    if (slot >= 4u)
+        return FALSE;
+
+    // Initialize slot popup in SLIDE_IN and keep battle_script_commands wait flag synced.
+    sBattleUi.popups[slot].entryId = entryId;
+    sBattleUi.popups[slot].kind = kind;
+    sBattleUi.popups[slot].state = CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN;
+    sBattleUi.popups[slot].progress = 0u;
+    sBattleUi.popups[slot].flags = 0u;
+    sBattleUi.popups[slot].timer = 0u;
+    sBattleUi.popups[slot].battlerId = (u8)battler;
+    sBattleUi.popups[slot].autoDestroy = FALSE;
+    gBattleStruct->battlerState[battler].activeAbilityPopUps = TRUE;
+    return TRUE;
+}
+
+bool32 CustomBattleUi_UpdatePopupSlot(enum BattlerId battler, u16 entryId)
+{
+    u8 slot;
+
+    // Reject updates when battler is out of range or has no active HD popup.
+    if (battler >= MAX_BATTLERS_COUNT || entryId == 0u)
+        return FALSE;
+
+    slot = PositionToSlot(GetBattlerPosition(battler));
+    if (slot >= 4u || sBattleUi.popups[slot].state == CUSTOM_MGBA_BATTLE_POPUP_STATE_HIDDEN)
+        return FALSE;
+
+    // Swap entry ID in place (e.g. Trace / Mummy / Receiver) and mark update flash bit.
+    sBattleUi.popups[slot].entryId = entryId;
+    sBattleUi.popups[slot].flags |= CUSTOM_MGBA_BATTLE_POPUP_FLAG_UPDATED;
+    return TRUE;
+}
+
+bool32 CustomBattleUi_RequestDestroyPopupSlot(enum BattlerId battler)
+{
+    u8 slot;
+
+    // Ignore when no HD popup owns this battler.
+    if (battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    slot = PositionToSlot(GetBattlerPosition(battler));
+    if (slot >= 4u || sBattleUi.popups[slot].state == CUSTOM_MGBA_BATTLE_POPUP_STATE_HIDDEN)
+        return FALSE;
+
+    // Signal immediate slide-out on next tick (honors DestroyAbilityPopUp for fixedPopup).
+    sBattleUi.popups[slot].autoDestroy = TRUE;
+    return TRUE;
+}
+
+void CustomBattleUi_TickPopups(bool32 fixedPopup, u16 *outSeId)
+{
+    u8 slot;
+
+    if (outSeId != NULL)
+        *outSeId = 0u;
+
+    for (slot = 0; slot < 4u; slot++)
+    {
+        struct CustomBattlePopupRuntime *p = &sBattleUi.popups[slot];
+
+        if (p->state == CUSTOM_MGBA_BATTLE_POPUP_STATE_HIDDEN)
+            continue;
+
+        if (p->state == CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN)
+        {
+            p->timer++;
+            if (p->timer == 4u && outSeId != NULL && *outSeId == 0u)
+                *outSeId = SE_BALL_TRAY_ENTER;
+
+            if (p->timer >= CUSTOM_POPUP_SLIDE_IN_FRAMES)
+            {
+                p->state = CUSTOM_MGBA_BATTLE_POPUP_STATE_IDLE;
+                p->progress = 100u;
+                p->timer = CUSTOM_POPUP_IDLE_FRAMES;
+            }
+            else
+            {
+                p->progress = (u8)((p->timer * 100u) / CUSTOM_POPUP_SLIDE_IN_FRAMES);
+            }
+        }
+        else if (p->state == CUSTOM_MGBA_BATTLE_POPUP_STATE_IDLE)
+        {
+            p->progress = 100u;
+            if (p->timer == 0u || p->autoDestroy)
+            {
+                p->state = CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_OUT;
+                p->timer = 0u;
+            }
+            else if (!fixedPopup)
+            {
+                p->timer--;
+            }
+        }
+        else if (p->state == CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_OUT)
+        {
+            p->timer++;
+            if (p->timer >= CUSTOM_POPUP_SLIDE_OUT_FRAMES)
+            {
+                if (gBattleStruct != NULL && p->battlerId < MAX_BATTLERS_COUNT)
+                    gBattleStruct->battlerState[p->battlerId].activeAbilityPopUps = FALSE;
+                memset(p, 0, sizeof(*p));
+            }
+            else
+            {
+                p->progress = (u8)(100u - ((p->timer * 100u) / CUSTOM_POPUP_SLIDE_OUT_FRAMES));
+            }
+        }
+    }
+}
+
+bool32 CustomBattleUi_HasActivePopups(void)
+{
+    u8 slot;
+
+    for (slot = 0; slot < 4u; slot++)
+    {
+        if (sBattleUi.popups[slot].state != CUSTOM_MGBA_BATTLE_POPUP_STATE_HIDDEN)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+bool32 CustomBattleUi_StartAbilityPopUp(enum BattlerId battler, enum Ability ability)
+{
+    // Leave stock mGBA and test runner on vanilla GBA popup sprites.
+    if (gTestRunnerEnabled || !CustomBattleUi_ShouldHideVanillaHud())
+        return FALSE;
+
+    return CustomBattleUi_BeginPopupSlot(battler, CUSTOM_MGBA_BATTLE_POPUP_ABILITY, (u16)ability);
+}
+
+bool32 CustomBattleUi_UpdateAbilityPopUp(enum BattlerId battler, enum Ability ability)
+{
+    if (gTestRunnerEnabled || !CustomBattleUi_ShouldHideVanillaHud())
+        return FALSE;
+
+    return CustomBattleUi_UpdatePopupSlot(battler, (u16)ability);
+}
+
+bool32 CustomBattleUi_StartItemPopUp(enum BattlerId battler, enum Item item)
+{
+    if (gTestRunnerEnabled || !CustomBattleUi_ShouldHideVanillaHud())
+        return FALSE;
+
+    return CustomBattleUi_BeginPopupSlot(battler, CUSTOM_MGBA_BATTLE_POPUP_ITEM, (u16)item);
+}
+
+bool32 CustomBattleUi_DestroyPopUp(enum BattlerId battler)
+{
+    if (gTestRunnerEnabled || !CustomBattleUi_ShouldHideVanillaHud())
+        return FALSE;
+
+    return CustomBattleUi_RequestDestroyPopupSlot(battler);
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI

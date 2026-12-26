@@ -2694,6 +2694,11 @@ void CreateAbilityPopUp(enum BattlerId battler, enum Ability ability, bool32 isD
             return;
     }
 
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_StartAbilityPopUp(battler, ability))
+        return;
+#endif
+
     if (!IsAnyAbilityPopUpActive())
         LoadSpritePalette(&sSpritePalette_AbilityPopUp);
 
@@ -2744,6 +2749,10 @@ void UpdateAbilityPopup(enum BattlerId battler)
     u8 *spriteIds = gBattleStruct->abilityPopUpSpriteIds[battler];
     enum Ability ability = (gBattleScripting.abilityPopupOverwrite) ? gBattleScripting.abilityPopupOverwrite
                                                            : gBattleMons[battler].ability;
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_UpdateAbilityPopUp(battler, ability))
+        return;
+#endif
     PrintAbilityOnAbilityPopUp(ability, spriteIds[0], spriteIds[1]);
 }
 
@@ -2816,6 +2825,10 @@ static void SpriteCb_AbilityPopUp(struct Sprite *sprite)
 
 void DestroyAbilityPopUp(enum BattlerId battler)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_DestroyPopUp(battler))
+        return;
+#endif
     if (gBattleStruct->battlerState[battler].activeAbilityPopUps)
     {
         gSprites[gBattleStruct->abilityPopUpSpriteIds[battler][0]].sAutoDestroy = TRUE;
@@ -2851,6 +2864,11 @@ void CreateItemPopUp(enum BattlerId battler)
         if (gTestRunnerHeadless)
             return;
     }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_StartItemPopUp(battler, gLastUsedItem))
+        return;
+#endif
 
     if (!IsAnyAbilityPopUpActive())
         LoadSpritePalette(&sSpritePalette_AbilityPopUp);

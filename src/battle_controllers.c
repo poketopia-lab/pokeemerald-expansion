@@ -33,6 +33,9 @@
 #include "constants/abilities.h"
 #include "constants/item_effects.h"
 #include "constants/songs.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+#include "custom/battle_ui.h"
+#endif
 #include "test/battle.h"
 #include "test/test.h"
 
@@ -2987,6 +2990,13 @@ static void SpriteCB_FreeOpponentSprite(struct Sprite *sprite)
 
 void BtlController_HandleDrawPartyStatusSummary(enum BattlerId battler, enum BattleSide side, bool32 considerDelay)
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    if (CustomBattleUi_ShouldSkipVanillaPartySummary())
+    {
+        BtlController_Complete(battler);
+        return;
+    }
+#endif
     if (gBattleResources->bufferA[battler][1] != 0 && IsOnPlayerSide(battler))
     {
         BtlController_Complete(battler);

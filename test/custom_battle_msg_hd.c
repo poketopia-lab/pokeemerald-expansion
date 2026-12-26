@@ -263,4 +263,48 @@ TEST("CustomBattleMsgHd: redacts Illusion disguise species and preserves custom 
     EndBattleMsgFixture();
 }
 
+TEST("CustomBattleMsgHd: fast waitmessage pacing, replaceable battle windows, and IN_BATTLE flag")
+{
+    struct CustomMgbaBattleMsgPacket pkt;
+
+    BeginBattleMsgFixture(FALSE, FALSE);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_RAICHU, 50, 0, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_GYARADOS, 50, 0, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+
+    // Headless printer stays strictly disabled under test runner / stock mGBA.
+    EXPECT(!CustomBattleMsgHd_ShouldUseHeadlessPrinter());
+    EXPECT(!CustomBattleMsgHd_ShouldSkipVanillaBattleWindow(B_WIN_MSG));
+    EXPECT_EQ(CustomBattleMsgHd_ResolveWaitMessageFrames(64u, 10u, A_BUTTON, A_BUTTON), 64u);
+
+    // Pure waitmessage pacing: cap >36 -> 36, keep <=36, honor 8-frame floor, allow A/B skip >= 8.
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(64u, 0u, 0u, 0u), 36u);
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(32u, 0u, 0u, 0u), 32u);
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(16u, 0u, 0u, 0u), 16u);
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(64u, 4u, A_BUTTON, A_BUTTON), 36u);
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(64u, 8u, A_BUTTON, 0u), 9u);
+    EXPECT_EQ(CustomBattleMsgHd_ComputeFastWaitFrames(64u, 12u, 0u, B_BUTTON), 13u);
+
+    // Replaceable window classifier covers bottom HUD/msg/move-desc windows, keeps YESNO & LEVEL_UP intact.
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_MSG));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_ACTION_PROMPT));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_ACTION_MENU));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_MOVE_NAME_1));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_MOVE_NAME_4));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_PP));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_PP_REMAINING));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_MOVE_TYPE));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_SWITCH_PROMPT));
+    EXPECT(CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_MOVE_DESCRIPTION));
+    EXPECT(!CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_YESNO));
+    EXPECT(!CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_LEVEL_UP_BOX));
+    EXPECT(!CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_VS_PLAYER));
+    EXPECT(!CustomBattleMsgHd_IsReplaceableBattleWindow(B_WIN_OAK_OLD_MAN));
+
+    // In-battle packets stamp CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE for sticky bottom Stadium tray.
+    CustomBattleMsgHd_BuildPacket(STRINGID_USEDMOVE, 0, &pkt);
+    EXPECT_NE(pkt.flags & CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE, 0u);
+
+    EndBattleMsgFixture();
+}
+
 #endif // CUSTOM_MGBA_EXT
