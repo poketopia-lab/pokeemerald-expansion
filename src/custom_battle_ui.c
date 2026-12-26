@@ -1321,7 +1321,20 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_CAN_FORFEIT;
 #if CUSTOM_COLOSSEUM
     if (CustomColosseum_IsBattleActive())
+    {
+        u8 specialKind = CustomColosseum_GetActiveSpecialKind();
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_IS_COLOSSEUM;
+        if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+        {
+            outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_OPENING;
+            outPkt->onboardingTipId = (outPkt->turnNumber <= 1u) ? 1u : 2u;
+        }
+        else if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+        {
+            outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_SPARRING;
+            outPkt->onboardingTipId = 3u;
+        }
+    }
 #endif
     if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))
         outPkt->uiFlags |= CUSTOM_MGBA_BATTLE_UI_FLAG_IS_FRONTIER;

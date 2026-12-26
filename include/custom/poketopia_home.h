@@ -22,6 +22,10 @@
 #define CUSTOM_HOME_STARTING_MONEY   12000u
 #define CUSTOM_HOME_STARTING_BP      15u
 #define CUSTOM_HOME_STARTER_COUNT    6u
+#define CUSTOM_HOME_OPENING_WIN_MONEY   3000u
+#define CUSTOM_HOME_OPENING_WIN_BP      10u
+#define CUSTOM_HOME_OPENING_LOSE_MONEY  1000u
+#define CUSTOM_HOME_OPENING_LOSE_BP     5u
 
 /*
  * Deferred runtime action queued by CustomHome_StepInput() for execution by
@@ -42,6 +46,7 @@ enum CustomHomePendingAction
     CUSTOM_HOME_ACTION_OPTIONS,
     CUSTOM_HOME_ACTION_SAVE,
     CUSTOM_HOME_ACTION_ENTER_FIELD,
+    CUSTOM_HOME_ACTION_OPENING_EXHIBITION,
 };
 
 /*
@@ -53,12 +58,14 @@ struct CustomHomeState
     bool8 active;
     bool8 subOverlayActive;
     bool8 returningFromStorage;
+    bool8 returnToColosseumSetup;
     u8 cursor;         /* enum CustomMgbaHomeItem (0..9) */
     u8 modalKind;      /* enum CustomMgbaHomeModal (0..3) */
     u8 modalCursor;    /* 0 or 1 */
     u8 previewSource;  /* 0 = Party, 1..6 = Battle Team 1..6 */
     u8 statusCode;     /* enum CustomMgbaHomeStatusCode */
     u8 pendingAction;  /* enum CustomHomePendingAction */
+    u8 animHintFlags;  /* One-shot visual feedback bits for HPTC host */
     u16 prevVkeys;
     u8 statusUtf8[64];
 };
@@ -153,6 +160,48 @@ bool32 CustomHome_TryResumeFromStorage(void);
  */
 void CustomHome_EnterPartyMenuDirect(void);
 void CustomHome_EnterPokeStorageDirect(void);
+
+/*
+ * Opens HPTD Box Organizer from HPT7 defeat retry inside Home Hub; exiting
+ * HPTD returns directly to HPT7 Setup tab so the player can re-enter quickly.
+ */
+void CustomHome_LaunchBoxForColosseumRetry(void);
+
+/*
+ * Restores standalone Home Hub CB2 and re-opens HPTD on its preserved Box and
+ * cursor immediately after a zero-stakes Sparring test battle completes.
+ */
+void CB2_PoketopiaHome_ResumeBoxSparring(void);
+
+/*
+ * Computes current staged Home Hub progression tier (1..3), unlocked item
+ * bitmask (bits 0..9), 6-item Clear-Getter mask, next recommended goal ID,
+ * and monotonic additive Poketopia Rating + Rank tier (0..6).
+ *
+ * Preconditions:
+ *   SaveBlock3 / SaveBlock1 are initialized; any out pointer may be NULL.
+ * Postconditions:
+ *   Rating never decreases on battle losses; existing saves with wins/losses/BP
+ *   or HOME_ALL_UNLOCKED / SANDBOX_UNLOCK automatically promote cleanly.
+ */
+u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
+                                 u8 *outGoalMask,
+                                 u8 *outNextGoalId,
+                                 u16 *outRating,
+                                 u8 *outRankTier);
+
+/*
+ * Reports whether the Opening Exhibition battle should trigger on this save
+ * (TRUE only when ONBOARDING_DONE is clear and the save has no prior Colosseum
+ * history or veteran full-menu override).
+ */
+bool32 CustomHome_ShouldStartOpeningExhibition(void);
+
+/*
+ * Marks Opening Exhibition completed/skipped and optionally flashes an
+ * opening-reward notification banner on the next HPTC publish.
+ */
+void CustomHome_NotifyOpeningComplete(bool32 earnedReward, const char *toastUtf8);
 
 /*
  * Pure state-machine API exposed for deterministic unit tests and runtime task.

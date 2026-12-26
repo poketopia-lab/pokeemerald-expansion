@@ -25,6 +25,7 @@
 #include "constants/trainers.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
+#include "custom/box_ui.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
@@ -32,6 +33,8 @@
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
+
+extern void CustomHome_SetSparringLastOutcome(u8 outcome);
 
 #if CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
 
@@ -606,8 +609,31 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
     return TRUE;
 }
 
-static bool32 StepIntermissionInput(u16 gbaNewKeys)
+static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
 {
+    // Opening Exhibition Intro: [A] launches 3v3 immediately; [START]/[X]/[B] skips to Home.
+    if (sUiState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        if (gbaNewKeys & A_BUTTON)
+        {
+            sUiState.pendingDirectBattle = TRUE;
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        if ((gbaNewKeys & (START_BUTTON | B_BUTTON)) || (newVkeys & CUSTOM_MGBA_VKEY_X))
+        {
+            CustomColosseum_AbortRun();
+            CustomHome_NotifyOpeningComplete(FALSE, "導入バトルをスキップしました！いつでもコロシアムに挑戦できます");
+            sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
+            sUiState.active = FALSE;
+            if (!sUiState.fromHomeHub)
+                CustomMgbaExt_HideOverlay();
+            PlaySE(SE_PC_OFF);
+            return FALSE;
+        }
+        return TRUE;
+    }
+
     if (sUiState.retireConfirm)
     {
         // Second B confirms forfeit and records loss; A cancels back to ready state.
@@ -649,6 +675,170 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys)
 
 static bool32 StepResultInput(u16 gbaNewKeys)
 {
+    // Opening Exhibition Result handling (win -> Home; loss -> 2-option Retry or Home+bonus).
+    if (sUiState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        if (sUiState.resultActionCount == 2u)
+        {
+            if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+            {
+                sUiState.resultActionCursor ^= 1u;
+                PlaySE(SE_SELECT);
+                sUiState.dirty = TRUE;
+                return TRUE;
+            }
+            if (gbaNewKeys & B_BUTTON)
+            {
+                sUiState.resultActionCursor = 1u;
+                gbaNewKeys |= A_BUTTON;
+            }
+            if (gbaNewKeys & (A_BUTTON | START_BUTTON))
+            {
+                if (sUiState.resultActionCursor == 0u)
+                {
+                    // Option 0: 1-second immediate retry of the 3v3 Opening Exhibition!
+                    if (CustomColosseum_StartOpeningExhibition() == CUSTOM_COLOSSEUM_OK)
+                    {
+                        const struct CustomColosseumOpponentDef *opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+                        SyncIntermissionPreviewFromRun(opp);
+                        sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
+                        sUiState.resultActionCount = 0;
+                        sUiState.resultActionCursor = 0;
+                        sUiState.pendingDirectBattle = TRUE;
+                        PlaySE(SE_SELECT);
+                        return TRUE;
+                    }
+                }
+                // Option 1: Grant participation bonus (+1000 yen / +5 BP) and enter Stage 1 Home!
+                CustomEconomy_AddMoney(CUSTOM_HOME_OPENING_LOSE_MONEY);
+                CustomColosseum_AddBp(CUSTOM_HOME_OPENING_LOSE_BP);
+                CustomHome_NotifyOpeningComplete(TRUE, "参加ボーナス +¥1,000 / +5BP を受け取りました！");
+                sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
+                sUiState.resultActionCount = 0;
+                sUiState.active = FALSE;
+                if (!sUiState.fromHomeHub)
+                    CustomMgbaExt_HideOverlay();
+                PlaySE(SE_SELECT);
+                return FALSE;
+            }
+            return TRUE;
+        }
+
+        // Opening Win Result: any confirm key advances cleanly into Stage 1 Home Hub.
+        if (gbaNewKeys & (A_BUTTON | B_BUTTON | START_BUTTON))
+        {
+            sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
+            sUiState.resultActionCount = 0;
+            sUiState.active = FALSE;
+            if (!sUiState.fromHomeHub)
+                CustomMgbaExt_HideOverlay();
+            PlaySE(SE_SELECT);
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    // Standard Colosseum Defeat / Forfeit: 4-option Fast Retry Action Bar (1-3s loop).
+    if (sUiState.resultActionCount == 4u)
+    {
+        if (gbaNewKeys & (DPAD_LEFT | DPAD_UP))
+        {
+            sUiState.resultActionCursor = (u8)((sUiState.resultActionCursor + 3u) % 4u);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+        if (gbaNewKeys & (DPAD_RIGHT | DPAD_DOWN))
+        {
+            sUiState.resultActionCursor = (u8)((sUiState.resultActionCursor + 1u) % 4u);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+        if (gbaNewKeys & B_BUTTON)
+        {
+            sUiState.resultActionCount = 0;
+            sUiState.resultActionCursor = 0;
+            sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
+            sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+            sUiState.newlyUnlockedMask = 0;
+            RefreshLobbyPreviewAndEligibility();
+            SetStatusText("挑戦するコロシアムを選んでください");
+            PlaySE(SE_PC_OFF);
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+        if (gbaNewKeys & (A_BUTTON | START_BUTTON))
+        {
+            u8 act = sUiState.resultActionCursor;
+            sUiState.resultActionCount = 0;
+            sUiState.resultActionCursor = 0;
+            if (act == 0u)
+            {
+                // [0] Immediate Rematch with identical Cup / Format / Rank / Entry!
+                TryStartSelectedCup();
+                return TRUE;
+            }
+            if (act == 1u)
+            {
+                // [1] Jump directly into HPTD Box Organizer (or Setup tab outside Home).
+                if (sUiState.fromHomeHub)
+                {
+                    sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY;
+                    sUiState.active = FALSE;
+                    PlaySE(SE_SELECT);
+                    return FALSE;
+                }
+                sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
+                sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SETUP;
+                RefreshLobbyPreviewAndEligibility();
+                SetStatusText("チームやルールを変更して再挑戦できます");
+                PlaySE(SE_SELECT);
+                sUiState.dirty = TRUE;
+                return TRUE;
+            }
+            if (act == 2u)
+            {
+                // [2] Auto-Team Rematch (next Rental on Factory, balanced Auto-Party otherwise).
+                const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
+                if (cup != NULL && cup->rentalOnly)
+                {
+                    u8 nextR = (u8)((sUiState.entryIndex + 1u) % CUSTOM_COLOSSEUM_RENTAL_COUNT);
+                    u8 tries;
+                    for (tries = 0; tries < CUSTOM_COLOSSEUM_RENTAL_COUNT; tries++)
+                    {
+                        u8 cand = (u8)((nextR + tries) % CUSTOM_COLOSSEUM_RENTAL_COUNT);
+                        if (CustomColosseum_IsRentalUnlocked(cand)
+                         && CustomColosseum_IsRentalEligibleForCup(cand, (enum CustomColosseumId)sUiState.selectedCup))
+                        {
+                            sUiState.entryIndex = cand;
+                            break;
+                        }
+                    }
+                    sUiState.entrySource = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+                }
+                else
+                {
+                    CustomBoxUi_AutoBuildParty(CUSTOM_BOX_ASSIST_AUTO_BALANCED);
+                    sUiState.entrySource = CUSTOM_COLOSSEUM_ENTRY_PARTY;
+                }
+                RefreshLobbyPreviewAndEligibility();
+                TryStartSelectedCup();
+                return TRUE;
+            }
+            // [3] Back to Lobby / Home
+            sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
+            sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+            sUiState.newlyUnlockedMask = 0;
+            RefreshLobbyPreviewAndEligibility();
+            SetStatusText("挑戦するコロシアムを選んでください");
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+        return TRUE;
+    }
+
     if (gbaNewKeys & (A_BUTTON | B_BUTTON | START_BUTTON))
     {
         sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
@@ -665,6 +855,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
 
 bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
 {
+    u16 newVkeys = (u16)(vkeysNow & ~sUiState.prevVkeys);
     bool32 keepRunning = TRUE;
 
     sUiState.prevVkeys = vkeysNow;
@@ -677,7 +868,7 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         keepRunning = StepLobbyInput(gbaNewKeys);
         break;
     case CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION:
-        keepRunning = StepIntermissionInput(gbaNewKeys);
+        keepRunning = StepIntermissionInput(gbaNewKeys, newVkeys);
         break;
     case CUSTOM_MGBA_COLOSSEUM_MODE_RESULT:
     default:
@@ -697,14 +888,49 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
 void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
 {
     const struct CustomColosseumRunState *run;
+    u8 specialKind = CustomColosseum_GetActiveSpecialKind();
 
-    // Record outcome in persistent SaveBlock3 and core run state.
+    // Record outcome in persistent SaveBlock3 and core run state (no-op for Opening/Sparring stats).
     CustomColosseum_RecordBattleOutcome(battleOutcome);
     run = CustomColosseum_GetRunState();
 
     sUiState.pendingBattlePreview = FALSE;
+    sUiState.pendingDirectBattle = FALSE;
     sUiState.inTeamPreview = FALSE;
     sUiState.retireConfirm = FALSE;
+
+    // Opening Exhibition 1-battle outcome handling.
+    if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING;
+        FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
+        sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;
+        sUiState.newlyUnlockedMask = 0;
+        sUiState.resultFlags = 0;
+
+        if (battleOutcome == B_OUTCOME_WON)
+        {
+            CustomEconomy_AddMoney(CUSTOM_HOME_OPENING_WIN_MONEY);
+            CustomColosseum_AddBp(CUSTOM_HOME_OPENING_WIN_BP);
+            CustomHome_NotifyOpeningComplete(TRUE, "初戦勝利！ ボーナス +¥3,000 / +10BP を獲得しました！");
+            sUiState.bonusMoneyAwarded = CUSTOM_HOME_OPENING_WIN_MONEY;
+            sUiState.bonusBpAwarded = CUSTOM_HOME_OPENING_WIN_BP;
+            sUiState.resultActionCount = 0;
+            sUiState.resultActionCursor = 0;
+            SetStatusText("初戦勝利おめでとう！ ボーナス +¥3,000 / +10BP（Aでホームへ）");
+        }
+        else
+        {
+            sUiState.bonusMoneyAwarded = CUSTOM_HOME_OPENING_LOSE_MONEY;
+            sUiState.bonusBpAwarded = CUSTOM_HOME_OPENING_LOSE_BP;
+            sUiState.resultActionCount = 2u;
+            sUiState.resultActionCursor = 0u;
+            sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED;
+            SetStatusText("ナイスファイト！ すぐ再戦するか、参加ボーナスをもらってホームへ進めます");
+        }
+        sUiState.dirty = TRUE;
+        return;
+    }
 
     if (run->runActive)
     {
@@ -732,12 +958,27 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
 
     FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;
+    sUiState.bonusMoneyAwarded = 0;
+    sUiState.bonusBpAwarded = 0;
     if (run->runCleared)
+    {
+        sUiState.resultActionCount = 0;
+        sUiState.resultActionCursor = 0;
+        sUiState.resultFlags = 0;
         SetStatusText("コロシアム制覇おめでとうございます！");
-    else if (battleOutcome == B_OUTCOME_FORFEITED)
-        SetStatusText("挑戦をリタイアしました（獲得済みBPは保持されます）");
+    }
     else
-        SetStatusText("敗退しました（獲得済みBPは保持されます）");
+    {
+        // Enable 4-option 1-3s Defeat Retry Bar (Rematch / Box / Auto-Team / Lobby).
+        sUiState.resultActionCount = 4u;
+        sUiState.resultActionCursor = 0u;
+        sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM
+                             | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
+        if (battleOutcome == B_OUTCOME_FORFEITED)
+            SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
+        else
+            SetStatusText("惜敗！ 獲得済みBP・賞金はすべて持ち帰り！ すぐ再戦できます");
+    }
     sUiState.dirty = TRUE;
 }
 
@@ -800,6 +1041,12 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     outPkt->lastBattleBpAwarded = run->lastBattleBpAwarded;
     outPkt->moneyEarnedInRun = run->moneyEarnedInRun;
     outPkt->lastBattleMoneyAwarded = run->lastBattleMoneyAwarded;
+    outPkt->bonusMoneyAwarded = sUiState.bonusMoneyAwarded;
+    outPkt->bonusBpAwarded = sUiState.bonusBpAwarded;
+    outPkt->specialBattleKind = sUiState.specialBattleKind;
+    outPkt->resultActionCursor = sUiState.resultActionCursor;
+    outPkt->resultActionCount = sUiState.resultActionCount;
+    outPkt->resultFlags = sUiState.resultFlags;
     outPkt->runCleared = run->runCleared ? 1u : 0u;
     outPkt->opponentIsLeader = sUiState.opponentIsLeader;
     outPkt->previewCount = sUiState.previewCount;
@@ -895,10 +1142,38 @@ static void FieldCB_ResumeColosseumUi(void)
     gTasks[taskId].data[0] = 1;
 }
 
+static void FieldCB_ResumeBoxAfterSparring(void)
+{
+    FadeInFromBlack();
+    LockPlayerFieldControls();
+    FreezeObjectEvents();
+    StopPlayerAvatar();
+    CustomBoxUi_ResumeAfterSparring(gBattleOutcome);
+}
+
 static void CB2_ColosseumBattleReturn(void)
 {
+    u8 specialKind = CustomColosseum_GetActiveSpecialKind();
+
     CustomColosseum_EndBattleContext();
     RestoreRealPlayerParty();
+
+    if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+    {
+        CustomColosseum_RecordBattleOutcome(gBattleOutcome);
+        CustomHome_SetSparringLastOutcome(gBattleOutcome);
+        sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
+        if (sUiState.fromHomeHub)
+        {
+            CB2_PoketopiaHome_ResumeBoxSparring();
+            return;
+        }
+        Overworld_PlaySpecialMapMusic();
+        gFieldCallback = FieldCB_ResumeBoxAfterSparring;
+        CB2_ReturnToField();
+        return;
+    }
+
     CustomColosseumUi_OnBattleFinished(gBattleOutcome);
     if (sUiState.fromHomeHub)
     {
@@ -1017,6 +1292,53 @@ static void LaunchConfirmedColosseumBattle(void)
     }
 }
 
+static void LaunchDirectSpecialBattle(void)
+{
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    bool32 isDoubles = (run->format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    u8 pickCount = CustomColosseum_GetPickCount((enum CustomColosseumFormat)run->format);
+    u8 oppCount;
+    u8 taskId;
+    u32 i;
+
+    if (pickCount > run->playerRosterCount)
+        pickCount = run->playerRosterCount;
+
+    // Preserve real player hand party and load first pickCount Lv50 mons directly.
+    BackupRealPlayerParty();
+    ZeroPlayerPartyMons();
+    for (i = 0; i < pickCount && i < PARTY_SIZE; i++)
+        gParties[B_TRAINER_PLAYER][i] = run->playerRoster[i];
+    gPartiesCount[B_TRAINER_PLAYER] = pickCount;
+
+    InitTrainerBattleParameter();
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
+    TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
+    TRAINER_BATTLE_PARAM.defeatTextA = (u8 *)sColosseumDefeatText;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | (isDoubles ? BATTLE_TYPE_DOUBLE : 0u);
+    ZeroEnemyPartyMons();
+    oppCount = CustomColosseum_BuildOpponentBattleSlice(gParties[B_TRAINER_OPPONENT_A], PARTY_SIZE);
+    gPartiesCount[B_TRAINER_OPPONENT_A] = oppCount;
+    CalculateEnemyPartyCount();
+
+    CustomColosseum_BeginBattleContext();
+    CustomMgbaExt_HideOverlay();
+
+    taskId = CreateTask(Task_ColosseumBattleStart, 1);
+    gTasks[taskId].data[0] = 0;
+    if (sUiState.fromHomeHub)
+    {
+        gBattleEnvironment = BATTLE_ENVIRONMENT_BUILDING;
+        gTasks[taskId].data[1] = 0;
+        PlayBGM(MUS_VS_TRAINER);
+    }
+    else
+    {
+        gTasks[taskId].data[1] = GetTrainerBattleTransition();
+        PlayMapChosenOrBattleBGM(MUS_VS_TRAINER);
+    }
+}
+
 static void BeginRoundTeamPreview(void)
 {
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
@@ -1081,18 +1403,31 @@ static void Task_CustomColosseumUi(u8 taskId)
     if (!CustomColosseumUi_StepInput(gMain.newKeys, vkeys))
     {
         bool8 fromHome = sUiState.fromHomeHub;
+        u8 exitAct = sUiState.exitAction;
 
         sUiState.fromHomeHub = FALSE;
+        sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_NORMAL;
         DestroyTask(taskId);
         if (fromHome)
         {
-            CustomHome_OnSubOverlayClosed();
+            if (exitAct == CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY)
+                CustomHome_LaunchBoxForColosseumRetry();
+            else
+                CustomHome_OnSubOverlayClosed();
             return;
         }
         gSpecialVar_Result = TRUE;
         UnfreezeObjectEvents();
         UnlockPlayerFieldControls();
         ScriptContext_Enable();
+        return;
+    }
+
+    if (sUiState.pendingDirectBattle)
+    {
+        sUiState.pendingDirectBattle = FALSE;
+        DestroyTask(taskId);
+        LaunchDirectSpecialBattle();
         return;
     }
 
@@ -1176,6 +1511,66 @@ void CustomColosseumUi_StartFromHome(u8 initialTab)
 
     taskId = CreateTask(Task_CustomColosseumUi, 8);
     gTasks[taskId].data[0] = 1;
+}
+
+bool32 CustomColosseumUi_InitOpeningExhibition(bool32 fromHomeHub)
+{
+    const struct CustomColosseumOpponentDef *opp;
+
+    if (CustomColosseum_StartOpeningExhibition() != CUSTOM_COLOSSEUM_OK)
+        return FALSE;
+
+    opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    memset(&sUiState, 0, sizeof(sUiState));
+    sUiState.active = TRUE;
+    sUiState.fromHomeHub = fromHomeHub ? TRUE : FALSE;
+    sUiState.dirty = TRUE;
+    sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
+    sUiState.selectedCup = CUSTOM_COLOSSEUM_GATE;
+    sUiState.selectedFormat = CUSTOM_COLOSSEUM_FORMAT_SINGLES;
+    sUiState.selectedRank = CUSTOM_COLOSSEUM_RANK_STANDARD;
+    sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING;
+    sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_SKIPPABLE;
+    CopyUtf8(sUiState.teamLabelUtf8, "カントー先発3体（3v3シングル）", sizeof(sUiState.teamLabelUtf8));
+    SyncIntermissionPreviewFromRun(opp);
+    sUiState.previewCount = CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+    sUiState.oppPreviewCount = CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+    SetStatusText("ようこそポケトピアへ！ Aですぐ初戦へ / START・Xでスキップ");
+    return TRUE;
+}
+
+void CustomColosseumUi_StartOpeningFromHome(void)
+{
+    u8 taskId;
+
+    if (!CustomColosseumUi_InitOpeningExhibition(TRUE))
+    {
+        CustomHome_NotifyOpeningComplete(FALSE, "ホームハブへ進みます");
+        CustomHome_OnSubOverlayClosed();
+        return;
+    }
+
+    CustomColosseumUi_Publish();
+    sUiState.dirty = FALSE;
+    taskId = CreateTask(Task_CustomColosseumUi, 8);
+    gTasks[taskId].data[0] = 1;
+}
+
+bool32 CustomColosseumUi_StartSparringFromBox(enum CustomColosseumFormat format, bool32 fromHomeHub)
+{
+    if (CustomColosseum_StartSparringBattle(format) != CUSTOM_COLOSSEUM_OK)
+        return FALSE;
+
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    memset(&sUiState, 0, sizeof(sUiState));
+    sUiState.active = FALSE;
+    sUiState.fromHomeHub = fromHomeHub ? TRUE : FALSE;
+    sUiState.selectedCup = CUSTOM_COLOSSEUM_GATE;
+    sUiState.selectedFormat = (u8)format;
+    sUiState.selectedRank = CUSTOM_COLOSSEUM_RANK_STANDARD;
+    sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING;
+    LaunchDirectSpecialBattle();
+    return TRUE;
 }
 
 void CustomColosseumUi_ResumeInHome(void)

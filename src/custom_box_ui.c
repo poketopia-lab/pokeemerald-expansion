@@ -16,6 +16,8 @@
 #include "constants/species.h"
 #include "custom/battle_teams.h"
 #include "custom/box_ui.h"
+#include "custom/colosseum.h"
+#include "custom/colosseum_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/poketopia_home.h"
@@ -903,6 +905,285 @@ bool32 CustomBoxUi_IsEditingMoves(void)
     return sBoxUi.editingMoves != FALSE;
 }
 
+/* =========================================================================
+ * Phase B.5 Auto-Party Assembly & Kanto 6 Recall (zero duplication, team-safe)
+ * ========================================================================= */
+
+struct AutoPartyPick
+{
+    bool8 isParty;
+    u8 boxId;
+    u8 slot;
+    u16 species;
+};
+
+static bool32 IsSpeciesAlreadyPicked(const struct AutoPartyPick *picks, u8 count, u16 species)
+{
+    u8 i;
+    for (i = 0; i < count; i++)
+    {
+        if (picks[i].species == species)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static bool32 HasAnyKantoStarterInStorageOrParty(void)
+{
+    static const enum Species sKanto6[PARTY_SIZE] = {
+        SPECIES_RAICHU, SPECIES_CHARIZARD, SPECIES_VENUSAUR,
+        SPECIES_BLASTOISE, SPECIES_SNORLAX, SPECIES_LAPRAS
+    };
+    u32 k, i, b;
+
+    for (k = 0; k < PARTY_SIZE; k++)
+    {
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (IsPartySlotOccupied((u8)i)
+             && !GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG)
+             && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == sKanto6[k])
+                return TRUE;
+        }
+        if (gPokemonStoragePtr != NULL)
+        {
+            for (b = 0; b < TOTAL_BOXES_COUNT; b++)
+            {
+                for (i = 0; i < IN_BOX_COUNT; i++)
+                {
+                    struct BoxPokemon *bm = &gPokemonStoragePtr->boxes[b][i];
+                    if (!GetBoxMonData(bm, MON_DATA_IS_EGG)
+                     && GetBoxMonData(bm, MON_DATA_SPECIES) == sKanto6[k])
+                        return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+
+static bool32 FindKantoStarterLocation(enum Species target, struct AutoPartyPick *outPick)
+{
+    u32 i, b;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+        if (IsPartySlotOccupied((u8)i)
+         && !GetMonData(mon, MON_DATA_IS_EGG)
+         && GetMonData(mon, MON_DATA_SPECIES) == target)
+        {
+            outPick->isParty = TRUE;
+            outPick->boxId = 0xFFu;
+            outPick->slot = (u8)i;
+            outPick->species = (u16)target;
+            return TRUE;
+        }
+    }
+    if (gPokemonStoragePtr != NULL)
+    {
+        for (b = 0; b < TOTAL_BOXES_COUNT; b++)
+        {
+            for (i = 0; i < IN_BOX_COUNT; i++)
+            {
+                struct BoxPokemon *bm = &gPokemonStoragePtr->boxes[b][i];
+                if (!GetBoxMonData(bm, MON_DATA_IS_EGG)
+                 && GetBoxMonData(bm, MON_DATA_SPECIES) == target)
+                {
+                    outPick->isParty = FALSE;
+                    outPick->boxId = (u8)b;
+                    outPick->slot = (u8)i;
+                    outPick->species = (u16)target;
+                    return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+
+static s32 ScoreAutoCandidate(enum CustomMgbaBoxAssistItem mode,
+                              u16 species,
+                              u8 level,
+                              u16 heldItem,
+                              bool32 inTeam,
+                              u32 coveredTypeMask)
+{
+    u16 bst = ComputeSpeciesBst(species);
+
+    if (mode == CUSTOM_BOX_ASSIST_AUTO_BALANCED)
+    {
+        u8 t1 = gSpeciesInfo[species].types[0];
+        u8 t2 = gSpeciesInfo[species].types[1];
+        s32 score = (s32)(bst / 4u) + ((heldItem != ITEM_NONE) ? 20 : 0);
+
+        if (t1 < 32u && (coveredTypeMask & (1u << t1)) == 0)
+            score += 120;
+        if (t2 != t1 && t2 < 32u && (coveredTypeMask & (1u << t2)) == 0)
+            score += 90;
+        return score;
+    }
+
+    /* CUSTOM_BOX_ASSIST_AUTO_BST */
+    return (s32)bst * 2 + (s32)level + ((heldItem != ITEM_NONE) ? 15 : 0) + (inTeam ? 10 : 0);
+}
+
+u8 CustomBoxUi_AutoBuildParty(enum CustomMgbaBoxAssistItem mode)
+{
+    static const enum Species sKanto6[PARTY_SIZE] = {
+        SPECIES_RAICHU, SPECIES_CHARIZARD, SPECIES_VENUSAUR,
+        SPECIES_BLASTOISE, SPECIES_SNORLAX, SPECIES_LAPRAS
+    };
+    struct AutoPartyPick picks[PARTY_SIZE];
+    u8 picked = 0;
+    u32 coveredTypes = 0;
+    u32 i, j, b;
+
+    memset(picks, 0, sizeof(picks));
+
+    if (mode == CUSTOM_BOX_ASSIST_KANTO_RECALL)
+    {
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (FindKantoStarterLocation(sKanto6[i], &picks[picked]))
+                picked++;
+        }
+    }
+    else
+    {
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            bool32 found = FALSE;
+            s32 bestScore = -1;
+            struct AutoPartyPick best = {0};
+
+            for (j = 0; j < PARTY_SIZE; j++)
+            {
+                struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][j];
+                u16 sp;
+                s32 sc;
+
+                if (!IsPartySlotOccupied((u8)j) || GetMonData(mon, MON_DATA_IS_EGG))
+                    continue;
+                sp = GetMonData(mon, MON_DATA_SPECIES);
+                if (IsSpeciesAlreadyPicked(picks, picked, sp))
+                    continue;
+                sc = ScoreAutoCandidate(mode, sp,
+                                        GetMonData(mon, MON_DATA_LEVEL),
+                                        GetMonData(mon, MON_DATA_HELD_ITEM),
+                                        FALSE, coveredTypes);
+                if (!found || sc > bestScore)
+                {
+                    found = TRUE;
+                    bestScore = sc;
+                    best.isParty = TRUE;
+                    best.boxId = 0xFFu;
+                    best.slot = (u8)j;
+                    best.species = sp;
+                }
+            }
+
+            if (gPokemonStoragePtr != NULL)
+            {
+                for (b = 0; b < TOTAL_BOXES_COUNT; b++)
+                {
+                    for (j = 0; j < IN_BOX_COUNT; j++)
+                    {
+                        struct BoxPokemon *bm = &gPokemonStoragePtr->boxes[b][j];
+                        u16 sp = GetBoxMonData(bm, MON_DATA_SPECIES);
+                        s32 sc;
+
+                        if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetBoxMonData(bm, MON_DATA_IS_EGG))
+                            continue;
+                        if (IsSpeciesAlreadyPicked(picks, picked, sp))
+                            continue;
+                        sc = ScoreAutoCandidate(mode, sp,
+                                                GetLevelFromBoxMonExp(bm),
+                                                GetBoxMonData(bm, MON_DATA_HELD_ITEM),
+                                                CustomBattleTeams_IsBoxSlotRegistered((u8)b, (u8)j),
+                                                coveredTypes);
+                        if (!found || sc > bestScore)
+                        {
+                            found = TRUE;
+                            bestScore = sc;
+                            best.isParty = FALSE;
+                            best.boxId = (u8)b;
+                            best.slot = (u8)j;
+                            best.species = sp;
+                        }
+                    }
+                }
+            }
+
+            if (!found)
+                break;
+
+            picks[picked++] = best;
+            if (gSpeciesInfo[best.species].types[0] < 32u)
+                coveredTypes |= (1u << gSpeciesInfo[best.species].types[0]);
+            if (gSpeciesInfo[best.species].types[1] < 32u)
+                coveredTypes |= (1u << gSpeciesInfo[best.species].types[1]);
+        }
+    }
+
+    if (picked == 0)
+        return CalculatePlayerPartyCount();
+
+    /* Place each picked Pokemon into Party slot i while keeping Box slots & Battle Teams coherent. */
+    for (i = 0; i < picked; i++)
+    {
+        struct AutoPartyPick p = picks[i];
+
+        if (p.isParty)
+        {
+            if (p.slot != i)
+            {
+                struct Pokemon tmp = gParties[B_TRAINER_PLAYER][i];
+                gParties[B_TRAINER_PLAYER][i] = gParties[B_TRAINER_PLAYER][p.slot];
+                gParties[B_TRAINER_PLAYER][p.slot] = tmp;
+
+                for (j = i + 1u; j < picked; j++)
+                {
+                    if (picks[j].isParty && picks[j].slot == i)
+                        picks[j].slot = p.slot;
+                }
+            }
+        }
+        else if (gPokemonStoragePtr != NULL)
+        {
+            struct Pokemon incoming;
+            BoxMonToMon(&gPokemonStoragePtr->boxes[p.boxId][p.slot], &incoming);
+
+            if (IsPartySlotOccupied((u8)i))
+            {
+                struct BoxPokemon displaced = gParties[B_TRAINER_PLAYER][i].box;
+                gPokemonStoragePtr->boxes[p.boxId][p.slot] = displaced;
+                gParties[B_TRAINER_PLAYER][i] = incoming;
+
+                for (j = i + 1u; j < picked; j++)
+                {
+                    if (picks[j].isParty && picks[j].slot == i)
+                    {
+                        picks[j].isParty = FALSE;
+                        picks[j].boxId = p.boxId;
+                        picks[j].slot = p.slot;
+                    }
+                }
+            }
+            else
+            {
+                gParties[B_TRAINER_PLAYER][i] = incoming;
+                ZeroBoxMonAt(p.boxId, p.slot);
+            }
+
+            CustomBattleTeams_ClearBoxSlotReferences(p.boxId, p.slot);
+        }
+    }
+
+    CompactPartySlots();
+    return CalculatePlayerPartyCount();
+}
+
 static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
 {
     if (sBoxUi.modalKind == CUSTOM_BOX_MODAL_ACTION_MENU)
@@ -1085,6 +1366,80 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 ExecuteReleaseFocused();
             else
                 PlaySE(SE_PC_OFF);
+            return TRUE;
+        }
+    }
+
+    if (sBoxUi.modalKind == CUSTOM_BOX_MODAL_ASSIST)
+    {
+        if (newKeys & DPAD_UP)
+        {
+            sBoxUi.modalCursor = (sBoxUi.modalCursor == 0)
+                ? (CUSTOM_BOX_ASSIST_COUNT - 1u)
+                : (u8)(sBoxUi.modalCursor - 1u);
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        if (newKeys & DPAD_DOWN)
+        {
+            sBoxUi.modalCursor = (u8)((sBoxUi.modalCursor + 1u) % CUSTOM_BOX_ASSIST_COUNT);
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        if ((newKeys & (DPAD_LEFT | DPAD_RIGHT)) && sBoxUi.modalCursor == CUSTOM_BOX_ASSIST_SPARRING)
+        {
+            sBoxUi.sparringFormat ^= 1u;
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        if (newKeys & B_BUTTON)
+        {
+            sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
+            sBoxUi.modalCursor = 0;
+            PlaySE(SE_PC_OFF);
+            return TRUE;
+        }
+        if (newKeys & A_BUTTON)
+        {
+            u8 act = sBoxUi.modalCursor;
+            sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
+            sBoxUi.modalCursor = 0;
+
+            if (act == CUSTOM_BOX_ASSIST_SPARRING)
+            {
+                u8 needed = (sBoxUi.sparringFormat == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+                    ? CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT
+                    : CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+                if (CalculatePlayerPartyCount() < needed)
+                {
+                    PlaySE(SE_BOO);
+                    SetStatus(CUSTOM_BOX_STATUS_ERR,
+                              (needed == 4u) ? "ダブル試運転には手持ちが4体以上必要です"
+                                             : "シングル試運転には手持ちが3体以上必要です");
+                }
+                else
+                {
+                    PlaySE(SE_SELECT);
+                    sBoxUi.pendingSparring = TRUE;
+                }
+                return TRUE;
+            }
+
+            if (act == CUSTOM_BOX_ASSIST_KANTO_RECALL && !HasAnyKantoStarterInStorageOrParty())
+            {
+                PlaySE(SE_BOO);
+                SetStatus(CUSTOM_BOX_STATUS_ERR, "カントー初期6体が見つかりません");
+                return TRUE;
+            }
+
+            CustomBoxUi_AutoBuildParty((enum CustomMgbaBoxAssistItem)act);
+            PlaySE(SE_SELECT);
+            if (act == CUSTOM_BOX_ASSIST_AUTO_BALANCED)
+                SetStatus(CUSTOM_BOX_STATUS_OK, "バランス重視でおまかせ編成しました！");
+            else if (act == CUSTOM_BOX_ASSIST_AUTO_BST)
+                SetStatus(CUSTOM_BOX_STATUS_OK, "種族値・主力重視でおまかせ編成しました！");
+            else
+                SetStatus(CUSTOM_BOX_STATUS_OK, "カントー初期メンバーを手持ちへ集めました！");
             return TRUE;
         }
     }
@@ -1285,6 +1640,22 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
         {
             sBoxUi.modalKind = CUSTOM_BOX_MODAL_SORT_FILTER;
             sBoxUi.modalCursor = 0;
+            ClearStatus();
+            PlaySE(SE_SELECT);
+        }
+        dirty = TRUE;
+    }
+    else if (newKeys & START_BUTTON)
+    {
+        /* [START] opens Phase B.5 Assist modal (Auto-Party / Kanto Recall / 1-Battle Sparring). */
+        if (sBoxUi.holdingActive)
+        {
+            PlaySE(SE_BOO);
+        }
+        else
+        {
+            sBoxUi.modalKind = CUSTOM_BOX_MODAL_ASSIST;
+            sBoxUi.modalCursor = CUSTOM_BOX_ASSIST_AUTO_BALANCED;
             ClearStatus();
             PlaySE(SE_SELECT);
         }
@@ -1541,6 +1912,19 @@ void CustomBoxUi_BuildPacket(struct CustomMgbaBoxUiPacket *outPkt)
     outPkt->boxMatchMask = boxMatchMask;
 
     /* Populate right-pane full detail for the focused Pokemon. */
+    outPkt->assistCursor = (sBoxUi.modalKind == CUSTOM_BOX_MODAL_ASSIST) ? sBoxUi.modalCursor : 0u;
+    outPkt->sparringFormat = sBoxUi.sparringFormat;
+    outPkt->assistFlags = 0u;
+    if (HasAnyKantoStarterInStorageOrParty())
+        outPkt->assistFlags |= CUSTOM_BOX_ASSIST_FLAG_KANTO_OK;
+    {
+        u8 needed = (sBoxUi.sparringFormat == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+            ? CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT
+            : CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+        if (outPkt->partyCount >= needed)
+            outPkt->assistFlags |= CUSTOM_BOX_ASSIST_FLAG_SPARRING_OK;
+    }
+
     vanillaEvMode = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_VANILLA_EV_MODE);
     outPkt->focusedEvMode = vanillaEvMode ? 1u : 0u;
 
@@ -1612,7 +1996,40 @@ static void Task_CustomBoxUi(u8 taskId)
             CustomHome_OnSubOverlayClosed();
         else
             UnlockPlayerFieldControls();
+        return;
     }
+
+    if (sBoxUi.pendingSparring)
+    {
+        u8 fmt = sBoxUi.sparringFormat;
+        bool32 fromHome = sBoxUi.fromHomeHub;
+        sBoxUi.pendingSparring = FALSE;
+        DestroyTask(taskId);
+        if (!CustomColosseumUi_StartSparringFromBox((enum CustomColosseumFormat)fmt, fromHome))
+        {
+            SetStatus(CUSTOM_BOX_STATUS_ERR, "スパーリングを開始できませんでした");
+            CustomBoxUi_Publish();
+            taskId = CreateTask(Task_CustomBoxUi, 8);
+            gTasks[taskId].data[0] = 1;
+        }
+    }
+}
+
+void CustomBoxUi_ResumeAfterSparring(u8 battleOutcome)
+{
+    u8 taskId;
+
+    sBoxUi.active = TRUE;
+    sBoxUi.pendingSparring = FALSE;
+    if (battleOutcome == B_OUTCOME_WON)
+        SetStatus(CUSTOM_BOX_STATUS_OK, "スパーリング勝利！（戦績・BPに影響なし）");
+    else
+        SetStatus(CUSTOM_BOX_STATUS_OK, "スパーリング終了！（戦績・BPに影響なし）");
+    CustomBoxUi_SyncInitialVkeys(CustomMgbaExt_ReadVirtualKeys());
+    CustomBoxUi_Publish();
+
+    taskId = CreateTask(Task_CustomBoxUi, 8);
+    gTasks[taskId].data[0] = 1;
 }
 
 bool32 CustomBoxUi_StartFromHome(void)

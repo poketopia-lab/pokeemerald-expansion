@@ -222,6 +222,7 @@ struct CustomColosseumRunState
     bool8 runCleared;
     bool8 runFailed;
     bool8 battleContextActive;
+    u8 specialBattleKind;        /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
     u8 colosseumId;              /* enum CustomColosseumId */
     u8 format;                   /* enum CustomColosseumFormat */
     u8 rank;                     /* enum CustomColosseumRank */
@@ -313,6 +314,48 @@ u64 CustomColosseum_ComputeAiFlagsForBattle(
     enum CustomColosseumRank rank,
     u8 battleIndex,
     enum CustomColosseumAiStyle aiStyle);
+
+/*
+ * Computes the external beginner AI flag preset for the Opening Exhibition
+ * single battle (no core battle_ai_main.c mutation; avoids smart switching,
+ * assumptions, and prediction so first-time players can enjoy a natural win).
+ */
+u64 CustomColosseum_ComputeAiFlagsForOpening(void);
+
+/*
+ * Returns the static 6-mon Welcome Challenger roster used for the Opening
+ * Exhibition 3v3 battle (slots 0..2 are sent into battle in order).
+ */
+const struct CustomColosseumOpponentDef *CustomColosseum_GetOpeningOpponentDef(void);
+
+/*
+ * Starts the 1-battle Opening Exhibition in Gate Colosseum (3v3 Singles,
+ * external beginner AI preset, zero mutation to SaveBlock3 cup records).
+ *
+ * Returns:
+ *   CUSTOM_COLOSSEUM_OK on success; CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION if
+ *   fewer than 3 non-egg player party mons are available.
+ */
+enum CustomColosseumResult CustomColosseum_StartOpeningExhibition(void);
+
+/*
+ * Starts a zero-stakes 1-battle Sparring test match from HPTD using the
+ * player's current Party (normalized non-destructively to Lv50) against a
+ * Gate Standard opponent on Gate Normal BG. Never mutates BP, money, streak,
+ * wins, losses, or cup records.
+ *
+ * Params:
+ *   format - Singles (3v3, needs >= 3 mons) or Doubles (4v4, needs >= 4 mons).
+ * Returns:
+ *   CUSTOM_COLOSSEUM_OK on success; CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION if
+ *   party lacks enough non-egg mons.
+ */
+enum CustomColosseumResult CustomColosseum_StartSparringBattle(enum CustomColosseumFormat format);
+
+/*
+ * Reports active special single-battle mode (0=Normal cup, 1=Opening, 2=Sparring).
+ */
+u8 CustomColosseum_GetActiveSpecialKind(void);
 
 /*
  * Materializes a single struct CustomColosseumMonSpec into a battle-ready Lv50

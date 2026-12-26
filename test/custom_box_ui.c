@@ -277,4 +277,73 @@ TEST("CustomBoxUi embeds HPT3 Status Editor and HPT4 Move Editor on both Party a
     ResetBoxUiTestEnv();
 }
 
+TEST("CustomBoxUi Assist modal supports balanced/BST Auto-Party with team sync, Kanto recall, and Sparring")
+{
+    struct CustomMgbaBoxUiPacket pkt;
+    struct CustomBattleTeamSlot teamSlot;
+
+    ResetBoxUiTestEnv();
+    /* Seed weak party + strong diverse Box mons (including a Battle-Team registered Box mon). */
+    SeedPartyMon(0, SPECIES_CATERPIE, 50, ITEM_NONE);
+    SeedPartyMon(1, SPECIES_WEEDLE, 50, ITEM_NONE);
+    SeedBoxMon(0, 0, SPECIES_RAICHU, 50, ITEM_NONE, TYPE_ELECTRIC, FALSE);
+    SeedBoxMon(0, 1, SPECIES_CHARIZARD, 50, ITEM_NONE, TYPE_FIRE, FALSE);
+    SeedBoxMon(0, 2, SPECIES_VENUSAUR, 50, ITEM_NONE, TYPE_GRASS, FALSE);
+    SeedBoxMon(0, 3, SPECIES_BLASTOISE, 50, ITEM_NONE, TYPE_WATER, FALSE);
+    SeedBoxMon(0, 4, SPECIES_SNORLAX, 50, ITEM_NONE, TYPE_NORMAL, FALSE);
+    SeedBoxMon(0, 5, SPECIES_LAPRAS, 50, ITEM_NONE, TYPE_ICE, FALSE);
+    SeedBoxMon(0, 6, SPECIES_DRAGONITE, 50, ITEM_LIFE_ORB, TYPE_DRAGON, FALSE);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE); /* Raichu at Box 0 Slot 0 */
+
+    CustomBoxUi_Init(0);
+    /* Press START -> opens CUSTOM_BOX_MODAL_ASSIST (4). */
+    CustomBoxUi_StepInput(START_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.modalKind, CUSTOM_BOX_MODAL_ASSIST);
+    EXPECT_EQ(pkt.assistCursor, CUSTOM_BOX_ASSIST_AUTO_BALANCED);
+
+    /* Row 1: BST-priority Auto-Party pulls Dragonite (BST 600) into Party slot 0, filling 6 distinct mons. */
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalCursor, CUSTOM_BOX_ASSIST_AUTO_BST);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 6u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_DRAGONITE);
+    /* Displaced weak mons live safely in Box 0 without losing any mon. */
+    EXPECT_EQ(CustomBoxUi_GetState()->modalKind, CUSTOM_BOX_MODAL_NONE);
+
+    /* Row 2: Kanto 6 recall brings Raichu..Lapras back into Party without duplicating any mon. */
+    CustomBoxUi_StepInput(START_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalCursor, CUSTOM_BOX_ASSIST_KANTO_RECALL);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 6u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), SPECIES_RAICHU);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][5], MON_DATA_SPECIES), SPECIES_LAPRAS);
+    /* Raichu moved out of Box 0 Slot 0 -> Battle Team ref pruned safely (no dangling pointer). */
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), FALSE);
+
+    /* Row 3: Sparring toggles Singles/Doubles with Left/Right and queues pendingSparring on A. */
+    CustomBoxUi_StepInput(START_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0); /* Wrap 0 -> 3 (Sparring) */
+    EXPECT_EQ(CustomBoxUi_GetState()->modalCursor, CUSTOM_BOX_ASSIST_SPARRING);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->sparringFormat, CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->pendingSparring, TRUE);
+
+    /* Guard: with only 2 party mons, Sparring Singles (needs >= 3) is blocked with ERR toast. */
+    ZeroPlayerPartyMons();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedPartyMon(1, SPECIES_CHARIZARD, 50, ITEM_NONE);
+    CustomBoxUi_Init(0);
+    CustomBoxUi_StepInput(START_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->pendingSparring, FALSE);
+    EXPECT_EQ(CustomBoxUi_GetState()->statusCode, CUSTOM_BOX_STATUS_ERR);
+
+    ResetBoxUiTestEnv();
+}
+
 #endif // CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT

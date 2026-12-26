@@ -61,6 +61,10 @@
 #define CUSTOM_SAVE_FLAG_ITEM_PACK_FREE           19u
 /* Bit 20 (byte 2): 1 when save resumes directly into CB2_PoketopiaHome on Poketopia mGBA. */
 #define CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE    20u
+/* Bit 21 (byte 2): 1 once Opening Exhibition battle has been completed or skipped. */
+#define CUSTOM_SAVE_FLAG_ONBOARDING_DONE          21u
+/* Bit 22 (byte 2): 1 when all 10 Home Hub items are unlocked immediately (veteran toggle). */
+#define CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED        22u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

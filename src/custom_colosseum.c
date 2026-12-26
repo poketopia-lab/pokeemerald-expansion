@@ -1112,6 +1112,80 @@ static u8 CopyPlayerPartyBattleCopies(struct Pokemon *outParty, u8 normalizeLeve
     return count;
 }
 
+/*
+ * Dedicated Welcome Challenger roster for the first-boot 3v3 Opening Exhibition
+ * battle (slots 0..2 are sent into battle in order: Rapidash / Vaporeon / Exeggutor).
+ * Gentle 48-point spreads and clean non-stalling movesets pair with the external
+ * beginner AI preset so first-time players feel natural momentum and type matchups.
+ */
+static const struct CustomColosseumOpponentDef sOpeningChallengerDef =
+{
+    .nameUtf8 = "ウェルカム・ハル",
+    .archetypeUtf8 = "開幕エキシビション（入門 3v3）",
+    .gbaName = COMPOUND_STRING("HARU"),
+    .trainerClass = TRAINER_CLASS_YOUNGSTER,
+    .trainerPic = TRAINER_PIC_YOUNGSTER,
+    .isLeader = FALSE,
+    .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
+    .doublesCoreCount = 1,
+    .members = {
+        {
+            .species = SPECIES_RAPIDASH,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 1,
+            .nature = NATURE_JOLLY,
+            .teraType = TYPE_FIRE,
+            .points = { 0, 16, 0, 16, 0, 16 },
+            .moves = { MOVE_FLAME_CHARGE, MOVE_FLAMETHROWER, MOVE_QUICK_ATTACK, MOVE_STOMP },
+        },
+        {
+            .species = SPECIES_VAPOREON,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 0,
+            .nature = NATURE_MODEST,
+            .teraType = TYPE_WATER,
+            .points = { 16, 0, 8, 16, 8, 0 },
+            .moves = { MOVE_SURF, MOVE_AURORA_BEAM, MOVE_QUICK_ATTACK, MOVE_BITE },
+        },
+        {
+            .species = SPECIES_EXEGGUTOR,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 0,
+            .nature = NATURE_MODEST,
+            .teraType = TYPE_GRASS,
+            .points = { 16, 0, 8, 16, 8, 0 },
+            .moves = { MOVE_GIGA_DRAIN, MOVE_PSYCHIC, MOVE_SEED_BOMB, MOVE_STUN_SPORE },
+        },
+        {
+            .species = SPECIES_FLAREON,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 0,
+            .nature = NATURE_ADAMANT,
+            .teraType = TYPE_FIRE,
+            .points = { 16, 16, 0, 0, 16, 0 },
+            .moves = { MOVE_FLARE_BLITZ, MOVE_QUICK_ATTACK, MOVE_BITE, MOVE_FIRE_FANG },
+        },
+        {
+            .species = SPECIES_JOLTEON,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 0,
+            .nature = NATURE_TIMID,
+            .teraType = TYPE_ELECTRIC,
+            .points = { 0, 0, 0, 24, 0, 24 },
+            .moves = { MOVE_THUNDERBOLT, MOVE_SHADOW_BALL, MOVE_QUICK_ATTACK, MOVE_THUNDER_WAVE },
+        },
+        {
+            .species = SPECIES_WIGGLYTUFF,
+            .heldItem = ITEM_NONE,
+            .abilitySlot = 0,
+            .nature = NATURE_MODEST,
+            .teraType = TYPE_FAIRY,
+            .points = { 16, 0, 8, 16, 8, 0 },
+            .moves = { MOVE_DAZZLING_GLEAM, MOVE_HYPER_VOICE, MOVE_ICE_BEAM, MOVE_FLAMETHROWER },
+        },
+    },
+};
+
 static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
 {
     u8 tier;
@@ -1120,6 +1194,10 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
     // No opponent exists when no run is active or battleIndex is out of range.
     if (!sRunState.runActive || sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
         return NULL;
+
+    // Opening Exhibition always faces the dedicated approachable Welcome Challenger.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+        return &sOpeningChallengerDef;
 
     // Battle 7 (index 6) always faces the Colosseum's rank-specific Leader.
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
@@ -1302,6 +1380,25 @@ u64 CustomColosseum_ComputeAiFlags(enum CustomColosseumFormat format, enum Custo
     u8 battleIndex = isLeader ? CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX : 2u;
 
     return CustomColosseum_ComputeAiFlagsForBattle(format, rank, battleIndex, CUSTOM_COLOSSEUM_AI_BALANCED);
+}
+
+u64 CustomColosseum_ComputeAiFlagsForOpening(void)
+{
+    // External beginner AI preset: plays sensible damaging moves without
+    // smart-switching, assumptions, or prediction (zero core AI mutation).
+    return AI_FLAG_BASIC_TRAINER | AI_FLAG_TRY_TO_2HKO;
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_GetOpeningOpponentDef(void)
+{
+    return &sOpeningChallengerDef;
+}
+
+u8 CustomColosseum_GetActiveSpecialKind(void)
+{
+    if (!sRunState.runActive && !sRunState.battleContextActive)
+        return CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
+    return sRunState.specialBattleKind;
 }
 
 void CustomColosseum_BuildMonFromSpec(struct Pokemon *outMon, const struct CustomColosseumMonSpec *spec, u8 allowedGimmickMask)
@@ -1794,6 +1891,64 @@ enum CustomColosseumResult CustomColosseum_StartRun(
     return CUSTOM_COLOSSEUM_OK;
 }
 
+enum CustomColosseumResult CustomColosseum_StartOpeningExhibition(void)
+{
+    struct Pokemon candidateParty[PARTY_SIZE];
+    u8 candidateCount;
+
+    EnsureSaveReady();
+    memset(candidateParty, 0, sizeof(candidateParty));
+    candidateCount = CopyPlayerPartyBattleCopies(candidateParty, 50u);
+    if (candidateCount < CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    // Configure 1-battle Opening Exhibition on Gate Colosseum Normal BG (3v3 Singles).
+    memset(&sRunState, 0, sizeof(sRunState));
+    sRunState.runActive = TRUE;
+    sRunState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING;
+    sRunState.colosseumId = CUSTOM_COLOSSEUM_GATE;
+    sRunState.format = CUSTOM_COLOSSEUM_FORMAT_SINGLES;
+    sRunState.rank = CUSTOM_COLOSSEUM_RANK_STANDARD;
+    sRunState.entrySource = CUSTOM_COLOSSEUM_ENTRY_PARTY;
+    sRunState.battleIndex = 0;
+    sRunState.playerRosterCount = candidateCount;
+    sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
+    memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+enum CustomColosseumResult CustomColosseum_StartSparringBattle(enum CustomColosseumFormat format)
+{
+    struct Pokemon candidateParty[PARTY_SIZE];
+    u8 candidateCount;
+    u8 pickCount;
+
+    if (format >= CUSTOM_COLOSSEUM_FORMAT_COUNT)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    EnsureSaveReady();
+    pickCount = CustomColosseum_GetPickCount(format);
+    memset(candidateParty, 0, sizeof(candidateParty));
+    candidateCount = CopyPlayerPartyBattleCopies(candidateParty, 50u);
+    if (candidateCount < pickCount)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    // Configure zero-stakes 1-battle Sparring match on Gate Colosseum Normal BG.
+    memset(&sRunState, 0, sizeof(sRunState));
+    sRunState.runActive = TRUE;
+    sRunState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING;
+    sRunState.colosseumId = CUSTOM_COLOSSEUM_GATE;
+    sRunState.format = (u8)format;
+    sRunState.rank = CUSTOM_COLOSSEUM_RANK_STANDARD;
+    sRunState.entrySource = CUSTOM_COLOSSEUM_ENTRY_PARTY;
+    sRunState.battleIndex = 0;
+    sRunState.playerRosterCount = candidateCount;
+    sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL;
+    memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    ShuffleOpponentOrder(sRunState.opponentOrder);
+    return CUSTOM_COLOSSEUM_OK;
+}
+
 const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     struct Pokemon *outOpponentRoster,
     u8 *outOpponentCount)
@@ -1811,12 +1966,29 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         return NULL;
 
     cup = &sCupDefs[sRunState.colosseumId];
-    sRunState.activeGimmickMask = cup->allowedGimmickMask;
-    sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
-        (enum CustomColosseumFormat)sRunState.format,
-        (enum CustomColosseumRank)sRunState.rank,
-        sRunState.battleIndex,
-        (enum CustomColosseumAiStyle)opp->aiStyle);
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
+        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForOpening();
+    }
+    else if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+    {
+        sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL;
+        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
+            (enum CustomColosseumFormat)sRunState.format,
+            CUSTOM_COLOSSEUM_RANK_STANDARD,
+            0u,
+            (enum CustomColosseumAiStyle)opp->aiStyle);
+    }
+    else
+    {
+        sRunState.activeGimmickMask = cup->allowedGimmickMask;
+        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
+            (enum CustomColosseumFormat)sRunState.format,
+            (enum CustomColosseumRank)sRunState.rank,
+            sRunState.battleIndex,
+            (enum CustomColosseumAiStyle)opp->aiStyle);
+    }
 
     // Materialize opponent's 6-Pokemon roster respecting active EV mode and gimmick mask.
     memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
@@ -1892,6 +2064,18 @@ u8 CustomColosseum_BuildOpponentBattleSlice(struct Pokemon *outSlice, u8 maxOutC
     if (outSlice == NULL || maxOutCount == 0 || !sRunState.runActive)
         return 0;
 
+    // Opening Exhibition sends slots 0..2 deterministically so the fire/water/grass
+    // showcase matches the intro preview card exactly.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        count = CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT;
+        if (count > maxOutCount)
+            count = maxOutCount;
+        for (i = 0; i < count; i++)
+            outSlice[i] = sRunState.currentOpponentRoster[i];
+        return count;
+    }
+
     count = CustomColosseum_SelectOpponentIndices(selected, maxOutCount);
     for (i = 0; i < count; i++)
         outSlice[i] = sRunState.currentOpponentRoster[selected[i]];
@@ -1914,6 +2098,19 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     // Guard calls when no challenge run is active.
     if (!sRunState.runActive)
         return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    // Opening Exhibition and Sparring are single-battle modes that never mutate
+    // SaveBlock3 wins, losses, streaks, cup records, BP, or prize money here.
+    if (sRunState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+    {
+        sRunState.lastBattleBpAwarded = 0;
+        sRunState.lastBattleMoneyAwarded = 0;
+        sRunState.runActive = FALSE;
+        sRunState.runCleared = (battleOutcome == B_OUTCOME_WON) ? TRUE : FALSE;
+        sRunState.runFailed = (battleOutcome != B_OUTCOME_WON) ? TRUE : FALSE;
+        CustomAiTeamSelect_ResetBattlePlan();
+        return CUSTOM_COLOSSEUM_OK;
+    }
 
     EnsureSaveReady();
     cup = &sCupDefs[sRunState.colosseumId];

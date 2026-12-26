@@ -19,12 +19,22 @@ struct ScriptContext;
  * across Lobby (Cups / Setup / BP Shop / Records), 7-battle Intermission,
  * HPT1 Team Preview handoff, real battle execution, and Cup Result screens.
  */
+/*
+ * Deferred jump action requested by HPT7 Result retry bar for Home Hub runner.
+ */
+enum CustomColosseumUiExitAction
+{
+    CUSTOM_COLOSSEUM_EXIT_NORMAL = 0,
+    CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY,
+};
+
 struct CustomColosseumUiState
 {
     bool8 active;
     bool8 fromHomeHub;
     bool8 dirty;
     bool8 pendingBattlePreview;
+    bool8 pendingDirectBattle;
     bool8 inTeamPreview;
     bool8 retireConfirm;
     bool8 hadMasterBeforeRun;
@@ -39,12 +49,19 @@ struct CustomColosseumUiState
     u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..5] */
     u8 setupCursor;          /* 0..4 */
     u8 shopCursor;           /* 0..8 */
+    u8 specialBattleKind;    /* enum CustomMgbaColosseumSpecialKind */
+    u8 resultActionCursor;   /* Selected action [0..3] on Defeat / Opening Result */
+    u8 resultActionCount;    /* 0=standard OK, 2=Opening loss, 4=Cup defeat retry */
+    u8 resultFlags;          /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
+    u8 exitAction;           /* enum CustomColosseumUiExitAction */
     u8 newlyUnlockedMask;    /* CUSTOM_MGBA_COLOSSEUM_NEW_* */
     u8 entryValid;           /* 1 = current entry passes cup rules */
     u8 entryViolation;       /* enum CustomBattleRuleViolation or 0xFF */
     u8 previewCount;         /* Valid entries in previewTeam[0..5] */
     u8 oppPreviewCount;      /* Valid entries in oppPreview[0..5] */
     u8 opponentIsLeader;     /* 1 = current/next opponent is Colosseum Leader */
+    u16 bonusMoneyAwarded;   /* Opening win (+3000) / participation (+1000) yen */
+    u16 bonusBpAwarded;      /* Opening win (+10) / participation (+5) BP */
     u16 prevVkeys;
     struct CustomMgbaColosseumMonSlot previewTeam[6];
     struct CustomMgbaColosseumMonSlot oppPreview[6];
@@ -146,6 +163,27 @@ void CustomColosseumUi_ScriptLaunchTab(struct ScriptContext *ctx);
  *   initialTab - Target CUSTOM_MGBA_COLOSSEUM_TAB_* index (0=Cups, 2=Shop, 3=Records).
  */
 void CustomColosseumUi_StartFromHome(u8 initialTab);
+
+/*
+ * Initializes the HPT7 UI in Opening Exhibition intro state (unit-testable).
+ * Pressing A launches the 3v3 beginner battle directly; START or X skips
+ * cleanly to Home Hub with ONBOARDING_DONE set.
+ */
+bool32 CustomColosseumUi_InitOpeningExhibition(bool32 fromHomeHub);
+
+/*
+ * Launches HPT7 in Opening Exhibition intro state inside CB2_PoketopiaHome.
+ */
+void CustomColosseumUi_StartOpeningFromHome(void);
+
+/*
+ * Launches a 1-battle zero-stakes Sparring test match directly from HPTD
+ * (skipping Team Preview) and returns cleanly to HPTD upon battle completion.
+ *
+ * Returns:
+ *   TRUE when battle transition was started; FALSE if party lacks enough mons.
+ */
+bool32 CustomColosseumUi_StartSparringFromBox(enum CustomColosseumFormat format, bool32 fromHomeHub);
 
 /*
  * Resumes HPT7 Intermission/Result inside CB2_PoketopiaHome immediately after

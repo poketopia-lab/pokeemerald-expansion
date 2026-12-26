@@ -96,6 +96,7 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
 
     ResetHomeTestEnv();
     CustomHome_InitNewGameData();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED);
     CustomHome_Init();
     st = CustomHome_GetState();
 
@@ -182,6 +183,79 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
     EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
+
+    ResetHomeTestEnv();
+}
+
+TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and veteran overrides")
+{
+    struct CustomMgbaHomePacket pkt;
+    u16 ratingBefore;
+    u16 ratingAfterLoss;
+    const struct CustomHomeState *st;
+
+    ResetHomeTestEnv();
+    CustomHome_InitNewGameData();
+    CustomHome_Init();
+    st = CustomHome_GetState();
+
+    /* Brand-new save needs Opening Exhibition and starts at Stage 1 (Colosseum/Organize/Options/Save). */
+    EXPECT_EQ(CustomHome_ShouldStartOpeningExhibition(), TRUE);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.homeStage, 1u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_COLOSSEUM), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_ORGANIZE), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_OPTIONS), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SAVE), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SCOUT), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_FIELD), 0u);
+    EXPECT_EQ(pkt.nextGoalId, 0u); /* Goal 0 = Opening Exhibition */
+    EXPECT_EQ(pkt.poketopiaRankTier, 0u);
+
+    /* Trying to open locked Scout in Stage 1 returns a friendly unlock hint instead of launching. */
+    CustomHome_StepInput(DPAD_RIGHT, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_SCOUT);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
+    EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
+
+    /* Completing Opening sets ONBOARDING_DONE and advances nextGoalId -> 1 (First Win). */
+    CustomHome_NotifyOpeningComplete(TRUE, "初戦勝利！");
+    EXPECT_EQ(CustomHome_ShouldStartOpeningExhibition(), FALSE);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_NE(pkt.goalCompletedMask & CUSTOM_HOME_GOAL_OPENING, 0u);
+    EXPECT_EQ(pkt.nextGoalId, 1u);
+
+    /* 1 Colosseum win promotes Stage 1 -> Stage 2 (Scout/Training/Shop/Records unlocked, Field still Stage 3). */
+    gSaveBlock3Ptr->custom.colosseum.totalWins = 1u;
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.homeStage, 2u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SCOUT), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_TRAINING), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_FIELD), 0u);
+    EXPECT_NE(pkt.goalCompletedMask & CUSTOM_HOME_GOAL_FIRST_WIN, 0u);
+    ratingBefore = pkt.poketopiaRating;
+    EXPECT(ratingBefore > 0u);
+
+    /* Losing battles must NEVER reduce additive Poketopia Rating. */
+    gSaveBlock3Ptr->custom.colosseum.totalLosses = 50u;
+    CustomHome_BuildPacket(&pkt);
+    ratingAfterLoss = pkt.poketopiaRating;
+    EXPECT_EQ(ratingAfterLoss, ratingBefore);
+
+    /* 3 total wins promotes to Stage 3 (all 10 cards unlocked). */
+    gSaveBlock3Ptr->custom.colosseum.totalWins = 3u;
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.homeStage, 3u);
+    EXPECT_EQ(pkt.unlockedItemsMask, (u16)((1u << CUSTOM_HOME_ITEM_COUNT) - 1u));
+
+    /* On a fresh save, SANDBOX_UNLOCK or HOME_ALL_UNLOCKED unlocks Stage 3 immediately. */
+    ResetHomeTestEnv();
+    CustomHome_InitNewGameData();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.homeStage, 3u);
+    EXPECT_EQ(pkt.unlockedItemsMask, (u16)((1u << CUSTOM_HOME_ITEM_COUNT) - 1u));
 
     ResetHomeTestEnv();
 }
