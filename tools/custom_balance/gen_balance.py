@@ -167,15 +167,20 @@ def _parse_optional_int(raw: str, low: int, high: int, field: str, ctx: str) -> 
     """Parse an optional decimal integer cell and enforce inclusive [low, high] bounds.
 
     Args:
-      raw: Trimmed or untrimmed cell text.
-      low: Minimum permitted integer value.
-      high: Maximum permitted integer value.
-      field: Column name for diagnostic messages.
+      raw: Raw TSV cell text (whitespace around digits is permitted).
+      low: Minimum permitted integer value (inclusive).
+      high: Maximum permitted integer value (inclusive).
+      field: Column name used in ValueError messages.
       ctx: File and line number context string.
     Returns:
-      Parsed integer, or None when raw is empty after stripping.
-    Raises:
-      ValueError: If raw is non-integer or outside [low, high].
+      Parsed integer value, or None when raw is empty after stripping.
+    Preconditions:
+      low <= high.
+    Postconditions:
+      Non-None return values satisfy low <= val <= high.
+    Edge cases:
+      Rejects floats, hex literals, signs with spaces, and empty-looking non-whitespace junk.
+      Raises ValueError on non-integer tokens or out-of-range values.
     """
     token = raw.strip()
     if not token:
@@ -193,13 +198,18 @@ def _read_tsv_rows(path: pathlib.Path, expected_header: tuple[str, ...]) -> list
     """Read a TSV file, ignoring blank lines and '#' comments, validating header and width.
 
     Args:
-      path: Path to the TSV file.
+      path: Path to the UTF-8 TSV file.
       expected_header: Exact expected column header tuple.
     Returns:
       List of (1-based line_number, cell_list) pairs for data rows.
-    Raises:
-      FileNotFoundError: If path does not exist.
-      ValueError: If the header is missing/mismatched or any row has the wrong column count.
+    Preconditions:
+      expected_header is non-empty.
+    Postconditions:
+      Every returned cell list has len(cells) == len(expected_header).
+    Edge cases:
+      Leading comments and blank lines before the header are skipped.
+      Raises FileNotFoundError if path is absent, or ValueError on missing/mismatched
+      header or ragged row widths.
     """
     if not path.is_file():
         raise FileNotFoundError(f"TSV file not found: {path}")
@@ -242,6 +252,13 @@ def _canonical_symbol_by_id(enum_map: dict[str, int], header_path: pathlib.Path,
       prefix: Constant prefix (e.g. 'ITEM_', 'MOVE_', 'SPECIES_').
     Returns:
       Map of numeric ID -> canonical symbol name.
+    Preconditions:
+      enum_map entries share the given prefix.
+    Postconditions:
+      Every numeric ID present in enum_map appears exactly once as a key in the result.
+    Edge cases:
+      If header_path is missing or all symbols for an ID are aliases, falls back to the
+      first symbol encountered for that ID so no valid enum value is dropped.
     """
     alias_sources: set[str] = set()
     if header_path.is_file():
@@ -273,8 +290,14 @@ def _parse_unown_forms(repo_root: pathlib.Path, species_ids: dict[str, int]) -> 
       species_ids: Validated SPECIES_* -> numeric ID lookup.
     Returns:
       Ordered tuple of 28 Unown SPECIES_* symbols starting with SPECIES_UNOWN.
-    Raises:
-      ValueError: If the table is missing, malformed, or does not contain 28 valid forms.
+    Preconditions:
+      species_ids contains enum values parsed from include/constants/species.h.
+    Postconditions:
+      len(result) == EXPECTED_UNOWN_FORM_COUNT, result[0] == UNOWN_BASE_SYMBOL, and
+      every returned symbol exists in species_ids with no duplicates.
+    Edge cases:
+      Raises ValueError if form_species_tables.h or sUnownFormSpeciesIdTable is missing,
+      contains an unknown SPECIES_* symbol, or yields a count other than 28.
     """
     table_path = repo_root / "src" / "data" / "pokemon" / "form_species_tables.h"
     if not table_path.is_file():
@@ -312,6 +335,13 @@ def _parse_moves_pp_and_effect(
       type_ids: TYPE_* symbol -> integer map passed to eval_c_expr.
     Returns:
       Tuple (move_pp, move_effect) keyed by MOVE_* symbol.
+    Preconditions:
+      cpp points to an executable C preprocessor and repo_root contains moves_info.h.
+    Postconditions:
+      Both returned dicts cover every designated MOVE_* entry extracted from moves_info.h.
+    Edge cases:
+      Unparseable or missing .pp expressions default to 0 (causing bonus-move validation
+      to reject the move conservatively); missing .effect defaults to 'EFFECT_HIT'.
     """
     moves_pp = gsr.run_cpp(
         cpp,
@@ -360,6 +390,13 @@ def _parse_generated_learnables(repo_root: pathlib.Path) -> dict[str, set[str]]:
       repo_root: Repository root path.
     Returns:
       Mapping from SPECIES_* symbol -> set of historical learnable MOVE_* symbols.
+    Preconditions:
+      If present, generated_learnables.h follows the CUSTOM_LEARNABLE_PACK / span layout.
+    Postconditions:
+      Each species key maps to the exact MOVE_* slice [offset : offset + count] of the pool.
+    Edge cases:
+      Returns an empty dict when generated_learnables.h has not been built yet so standalone
+      invocation still validates against the remaining vanilla learnset headers.
     """
     path = repo_root / "src" / "data" / "custom" / "generated_learnables.h"
     if not path.is_file():
@@ -386,6 +423,13 @@ def _parse_level_up_learnsets(repo_root: pathlib.Path) -> dict[str, set[str]]:
       repo_root: Repository root path.
     Returns:
       Mapping from C array symbol (e.g. 'sPikachuLevelUpLearnset') -> union of MOVE_* across gens.
+    Preconditions:
+      Level-up arrays follow `static const struct LevelUpMove s*LevelUpLearnset[] = { ... };`.
+    Postconditions:
+      Repeated array names across gen_1.h..gen_9.h are merged by set union.
+    Edge cases:
+      Returns an empty dict if level_up_learnsets/ does not exist; decodes files with
+      errors='replace' to tolerate non-UTF-8 comments.
     """
     lu_dir = repo_root / "src" / "data" / "pokemon" / "level_up_learnsets"
     result: dict[str, set[str]] = {}
@@ -412,6 +456,12 @@ def _parse_u16_move_arrays(path: pathlib.Path, suffix: str) -> dict[str, set[str
       suffix: Array name suffix (e.g. 'TeachableLearnset' or 'EggMoveLearnset').
     Returns:
       Mapping from C array symbol -> set of MOVE_* constants (excluding MOVE_UNAVAILABLE).
+    Preconditions:
+      suffix contains the exact C identifier suffix without regex escaping.
+    Postconditions:
+      MOVE_UNAVAILABLE sentinels are excluded from every returned move set.
+    Edge cases:
+      Returns an empty dict when path does not exist (e.g. unbuilt teachable_learnsets.h).
     """
     if not path.is_file():
         return {}
@@ -435,6 +485,12 @@ def _parse_form_special_moves(repo_root: pathlib.Path) -> dict[str, set[str]]:
       repo_root: Repository root path.
     Returns:
       Mapping from SPECIES_* symbol -> set of form-special MOVE_* symbols.
+    Preconditions:
+      Entries in sCustomFormSpecialMoves[] use `{ SPECIES_*, MOVE_* }` initializer pairs.
+    Postconditions:
+      Each species key maps to the set of all special moves declared for that form.
+    Edge cases:
+      Returns an empty dict if src/custom_move_editor.c or sCustomFormSpecialMoves is absent.
     """
     path = repo_root / "src" / "custom_move_editor.c"
     if not path.is_file():
@@ -459,6 +515,13 @@ def _parse_form_table_bases(repo_root: pathlib.Path, species_aliases: dict[str, 
       species_aliases: Alias -> canonical species symbol lookup.
     Returns:
       Mapping from C form table symbol (e.g. 'sCherrimFormSpeciesIdTable') -> base SPECIES_*.
+    Preconditions:
+      formSpeciesIdTable arrays list the primary base form first.
+    Postconditions:
+      Every mapped base form symbol has species_aliases applied once.
+    Edge cases:
+      Returns an empty dict if form_species_tables.h is absent; skips tables containing no
+      SPECIES_* entries.
     """
     path = repo_root / "src" / "data" / "pokemon" / "form_species_tables.h"
     if not path.is_file():
@@ -494,6 +557,13 @@ def _collect_learnable_pools(
       species_aliases: Alias -> canonical species symbol lookup.
     Returns:
       Mapping from canonical SPECIES_* symbol -> frozenset of vanilla MOVE_* symbols.
+    Preconditions:
+      cpp can preprocess src/data/pokemon/species_info.h against repo_root headers.
+    Postconditions:
+      Pre-evolution chains are traversed up to MAX_PRE_EVO_HOPS with cycle protection.
+    Edge cases:
+      Forms sharing a formSpeciesIdTable inherit the base form's learnsets and pre-evolutions.
+      Self-edges and alias targets in .evolutions are ignored or canonicalized safely.
     """
     gen_learnables = _parse_generated_learnables(repo_root)
     lu_arrays = _parse_level_up_learnsets(repo_root)
@@ -564,6 +634,19 @@ def _collect_learnable_pools(
                     pre_evos_by_sp.setdefault(target, set()).add(sp)
 
     def direct_pool(sp: str) -> set[str]:
+        """Collect vanilla learnable moves directly attached to sp and its base form.
+
+        Args:
+          sp: Canonical SPECIES_* symbol to inspect.
+        Returns:
+          Set of MOVE_* symbols from generated, level-up, teachable, egg, and special sources.
+        Preconditions:
+          Outer learnset dicts are populated for repo_root.
+        Postconditions:
+          Does not mutate any outer mapping; returns a fresh set.
+        Edge cases:
+          If sp has no base form entry or its base equals sp, avoids scanning sp twice.
+        """
         moves: set[str] = set()
         # Include both direct species entries and base form fallback.
         candidates = [sp]
@@ -613,9 +696,15 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
       repo_root: Path to the emerald-poketopia repository root.
     Returns:
       Populated RepoMetadata instance.
-    Raises:
-      RuntimeError: If no C preprocessor is found or preprocessing fails.
-      ValueError: If required constants (e.g. MOVES_COUNT_GEN9) or Unown forms are missing.
+    Preconditions:
+      repo_root contains include/constants/* and src/data/* headers; arm-none-eabi-gcc or gcc
+      is available on PATH or at devkitARM's default path.
+    Postconditions:
+      species_canonical_by_id, item_canonical_by_id, and move_canonical_by_id cover every
+      parsed enum ID; unown_forms has length 28 starting at SPECIES_UNOWN.
+    Edge cases:
+      Raises RuntimeError if no C preprocessor is found or preprocessing fails; raises
+      ValueError if MOVES_COUNT_GEN9 or sUnownFormSpeciesIdTable validation fails.
     """
     cpp = gsr.find_cpp()
     const_pp = gsr.run_cpp(
@@ -683,7 +772,22 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
 
 
 def _resolve_species(raw: str, meta: RepoMetadata, ctx: str) -> tuple[int, str]:
-    """Validate and resolve a species TSV key to (numeric_id, canonical_symbol)."""
+    """Validate and resolve a species TSV key to (numeric_id, canonical_symbol).
+
+    Args:
+      raw: Raw TSV species cell text.
+      meta: Preprocessed repository metadata.
+      ctx: File and line number context string for error reporting.
+    Returns:
+      Tuple (species_id, canonical_species_symbol).
+    Preconditions:
+      meta.species_ids and meta.species_canonical_by_id are populated from species.h.
+    Postconditions:
+      Returned species_id > 0 and symbol is neither SPECIES_NONE nor SPECIES_EGG.
+    Edge cases:
+      Aliases (e.g. SPECIES_CASTFORM) resolve to their canonical symbol; unknown names such
+      as SPECIES_UNOWN_A, SPECIES_NONE, or SPECIES_EGG raise ValueError.
+    """
     sym = raw.strip()
     if sym not in meta.species_ids:
         raise ValueError(f"{ctx}: unknown species symbol '{sym}'")
@@ -695,7 +799,23 @@ def _resolve_species(raw: str, meta: RepoMetadata, ctx: str) -> tuple[int, str]:
 
 
 def load_species_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[SpeciesOverride]:
-    """Parse, validate, Unown-propagate, and ID-sort species_overrides.tsv."""
+    """Parse, validate, Unown-propagate, and ID-sort species_overrides.tsv.
+
+    Args:
+      path: Path to species_overrides.tsv.
+      meta: Preprocessed repository metadata.
+    Returns:
+      Strictly ascending species_id-sorted list of SpeciesOverride rows.
+    Preconditions:
+      path follows SPECIES_TSV_HEADER; meta.unown_forms lists all 28 Unown forms.
+    Postconditions:
+      Kept stats are 0, kept types are TYPE_NONE, kept abilities are CUSTOM_BALANCE_ABILITY_KEEP,
+      and returned species_id values are strictly increasing with zero duplicates.
+    Edge cases:
+      SPECIES_UNOWN expands to all 28 cosmetic Unown forms (colliding individual Unown rows
+      raise ValueError). ABILITY_NONE is accepted to clear a slot; TYPE_NONE, empty override
+      rows, unknown symbols, and stats outside [1..255] raise ValueError.
+    """
     rows = _read_tsv_rows(path, SPECIES_TSV_HEADER)
     seen_ids: set[int] = set()
     entries: list[SpeciesOverride] = []
@@ -769,7 +889,21 @@ def load_species_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[Speci
 
 
 def load_item_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[ItemOverride]:
-    """Parse, validate, and ID-sort item_overrides.tsv."""
+    """Parse, validate, and ID-sort item_overrides.tsv.
+
+    Args:
+      path: Path to item_overrides.tsv.
+      meta: Preprocessed repository metadata.
+    Returns:
+      Strictly ascending item_id-sorted list of ItemOverride rows.
+    Preconditions:
+      path follows ITEM_TSV_HEADER; meta.item_ids and meta.hold_effect_ids are populated.
+    Postconditions:
+      Every row has flags != 0, canonical ITEM_* symbol, and strictly increasing item_id.
+    Edge cases:
+      Alias item names canonicalize to the same ID so duplicate aliases raise ValueError.
+      ITEM_NONE, unknown symbols, params outside [0..255], and empty rows raise ValueError.
+    """
     rows = _read_tsv_rows(path, ITEM_TSV_HEADER)
     seen_ids: set[int] = set()
     entries: list[ItemOverride] = []
@@ -821,7 +955,21 @@ def load_item_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[ItemOver
 
 
 def load_move_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[MoveOverride]:
-    """Parse, validate, and ID-sort move_overrides.tsv."""
+    """Parse, validate, and ID-sort move_overrides.tsv.
+
+    Args:
+      path: Path to move_overrides.tsv.
+      meta: Preprocessed repository metadata.
+    Returns:
+      Strictly ascending move_id-sorted list of MoveOverride rows.
+    Preconditions:
+      path follows MOVE_TSV_HEADER; meta.moves_count_gen9 defines the standard move upper bound.
+    Postconditions:
+      Every row has flags != 0, canonical MOVE_* symbol, and strictly increasing move_id.
+    Edge cases:
+      Rejects MOVE_NONE, IDs >= MOVES_COUNT_GEN9, duplicate aliases, explicit TYPE_NONE,
+      empty override rows, and out-of-range power/accuracy/pp/priority values with ValueError.
+    """
     rows = _read_tsv_rows(path, MOVE_TSV_HEADER)
     seen_ids: set[int] = set()
     entries: list[MoveOverride] = []
@@ -884,7 +1032,23 @@ def load_move_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[MoveOver
 
 
 def load_bonus_moves(path: pathlib.Path, meta: RepoMetadata) -> list[BonusMoveEntry]:
-    """Parse, validate against vanilla learnable pools, Unown-propagate, and ID-sort bonus_moves.tsv."""
+    """Parse, validate against vanilla learnable pools, Unown-propagate, and ID-sort bonus_moves.tsv.
+
+    Args:
+      path: Path to bonus_moves.tsv.
+      meta: Preprocessed repository metadata including learnable_pools and move PP/effect maps.
+    Returns:
+      Strictly ascending species_id-sorted list of BonusMoveEntry rows.
+    Preconditions:
+      path follows BONUS_TSV_HEADER; meta.learnable_pools covers base forms and pre-evolutions.
+    Postconditions:
+      Each entry has 1 <= count <= 4, unused slots padded with MOVE_NONE, no duplicate move IDs
+      in a row, and strictly increasing species_id values across the list.
+    Edge cases:
+      SPECIES_UNOWN expands to all 28 Unown forms and validates against the union of their pools.
+      SPECIES_WOBBUFFET/SPECIES_WYNAUT, empty/duplicate moves, IDs >= MOVES_COUNT_GEN9, PP <= 0,
+      EFFECT_PLACEHOLDER, and any vanilla-learnable move raise ValueError.
+    """
     rows = _read_tsv_rows(path, BONUS_TSV_HEADER)
     seen_ids: set[int] = set()
     entries: list[BonusMoveEntry] = []
@@ -952,7 +1116,21 @@ def load_bonus_moves(path: pathlib.Path, meta: RepoMetadata) -> list[BonusMoveEn
 
 
 def _assert_strictly_ascending(ids: list[int], table_name: str) -> None:
-    """Assert that numeric table keys are strictly increasing for C binary search."""
+    """Assert that numeric table keys are strictly increasing for C binary search.
+
+    Args:
+      ids: Sequence of numeric primary-key IDs in emitted order.
+      table_name: Human-readable table name used in ValueError messages.
+    Returns:
+      None.
+    Preconditions:
+      ids contains integers representing C array lookup keys.
+    Postconditions:
+      For all 1 <= i < len(ids), ids[i] > ids[i - 1].
+    Edge cases:
+      Empty and single-element lists pass trivially; equal or decreasing adjacent IDs raise
+      ValueError.
+    """
     for idx in range(1, len(ids)):
         if ids[idx] <= ids[idx - 1]:
             raise ValueError(
@@ -961,7 +1139,21 @@ def _assert_strictly_ascending(ids: list[int], table_name: str) -> None:
 
 
 def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData:
-    """Load and validate all four balance TSV tables from data_dir."""
+    """Load and validate all four balance TSV tables from data_dir.
+
+    Args:
+      data_dir: Directory containing species_overrides.tsv, item_overrides.tsv,
+        move_overrides.tsv, and bonus_moves.tsv.
+      meta: Preprocessed repository metadata.
+    Returns:
+      Populated BalanceData bundle with all tables validated, propagated, and sorted.
+    Preconditions:
+      All four TSV files exist in data_dir.
+    Postconditions:
+      Every list in the returned BalanceData is strictly ascending by numeric ID.
+    Edge cases:
+      Propagates FileNotFoundError or ValueError immediately from any individual loader.
+    """
     return BalanceData(
         species_overrides=load_species_overrides(data_dir / "species_overrides.tsv", meta),
         item_overrides=load_item_overrides(data_dir / "item_overrides.tsv", meta),
@@ -971,7 +1163,19 @@ def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData
 
 
 def _format_item_flags(flags: int) -> str:
-    """Format item override bitmask flags symbolically."""
+    """Format item override bitmask flags symbolically for C initializers.
+
+    Args:
+      flags: Bitmask combining CUSTOM_BALANCE_ITEM_FLAG_EFFECT and _PARAM.
+    Returns:
+      Pipe-joined C macro expression, or '0' when no bits are set.
+    Preconditions:
+      flags contains only CUSTOM_BALANCE_ITEM_FLAG_* bits.
+    Postconditions:
+      Returned string is a valid C constant expression using header flag macros.
+    Edge cases:
+      flags == 0 returns '0' rather than an empty string.
+    """
     parts: list[str] = []
     if flags & CUSTOM_BALANCE_ITEM_FLAG_EFFECT:
         parts.append("CUSTOM_BALANCE_ITEM_FLAG_EFFECT")
@@ -981,7 +1185,19 @@ def _format_item_flags(flags: int) -> str:
 
 
 def _format_move_flags(flags: int) -> str:
-    """Format move override bitmask flags symbolically."""
+    """Format move override bitmask flags symbolically for C initializers.
+
+    Args:
+      flags: Bitmask combining CUSTOM_BALANCE_MOVE_FLAG_* bits.
+    Returns:
+      Pipe-joined C macro expression, or '0' when no bits are set.
+    Preconditions:
+      flags contains only CUSTOM_BALANCE_MOVE_FLAG_* bits.
+    Postconditions:
+      Returned string is a valid C constant expression using header flag macros.
+    Edge cases:
+      flags == 0 returns '0' rather than an empty string.
+    """
     parts: list[str] = []
     if flags & CUSTOM_BALANCE_MOVE_FLAG_POWER:
         parts.append("CUSTOM_BALANCE_MOVE_FLAG_POWER")
@@ -997,7 +1213,20 @@ def _format_move_flags(flags: int) -> str:
 
 
 def render_header(data: BalanceData) -> str:
-    """Render src/data/custom/generated_balance.h with ROM-const sorted arrays."""
+    """Render src/data/custom/generated_balance.h with ROM-const sorted arrays.
+
+    Args:
+      data: Validated, Unown-propagated, strictly ID-sorted BalanceData tables.
+    Returns:
+      Complete C header source text ending in a single newline.
+    Preconditions:
+      Every list in data uses canonical enum symbols and is strictly ascending by numeric ID.
+    Postconditions:
+      Output defines GUARD_DATA_CUSTOM_GENERATED_BALANCE_H, all flag/sentinel macros,
+      the four structs, count macros, and four `static const` ROM tables (0 B EWRAM).
+    Edge cases:
+      Empty table lists still emit valid C count macros (0u) and initializer blocks.
+    """
     lines = [
         "/* AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.",
         " * Generated by tools/custom_balance/gen_balance.py from",
@@ -1129,6 +1358,15 @@ def write_host_tsvs(out_dir: pathlib.Path, data: BalanceData) -> None:
     Args:
       out_dir: Destination directory (created if missing).
       data: Validated BalanceData tables.
+    Returns:
+      None.
+    Preconditions:
+      data lists are validated and strictly ascending by numeric ID.
+    Postconditions:
+      Writes UTF-8 LF-terminated balance_species.tsv, balance_items.tsv, balance_moves.tsv,
+      and bonus_moves.tsv inside out_dir with row counts matching data.
+    Edge cases:
+      Overwrites existing files in out_dir deterministically and creates missing parent dirs.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1162,14 +1400,96 @@ def write_host_tsvs(out_dir: pathlib.Path, data: BalanceData) -> None:
     (out_dir / "bonus_moves.tsv").write_text("\n".join(bm_lines) + "\n", encoding="utf-8")
 
 
-def find_test_battle_collisions(repo_root: pathlib.Path, bonus_moves: list[BonusMoveEntry]) -> list[str]:
+def _strip_c_comments(source: str) -> str:
+    """Strip C line and block comments while preserving string literals and newlines.
+
+    Args:
+      source: Raw C source file text.
+    Returns:
+      C source text with `//...` and `/*...*/` comments replaced by spaces/newlines.
+    Preconditions:
+      source is valid or near-valid C text.
+    Postconditions:
+      Braces and `Moves(...)` tokens inside comments are removed; string literals and line
+      structure remain intact for brace-balanced scanning.
+    Edge cases:
+      Handles escaped quotes inside string literals and unterminated block comments cleanly.
+    """
+    out: list[str] = []
+    idx = 0
+    length = len(source)
+    in_str = False
+    in_char = False
+    escaped = False
+
+    while idx < length:
+        ch = source[idx]
+        nxt = source[idx + 1] if idx + 1 < length else ""
+        if in_str:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            idx += 1
+        elif in_char:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "'":
+                in_char = False
+            idx += 1
+        elif ch == "/" and nxt == "/":
+            idx += 2
+            while idx < length and source[idx] != "\n":
+                idx += 1
+        elif ch == "/" and nxt == "*":
+            idx += 2
+            while idx < length and not (source[idx] == "*" and idx + 1 < length and source[idx + 1] == "/"):
+                if source[idx] == "\n":
+                    out.append("\n")
+                idx += 1
+            idx += 2
+        else:
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+            elif ch == "'":
+                in_char = True
+            idx += 1
+
+    return "".join(out)
+
+
+def find_test_battle_collisions(
+    repo_root: pathlib.Path,
+    bonus_moves: list[BonusMoveEntry],
+    meta: RepoMetadata,
+) -> list[str]:
     """Scan test/battle/*.c for any bonus (species, move) assigned via Moves(...).
+
+    Uses brace-balanced block extraction so nested `{ ... }` initializers do not truncate
+    the block, inspects every `Moves(...)` call inside each block, and resolves both
+    species and move tokens through meta's canonical alias maps.
 
     Args:
       repo_root: Repository root path.
       bonus_moves: Validated bonus-move entries.
+      meta: Preprocessed repository metadata for species/move alias canonicalization.
     Returns:
       List of human-readable collision descriptions (empty when clean).
+    Preconditions:
+      bonus_moves entries use canonical species/move symbols present in meta.
+    Postconditions:
+      Every non-comment `MACRO(SPECIES_...) { ... }` block across test/battle/**/*.c is
+      checked completely, including nested braces and repeated `Moves(...)` calls.
+    Edge cases:
+      Returns [] when test/battle/ does not exist. Ignores commented-out `Moves(...)`,
+      unknown species/move tokens, and unbalanced trailing blocks safely.
     """
     test_dir = repo_root / "test" / "battle"
     if not test_dir.is_dir():
@@ -1178,25 +1498,59 @@ def find_test_battle_collisions(repo_root: pathlib.Path, bonus_moves: list[Bonus
     bonus_by_sp: dict[str, set[str]] = {
         e.species: {m for m in e.moves if m != "MOVE_NONE"} for e in bonus_moves
     }
-    block_pat = re.compile(r"[A-Z0-9_]+\s*\(\s*(SPECIES_[A-Z0-9_]+)\s*\)\s*\{([^}]*)\}", re.DOTALL)
+    block_start_pat = re.compile(r"\b[A-Z0-9_]+\s*\(\s*(SPECIES_[A-Z0-9_]+)\s*\)\s*\{")
+    moves_pat = re.compile(r"\bMoves\s*\(([^)]+)\)")
     collisions: list[str] = []
+
     for c_path in sorted(test_dir.rglob("*.c")):
-        text = c_path.read_text(encoding="utf-8", errors="replace")
-        for m in block_pat.finditer(text):
-            sp = m.group(1)
-            if sp not in bonus_by_sp:
+        text = _strip_c_comments(c_path.read_text(encoding="utf-8", errors="replace"))
+        pos = 0
+        while True:
+            m = block_start_pat.search(text, pos)
+            if not m:
+                break
+            parsed = gsr.extract_c_brace_body(text, m.end() - 1)
+            if parsed is None:
+                break
+            body, pos = parsed
+
+            # Canonicalize species aliases (e.g. SPECIES_CASTFORM -> SPECIES_CASTFORM_NORMAL).
+            sp_tok = m.group(1)
+            sp_resolved = meta.species_aliases.get(sp_tok, sp_tok)
+            sp_id = meta.species_ids.get(sp_resolved)
+            if sp_id is None:
                 continue
-            mm = re.search(r"Moves\s*\(([^)]+)\)", m.group(2))
-            if not mm:
+            sp_canon = meta.species_canonical_by_id.get(sp_id, sp_resolved)
+            if sp_canon not in bonus_by_sp:
                 continue
-            for mv in re.findall(r"\b(MOVE_[A-Z0-9_]+)\b", mm.group(1)):
-                if mv in bonus_by_sp[sp]:
-                    collisions.append(f"{c_path.relative_to(repo_root)}: {sp} uses {mv}")
+
+            # Check every Moves(...) call within the full brace-balanced block.
+            for mm in moves_pat.finditer(body):
+                for mv_tok in re.findall(r"\b(MOVE_[A-Z0-9_]+)\b", mm.group(1)):
+                    mv_id = meta.move_ids.get(mv_tok)
+                    if mv_id is None:
+                        continue
+                    mv_canon = meta.move_canonical_by_id.get(mv_id, mv_tok)
+                    if mv_canon in bonus_by_sp[sp_canon]:
+                        collisions.append(f"{c_path.relative_to(repo_root)}: {sp_canon} uses {mv_canon}")
     return collisions
 
 
 def _expect_value_error(label: str, fn) -> None:
-    """Assert that callable fn raises ValueError; fail with AssertionError otherwise."""
+    """Assert that callable fn raises ValueError; fail with AssertionError otherwise.
+
+    Args:
+      label: Short description of the negative fixture under test.
+      fn: Zero-argument callable expected to raise ValueError.
+    Returns:
+      None.
+    Preconditions:
+      fn encapsulates one isolated invalid input test.
+    Postconditions:
+      Returns cleanly only if fn raised ValueError.
+    Edge cases:
+      Non-ValueError exceptions propagate untouched; returning normally raises AssertionError.
+    """
     try:
         fn()
     except ValueError:
@@ -1205,13 +1559,42 @@ def _expect_value_error(label: str, fn) -> None:
 
 
 def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
-    """Run synthetic negative validation tests, real-TSV checks, and TSV export smoke test."""
+    """Run synthetic negative validation tests, real-TSV checks, and TSV export smoke test.
+
+    Args:
+      repo_root: Repository root path containing headers, learnsets, and test/battle/.
+      data_dir: Directory containing the four real balance/bonus-move TSV files.
+    Returns:
+      0 when every fixture, real-TSV invariant, collision check, and export check passes.
+    Preconditions:
+      repo_root headers are preprocessable and data_dir holds valid TSV inputs.
+    Postconditions:
+      Leaves the workspace untouched; all synthetic files are created inside TemporaryDirectory.
+    Edge cases:
+      Includes synthetic collision tests for nested braces, multiple Moves(...) calls,
+      commented Moves(...), and species/move aliases alongside 24 negative TSV fixtures.
+    """
     meta = load_repo_metadata(repo_root)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = pathlib.Path(tmp)
 
         def write_tmp(name: str, header: tuple[str, ...], body: str) -> pathlib.Path:
+            """Write one synthetic TSV fixture file inside the temporary test directory.
+
+            Args:
+              name: Output filename relative to tmp_dir.
+              header: Column header tuple joined with tabs.
+              body: Newline-delimited TSV data rows.
+            Returns:
+              Absolute path to the newly written TSV file.
+            Preconditions:
+              tmp_dir exists and is writable.
+            Postconditions:
+              File contains the UTF-8 LF-terminated header followed by body.
+            Edge cases:
+              Overwrites any earlier temp file with the same name.
+            """
             p = tmp_dir / name
             p.write_text("\t".join(header) + "\n" + body + "\n", encoding="utf-8")
             return p
@@ -1414,8 +1797,39 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             assert u_sym in sp_override_syms, f"Missing Unown species override: {u_sym}"
             assert u_sym in bm_syms, f"Missing Unown bonus moves: {u_sym}"
 
-        collisions = find_test_battle_collisions(repo_root, data.bonus_moves)
+        collisions = find_test_battle_collisions(repo_root, data.bonus_moves, meta)
         assert not collisions, f"test/battle collisions found:\n" + "\n".join(collisions)
+
+        # Synthetic collision scanner test: nested braces, multiple Moves(...), comments, and aliases.
+        synth_repo = tmp_dir / "synth_repo"
+        synth_battle = synth_repo / "test" / "battle"
+        synth_battle.mkdir(parents=True)
+        (synth_battle / "nested_alias.c").write_text(
+            """
+            SINGLE_BATTLE_TEST("synthetic")
+            {
+                GIVEN {
+                    OPPONENT(SPECIES_CASTFORM) {
+                        Item(ITEM_NONE);
+                        /* comment with fake { and Moves(MOVE_FLAMETHROWER) */
+                        { .nested = 1; }
+                        Moves(MOVE_TACKLE);
+                        Moves(MOVE_POWER_GEM);
+                    }
+                    PLAYER(SPECIES_UNOWN) {
+                        // Moves(MOVE_PSYSHOCK);
+                        { { int x = 0; (void)x; } }
+                        Moves(MOVE_ANCIENTPOWER);
+                    }
+                }
+            }
+            """,
+            encoding="utf-8",
+        )
+        synth_collisions = find_test_battle_collisions(synth_repo, data.bonus_moves, meta)
+        assert len(synth_collisions) == 2, f"Expected 2 synthetic collisions, got {synth_collisions}"
+        assert any("SPECIES_CASTFORM_NORMAL uses MOVE_POWER_GEM" in c for c in synth_collisions), synth_collisions
+        assert any("SPECIES_UNOWN uses MOVE_ANCIENT_POWER" in c for c in synth_collisions), synth_collisions
 
         # Verify --out-tsv-dir export emits all 4 normalized files with matching row counts.
         tsv_out = tmp_dir / "host_tsv"
@@ -1445,13 +1859,24 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         f"items={len(data.item_overrides)}, "
         f"moves={len(data.move_overrides)}, "
         f"bonus={len(data.bonus_moves)}, "
-        "negative_fixtures=24, test_battle_collisions=0"
+        "negative_fixtures=24, collision_synth_checks=2, test_battle_collisions=0"
     )
     return 0
 
 
 def main() -> int:
-    """CLI entry point for validation, header generation, TSV export, and self-tests."""
+    """CLI entry point for validation, header generation, TSV export, and self-tests.
+
+    Returns:
+      Process exit code (0 on success).
+    Preconditions:
+      Invoked from repo root or supplied with an explicit --repo-root path.
+    Postconditions:
+      Unless --self-test is set, atomically updates --output only when contents change and
+      optionally writes normalized host TSVs to --out-tsv-dir.
+    Edge cases:
+      When --data-dir is omitted, defaults to <repo-root>/tools/custom_balance.
+    """
     parser = argparse.ArgumentParser(description="Generate ROM-const balance override and bonus move tables.")
     parser.add_argument("--repo-root", type=pathlib.Path, default=pathlib.Path("."))
     parser.add_argument("--data-dir", type=pathlib.Path, default=None)
