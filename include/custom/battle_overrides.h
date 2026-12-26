@@ -118,4 +118,13 @@
 #define CUSTOM_SHIFT_ASSIST TRUE
 #endif
 
+/*
+ * Enable Kanto (FRLG) presentation across Poketopia Home/Lobby BGM, per-cup
+ * Colosseum battle/intermission/victory BGM, Kanto opponent rosters, and
+ * Red/Leaf player battle back sprites using assets already linked in ROM.
+ */
+#ifndef CUSTOM_KANTO_PRESENTATION
+#define CUSTOM_KANTO_PRESENTATION TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H

@@ -1995,7 +1995,11 @@ static enum TrainerPicID PlayerGetTrainerBackPicId(void)
     if (HasAnyBattleFlags(BATTLE_TYPE_LINK))
         trainerPicId = LinkPlayerGetTrainerPicId(GetMultiplayerId());
     else
+#if CUSTOM_KANTO_PRESENTATION
+        trainerPicId = GetPlayerTrainerPic(gSaveBlock2Ptr->playerGender, VERSION_FIRE_RED);
+#else
         trainerPicId = GetPlayerTrainerPic(gSaveBlock2Ptr->playerGender, GAME_VERSION);
+#endif
 
     return trainerPicId;
 }

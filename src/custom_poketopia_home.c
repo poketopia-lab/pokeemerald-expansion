@@ -1201,7 +1201,20 @@ static void CB2_PoketopiaHomeMain(void)
 #endif
 }
 
-static void InitStandaloneHomeHardware(bool32 restartBgm)
+/*
+ * Ensures Poketopia Home BGM is playing without restarting an already active
+ * matching track (used when closing sub-overlays that changed BGM).
+ */
+static void EnsureHomeBgmPlaying(bool32 forceRestart)
+{
+    CustomColosseum_PlayBgmIfChanged(CustomColosseum_GetHomeBgm(), forceRestart);
+}
+
+/*
+ * Resets GBA display/task hardware for standalone Home Hub execution and
+ * optionally transitions BGM (pass MUS_NONE when the caller sets its own track).
+ */
+static void InitStandaloneHomeHardwareWithBgm(u16 bgmSong, bool32 forceRestart)
 {
     SetVBlankCallback(NULL);
     SetHBlankCallback(NULL);
@@ -1231,8 +1244,14 @@ static void InitStandaloneHomeHardware(bool32 restartBgm)
     SetMainCallback2(CB2_PoketopiaHomeMain);
     SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
 
-    if (restartBgm || GetCurrentMapMusic() != MUS_B_TOWER_RS)
-        PlayBGM(MUS_B_TOWER_RS);
+    // Apply requested BGM transition when caller did not defer track selection.
+    if (bgmSong != MUS_NONE)
+        CustomColosseum_PlayBgmIfChanged(bgmSong, forceRestart);
+}
+
+static void InitStandaloneHomeHardware(bool32 restartBgm)
+{
+    InitStandaloneHomeHardwareWithBgm(CustomColosseum_GetHomeBgm(), restartBgm);
 }
 
 static void ExecuteSaveFromHome(void)
@@ -1404,7 +1423,10 @@ void CB2_PoketopiaHome(void)
     sHomeState.returnToColosseumSetup = FALSE;
     sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
 
-    InitStandaloneHomeHardware(FALSE);
+    // Defer Home BGM on first-boot Opening Exhibition so the facility track starts cleanly once.
+    InitStandaloneHomeHardwareWithBgm(
+        sLaunchOpeningOnBoot ? MUS_NONE : CustomColosseum_GetHomeBgm(),
+        FALSE);
 
     // Brand-new save launches straight into the skippable 1-battle Opening Exhibition.
     if (sLaunchOpeningOnBoot)
@@ -1426,6 +1448,7 @@ void CustomHome_LaunchBoxForColosseumRetry(void)
     sHomeState.active = TRUE;
     sHomeState.subOverlayActive = TRUE;
     sHomeState.returnToColosseumSetup = TRUE;
+    EnsureHomeBgmPlaying(FALSE);
     if (!CustomBoxUi_StartFromHome())
     {
         sHomeState.returnToColosseumSetup = FALSE;
@@ -1450,7 +1473,8 @@ void CB2_PoketopiaHome_ResumeColosseum(void)
 {
     sHomeState.active = TRUE;
     sHomeState.subOverlayActive = TRUE;
-    InitStandaloneHomeHardware(TRUE);
+    // Defer BGM selection to CustomColosseumUi_ResumeInHome() for facility/Hall-of-Fame tracks.
+    InitStandaloneHomeHardwareWithBgm(MUS_NONE, FALSE);
     CustomColosseumUi_ResumeInHome();
 }
 
@@ -1472,6 +1496,7 @@ void CustomHome_OnSubOverlayClosed(void)
         sHomeState.returnToColosseumSetup = FALSE;
         sHomeState.active = TRUE;
         sHomeState.subOverlayActive = TRUE;
+        EnsureHomeBgmPlaying(FALSE);
         CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
         return;
     }
@@ -1479,6 +1504,7 @@ void CustomHome_OnSubOverlayClosed(void)
     sHomeState.active = TRUE;
     sHomeState.subOverlayActive = FALSE;
     sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
+    EnsureHomeBgmPlaying(FALSE);
     CustomHome_Publish();
     sHomeState.animHintFlags = 0;
 
