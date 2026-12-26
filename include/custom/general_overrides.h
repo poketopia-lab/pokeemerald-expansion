@@ -117,4 +117,13 @@
 #define CUSTOM_POKETOPIA_HOME TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Pokemon Box & Party Organizer screen (HPTD, 0x000D)
+ * providing move/swap, sort, cross-box filtering, safe release, and direct
+ * embedded HPT3/HPT4 training without overworld PC fade transitions.
+ */
+#ifndef CUSTOM_BOX_HD_UI
+#define CUSTOM_BOX_HD_UI TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

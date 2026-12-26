@@ -159,22 +159,18 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     CustomHome_StepInput(START_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_OPTIONS);
 
-    /* Organize modal: 0 = Party (HPT9), 1 = PC Storage. */
+    /* Organize [4] launches HPTD directly in 1 press; [SELECT] jumps to HPT9 Party Screen. */
     CustomHome_Init();
     CustomHome_StepInput(DPAD_RIGHT, 0);
     CustomHome_StepInput(DPAD_RIGHT, 0);
     CustomHome_StepInput(DPAD_DOWN, 0);
     EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_ORGANIZE);
     CustomHome_StepInput(A_BUTTON, 0);
-    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_ORGANIZE_PICK);
-    EXPECT_EQ(st->modalCursor, 0u);
-    CustomHome_StepInput(A_BUTTON, 0);
-    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_PARTY_HPT9);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_NONE);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_BOX_HPTD);
 
-    CustomHome_StepInput(A_BUTTON, 0);
-    CustomHome_StepInput(DPAD_RIGHT, 0);
-    CustomHome_StepInput(A_BUTTON, 0);
-    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_PC_STORAGE);
+    CustomHome_StepInput(SELECT_BUTTON, 0);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_PARTY_HPT9);
 
     /* Empty-party guard blocks Training and Party HPT9 safely without crashing. */
     ZeroPlayerPartyMons();

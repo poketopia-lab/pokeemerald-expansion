@@ -31,6 +31,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_SCOUT_MAGIC       0x41545048u /* "HPTA" */
 #define CUSTOM_MGBA_EXT_AI_SELECT_MAGIC   0x42545048u /* "HPTB" */
 #define CUSTOM_MGBA_EXT_HOME_MAGIC        0x43545048u /* "HPTC" */
+#define CUSTOM_MGBA_EXT_BOX_UI_MAGIC      0x44545048u /* "HPTD" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -46,6 +47,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_SCOUT_V1          0x000Au
 #define CUSTOM_MGBA_CMD_AI_SELECT_V1      0x000Bu
 #define CUSTOM_MGBA_CMD_HOME_V1           0x000Cu
+#define CUSTOM_MGBA_CMD_BOX_UI_V1         0x000Du
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -1807,6 +1809,156 @@ void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt);
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaHomePacket *CustomMgbaExt_GetLastHomePacket(void);
+
+/* -------------------------------------------------------------------------
+ * HPTD v1: 720x480 HD Pokemon Box & Party Organizer (Phase B)
+ * ------------------------------------------------------------------------- */
+
+enum CustomMgbaBoxPane
+{
+    CUSTOM_BOX_PANE_BOX   = 0,
+    CUSTOM_BOX_PANE_PARTY = 1,
+};
+
+enum CustomMgbaBoxModal
+{
+    CUSTOM_BOX_MODAL_NONE            = 0,
+    CUSTOM_BOX_MODAL_ACTION_MENU     = 1, /* 0=Move, 1=Deposit/Withdraw, 2=HPT3, 3=HPT4, 4=Release */
+    CUSTOM_BOX_MODAL_SORT_FILTER     = 2, /* 0=Type, 1=Attr, 2=SortNow, 3=ResetFilter */
+    CUSTOM_BOX_MODAL_RELEASE_CONFIRM = 3, /* 0=NO (safe default), 1=YES */
+};
+
+enum CustomMgbaBoxActionItem
+{
+    CUSTOM_BOX_ACT_MOVE             = 0,
+    CUSTOM_BOX_ACT_TRANSFER         = 1,
+    CUSTOM_BOX_ACT_STATUS_HPT3      = 2,
+    CUSTOM_BOX_ACT_MOVES_HPT4       = 3,
+    CUSTOM_BOX_ACT_RELEASE          = 4,
+    CUSTOM_BOX_ACT_COUNT            = 5,
+};
+
+enum CustomMgbaBoxFilterAttr
+{
+    CUSTOM_BOX_FILTER_ALL           = 0,
+    CUSTOM_BOX_FILTER_TEAM          = 1, /* Registered in Battle Team 1..6 */
+    CUSTOM_BOX_FILTER_ITEM          = 2, /* Holding an item */
+    CUSTOM_BOX_FILTER_SHINY         = 3, /* Shiny */
+    CUSTOM_BOX_FILTER_TERA_CUSTOM   = 4, /* Tera type differs from base type1/type2 */
+    CUSTOM_BOX_FILTER_SPECIAL       = 5, /* Restricted/Sub-Legendary/Mythical/UB/Paradox */
+    CUSTOM_BOX_FILTER_ATTR_COUNT    = 6,
+};
+
+enum CustomMgbaBoxSortMode
+{
+    CUSTOM_BOX_SORT_DEX_ASC         = 0,
+    CUSTOM_BOX_SORT_LEVEL_DESC      = 1,
+    CUSTOM_BOX_SORT_TYPE            = 2,
+    CUSTOM_BOX_SORT_BST_DESC        = 3,
+    CUSTOM_BOX_SORT_SHINY_TEAM      = 4,
+    CUSTOM_BOX_SORT_COUNT           = 5,
+};
+
+enum CustomMgbaBoxStatusCode
+{
+    CUSTOM_BOX_STATUS_NONE = 0,
+    CUSTOM_BOX_STATUS_OK   = 1,
+    CUSTOM_BOX_STATUS_ERR  = 2,
+};
+
+#define CUSTOM_BOX_CELL_FLAG_EGG            (1u << 0)
+#define CUSTOM_BOX_CELL_FLAG_SHINY          (1u << 1)
+#define CUSTOM_BOX_CELL_FLAG_FILTER_MATCH   (1u << 2)
+#define CUSTOM_BOX_CELL_FLAG_HOLDING_SRC    (1u << 3)
+#define CUSTOM_BOX_CELL_FLAG_FAINTED        (1u << 4)
+
+#define CUSTOM_BOX_FOCUS_FLAG_EGG           (1u << 0)
+#define CUSTOM_BOX_FOCUS_FLAG_SHINY         (1u << 1)
+#define CUSTOM_BOX_FOCUS_FLAG_FROM_PARTY    (1u << 2)
+#define CUSTOM_BOX_FOCUS_FLAG_CAN_RELEASE   (1u << 3)
+
+/*
+ * 8-byte compact slot descriptor for Party [0..5] and active Box [0..29] cells.
+ */
+struct CustomMgbaBoxCell
+{
+    /*0x00*/ u16 species;    /* 0 = empty slot */
+    /*0x02*/ u16 heldItem;   /* 0 = none */
+    /*0x04*/ u8 level;       /* 1..100 */
+    /*0x05*/ u8 teamMask;    /* bits 0..5 = registered in Battle Team 1..6 */
+    /*0x06*/ u8 flags;       /* bitmask of CUSTOM_BOX_CELL_FLAG_* */
+    /*0x07*/ u8 teraType;    /* enum Type */
+};
+
+/*
+ * 464-byte HPTD v1 720x480 HD Pokemon Box & Party Organizer packet mirrored
+ * symmetrically by mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaBoxUiPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_BOX_UI_MAGIC ("HPTD") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_BOX_UI_V1 (0x000D) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 pane;                    /* enum CustomMgbaBoxPane (0=BOX, 1=PARTY) */
+    /*0x00D*/ u8 boxId;                   /* Active PC box index [0..13] */
+    /*0x00E*/ u8 boxCursor;               /* Active box cursor [0..29] (5x6) */
+    /*0x00F*/ u8 partyCursor;             /* Active party cursor [0..5] */
+    /*0x010*/ u8 partyCount;              /* Populated party slots [0..6] */
+    /*0x011*/ u8 boxCount;                /* TOTAL_BOXES_COUNT (14) */
+    /*0x012*/ u8 boxOccupiedCount;        /* Non-empty slots in boxId [0..30] */
+    /*0x013*/ u8 boxMatchCount;           /* Filter-matching slots in boxId [0..30] */
+    /*0x014*/ u8 modalKind;               /* enum CustomMgbaBoxModal (0..3) */
+    /*0x015*/ u8 modalCursor;             /* Focused row/button inside active modal */
+    /*0x016*/ u8 holdingActive;           /* 1 while carrying a picked-up Pokemon */
+    /*0x017*/ u8 holdingPane;             /* Source pane of carried Pokemon */
+    /*0x018*/ u8 holdingBoxId;            /* Source box index (or 0xFF for Party) */
+    /*0x019*/ u8 holdingSlot;             /* Source slot index */
+    /*0x01A*/ u16 holdingSpecies;         /* Carried Pokemon species ID */
+    /*0x01C*/ u8 filterType;              /* 0=ALL, or enum Type (skipping TYPE_MYSTERY) */
+    /*0x01D*/ u8 filterAttr;              /* enum CustomMgbaBoxFilterAttr (0..5) */
+    /*0x01E*/ u8 sortMode;                /* enum CustomMgbaBoxSortMode (0..4) */
+    /*0x01F*/ u8 statusCode;              /* enum CustomMgbaBoxStatusCode */
+    /*0x020*/ u16 totalPcMons;            /* Total stored Pokemon across all 14 boxes */
+    /*0x022*/ u16 totalMatchedMons;       /* Total filter matches across all boxes + party */
+
+    /*0x024*/ u16 boxMatchMask;           /* Bit b == 1 iff Box b has >= 1 filter match */
+    /*0x026*/ u16 holdingHeldItem;        /* Carried Pokemon held item ID */
+    /*0x028*/ u8 boxNameUtf8[16];         /* NUL-terminated UTF-8 active box name */
+    /*0x038*/ u8 statusUtf8[60];          /* NUL-terminated UTF-8 feedback toast */
+
+    /*0x074*/ struct CustomMgbaBoxCell partyCells[6];                           /* 48 B */
+    /*0x0A4*/ struct CustomMgbaBoxCell boxCells[CUSTOM_MGBA_EDITOR_BOX_SLOTS];  /* 240 B */
+    /*0x194*/ struct CustomMgbaPreviewMon focusedMon;                           /* 32 B */
+
+    /*0x1B4*/ u8 focusedNature;           /* Effective (mint-resolved) nature [0..24] */
+    /*0x1B5*/ u8 focusedGender;           /* 0=M, 1=F, 2=Genderless */
+    /*0x1B6*/ u8 focusedBall;             /* Pokeball ID */
+    /*0x1B7*/ u8 focusedTeamMask;         /* Battle Team 1..6 bitmask for focused Box mon */
+    /*0x1B8*/ u16 focusedEvTotal;         /* Champions ability points (0..66) or EV sum (0..510) */
+    /*0x1BA*/ u8 focusedFlags;            /* bitmask of CUSTOM_BOX_FOCUS_FLAG_* */
+    /*0x1BB*/ u8 focusedEvMode;           /* 0 = Champions ability pts, 1 = Vanilla EVs */
+    /*0x1BC*/ u8 reserved[20];            /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaBoxCell) == 8, CustomMgbaBoxCellAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBoxUiPacket) == 464, CustomMgbaBoxUiPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTD Pokemon Box Organizer packet into EWRAM,
+ * stamps header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_BOX_UI_V1.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTD Box Organizer
+ * packet buffer in EWRAM (valid for inspection and unit tests).
+ */
+const struct CustomMgbaBoxUiPacket *CustomMgbaExt_GetLastBoxUiPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

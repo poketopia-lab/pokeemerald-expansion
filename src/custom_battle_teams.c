@@ -357,3 +357,89 @@ bool32 CustomBattleTeams_ValidateAndBuildEntryParty(u8 teamId, const struct Cust
     // Validate materialized party against entry rules (size, eggs, Species Clause, Item Clause).
     return CustomBattleRules_ValidateParty(outParty, built, rules, outResult);
 }
+
+void CustomBattleTeams_OnBoxSlotsSwapped(u8 boxA, u8 posA, u8 boxB, u8 posB)
+{
+    struct CustomBattleTeamRegistry *registry;
+    u32 teamId;
+    u32 pos;
+
+    if (boxA >= TOTAL_BOXES_COUNT || posA >= IN_BOX_COUNT
+     || boxB >= TOTAL_BOXES_COUNT || posB >= IN_BOX_COUNT)
+        return;
+    if (boxA == boxB && posA == posB)
+        return;
+
+    registry = GetRegistry();
+    for (teamId = 0; teamId < CUSTOM_BATTLE_TEAM_COUNT; teamId++)
+    {
+        for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
+        {
+            struct CustomBattleTeamSlot *slot = &registry->teams[teamId][pos];
+            if (slot->boxId == boxA && slot->boxPosition == posA)
+            {
+                slot->boxId = boxB;
+                slot->boxPosition = posB;
+            }
+            else if (slot->boxId == boxB && slot->boxPosition == posB)
+            {
+                slot->boxId = boxA;
+                slot->boxPosition = posA;
+            }
+        }
+    }
+}
+
+void CustomBattleTeams_OnBoxPermuted(u8 boxId, const u8 *oldPosToNewPos)
+{
+    struct CustomBattleTeamRegistry *registry;
+    u32 teamId;
+    u32 pos;
+
+    if (boxId >= TOTAL_BOXES_COUNT || oldPosToNewPos == NULL)
+        return;
+
+    registry = GetRegistry();
+    for (teamId = 0; teamId < CUSTOM_BATTLE_TEAM_COUNT; teamId++)
+    {
+        for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
+        {
+            struct CustomBattleTeamSlot *slot = &registry->teams[teamId][pos];
+            if (slot->boxId == boxId && slot->boxPosition < IN_BOX_COUNT)
+            {
+                u8 mapped = oldPosToNewPos[slot->boxPosition];
+                if (mapped < IN_BOX_COUNT)
+                    slot->boxPosition = mapped;
+                else
+                    ClearSlotRaw(slot);
+            }
+        }
+    }
+}
+
+bool32 CustomBattleTeams_ClearBoxSlotReferences(u8 boxId, u8 boxPosition)
+{
+    struct CustomBattleTeamRegistry *registry;
+    u32 teamId;
+    u32 pos;
+    bool32 cleared = FALSE;
+
+    if (boxId >= TOTAL_BOXES_COUNT || boxPosition >= IN_BOX_COUNT)
+        return FALSE;
+
+    registry = GetRegistry();
+    for (teamId = 0; teamId < CUSTOM_BATTLE_TEAM_COUNT; teamId++)
+    {
+        for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
+        {
+            struct CustomBattleTeamSlot *slot = &registry->teams[teamId][pos];
+            if (slot->boxId == boxId && slot->boxPosition == boxPosition)
+            {
+                ClearSlotRaw(slot);
+                cleared = TRUE;
+            }
+        }
+    }
+
+    return cleared;
+}

@@ -161,4 +161,27 @@ u8 CustomBattleTeams_BuildParty(u8 teamId, struct Pokemon *outParty, u8 maxOutCo
  */
 bool32 CustomBattleTeams_ValidateAndBuildEntryParty(u8 teamId, const struct CustomBattleRules *rules, struct Pokemon *outParty, u8 maxOutCount, u8 *outCount, struct CustomBattleRuleResult *outResult);
 
+/*
+ * Remaps all persistent battle-team references across teams [0..5] whenever
+ * two PC Box slots (boxA, posA) and (boxB, posB) are moved or swapped, keeping
+ * registered Battle Teams intact without losing per-team heldItemOverrides.
+ */
+void CustomBattleTeams_OnBoxSlotsSwapped(u8 boxA, u8 posA, u8 boxB, u8 posB);
+
+/*
+ * Remaps all persistent battle-team references within `boxId` after an in-place
+ * box sort using oldPosToNewPos[oldPos] -> newPos (0xFF clears the reference).
+ */
+void CustomBattleTeams_OnBoxPermuted(u8 boxId, const u8 *oldPosToNewPos);
+
+/*
+ * Clears every battle-team slot pointing to (boxId, boxPosition) across all
+ * 6 teams (used when withdrawing or replacing a registered Box Pokemon with a
+ * Party Pokemon).
+ *
+ * Returns:
+ *   TRUE if at least one team reference was cleared; FALSE otherwise.
+ */
+bool32 CustomBattleTeams_ClearBoxSlotReferences(u8 boxId, u8 boxPosition);
+
 #endif // GUARD_CUSTOM_BATTLE_TEAMS_H
