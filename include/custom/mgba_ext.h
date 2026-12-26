@@ -1067,6 +1067,22 @@ STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlo
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiMove) == 16, CustomMgbaBattleUiMoveAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiPacket) == 464, CustomMgbaBattleUiPacketAbiSize);
 
+/*
+ * Sort modes for the Direct Scout catalog list (HPTA v1).
+ * Kept outside #if CUSTOM_MGBA_EXT because custom_scout.c and generated
+ * catalog sort tables compile under #if CUSTOM_SCOUT independently.
+ */
+enum CustomMgbaScoutDirectSort
+{
+    CUSTOM_MGBA_SCOUT_SORT_TIER = 0,
+    CUSTOM_MGBA_SCOUT_SORT_TYPE = 1,
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC = 2,
+    CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC = 3,
+    CUSTOM_MGBA_SCOUT_SORT_COST_DESC = 4,
+    CUSTOM_MGBA_SCOUT_SORT_COST_ASC = 5,
+    CUSTOM_MGBA_SCOUT_SORT_COUNT = 6,
+};
+
 #if CUSTOM_MGBA_EXT
 
 /*
@@ -1528,20 +1544,6 @@ enum CustomMgbaScoutPhase
     CUSTOM_MGBA_SCOUT_PHASE_CONFIRM = 2,      /* Claim Gacha candidate or confirm Direct buy */
     CUSTOM_MGBA_SCOUT_PHASE_RESULT = 3,       /* Granted Pokemon celebration modal */
     CUSTOM_MGBA_SCOUT_PHASE_EXIT_CONFIRM = 4, /* Unclaimed PICK9 leave dialog (no refund) */
-};
-
-/*
- * Sort modes for the Direct Scout catalog list (HPTA v1).
- */
-enum CustomMgbaScoutDirectSort
-{
-    CUSTOM_MGBA_SCOUT_SORT_TIER = 0,
-    CUSTOM_MGBA_SCOUT_SORT_TYPE = 1,
-    CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC = 2,
-    CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC = 3,
-    CUSTOM_MGBA_SCOUT_SORT_COST_DESC = 4,
-    CUSTOM_MGBA_SCOUT_SORT_COST_ASC = 5,
-    CUSTOM_MGBA_SCOUT_SORT_COUNT = 6,
 };
 
 /*

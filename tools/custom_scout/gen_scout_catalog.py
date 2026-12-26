@@ -110,8 +110,14 @@ BANNED_SYNTH_MOVES: frozenset[str] = frozenset({
     "MOVE_BELCH",
     "MOVE_SPIT_UP",
     "MOVE_STEEL_BEAM",
+    "MOVE_STEEL_ROLLER",
     "MOVE_MIND_BLOWN",
     "MOVE_CHLOROBLAST",
+    "MOVE_BURN_UP",
+    "MOVE_DOUBLE_SHOCK",
+    "MOVE_THRASH",
+    "MOVE_PETAL_DANCE",
+    "MOVE_UPROAR",
     "MOVE_BIDE",
     "MOVE_CELEBRATE",
     "MOVE_HOLD_HANDS",
@@ -136,6 +142,40 @@ BANNED_SYNTH_MOVES: frozenset[str] = frozenset({
     "MOVE_METAL_BURST",
     "MOVE_COMEUPPANCE",
 })
+
+# Two-turn charge/semi-invulnerable moves avoided unless a species has no other legal attack.
+TWO_TURN_SYNTH_MOVES: frozenset[str] = frozenset({
+    "MOVE_SOLAR_BEAM",
+    "MOVE_SOLAR_BLADE",
+    "MOVE_SKULL_BASH",
+    "MOVE_SKY_ATTACK",
+    "MOVE_METEOR_BEAM",
+    "MOVE_FLY",
+    "MOVE_DIG",
+    "MOVE_BOUNCE",
+    "MOVE_DIVE",
+    "MOVE_PHANTOM_FORCE",
+    "MOVE_SHADOW_FORCE",
+    "MOVE_FREEZE_SHOCK",
+    "MOVE_ICE_BURN",
+    "MOVE_RAZOR_WIND",
+})
+
+# Lock-in rampage moves penalized unless used as STAB by a physical attacker.
+LOCK_IN_SYNTH_MOVES: frozenset[str] = frozenset({
+    "MOVE_OUTRAGE",
+    "MOVE_RAGING_FURY",
+})
+
+# Moves strictly forbidden in synthesized (non-curated) sets (verified in --self-test).
+FORBIDDEN_SYNTH_REGRESSION_MOVES: tuple[str, ...] = (
+    "MOVE_STEEL_ROLLER",
+    "MOVE_THRASH",
+    "MOVE_PETAL_DANCE",
+    "MOVE_UPROAR",
+    "MOVE_BURN_UP",
+    "MOVE_DOUBLE_SHOCK",
+)
 
 BANNED_SYNTH_EFFECTS: frozenset[str] = frozenset({
     "EFFECT_EXPLOSION",
@@ -548,35 +588,55 @@ def collect_species_learnable_pool(
     return pool
 
 
-def _score_attack_move(meta: MoveMeta, pref_cat: str) -> tuple[float, int, str]:
+def _score_attack_move(
+    meta: MoveMeta,
+    pref_cat: str,
+    stab_types: tuple[str, str],
+) -> tuple[float, int, str]:
     """Score an attacking move for deterministic slot selection.
 
     Args:
       meta: Extracted MoveMeta record.
       pref_cat: Preferred damage category ('DAMAGE_CATEGORY_PHYSICAL' or 'SPECIAL').
+      stab_types: Species (type1, type2) tuple used to exempt STAB physical lock-ins.
     Returns:
-      Sortable tuple (score descending via positive value, priority, symbol).
+      Sortable tuple (score, priority, symbol) for direct comparison.
     """
     acc = meta.accuracy if meta.accuracy > 0 else 100
     eff = meta.power * (acc / 100.0)
-    # Favor category matching the species' higher attacking stat while allowing strong mixed fallback.
-    cat_mult = 1.0 if meta.category == pref_cat else 0.72
+    # Strongly prefer moves matching the species' higher attacking stat.
+    cat_mult = 1.0 if meta.category == pref_cat else 0.35
     prio_bonus = 15.0 if meta.priority > 0 else 0.0
     acc_penalty = -12.0 if acc < 80 else 0.0
-    return (eff * cat_mult + prio_bonus + acc_penalty, meta.priority, meta.symbol)
+    is_stab_phys_lockin = (
+        pref_cat == "DAMAGE_CATEGORY_PHYSICAL"
+        and meta.category == "DAMAGE_CATEGORY_PHYSICAL"
+        and meta.move_type in stab_types
+    )
+    lock_penalty = -25.0 if (meta.symbol in LOCK_IN_SYNTH_MOVES and not is_stab_phys_lockin) else 0.0
+    return (eff * cat_mult + prio_bonus + acc_penalty + lock_penalty, meta.priority, meta.symbol)
 
 
-def _is_legal_attack(meta: MoveMeta | None, allow_hidden_power: bool = False) -> bool:
-    """Check whether a move is eligible as a synthesized attacking slot."""
+def _is_legal_attack(meta: MoveMeta | None, allow_two_turn: bool = False) -> bool:
+    """Check whether a move is eligible as a synthesized attacking slot.
+
+    Args:
+      meta: Move metadata entry, or None if missing from moves_info.h.
+      allow_two_turn: When True, permits two-turn charge attacks as last-resort fallback.
+    Returns:
+      True if the move can be selected for an attacking slot.
+    """
     if meta is None or meta.symbol == "MOVE_NONE":
         return False
     if meta.category not in ("DAMAGE_CATEGORY_PHYSICAL", "DAMAGE_CATEGORY_SPECIAL"):
         return False
     if meta.power <= 0:
         return False
-    if meta.symbol in BANNED_SYNTH_MOVES and not (allow_hidden_power and meta.symbol == "MOVE_HIDDEN_POWER"):
+    if meta.symbol in BANNED_SYNTH_MOVES:
         return False
-    if meta.effect in BANNED_SYNTH_EFFECTS:
+    if not allow_two_turn and meta.symbol in TWO_TURN_SYNTH_MOVES:
+        return False
+    if meta.effect in BANNED_SYNTH_EFFECTS and not (allow_two_turn and meta.symbol in TWO_TURN_SYNTH_MOVES):
         return False
     return True
 
@@ -624,19 +684,25 @@ def synthesize_moves(
     type1, type2 = rec.types
     is_dual = type2 != type1
 
-    # Gather eligible attacks preferring power >= 40, relaxing to any positive-power move if sparse.
+    # Gather eligible attacks excluding two-turn moves unless no other legal attack exists.
     all_attacks = [
         move_meta[mv]
         for mv in sorted(learnable_pool)
-        if _is_legal_attack(move_meta.get(mv))
+        if _is_legal_attack(move_meta.get(mv), allow_two_turn=False)
     ]
+    if not all_attacks:
+        all_attacks = [
+            move_meta[mv]
+            for mv in sorted(learnable_pool)
+            if _is_legal_attack(move_meta.get(mv), allow_two_turn=True)
+        ]
     strong_attacks = [m for m in all_attacks if m.power >= 40]
     attack_candidates = strong_attacks if strong_attacks else all_attacks
 
     def best_from(pool: list[MoveMeta]) -> MoveMeta | None:
         if not pool:
             return None
-        return max(pool, key=lambda m: (_score_attack_move(m, pref_cat)[0], _score_attack_move(m, pref_cat)[1], m.symbol))
+        return max(pool, key=lambda m: _score_attack_move(m, pref_cat, rec.types))
 
     picked_moves: list[str] = []
     picked_types: set[str] = set()
@@ -695,7 +761,7 @@ def synthesize_moves(
         picked_moves.append(slot3_sym)
 
     # Backfill remaining slots with strongest unused attacks, then any non-banned legal move.
-    for cand in sorted(all_attacks, key=lambda m: (-_score_attack_move(m, pref_cat)[0], m.symbol)):
+    for cand in sorted(all_attacks, key=lambda m: (-_score_attack_move(m, pref_cat, rec.types)[0], m.symbol)):
         if len(picked_moves) >= MAX_MOVES:
             break
         if cand.symbol not in picked_moves:
@@ -1054,10 +1120,18 @@ def run_self_test(repo_root: pathlib.Path) -> int:
         assert e.points == cur.points, f"Curated points mismatch for {e.species}"
         assert e.moves == cur.moves, f"Curated moves mismatch for {e.species}"
 
-    # Verify special minimal sets.
+    # Verify special minimal sets and synthesized move-quality regressions.
     by_sym = {e.species: e for e in entries1}
     for sym, expected_moves in SPECIAL_MINIMAL_SETS.items():
         assert by_sym[sym].moves == expected_moves, f"Unexpected minimal set for {sym}: {by_sym[sym].moves}"
+    for e in entries1:
+        if e.species_id in curated_by_id:
+            continue
+        bad = [m for m in e.moves if m in FORBIDDEN_SYNTH_REGRESSION_MOVES]
+        assert not bad, f"Forbidden synthesized move(s) {bad} on {e.species}: {e.moves}"
+    assert "MOVE_OUTRAGE" not in by_sym["SPECIES_BLASTOISE"].moves, (
+        f"Modest Blastoise must not receive MOVE_OUTRAGE: {by_sym['SPECIES_BLASTOISE'].moves}"
+    )
 
     # Verify all 6 sort tables are exact permutations of 0..674 with expected EX/F extremes.
     assert len(sort_tables1) == 6, f"Expected 6 sort tables, got {len(sort_tables1)}"
