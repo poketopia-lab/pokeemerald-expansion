@@ -5,8 +5,8 @@
  * Field move modernization controls.
  *
  * Unlock mode values for CUSTOM_FIELD_MOVE_UNLOCK_MODE:
- *   0 = badge count OR (ITEM_FIELD_KIT + capability flag)  [default]
- *   1 = ITEM_FIELD_KIT + capability flag only
+ *   0 = badge count OR (ITEM_FIELD_KIT + capability flag)
+ *   1 = ITEM_FIELD_KIT + capability flag only  [default]
  *   2 = badge count only
  *
  * Knowing an HM move on a party Pokemon never bypasses these gates.
@@ -24,7 +24,7 @@
 #endif
 
 #ifndef CUSTOM_FIELD_MOVE_UNLOCK_MODE
-#define CUSTOM_FIELD_MOVE_UNLOCK_MODE CUSTOM_FIELD_MOVE_UNLOCK_BADGE_COUNT_OR_KIT_FLAG
+#define CUSTOM_FIELD_MOVE_UNLOCK_MODE CUSTOM_FIELD_MOVE_UNLOCK_KIT_FLAG_ONLY
 #endif
 
 #ifndef CUSTOM_FIELD_MOVE_DIVE_CONFIRM

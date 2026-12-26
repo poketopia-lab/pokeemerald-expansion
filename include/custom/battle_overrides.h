@@ -68,6 +68,35 @@
 #endif
 
 /*
+ * Keep Gym Badge stat boosts explicitly disabled regardless of future changes
+ * to GEN_LATEST; progression uses quests/clear-checker goals instead of Badges.
+ */
+#ifndef B_BADGE_BOOST
+#error "Upstream B_BADGE_BOOST macro was renamed or removed"
+#endif
+#undef B_BADGE_BOOST
+#define B_BADGE_BOOST GEN_9
+
+/*
+ * Disable the Gen 8/9 missing-badge wild catch rate penalty so 0-badge Lv50
+ * saves are not penalized if the player catches high-level wild Pokemon.
+ */
+#ifndef B_MISSING_BADGE_CATCH_MALUS
+#error "Upstream B_MISSING_BADGE_CATCH_MALUS macro was renamed or removed"
+#endif
+#undef B_MISSING_BADGE_CATCH_MALUS
+#define B_MISSING_BADGE_CATCH_MALUS GEN_7
+
+/*
+ * Disable badge-based disobedience across all battles (Colosseum, wild,
+ * regular trainers, and outsider/traded Pokemon) so Lv50 starters and scouted
+ * Pokemon always obey without Gym Badges.
+ */
+#ifndef CUSTOM_DISABLE_OBEDIENCE
+#define CUSTOM_DISABLE_OBEDIENCE TRUE
+#endif
+
+/*
  * Bind B_FLAG_INVERSE_BATTLE to an unused Emerald system flag so Reverse
  * Colosseum (Phase C) can toggle official Inverse Battle type-chart inversion
  * strictly during active Reverse Colosseum battles with zero upstream C edits.

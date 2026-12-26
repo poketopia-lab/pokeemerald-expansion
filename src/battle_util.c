@@ -5717,6 +5717,9 @@ u32 GetBattleMoveTarget(enum Move move, enum MoveTarget moveTarget)
 
 enum Obedience GetAttackerObedienceForAction(void)
 {
+#if CUSTOM_DISABLE_OBEDIENCE
+    return OBEYS;
+#else
     s32 rnd;
     s32 calc;
     u8 obedienceLevel = 0;
@@ -5820,6 +5823,7 @@ enum Obedience GetAttackerObedienceForAction(void)
         else
             return DISOBEYS_LOAFS;
     }
+#endif
 }
 
 enum HoldEffect GetBattlerHoldEffect(enum BattlerId battler)
