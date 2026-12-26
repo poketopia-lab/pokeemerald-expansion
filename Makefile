@@ -594,6 +594,12 @@ $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h: $(CUSTOM_SCOUT_CATALOG_GEN_
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 
+CUSTOM_BALANCE_GEN_DEPS := $(TOOLS_DIR)/custom_balance/gen_balance.py $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(TOOLS_DIR)/custom_balance/item_overrides.tsv $(TOOLS_DIR)/custom_balance/move_overrides.tsv $(TOOLS_DIR)/custom_balance/bonus_moves.tsv $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
+$(DATA_SRC_SUBDIR)/custom/generated_balance.h: $(CUSTOM_BALANCE_GEN_DEPS)
+	python3 $(TOOLS_DIR)/custom_balance/gen_balance.py --output $@
+AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_balance.h
+generated: $(DATA_SRC_SUBDIR)/custom/generated_balance.h
+
 $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h: $(MINING_DEPS)
 	python3 $(TOOLS_DIR)/mining_minigame/analyze_sprites.py
 
