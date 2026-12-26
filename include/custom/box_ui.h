@@ -30,12 +30,14 @@ struct CustomBoxUiState
     bool8 fromHomeHub;
     bool8 editingStatus;
     bool8 editingMoves;
+    bool8 pendingSparring;
     u8 pane;            /* enum CustomMgbaBoxPane */
     u8 boxId;           /* [0..TOTAL_BOXES_COUNT-1] */
     u8 boxCursor;       /* [0..IN_BOX_COUNT-1] */
     u8 partyCursor;     /* [0..PARTY_SIZE-1] */
     u8 modalKind;       /* enum CustomMgbaBoxModal */
     u8 modalCursor;     /* active row/button inside modal */
+    u8 sparringFormat;  /* 0=Singles 3v3, 1=Doubles 4v4 */
     bool8 holdingActive;
     u8 holdingPane;
     u8 holdingBoxId;
@@ -102,6 +104,27 @@ const struct CustomBoxUiState *CustomBoxUi_GetState(void);
  */
 bool32 CustomBoxUi_IsEditingStatus(void);
 bool32 CustomBoxUi_IsEditingMoves(void);
+
+/*
+ * Auto-assembles up to 6 distinct-species Lv50-ready Pokemon from Party + all
+ * 14 PC Boxes directly into Party slots while swapping displaced Party mons
+ * back into the exact source Box slots and keeping CustomBattleTeams references
+ * synchronized.
+ *
+ * Params:
+ *   mode - CUSTOM_BOX_ASSIST_AUTO_BALANCED (type diversity + BST),
+ *          CUSTOM_BOX_ASSIST_AUTO_BST (highest BST priority), or
+ *          CUSTOM_BOX_ASSIST_KANTO_RECALL (gather Kanto starter 6 back to Party).
+ * Returns:
+ *   Number of non-egg Party Pokemon after assembly (0 if none exist).
+ */
+u8 CustomBoxUi_AutoBuildParty(enum CustomMgbaBoxAssistItem mode);
+
+/*
+ * Resumes HPTD on its preserved Box/cursor inside CB2_PoketopiaHome (or field)
+ * right after a zero-stakes Sparring test battle returns.
+ */
+void CustomBoxUi_ResumeAfterSparring(u8 battleOutcome);
 
 /*
  * Launches HPTD as a child task of standalone CB2_PoketopiaHome; closing HPTD

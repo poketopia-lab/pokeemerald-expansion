@@ -35,7 +35,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 16); /* 15 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 17); /* 16 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -141,6 +141,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(draft.ivFixed, TRUE);
     EXPECT_EQ(draft.levelFixed, TRUE);
     EXPECT_EQ(draft.colosseumSandbox, FALSE);
+    EXPECT_EQ(draft.homeFullMenu, FALSE);
     EXPECT_EQ(draft.battleBagEnabled, FALSE);
     EXPECT_EQ(draft.affectionAssist, FALSE);
     EXPECT_EQ(draft.surrenderMode, CUSTOM_SURRENDER_MODE_DIALOG);
@@ -156,6 +157,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE), CUSTOM_SURRENDER_MODE_DIALOG);
@@ -179,6 +181,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_IV_FIXED, 1);         /* OFF (unlocked) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);      /* OFF (unlocked) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX, 0);/* ON (sandbox unlock) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0);   /* ON (bit 22) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG, 0);       /* ON (Normal Mode) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST, 0); /* ON (assist mode, bit 15) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
@@ -207,6 +210,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE), TRUE);
@@ -232,6 +236,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(reloaded.ivFixed, FALSE);
     EXPECT_EQ(reloaded.levelFixed, FALSE);
     EXPECT_EQ(reloaded.colosseumSandbox, TRUE);
+    EXPECT_EQ(reloaded.homeFullMenu, TRUE);
     EXPECT_EQ(reloaded.battleBagEnabled, TRUE);
     EXPECT_EQ(reloaded.affectionAssist, TRUE);
     EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
@@ -273,7 +278,10 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 7);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_COLOSSEUM_SANDBOX);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 9);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 8);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_HOME_FULL_MENU);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 10);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
 

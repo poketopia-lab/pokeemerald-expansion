@@ -52,6 +52,8 @@
 #if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
 
 static EWRAM_DATA struct CustomHomeState sHomeState = {0};
+static EWRAM_DATA bool8 sLaunchOpeningOnBoot = FALSE;
+static EWRAM_DATA u8 sSparringLastOutcome = 0;
 
 /*
  * Default GBA-encoded trainer name used when New Game bypasses Birch speech.
@@ -375,6 +377,7 @@ bool32 CustomHome_TryStartNewGame(void)
     PlayTimeCounter_Start();
     CustomHome_Init();
     SetStatus(CUSTOM_HOME_STATUS_OK, "カントー6体・¥12,000・15BPを受け取りました！");
+    sLaunchOpeningOnBoot = CustomHome_ShouldStartOpeningExhibition() ? TRUE : FALSE;
     SetMainCallback2(CB2_PoketopiaHome);
     return TRUE;
 }
@@ -416,6 +419,209 @@ bool32 CustomHome_StartFromOverworld(void)
     CustomHome_Init();
     SetMainCallback2(CB2_PoketopiaHome);
     return TRUE;
+}
+
+/* =========================================================================
+ * Phase B.5 Staged Home Progression, Clear-Getter Goals & Additive Rating
+ * ========================================================================= */
+
+static bool32 IsStarterSpecies(u16 species)
+{
+    u32 i;
+    for (i = 0; i < CUSTOM_HOME_STARTER_COUNT; i++)
+    {
+        if (sKantoStarterSpecs[i].species == species)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static bool32 HasRecruitedNewMon(u16 pcMonCount)
+{
+    u32 i;
+
+    if (pcMonCount > 0)
+        return TRUE;
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u16 species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
+        if (species != SPECIES_NONE && species < NUM_SPECIES && !IsStarterSpecies(species))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+bool32 CustomHome_ShouldStartOpeningExhibition(void)
+{
+    const struct CustomColosseumSaveData *colSave;
+
+    if (!CustomSave_IsValid())
+        return FALSE;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_ONBOARDING_DONE))
+        return FALSE;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED) || CustomColosseum_IsSandboxUnlocked())
+        return FALSE;
+
+    // Existing saves that already have Colosseum history skip the intro automatically.
+    colSave = CustomColosseum_GetSaveData();
+    if (colSave != NULL
+     && (colSave->totalWins > 0 || colSave->totalLosses > 0 || colSave->lifetimeBp > CUSTOM_HOME_STARTING_BP))
+        return FALSE;
+
+    return TRUE;
+}
+
+void CustomHome_NotifyOpeningComplete(bool32 earnedReward, const char *toastUtf8)
+{
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_ONBOARDING_DONE);
+    if (earnedReward)
+        sHomeState.animHintFlags |= CUSTOM_HOME_ANIM_OPENING_REWARD;
+    if (toastUtf8 != NULL && toastUtf8[0] != '\0')
+        SetStatus(CUSTOM_HOME_STATUS_OK, toastUtf8);
+}
+
+u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
+                                 u8 *outGoalMask,
+                                 u8 *outNextGoalId,
+                                 u16 *outRating,
+                                 u8 *outRankTier)
+{
+    const struct CustomColosseumSaveData *colSave = CustomColosseum_GetSaveData();
+    u16 totalWins = (colSave != NULL) ? colSave->totalWins : 0u;
+    u32 lifetimeBp = (colSave != NULL) ? colSave->lifetimeBp : 0u;
+    u32 unlockFlags = (colSave != NULL) ? colSave->unlockFlags : 0u;
+    u16 pcMonCount = CountStoredPcMons();
+    u16 stdClears = 0;
+    u16 masterClears = 0;
+    u16 totalClears = 0;
+    bool32 gateCleared = FALSE;
+    bool32 anyMasterCleared = FALSE;
+    bool32 allUnlockedOverride;
+    u8 stage;
+    u16 unlockedMask;
+    u8 goalMask = 0;
+    u8 nextGoal = 0xFFu;
+    u32 rating32;
+    u16 rating;
+    u8 rankTier;
+    u32 i;
+
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const struct CustomColosseumCupRecord *rec = CustomColosseum_GetCupRecord((enum CustomColosseumId)i);
+        if (rec == NULL)
+            continue;
+        totalClears = (u16)(totalClears + rec->singlesClears + rec->doublesClears);
+        if (rec->singlesClearRank >= 1u)
+            stdClears++;
+        if (rec->doublesClearRank >= 1u)
+            stdClears++;
+        if (rec->singlesClearRank >= 2u)
+        {
+            masterClears++;
+            anyMasterCleared = TRUE;
+        }
+        if (rec->doublesClearRank >= 2u)
+        {
+            masterClears++;
+            anyMasterCleared = TRUE;
+        }
+        if (i == CUSTOM_COLOSSEUM_GATE && (rec->singlesClearRank >= 1u || rec->doublesClearRank >= 1u))
+            gateCleared = TRUE;
+    }
+
+    // Determine progressive Home Hub stage (1..3); veterans/sandbox override straight to Stage 3.
+    allUnlockedOverride = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED)
+                       || CustomColosseum_IsSandboxUnlocked();
+    if (allUnlockedOverride || totalWins >= 3u || totalClears >= 1u)
+        stage = 3u;
+    else if (totalWins >= 1u)
+        stage = 2u;
+    else
+        stage = 1u;
+
+    // Build bitmask of unlocked dashboard cards for the current stage.
+    unlockedMask = (u16)((1u << CUSTOM_HOME_ITEM_COLOSSEUM)
+                       | (1u << CUSTOM_HOME_ITEM_ORGANIZE)
+                       | (1u << CUSTOM_HOME_ITEM_OPTIONS)
+                       | (1u << CUSTOM_HOME_ITEM_SAVE));
+    if (stage >= 2u)
+    {
+        unlockedMask |= (u16)((1u << CUSTOM_HOME_ITEM_SCOUT)
+                            | (1u << CUSTOM_HOME_ITEM_TRAINING)
+                            | (1u << CUSTOM_HOME_ITEM_SHOP)
+                            | (1u << CUSTOM_HOME_ITEM_RECORDS));
+    }
+    if (stage >= 3u)
+    {
+        unlockedMask |= (u16)((1u << CUSTOM_HOME_ITEM_TEAMS)
+                            | (1u << CUSTOM_HOME_ITEM_FIELD));
+    }
+
+    // Derive 6-item Clear-Getter objective completion purely from persistent SaveBlock3 state.
+    if (!CustomHome_ShouldStartOpeningExhibition())
+        goalMask |= CUSTOM_HOME_GOAL_OPENING;
+    if (totalWins >= 1u)
+        goalMask |= CUSTOM_HOME_GOAL_FIRST_WIN;
+    if (gateCleared)
+        goalMask |= CUSTOM_HOME_GOAL_GATE_CLEAR;
+    if (HasRecruitedNewMon(pcMonCount))
+        goalMask |= CUSTOM_HOME_GOAL_FIRST_SCOUT;
+    if ((unlockFlags & (CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE
+                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE
+                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES
+                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD
+                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK)) != 0)
+        goalMask |= CUSTOM_HOME_GOAL_ITEM_PACK;
+    if (anyMasterCleared)
+        goalMask |= CUSTOM_HOME_GOAL_MASTER_CLEAR;
+
+    for (i = 0; i < CUSTOM_HOME_GOAL_COUNT; i++)
+    {
+        if ((goalMask & (1u << i)) == 0)
+        {
+            nextGoal = (u8)i;
+            break;
+        }
+    }
+
+    // Compute monotonic additive Poketopia Rating (never subtracts on losses).
+    rating32 = (u32)totalWins * 10u
+             + (u32)stdClears * 100u
+             + (u32)masterClears * 250u
+             + (lifetimeBp / 5u);
+    rating = (rating32 > 0xFFFFu) ? 0xFFFFu : (u16)rating32;
+
+    if (rating >= 2000u)
+        rankTier = 6u;
+    else if (rating >= 1000u)
+        rankTier = 5u;
+    else if (rating >= 500u)
+        rankTier = 4u;
+    else if (rating >= 250u)
+        rankTier = 3u;
+    else if (rating >= 100u)
+        rankTier = 2u;
+    else if (rating >= 30u)
+        rankTier = 1u;
+    else
+        rankTier = 0u;
+
+    if (outUnlockedMask != NULL)
+        *outUnlockedMask = unlockedMask;
+    if (outGoalMask != NULL)
+        *outGoalMask = goalMask;
+    if (outNextGoalId != NULL)
+        *outNextGoalId = nextGoal;
+    if (outRating != NULL)
+        *outRating = rating;
+    if (outRankTier != NULL)
+        *outRankTier = rankTier;
+
+    return stage;
 }
 
 /* =========================================================================
@@ -696,58 +902,73 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
     }
     else if (newKeys & A_BUTTON)
     {
-        switch (sHomeState.cursor)
+        u16 unlockedMask = 0;
+        CustomHome_ComputeProgression(&unlockedMask, NULL, NULL, NULL, NULL);
+
+        if ((unlockedMask & (1u << sHomeState.cursor)) == 0)
         {
-        case CUSTOM_HOME_ITEM_COLOSSEUM:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_CUPS;
-            break;
-        case CUSTOM_HOME_ITEM_SCOUT:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_SCOUT;
-            break;
-        case CUSTOM_HOME_ITEM_TRAINING:
-            if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
-            {
-                PlaySE(SE_BOO);
-                SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで入手してください）");
-            }
+            PlaySE(SE_BOO);
+            if (sHomeState.cursor == CUSTOM_HOME_ITEM_TEAMS || sHomeState.cursor == CUSTOM_HOME_ITEM_FIELD)
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム3勝/初制覇で解放（[START]設定で即全開放可）");
             else
-            {
-                PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
-            }
-            break;
-        case CUSTOM_HOME_ITEM_TEAMS:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
-            break;
-        case CUSTOM_HOME_ITEM_ORGANIZE:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_BOX_HPTD;
-            break;
-        case CUSTOM_HOME_ITEM_SHOP:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
-            break;
-        case CUSTOM_HOME_ITEM_RECORDS:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS;
-            break;
-        case CUSTOM_HOME_ITEM_OPTIONS:
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
-            break;
-        case CUSTOM_HOME_ITEM_SAVE:
-            OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
-            break;
-        case CUSTOM_HOME_ITEM_FIELD:
-            OpenModal(CUSTOM_HOME_MODAL_FIELD_CONFIRM);
-            break;
-        default:
-            break;
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム1勝で解放（[START]設定で即全開放可）");
+            dirty = TRUE;
         }
-        dirty = TRUE;
+        else
+        {
+            switch (sHomeState.cursor)
+            {
+            case CUSTOM_HOME_ITEM_COLOSSEUM:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_CUPS;
+                break;
+            case CUSTOM_HOME_ITEM_SCOUT:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_SCOUT;
+                break;
+            case CUSTOM_HOME_ITEM_TRAINING:
+                if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
+                {
+                    PlaySE(SE_BOO);
+                    SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで入手してください）");
+                }
+                else
+                {
+                    PlaySE(SE_SELECT);
+                    sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+                }
+                break;
+            case CUSTOM_HOME_ITEM_TEAMS:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
+                break;
+            case CUSTOM_HOME_ITEM_ORGANIZE:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_BOX_HPTD;
+                break;
+            case CUSTOM_HOME_ITEM_SHOP:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
+                break;
+            case CUSTOM_HOME_ITEM_RECORDS:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS;
+                break;
+            case CUSTOM_HOME_ITEM_OPTIONS:
+                PlaySE(SE_SELECT);
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
+                break;
+            case CUSTOM_HOME_ITEM_SAVE:
+                OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
+                break;
+            case CUSTOM_HOME_ITEM_FIELD:
+                OpenModal(CUSTOM_HOME_MODAL_FIELD_CONFIRM);
+                break;
+            default:
+                break;
+            }
+            dirty = TRUE;
+        }
     }
 
     if (dirty)
@@ -904,6 +1125,15 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
         }
     }
     outPkt->previewCount = previewCount;
+
+    // Populate Phase B.5 staged progression, 6-item Clear-Getter, and additive rating.
+    outPkt->homeStage = CustomHome_ComputeProgression(
+        &outPkt->unlockedItemsMask,
+        &outPkt->goalCompletedMask,
+        &outPkt->nextGoalId,
+        &outPkt->poketopiaRating,
+        &outPkt->poketopiaRankTier);
+    outPkt->animHintFlags = sHomeState.animHintFlags;
 }
 
 void CustomHome_Publish(void)
@@ -1125,13 +1355,49 @@ void CB2_PoketopiaHome(void)
 
     sHomeState.subOverlayActive = FALSE;
     sHomeState.returningFromStorage = FALSE;
+    sHomeState.returnToColosseumSetup = FALSE;
     sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
 
     InitStandaloneHomeHardware(FALSE);
+
+    // Brand-new save launches straight into the skippable 1-battle Opening Exhibition.
+    if (sLaunchOpeningOnBoot)
+    {
+        sLaunchOpeningOnBoot = FALSE;
+        sHomeState.subOverlayActive = TRUE;
+        CustomColosseumUi_StartOpeningFromHome();
+        return;
+    }
+
     CustomHome_Publish();
 
     taskId = CreateTask(Task_PoketopiaHomeMain, 8);
     gTasks[taskId].data[0] = 1;
+}
+
+void CustomHome_LaunchBoxForColosseumRetry(void)
+{
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    sHomeState.returnToColosseumSetup = TRUE;
+    if (!CustomBoxUi_StartFromHome())
+    {
+        sHomeState.returnToColosseumSetup = FALSE;
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    }
+}
+
+void CB2_PoketopiaHome_ResumeBoxSparring(void)
+{
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    InitStandaloneHomeHardware(TRUE);
+    CustomBoxUi_ResumeAfterSparring(sSparringLastOutcome);
+}
+
+void CustomHome_SetSparringLastOutcome(u8 outcome)
+{
+    sSparringLastOutcome = outcome;
 }
 
 void CB2_PoketopiaHome_ResumeColosseum(void)
@@ -1154,11 +1420,21 @@ void CustomHome_OnSubOverlayClosed(void)
 {
     u8 taskId;
 
+    // Returning from Box opened via HPT7 defeat retry jumps straight back to Colosseum Setup.
+    if (sHomeState.returnToColosseumSetup)
+    {
+        sHomeState.returnToColosseumSetup = FALSE;
+        sHomeState.active = TRUE;
+        sHomeState.subOverlayActive = TRUE;
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+        return;
+    }
+
     sHomeState.active = TRUE;
     sHomeState.subOverlayActive = FALSE;
     sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
-    ClearStatus();
     CustomHome_Publish();
+    sHomeState.animHintFlags = 0;
 
     taskId = CreateTask(Task_PoketopiaHomeMain, 8);
     gTasks[taskId].data[0] = 1;

@@ -374,6 +374,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_HOME_FULL_MENU,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("HOME FULL MENU"),
+        .description = COMPOUND_STRING("Unlock all 10 Home Hub cards immediately."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_BATTLE_BAG,
         .category = CUSTOM_OPTION_CAT_CUSTOM,
         .label = COMPOUND_STRING("BATTLE BAG"),
@@ -613,6 +620,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->ivFixed = CustomStateEditor_IsIvFixedMode() ? TRUE : FALSE;
     draft->levelFixed = CustomStateEditor_IsLevelFixedMode() ? TRUE : FALSE;
     draft->colosseumSandbox = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK) ? TRUE : FALSE;
+    draft->homeFullMenu = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED) ? TRUE : FALSE;
     draft->battleBagEnabled = CustomBattleUi_IsBattleBagEnabled() ? TRUE : FALSE;
     draft->affectionAssist = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON) ? TRUE : FALSE;
     draft->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
@@ -676,6 +684,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     else
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    if (draft->homeFullMenu != FALSE)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED);
     CustomBattleUi_SetBattleBagEnabled(draft->battleBagEnabled != FALSE);
     if (draft->affectionAssist != FALSE)
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
@@ -723,6 +735,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->levelFixed ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
         return draft->colosseumSandbox ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_HOME_FULL_MENU:
+        return draft->homeFullMenu ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BATTLE_BAG:
         return draft->battleBagEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_AFFECTION_ASSIST:
@@ -793,6 +807,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
         draft->colosseumSandbox = (choice == 0);
+        break;
+    case CUSTOM_OPT_HOME_FULL_MENU:
+        draft->homeFullMenu = (choice == 0);
         break;
     case CUSTOM_OPT_BATTLE_BAG:
         draft->battleBagEnabled = (choice == 0);
@@ -986,6 +1003,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_IV_FIXED:
     case CUSTOM_OPT_LEVEL_FIXED:
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
+    case CUSTOM_OPT_HOME_FULL_MENU:
     case CUSTOM_OPT_BATTLE_BAG:
     case CUSTOM_OPT_AFFECTION_ASSIST:
     case CUSTOM_OPT_SCOUT_FREE:

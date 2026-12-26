@@ -748,6 +748,20 @@ enum CustomMgbaColosseumTab
 #define CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE   (1u << 1)
 #define CUSTOM_MGBA_COLOSSEUM_NEW_STARVIEW (1u << 2)
 
+/* Special single-battle modes hosted through HPT7 v1 (offset 0x1A0). */
+enum CustomMgbaColosseumSpecialKind
+{
+    CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE     = 0, /* Standard 7-battle Colosseum cup */
+    CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING  = 1, /* First-boot 3v3 Opening Exhibition */
+    CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING = 2, /* Zero-stakes HPTD 1-battle sparring */
+};
+
+/* Result/Intro action capability flags (HPT7 offset 0x1A3). */
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_SKIPPABLE    (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM    (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP     (1u << 2)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED (1u << 3)
+
 /*
  * 12-byte compact per-cup summary serialized into HPT7 v1 (2-byte aligned).
  */
@@ -829,7 +843,13 @@ struct CustomMgbaColosseumPacket
     /*0x134*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
     /*0x194*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
     /*0x198*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
-    /*0x19C*/ u8 reserved[52];          /* Explicit zero-filled padding to exact 464 B */
+    /*0x19C*/ u16 bonusMoneyAwarded;    /* Opening Exhibition win (+3000) or participation (+1000) yen */
+    /*0x19E*/ u16 bonusBpAwarded;       /* Opening Exhibition win (+10) or participation (+5) BP */
+    /*0x1A0*/ u8 specialBattleKind;     /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
+    /*0x1A1*/ u8 resultActionCursor;    /* Selected retry/result action [0..3] */
+    /*0x1A2*/ u8 resultActionCount;     /* 0=standard single OK, 2=Opening loss, 4=Cup defeat retry */
+    /*0x1A3*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
+    /*0x1A4*/ u8 reserved[44];          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaColosseumCupView) == 12, CustomMgbaColosseumCupViewAbiSize);
@@ -1003,7 +1023,9 @@ struct CustomMgbaBattleUiPacket
     /*0x120*/ s8 statStages[4][7];                       /* Relative [-6..+6] Atk/Def/SpA/SpD/Spe/Acc/Eva */
     /*0x13C*/ u8 playerBallState[6];                     /* enum CustomMgbaPartyBallState (0..3) */
     /*0x142*/ u8 oppBallState[6];                        /* enum CustomMgbaPartyBallState (0..3; 0 in wild) */
-    /*0x148*/ u8 reserved[136];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x148*/ u8 onboardingTipId;                        /* 0=none, 1=Turn1 matchup+Tera, 2=Turn2+ ZL/Switch, 3=Sparring */
+    /*0x149*/ u8 battleBannerFlags;                      /* bit0=Opening Exhibition, bit1=Sparring no-stakes */
+    /*0x14A*/ u8 reserved[134];                          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
@@ -1723,6 +1745,24 @@ enum CustomMgbaHomeModal
     CUSTOM_HOME_MODAL_FIELD_CONFIRM = 3, /* 0 = NO (safe default), 1 = YES */
 };
 
+/* HPT8 Phase B.5 banner flags (offset 0x149). */
+#define CUSTOM_MGBA_BATTLE_BANNER_OPENING   (1u << 0)
+#define CUSTOM_MGBA_BATTLE_BANNER_SPARRING  (1u << 1)
+
+/* HPTC Phase B.5 visual feedback hint bits (offset 0x0CC). */
+#define CUSTOM_HOME_ANIM_GOAL_POP           (1u << 0)
+#define CUSTOM_HOME_ANIM_OPENING_REWARD     (1u << 1)
+#define CUSTOM_HOME_ANIM_STAGE_UNLOCK       (1u << 2)
+
+/* HPTC Clear-Getter 6-objective completion mask bits (offset 0x0C9). */
+#define CUSTOM_HOME_GOAL_OPENING            (1u << 0)
+#define CUSTOM_HOME_GOAL_FIRST_WIN          (1u << 1)
+#define CUSTOM_HOME_GOAL_GATE_CLEAR         (1u << 2)
+#define CUSTOM_HOME_GOAL_FIRST_SCOUT        (1u << 3)
+#define CUSTOM_HOME_GOAL_ITEM_PACK          (1u << 4)
+#define CUSTOM_HOME_GOAL_MASTER_CLEAR       (1u << 5)
+#define CUSTOM_HOME_GOAL_COUNT              6u
+
 /*
  * Status toast severity code for HPTC v1.
  */
@@ -1789,7 +1829,14 @@ struct CustomMgbaHomePacket
     /*0x02C*/ u8 trainerNameUtf8[16];     /* NUL-terminated UTF-8 trainer name */
     /*0x03C*/ u8 statusUtf8[64];          /* NUL-terminated UTF-8 feedback toast */
     /*0x07C*/ struct CustomMgbaHomeMonSlot previewMons[6]; /* 72 B */
-    /*0x0C4*/ u8 reserved[268];           /* Explicit zero-filled padding to exact 464 B */
+    /*0x0C4*/ u16 unlockedItemsMask;      /* bit i == 1 when CUSTOM_HOME_ITEM_i is unlocked (0..9) */
+    /*0x0C6*/ u16 poketopiaRating;        /* Monotonic additive rating (never decreases on loss) */
+    /*0x0C8*/ u8 homeStage;               /* 1=Opening(4 items), 2=1+ win(8 items), 3=Full(10 items) */
+    /*0x0C9*/ u8 goalCompletedMask;       /* bits 0..5: 6-item Clear-Getter completion mask */
+    /*0x0CA*/ u8 nextGoalId;              /* Next incomplete goal [0..5], or 0xFF if all done */
+    /*0x0CB*/ u8 poketopiaRankTier;       /* 0..6 (Beginner .. Grand Champion) */
+    /*0x0CC*/ u8 animHintFlags;           /* CUSTOM_HOME_ANIM_* feedback bits */
+    /*0x0CD*/ u8 reserved[259];           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
@@ -1826,7 +1873,20 @@ enum CustomMgbaBoxModal
     CUSTOM_BOX_MODAL_ACTION_MENU     = 1, /* 0=Move, 1=Deposit/Withdraw, 2=HPT3, 3=HPT4, 4=Release */
     CUSTOM_BOX_MODAL_SORT_FILTER     = 2, /* 0=Type, 1=Attr, 2=SortNow, 3=ResetFilter */
     CUSTOM_BOX_MODAL_RELEASE_CONFIRM = 3, /* 0=NO (safe default), 1=YES */
+    CUSTOM_BOX_MODAL_ASSIST          = 4, /* 0=BalancedAuto, 1=BstAuto, 2=KantoRecall, 3=Sparring */
 };
+
+enum CustomMgbaBoxAssistItem
+{
+    CUSTOM_BOX_ASSIST_AUTO_BALANCED  = 0,
+    CUSTOM_BOX_ASSIST_AUTO_BST       = 1,
+    CUSTOM_BOX_ASSIST_KANTO_RECALL   = 2,
+    CUSTOM_BOX_ASSIST_SPARRING       = 3,
+    CUSTOM_BOX_ASSIST_COUNT          = 4,
+};
+
+#define CUSTOM_BOX_ASSIST_FLAG_KANTO_OK    (1u << 0)
+#define CUSTOM_BOX_ASSIST_FLAG_SPARRING_OK (1u << 1)
 
 enum CustomMgbaBoxActionItem
 {
@@ -1939,7 +1999,10 @@ struct CustomMgbaBoxUiPacket
     /*0x1B8*/ u16 focusedEvTotal;         /* Champions ability points (0..66) or EV sum (0..510) */
     /*0x1BA*/ u8 focusedFlags;            /* bitmask of CUSTOM_BOX_FOCUS_FLAG_* */
     /*0x1BB*/ u8 focusedEvMode;           /* 0 = Champions ability pts, 1 = Vanilla EVs */
-    /*0x1BC*/ u8 reserved[20];            /* Explicit zero-filled padding to exact 464 B */
+    /*0x1BC*/ u8 assistCursor;            /* Focused row [0..3] in CUSTOM_BOX_MODAL_ASSIST */
+    /*0x1BD*/ u8 sparringFormat;          /* 0 = Singles 3v3, 1 = Doubles 4v4 */
+    /*0x1BE*/ u8 assistFlags;             /* CUSTOM_BOX_ASSIST_FLAG_* */
+    /*0x1BF*/ u8 reserved[17];            /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBoxCell) == 8, CustomMgbaBoxCellAbiSize);
