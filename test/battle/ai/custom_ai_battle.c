@@ -341,7 +341,7 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles switches out of fast OHKO bad mat
         PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_EXCADRILL) { Level(50); Speed(140); Moves(MOVE_IRON_HEAD, MOVE_HIGH_HORSEPOWER); }
         OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
-        OPPONENT(SPECIES_GASTRODON) { Level(50); Ability(ABILITY_STORM_DRAIN); Speed(60); Moves(MOVE_EARTH_POWER, MOVE_ICE_BEAM); }
+        OPPONENT(SPECIES_VAPOREON) { Level(50); Ability(ABILITY_WATER_ABSORB); Speed(60); Moves(MOVE_PSYCHIC, MOVE_ICE_BEAM); }
     } WHEN {
         TURN {
             MOVE(playerLeft, MOVE_SURGING_STRIKES, target: opponentLeft);
@@ -466,6 +466,263 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles forced switch from high party slo
             MOVE(playerRight, MOVE_CELEBRATE);
             EXPECT_MOVE(opponentLeft, MOVE_U_TURN);
             EXPECT_SEND_OUT(opponentLeft, 0);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles Wide Guard blocks heavy spread threat from second foe")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        PLAYER(SPECIES_KYOGRE) { Level(50); Ability(ABILITY_DRIZZLE); Speed(150); Moves(MOVE_WATER_SPOUT); }
+        OPPONENT(SPECIES_PELIPPER) { Level(50); Ability(ABILITY_KEEN_EYE); Speed(90); Moves(MOVE_WIDE_GUARD, MOVE_AIR_SLASH); }
+        OPPONENT(SPECIES_EXCADRILL) { Level(50); Speed(140); Moves(MOVE_IRON_HEAD); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_WATER_SPOUT);
+            EXPECT_MOVE(opponentLeft, MOVE_WIDE_GUARD);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles Quick Guard blocks Turn 1 Fake Out for Trick Room partner")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); Speed(80); Moves(MOVE_FAKE_OUT, MOVE_FLARE_BLITZ); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_MIENSHAO) { Level(50); Ability(ABILITY_INNER_FOCUS); Speed(170); Moves(MOVE_QUICK_GUARD, MOVE_POUND); }
+        OPPONENT(SPECIES_HATTERENE) { Level(50); Speed(30); Moves(MOVE_TRICK_ROOM, MOVE_DAZZLING_GLEAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_FAKE_OUT, target: opponentRight);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_QUICK_GUARD);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles Follow Me protects Trick Room partner on Turn 1")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_GARCHOMP) { Level(50); Speed(160); Moves(MOVE_IRON_HEAD); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_CLEFAIRY) { Level(50); Speed(40); Moves(MOVE_FOLLOW_ME, MOVE_POUND); }
+        OPPONENT(SPECIES_HATTERENE) { Level(50); Speed(30); Moves(MOVE_TRICK_ROOM, MOVE_DAZZLING_GLEAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_IRON_HEAD, target: opponentRight);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_FOLLOW_ME);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles avoids accidental Double Protect")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); Speed(80); Moves(MOVE_FAKE_OUT, MOVE_SCRATCH); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_ARCANINE) { Level(50); Ability(ABILITY_FLASH_FIRE); Speed(140); Moves(MOVE_PROTECT, MOVE_FLAMETHROWER); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_PROTECT); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentRight, MOVE_PROTECT);
+            EXPECT_MOVE(opponentLeft, MOVE_FLAMETHROWER);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles switches in Armor Tail Farigiraf to blank Turn 1 Fake Out for Trick Room partner")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); Speed(80); Moves(MOVE_FAKE_OUT, MOVE_SCRATCH); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_HATTERENE) { Level(50); Speed(30); Moves(MOVE_TRICK_ROOM, MOVE_DAZZLING_GLEAM); }
+        OPPONENT(SPECIES_FARIGIRAF) { Level(50); Ability(ABILITY_ARMOR_TAIL); Speed(60); Moves(MOVE_PSYCHIC, MOVE_HYPER_VOICE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_FAKE_OUT, target: opponentRight);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_SWITCH(opponentLeft, 2);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentLeft, ABILITY_ARMOR_TAIL);
+        MESSAGE("Incineroar cannot use Fake Out!");
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles skips Psychic Surge switch-in when partner relies on priority")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); Speed(80); Moves(MOVE_FAKE_OUT, MOVE_SCRATCH); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_DRAGONITE) { Level(50); Ability(ABILITY_INNER_FOCUS); Speed(110); Moves(MOVE_EXTREME_SPEED); }
+        OPPONENT(SPECIES_INDEEDEE_F) { Level(50); Ability(ABILITY_PSYCHIC_SURGE); Speed(90); Moves(MOVE_PSYCHIC); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_BODY_SLAM);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles switches in Drought Torkoal to overwrite Rain against Pelipper Surf")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_PELIPPER) { Level(50); Ability(ABILITY_DRIZZLE); Speed(110); Moves(MOVE_SURF); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_VENUSAUR) { Level(50); Ability(ABILITY_CHLOROPHYLL); Speed(90); Moves(MOVE_ENERGY_BALL); }
+        OPPONENT(SPECIES_TORKOAL) { Level(50); Ability(ABILITY_DROUGHT); Speed(20); Moves(MOVE_HEAT_WAVE, MOVE_SOLAR_BEAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_SURF);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_SWITCH(opponentLeft, 2);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentLeft, ABILITY_DROUGHT);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles switches in Grassy Surge Rillaboom to overwrite Psychic Terrain")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_INDEEDEE_F) { Level(50); Ability(ABILITY_PSYCHIC_SURGE); Speed(90); Moves(MOVE_EXPANDING_FORCE); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); Speed(80); Moves(MOVE_FLARE_BLITZ); }
+        OPPONENT(SPECIES_RILLABOOM) { Level(50); Ability(ABILITY_GRASSY_SURGE); Speed(110); Moves(MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_EXPANDING_FORCE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_SWITCH(opponentLeft, 2);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentLeft, ABILITY_GRASSY_SURGE);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles switches partner into Storm Drain Gastrodon to save ally from Water OHKO")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_URSHIFU_RAPID_STRIKE) { Level(50); Speed(163); Moves(MOVE_SURGING_STRIKES); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_EXCADRILL) { Level(50); Speed(140); Moves(MOVE_IRON_HEAD, MOVE_HIGH_HORSEPOWER); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_GASTRODON) { Level(50); Ability(ABILITY_STORM_DRAIN); Speed(60); Moves(MOVE_EARTH_POWER, MOVE_ICE_BEAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_SURGING_STRIKES, target: opponentLeft);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_SWITCH(opponentRight, 2);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentRight, ABILITY_STORM_DRAIN);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles slow Parting Shot reloads Intimidate Incineroar")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_GARCHOMP) { Level(50); HP(400); Speed(150); Moves(MOVE_DRAGON_CLAW); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(150); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_INTIMIDATE); Speed(60); Moves(MOVE_PARTING_SHOT, MOVE_FLARE_BLITZ); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_RILLABOOM) { Level(50); Ability(ABILITY_GRASSY_SURGE); Speed(110); Moves(MOVE_WOOD_HAMMER); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_PARTING_SHOT);
+            EXPECT_SEND_OUT(opponentLeft, 2);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles Feint breaks Protect for partner KO")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(50); Speed(50); Moves(MOVE_PROTECT, MOVE_CELEBRATE); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_HARIYAMA) { Level(50); Attack(60); Speed(60); Moves(MOVE_FEINT, MOVE_TACKLE); }
+        OPPONENT(SPECIES_TYRANITAR) { Level(50); Speed(160); Moves(MOVE_CRUNCH); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_PROTECT);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_FEINT, target: playerLeft);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles fast Taunt shuts down Trick Room setter")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_HATTERENE) { Level(50); Ability(ABILITY_HEALER); HP(400); Speed(30); Moves(MOVE_TRICK_ROOM, MOVE_DAZZLING_GLEAM); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_TORNADUS) { Level(50); Ability(ABILITY_PRANKSTER); Speed(170); Moves(MOVE_TAUNT, MOVE_AIR_SLASH); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_TRICK_ROOM);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_TAUNT, target: playerLeft);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles Choice attacker avoids single-target Water move into opponent bench Storm Drain")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_GASTRODON) { Level(50); Ability(ABILITY_STORM_DRAIN); Speed(50); Moves(MOVE_EARTH_POWER); }
+        OPPONENT(SPECIES_MILOTIC) { Level(50); Item(ITEM_CHOICE_SPECS); Speed(100); Moves(MOVE_SCALD, MOVE_ICE_BEAM); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_ICE_BEAM);
+        }
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles avoids overkill double-target when partner already KOs foe")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        PLAYER(SPECIES_CATERPIE) { Level(50); HP(20); Speed(10); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(150); Speed(10); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_DRAGONITE) { Level(50); Speed(150); Moves(MOVE_DRAGON_CLAW, MOVE_IRON_HEAD); }
+        OPPONENT(SPECIES_TYRANITAR) { Level(50); Speed(140); Moves(MOVE_CRUNCH); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentRight, MOVE_CRUNCH, target: playerLeft);
+            EXPECT_MOVE(opponentLeft, MOVE_DRAGON_CLAW, target: playerRight);
         }
     }
 }
