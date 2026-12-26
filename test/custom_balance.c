@@ -275,6 +275,13 @@ TEST("CustomBalance held item holdEffect and holdEffectParam overrides")
     EXPECT_EQ(GetItemHoldEffect(ITEM_LEFTOVERS), gItemsInfo[ITEM_LEFTOVERS].holdEffect);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_LEFTOVERS), gItemsInfo[ITEM_LEFTOVERS].holdEffectParam);
 
+    // Out-of-range 16-bit item IDs must fail closed (enum Item is packed 16-bit, so 0x10000u wraps at the cast).
+    EXPECT_EQ(sizeof(enum Item), 2u);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffect((enum Item)ITEMS_COUNT, HOLD_EFFECT_NONE), HOLD_EFFECT_NONE);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffect((enum Item)0xFFFFu, HOLD_EFFECT_NONE), HOLD_EFFECT_NONE);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam((enum Item)ITEMS_COUNT, 77u), 77u);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam((enum Item)0xFFFFu, 77u), 77u);
+
     gSaveBlock3Ptr->custom = savedCustom;
 }
 
@@ -320,6 +327,15 @@ TEST("CustomBalance move power, accuracy, PP, type, and priority overrides")
     EXPECT_EQ(GetMovePP(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].pp);
     EXPECT_EQ(GetMoveType(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].type);
     EXPECT_EQ(GetMovePriority(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].priority);
+
+    // Out-of-range 16-bit move IDs must fail closed (enum Move is packed 16-bit, so 0x10000u wraps at the cast).
+    EXPECT_EQ(sizeof(enum Move), 2u);
+    EXPECT_EQ(CustomBalance_GetMovePower((enum Move)MOVES_COUNT_ALL, 11u), 11u);
+    EXPECT_EQ(CustomBalance_GetMovePower((enum Move)0xFFFFu, 11u), 11u);
+    EXPECT_EQ(CustomBalance_GetMoveType((enum Move)MOVES_COUNT_ALL, TYPE_FIRE), TYPE_FIRE);
+    EXPECT_EQ(CustomBalance_GetMoveAccuracy((enum Move)MOVES_COUNT_ALL, 55u), 55u);
+    EXPECT_EQ(CustomBalance_GetMovePP((enum Move)MOVES_COUNT_ALL, 33u), 33u);
+    EXPECT_EQ(CustomBalance_GetMovePriority((enum Move)MOVES_COUNT_ALL, -2), -2);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
@@ -463,6 +479,10 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_BULBASAUR, MOVE_HEAT_WAVE), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_NONE, MOVE_HEAT_WAVE), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove((enum Species)NUM_SPECIES, MOVE_HEAT_WAVE), FALSE);
+
+    // Out-of-range 16-bit move IDs (including Z/Max >= MOVES_COUNT) must return FALSE.
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_CALYREX, (enum Move)MOVES_COUNT), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, (enum Move)0xFFFFu), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }

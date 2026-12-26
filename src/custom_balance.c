@@ -65,19 +65,19 @@ static const struct CustomBalanceItemOverride *FindItemOverride(enum Item itemId
     u32 lo = 0;
     u32 hi = CUSTOM_BALANCE_ITEM_OVERRIDE_COUNT;
 
-    // ITEM_NONE cannot carry a held item override.
-    if (itemId == ITEM_NONE)
+    // Reject sentinel and out-of-range item IDs before searching to avoid u16 aliasing.
+    if (itemId == ITEM_NONE || (u32)itemId >= ITEMS_COUNT)
         return NULL;
 
-    // Half-open [lo, hi) binary search across ascending item IDs.
+    // Half-open [lo, hi) binary search across ascending item IDs without narrowing.
     while (lo < hi)
     {
         u32 mid = lo + ((hi - lo) >> 1);
-        u16 key = sCustomBalanceItemOverrides[mid].item;
+        u32 key = sCustomBalanceItemOverrides[mid].item;
 
-        if (key == (u16)itemId)
+        if (key == (u32)itemId)
             return &sCustomBalanceItemOverrides[mid];
-        if (key < (u16)itemId)
+        if (key < (u32)itemId)
             lo = mid + 1u;
         else
             hi = mid;
@@ -100,19 +100,19 @@ static const struct CustomBalanceMoveOverride *FindMoveOverride(enum Move moveId
     u32 lo = 0;
     u32 hi = CUSTOM_BALANCE_MOVE_OVERRIDE_COUNT;
 
-    // MOVE_NONE cannot carry a move balance override.
-    if (moveId == MOVE_NONE)
+    // Reject sentinel and out-of-range move IDs before searching to avoid u16 aliasing.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
         return NULL;
 
-    // Half-open [lo, hi) binary search across ascending move IDs.
+    // Half-open [lo, hi) binary search across ascending move IDs without narrowing.
     while (lo < hi)
     {
         u32 mid = lo + ((hi - lo) >> 1);
-        u16 key = sCustomBalanceMoveOverrides[mid].move;
+        u32 key = sCustomBalanceMoveOverrides[mid].move;
 
-        if (key == (u16)moveId)
+        if (key == (u32)moveId)
             return &sCustomBalanceMoveOverrides[mid];
-        if (key < (u16)moveId)
+        if (key < (u32)moveId)
             lo = mid + 1u;
         else
             hi = mid;
@@ -501,8 +501,8 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     const struct CustomBalanceBonusMoveEntry *entry;
     u8 i;
 
-    // MOVE_NONE is never a valid bonus move.
-    if (move == MOVE_NONE)
+    // Reject MOVE_NONE and out-of-range move IDs to avoid u16 aliasing.
+    if (move == MOVE_NONE || (u32)move >= MOVES_COUNT)
         return FALSE;
 
     // Look up the species entry independently of the runtime toggle bit.
@@ -510,10 +510,10 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     if (entry == NULL)
         return FALSE;
 
-    // Scan the small fixed list (at most 4 moves) for an exact match.
+    // Scan the small fixed list (at most 4 moves) using u32 equality to avoid narrowing.
     for (i = 0; i < entry->count; i++)
     {
-        if (entry->moves[i] == (u16)move)
+        if ((u32)entry->moves[i] == (u32)move)
             return TRUE;
     }
 
