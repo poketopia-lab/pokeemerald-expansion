@@ -8,8 +8,11 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "custom/save_data.h"
 
-#define CUSTOM_BALANCE_MAX_BONUS_MOVES        4u
+#define CUSTOM_BALANCE_MAX_BONUS_MOVES            4u
+#define CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)
+#define CUSTOM_BALANCE_FLAG_BIT_BYTE3(flagId)     (1u << ((flagId) - 24u))
 
 #define CUSTOM_BALANCE_MODE_MASK_STATS_TYPES  (1u << 0)
 #define CUSTOM_BALANCE_MODE_MASK_ABILITIES    (1u << 1)
@@ -18,6 +21,111 @@
 #define CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES  (1u << 4)
 #define CUSTOM_BALANCE_MODE_MASK_PASSIVE      (1u << 5)
 #define CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL  0x0Fu
+
+#if CUSTOM_BALANCE
+extern const u8 gCustomBalanceBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES];
+extern struct SaveBlock3 gSaveblock3;
+
+/*
+ * Ultra-cheap branch hint for hot getters whose slow-path callee validates
+ * CustomSave_IsValid() (magic and version) via gSaveBlock3Ptr. Reads
+ * gSaveblock3.custom.customFlags[3] directly (gSaveBlock3Ptr is initialized
+ * once to &gSaveblock3 and never reassigned) with an unlikely hint so the
+ * default OFF path skips pointer indirection, literal-pool magic loads,
+ * extra callee-saved registers, and taken jumps in AI loops.
+ */
+#define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) \
+    __builtin_expect((gSaveblock3.custom.customFlags[3] & CUSTOM_BALANCE_FLAG_BIT_BYTE3(flagId)) != 0u, 0)
+
+/*
+ * Fast inline predicate for a balance/bonus bit inside customFlags[3] (bits 24..31).
+ * Checks customFlags[3] before magic/version so the default OFF path exits with zero
+ * cross-TU calls.
+ */
+static inline bool32 CustomBalance_IsByte3FlagActiveFast(u8 bitMask)
+{
+    return gSaveBlock3Ptr != NULL
+        && __builtin_expect((gSaveBlock3Ptr->custom.customFlags[3] & bitMask) != 0u, 0)
+        && gSaveBlock3Ptr->custom.magic == CUSTOM_SAVE_MAGIC
+        && gSaveBlock3Ptr->custom.version == CUSTOM_SAVE_VERSION;
+}
+
+static inline bool32 CustomBalance_IsStatsTypesActiveFast(void)
+{
+    return CustomBalance_IsByte3FlagActiveFast(CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON));
+}
+
+static inline bool32 CustomBalance_IsAbilitiesActiveFast(void)
+{
+    return CustomBalance_IsByte3FlagActiveFast(CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON));
+}
+
+static inline bool32 CustomBalance_IsItemsActiveFast(void)
+{
+    return CustomBalance_IsByte3FlagActiveFast(CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON));
+}
+
+static inline bool32 CustomBalance_IsMovesActiveFast(void)
+{
+    return CustomBalance_IsByte3FlagActiveFast(CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON));
+}
+
+static inline bool32 CustomBalance_IsBonusMovesActiveFast(void)
+{
+    return CustomBalance_IsByte3FlagActiveFast(CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON));
+}
+
+/*
+ * O(1) inline lookup checking whether species has any entry in the ROM bonus-move bitset.
+ * Independent of CUSTOM_SAVE_FLAG_BONUS_MOVES_ON.
+ */
+static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species)
+{
+    u32 sp = (u32)species;
+    if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+        return FALSE;
+    return (gCustomBalanceBonusSpeciesBits[sp >> 3] & (1u << (sp & 7u))) != 0u;
+}
+#else
+#define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) 0
+
+static inline bool32 CustomBalance_IsByte3FlagActiveFast(u8 bitMask)
+{
+    (void)bitMask;
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_IsStatsTypesActiveFast(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_IsAbilitiesActiveFast(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_IsItemsActiveFast(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_IsMovesActiveFast(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_IsBonusMovesActiveFast(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species)
+{
+    (void)species;
+    return FALSE;
+}
+#endif
 
 /*
  * Checks whether species base-stat and type overrides are active.

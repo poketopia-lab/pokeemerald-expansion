@@ -305,10 +305,10 @@ static inline enum Type GetMoveType(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetMoveType(moveId, gMovesInfo[moveId].type);
-#else
-    return gMovesInfo[moveId].type;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        return CustomBalance_GetMoveType(moveId, gMovesInfo[moveId].type);
 #endif
+    return gMovesInfo[moveId].type;
 }
 
 static inline enum DamageCategory GetMoveCategory(enum Move moveId)
@@ -320,20 +320,20 @@ static inline u32 GetMovePower(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetMovePower(moveId, gMovesInfo[moveId].power);
-#else
-    return gMovesInfo[moveId].power;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        return CustomBalance_GetMovePower(moveId, gMovesInfo[moveId].power);
 #endif
+    return gMovesInfo[moveId].power;
 }
 
 static inline u32 GetMoveAccuracy(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetMoveAccuracy(moveId, gMovesInfo[moveId].accuracy);
-#else
-    return gMovesInfo[moveId].accuracy;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        return CustomBalance_GetMoveAccuracy(moveId, gMovesInfo[moveId].accuracy);
 #endif
+    return gMovesInfo[moveId].accuracy;
 }
 
 static inline enum MoveTarget GetMoveTarget(enum Move moveId)
@@ -348,10 +348,10 @@ static inline u32 GetMovePP(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetMovePP(moveId, gMovesInfo[moveId].pp);
-#else
-    return gMovesInfo[moveId].pp;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        return CustomBalance_GetMovePP(moveId, gMovesInfo[moveId].pp);
 #endif
+    return gMovesInfo[moveId].pp;
 }
 
 static inline enum ZEffect GetMoveZEffect(enum Move moveId)
@@ -372,10 +372,10 @@ static inline s32 GetMovePriority(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetMovePriority(moveId, gMovesInfo[moveId].priority);
-#else
-    return gMovesInfo[moveId].priority;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        return CustomBalance_GetMovePriority(moveId, gMovesInfo[moveId].priority);
 #endif
+    return gMovesInfo[moveId].priority;
 }
 
 static inline u32 GetMoveStrikeCount(enum Move moveId)

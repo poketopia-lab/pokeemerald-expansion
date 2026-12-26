@@ -136,8 +136,8 @@ static const struct CustomBalanceBonusMoveEntry *FindBonusMoves(enum Species spe
     u32 lo = 0;
     u32 hi = CUSTOM_BALANCE_BONUS_MOVE_COUNT;
 
-    // Reject sentinel and out-of-range species IDs before searching.
-    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+    // O(1) ROM bitset check skips binary search for species without bonus moves.
+    if (!CustomBalance_SpeciesHasBonusMovesFast(species))
         return NULL;
 
     // Half-open [lo, hi) binary search across ascending species IDs.
@@ -524,15 +524,19 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
 
 bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
 {
-    // Never lock moves when save header is invalid or BONUS MOVES is ON.
-    if (!CustomSave_IsValid() || CustomBalance_IsBonusMovesActive())
+    // Guard sentinel and out-of-range move IDs before bitset and save checks.
+    if (move == MOVE_NONE || (u32)move >= MOVES_COUNT)
         return FALSE;
 
-    // Guard sentinel and out-of-range IDs before ROM and learnset lookups.
-    if (species == SPECIES_NONE || species >= NUM_SPECIES || move == MOVE_NONE || (u32)move >= MOVES_COUNT)
+    // Fast path: O(1) bitset skips species without bonus moves with zero cross-TU calls.
+    if (!CustomBalance_SpeciesHasBonusMovesFast(species))
         return FALSE;
 
-    // Fast path: only moves listed in this species' ROM bonus table can be locked.
+    // Never lock moves when save header is invalid or BONUS MOVES is ON (single validity check).
+    if (!CustomSave_IsValid() || CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON))
+        return FALSE;
+
+    // Only moves listed in this species' ROM bonus table can be locked.
     if (!CustomBalance_IsSpeciesBonusMove(species, move))
         return FALSE;
 

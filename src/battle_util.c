@@ -1454,7 +1454,9 @@ u32 TrySetCantSelectMoveBattleScript(enum BattlerId battler)
 
 #if CUSTOM_BALANCE
     if (moveEffect == EFFECT_PLACEHOLDER
-     || CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move))
+     || (!CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON)
+      && CustomBalance_SpeciesHasBonusMovesFast(gBattleMons[battler].species)
+      && CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move)))
 #else
     if (moveEffect == EFFECT_PLACEHOLDER)
 #endif
@@ -1482,6 +1484,11 @@ u32 CheckMoveLimitations(enum BattlerId battler, u8 unusableMoves, u32 check)
     enum Ability ability = GetBattlerAbility(battler);
 
     u16 *choicedMove = &gBattleStruct->choicedMove[battler];
+#if CUSTOM_BALANCE
+    bool32 checkBonusLock = (check & (MOVE_LIMITATION_PLACEHOLDER | MOVE_LIMITATION_UNUSABLE)) != 0u
+        && !CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON)
+        && CustomBalance_SpeciesHasBonusMovesFast(gBattleMons[battler].species);
+#endif
 
     gPotentialItemEffectBattler = battler;
 
@@ -1499,8 +1506,7 @@ u32 CheckMoveLimitations(enum BattlerId battler, u8 unusableMoves, u32 check)
         // Placeholder
 #if CUSTOM_BALANCE
         else if ((check & MOVE_LIMITATION_PLACEHOLDER && moveEffect == EFFECT_PLACEHOLDER)
-              || (check & (MOVE_LIMITATION_PLACEHOLDER | MOVE_LIMITATION_UNUSABLE)
-               && CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move)))
+              || (checkBonusLock && CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move)))
 #else
         else if (check & MOVE_LIMITATION_PLACEHOLDER && moveEffect == EFFECT_PLACEHOLDER)
 #endif

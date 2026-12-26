@@ -3231,10 +3231,10 @@ enum Type GetSpeciesType(enum Species species, u8 slot)
 #if CUSTOM_BALANCE
     if (slot >= 2u)
         return TYPE_NONE;
-    return CustomBalance_GetSpeciesType(species, slot, gSpeciesInfo[species].types[slot]);
-#else
-    return gSpeciesInfo[species].types[slot];
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesType(species, slot, gSpeciesInfo[species].types[slot]);
 #endif
+    return gSpeciesInfo[species].types[slot];
 }
 
 enum Ability GetSpeciesAbility(enum Species species, u8 slot)
@@ -3243,70 +3243,70 @@ enum Ability GetSpeciesAbility(enum Species species, u8 slot)
 #if CUSTOM_BALANCE
     if (slot >= NUM_ABILITY_SLOTS)
         return ABILITY_NONE;
-    return CustomBalance_GetSpeciesAbility(species, slot, gSpeciesInfo[species].abilities[slot]);
-#else
-    return gSpeciesInfo[species].abilities[slot];
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON))
+        return CustomBalance_GetSpeciesAbility(species, slot, gSpeciesInfo[species].abilities[slot]);
 #endif
+    return gSpeciesInfo[species].abilities[slot];
 }
 
 u32 GetSpeciesBaseHP(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_HP, gSpeciesInfo[species].baseHP);
-#else
-    return gSpeciesInfo[species].baseHP;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_HP, gSpeciesInfo[species].baseHP);
 #endif
+    return gSpeciesInfo[species].baseHP;
 }
 
 u32 GetSpeciesBaseAttack(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_ATK, gSpeciesInfo[species].baseAttack);
-#else
-    return gSpeciesInfo[species].baseAttack;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_ATK, gSpeciesInfo[species].baseAttack);
 #endif
+    return gSpeciesInfo[species].baseAttack;
 }
 
 u32 GetSpeciesBaseDefense(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_DEF, gSpeciesInfo[species].baseDefense);
-#else
-    return gSpeciesInfo[species].baseDefense;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_DEF, gSpeciesInfo[species].baseDefense);
 #endif
+    return gSpeciesInfo[species].baseDefense;
 }
 
 u32 GetSpeciesBaseSpAttack(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_SPATK, gSpeciesInfo[species].baseSpAttack);
-#else
-    return gSpeciesInfo[species].baseSpAttack;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPATK, gSpeciesInfo[species].baseSpAttack);
 #endif
+    return gSpeciesInfo[species].baseSpAttack;
 }
 
 u32 GetSpeciesBaseSpDefense(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_SPDEF, gSpeciesInfo[species].baseSpDefense);
-#else
-    return gSpeciesInfo[species].baseSpDefense;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPDEF, gSpeciesInfo[species].baseSpDefense);
 #endif
+    return gSpeciesInfo[species].baseSpDefense;
 }
 
 u32 GetSpeciesBaseSpeed(enum Species species)
 {
     species = SanitizeSpeciesId(species);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetSpeciesBaseStat(species, STAT_SPEED, gSpeciesInfo[species].baseSpeed);
-#else
-    return gSpeciesInfo[species].baseSpeed;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPEED, gSpeciesInfo[species].baseSpeed);
 #endif
+    return gSpeciesInfo[species].baseSpeed;
 }
 
 u32 GetSpeciesBaseStat(enum Species species, u32 statIndex)

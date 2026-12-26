@@ -865,10 +865,10 @@ enum HoldEffect GetItemHoldEffect(enum Item itemId)
     {
         itemId = SanitizeItemId(itemId);
     #if CUSTOM_BALANCE
-        return CustomBalance_GetItemHoldEffect(itemId, gItemsInfo[itemId].holdEffect);
-    #else
-        return gItemsInfo[itemId].holdEffect;
+        if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON))
+            return CustomBalance_GetItemHoldEffect(itemId, gItemsInfo[itemId].holdEffect);
     #endif
+        return gItemsInfo[itemId].holdEffect;
     }
 }
 
@@ -876,10 +876,10 @@ u32 GetItemHoldEffectParam(enum Item itemId)
 {
     itemId = SanitizeItemId(itemId);
 #if CUSTOM_BALANCE
-    return CustomBalance_GetItemHoldEffectParam(itemId, gItemsInfo[itemId].holdEffectParam);
-#else
-    return gItemsInfo[itemId].holdEffectParam;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON))
+        return CustomBalance_GetItemHoldEffectParam(itemId, gItemsInfo[itemId].holdEffectParam);
 #endif
+    return gItemsInfo[itemId].holdEffectParam;
 }
 
 const u8 *GetItemDescription(enum Item itemId)

@@ -68,6 +68,11 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(CustomBalance_IsStatsTypesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsAbilitiesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsItemsActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsMovesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsBonusMovesActiveFast(), FALSE);
 
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BUTTERFREE), gSpeciesInfo[SPECIES_BUTTERFREE].baseHP);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_BUTTERFREE), gSpeciesInfo[SPECIES_BUTTERFREE].baseSpAttack);
@@ -98,6 +103,11 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(CustomBalance_IsStatsTypesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsAbilitiesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsItemsActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsMovesActiveFast(), FALSE);
+    EXPECT_EQ(CustomBalance_IsBonusMovesActiveFast(), FALSE);
 
     // SetBalanceModeEnabled initializes defaults automatically when save is invalid.
     CustomBalance_SetBalanceModeEnabled(TRUE);
@@ -492,6 +502,20 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     // Out-of-range 16-bit move IDs (including Z/Max >= MOVES_COUNT) must return FALSE.
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_CALYREX, (enum Move)MOVES_COUNT), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, (enum Move)0xFFFFu), FALSE);
+
+    // Inline O(1) ROM bitset must match the bonus-move table across every species ID.
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_UNOWN), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_UNOWN_B), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_SPINDA), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_METAGROSS), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_WOBBUFFET), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast((enum Species)NUM_SPECIES), FALSE);
+    for (u32 sp = 1; sp < NUM_SPECIES; sp++)
+    {
+        bool32 hasEntry = CustomBalance_GetSpeciesBonusMoves((enum Species)sp, NULL, 0u) > 0u;
+        EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast((enum Species)sp), hasEntry);
+    }
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
