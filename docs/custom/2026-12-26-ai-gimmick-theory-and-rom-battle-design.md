@@ -29,7 +29,7 @@
 - **公開情報原則の厳守**: 相手側 6 体の選出先読みには公開情報（種族・公開タイプ・ルール上解禁されたギミック一覧）のみを使い、相手の持ち物・特性・技・実数値・実テラスタイプ・キョダイ因子は一切渡さない。
 - **理論ファースト＋薄い事前確率**: 全種族（マイナー含む）をゲーム仕様・種族値・習得技・特性・タイプ固有ルール・変身差分から統一式で計算する。大会傾向などの定番の偏りだけを `meta_overrides_src.tsv` の小規模な事前確率補正として重ねる。
 - **上流差分の最小化**: `emerald-poketopia` 側の戦闘中 AI 拡張は新規モジュール `src/custom_ai_battle.c` に隔離し、上流ファイル（`battle_ai_main.c` / `battle_ai_util.c` / `battle_ai_switch.c` / `battle_gimmick.c`）への変更は最小限のフック呼び出しに抑える。
-- **本体コロシアムの仲良し度（`B_AFFECTION_MECHANICS`）は本設計では既定無変更**: 実プレイ仕様のバランス判断を伴うため、本設計の対象外として別途扱う（変更する場合は独立した設定変更として実施する）。
+- **仲良し度ボーナス（`CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON`）の既定無効＋救済オプション化**: プレイヤー側のみ急所率 +2 段階・HP1 耐え・回避・状態異常回復が発動する仲良し度仕様は通常・競技プレイでは既定 OFF（ロック）とし、`CustomSaveData.customFlags` の予約ビット（`bit 15`）および `src/custom_option_menu.c` から、どうしても勝てない人向けの救済（流しプレイ）設定として明示的に ON へ切り替えられる設計とする（セーブ互換維持、進化・おんがえし用の `friendship` 値は不変）。
 
 ---
 
@@ -241,6 +241,17 @@
 - `src/battle_ai_items.c`: 同様に `IsOnPlayerSide(battlerIndex)` → `!IsBattlerAlly(battlerIndex, battler)`
 - `src/battle_controller_player_partner.c`: `PlayerPartnerHandleChoosePokemon()` の `gParties[B_TRAINER_PARTNER]` → `gParties[GetBattlerTrainer(battler)]`
 
+#### D. 仲良し度ボーナス（既定 OFF・救済オプション切替）
+- `include/custom/save_data.h` の `customFlags[16]` 空きビット `15` に **`CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON`**（`15u`）を定義する（既定 `0`＝OFF、セーブバージョン番号の変更なし、既存 v4/v5 セーブと前方互換）。
+- `src/battle_util.c` の `GetBattlerAffectionHearts()` 冒頭に 2 行ガードを追加し、フラグが OFF のときは無条件で `AFFECTION_NO_HEARTS` を返す:
+  ```c
+  if (!CustomSave_IsValid() || !CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON))
+      return AFFECTION_NO_HEARTS;
+  ```
+  - 既定 OFF 時はコロシアム戦・通常戦ともに仲良し度 5 ハート効果（急所率 +2 段階・HP1 耐え・回避・状態異常回復）が一切発動しない。
+  - 進化条件や「おんがえし」用の `friendship` 値（`MAX_FRIENDSHIP` 等）は維持される。
+- `src/custom_option_menu.c` の救済／バトル補助オプション群（`CUSTOM_SAVE_FLAG_BATTLE_BAG_ENABLED`・`CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK` と同系統）に「なかよしほせい（`OFF` 既定／`ON`）」を追加し、どうしても勝てないプレイヤーが流しプレイ用に明示解禁できるようにする。
+
 ---
 
 ## 6. テスト・検証基準（完了定義）
@@ -266,6 +277,7 @@
      - 合体ヘイラッシャへのシャリタツ後出し投入
      - ほろびトラップのまもる稼ぎ＆カウント 1 退避
      - `CustomAiTeamSelect`（`allowedGimmickMask`・`gimmickFlags`・`gCustomAiBattlePlan` 往復＋ROM フォールバック）
+     - `CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON` の動作検証（既定 OFF で `friendship = 255` でも `GetBattlerAffectionHearts() == AFFECTION_NO_HEARTS`、ON 切替時のみ通常どおりハート数を返すこと）
 4. **実 ROM E2E ＆ コロシアム 640 対戦フルバトル回帰（v3 → v4）**:
    - 実 ROM E2E 9 経路（Script 8・Colosseum D/S・通常トレーナー 4 種・`HPT9`・フォールバック）全通過。
    - 同一対称ベンチ（2,600 戦 = ミラー 40 戦 + 640 戦 × 4 手法）で、v3（全 640 戦 52.50%、同帯域 232 戦 53.88%）に対する勝率変化と、`[26] セレナ`（メガゲンガー）・`[27] クロード`（メガルカリオ＆キョダイラプラス）・`[10] ナディア`・`[13] ギデオン`・`[38] レオン` での改善を確認する。
