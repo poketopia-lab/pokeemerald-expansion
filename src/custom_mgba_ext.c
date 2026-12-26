@@ -10,20 +10,35 @@
 #if CUSTOM_MGBA_EXT
 
 static EWRAM_DATA struct CustomMgbaExtPacket sCustomMgbaExtPacket = {0};
-static EWRAM_DATA struct CustomMgbaTeamEditorPacket sCustomMgbaEditorPacket = {0};
-static EWRAM_DATA struct CustomMgbaStatusEditorPacket sCustomMgbaStatusPacket = {0};
-static EWRAM_DATA struct CustomMgbaMoveEditorPacket sCustomMgbaMovePacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleHudPacket sCustomMgbaBattleHudPacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleLivePacket sCustomMgbaBattleLivePacket = {0};
-static EWRAM_DATA struct CustomMgbaColosseumPacket sCustomMgbaColosseumPacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleUiPacket sCustomMgbaBattleUiPacket = {0};
-static EWRAM_DATA struct CustomMgbaPartyUiPacket sCustomMgbaPartyUiPacket = {0};
-static EWRAM_DATA struct CustomMgbaScoutPacket sCustomMgbaScoutPacket = {0};
-static EWRAM_DATA struct CustomMgbaAiSelectPacket sCustomMgbaAiSelectPacket = {0};
-static EWRAM_DATA struct CustomMgbaHomePacket sCustomMgbaHomePacket = {0};
-static EWRAM_DATA struct CustomMgbaBoxUiPacket sCustomMgbaBoxUiPacket = {0};
-static EWRAM_DATA struct CustomMgbaQuestUiPacket sCustomMgbaQuestUiPacket = {0};
 static EWRAM_DATA struct CustomMgbaQuestToastPacket sCustomMgbaQuestToastPacket = {0};
+static EWRAM_DATA struct CustomMgbaBattleMsgPacket sCustomMgbaBattleMsgPacket = {0};
+
+/*
+ * Mutually-exclusive 464-byte modal screen / synchronous RPC transfer union.
+ * The host snapshots EWRAM synchronously inside the CTRL doorbell write, so
+ * sharing one 464-byte transfer slot and one monotonic sequence counter across
+ * non-overlapping modal screens reclaims 4,212 B of permanent EWRAM while
+ * keeping the aliased header.sequence consistent across GetLast*Packet() reads.
+ */
+union CustomMgbaModalTransferBuf
+{
+    struct CustomMgbaTeamEditorPacket editor;
+    struct CustomMgbaStatusEditorPacket status;
+    struct CustomMgbaMoveEditorPacket move;
+    struct CustomMgbaColosseumPacket colosseum;
+    struct CustomMgbaPartyUiPacket partyUi;
+    struct CustomMgbaScoutPacket scout;
+    struct CustomMgbaAiSelectPacket aiSelect;
+    struct CustomMgbaHomePacket home;
+    struct CustomMgbaBoxUiPacket boxUi;
+    struct CustomMgbaQuestUiPacket questUi;
+};
+
+static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
+static EWRAM_DATA u32 sSeqModal = 0;
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -497,21 +512,21 @@ void CustomMgbaExt_PublishTeamEditor(const struct CustomMgbaTeamEditorPacket *pk
     if (pkt == NULL)
         return;
 
-    nextSeq = sCustomMgbaEditorPacket.sequence + 1u;
-    sCustomMgbaEditorPacket = *pkt;
-    sCustomMgbaEditorPacket.magic = CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC;
-    sCustomMgbaEditorPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaEditorPacket.screenId = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
-    sCustomMgbaEditorPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.editor = *pkt;
+    sCustomMgbaModalBuf.editor.magic = CUSTOM_MGBA_EXT_EDITOR_PKT_MAGIC;
+    sCustomMgbaModalBuf.editor.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.editor.screenId = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
+    sCustomMgbaModalBuf.editor.sequence = nextSeq;
 
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaEditorPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.editor;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
 }
 
 const struct CustomMgbaTeamEditorPacket *CustomMgbaExt_GetLastEditorPacket(void)
 {
-    return &sCustomMgbaEditorPacket;
+    return &sCustomMgbaModalBuf.editor;
 }
 
 void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket *pkt)
@@ -523,15 +538,15 @@ void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPT3 v1 header invariants.
-    nextSeq = sCustomMgbaStatusPacket.sequence + 1u;
-    sCustomMgbaStatusPacket = *pkt;
-    sCustomMgbaStatusPacket.magic = CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC;
-    sCustomMgbaStatusPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaStatusPacket.screenId = CUSTOM_MGBA_CMD_STATUS_EDITOR_V1;
-    sCustomMgbaStatusPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.status = *pkt;
+    sCustomMgbaModalBuf.status.magic = CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC;
+    sCustomMgbaModalBuf.status.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.status.screenId = CUSTOM_MGBA_CMD_STATUS_EDITOR_V1;
+    sCustomMgbaModalBuf.status.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaStatusPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.status;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_STATUS_EDITOR_V1;
 }
@@ -539,7 +554,7 @@ void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket
 const struct CustomMgbaStatusEditorPacket *CustomMgbaExt_GetLastStatusEditorPacket(void)
 {
     // Returns static EWRAM HPT3 buffer for host inspection and unit tests.
-    return &sCustomMgbaStatusPacket;
+    return &sCustomMgbaModalBuf.status;
 }
 
 void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pkt)
@@ -551,15 +566,15 @@ void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pk
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPT4 v1 header invariants.
-    nextSeq = sCustomMgbaMovePacket.sequence + 1u;
-    sCustomMgbaMovePacket = *pkt;
-    sCustomMgbaMovePacket.magic = CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC;
-    sCustomMgbaMovePacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaMovePacket.screenId = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
-    sCustomMgbaMovePacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.move = *pkt;
+    sCustomMgbaModalBuf.move.magic = CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC;
+    sCustomMgbaModalBuf.move.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.move.screenId = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
+    sCustomMgbaModalBuf.move.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaMovePacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.move;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
 }
@@ -567,7 +582,7 @@ void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pk
 const struct CustomMgbaMoveEditorPacket *CustomMgbaExt_GetLastMoveEditorPacket(void)
 {
     // Returns static EWRAM HPT4 buffer for host inspection and unit tests.
-    return &sCustomMgbaMovePacket;
+    return &sCustomMgbaModalBuf.move;
 }
 
 void CustomMgbaExt_PublishBattleHud(const struct CustomMgbaBattleHudPacket *pkt)
@@ -635,15 +650,15 @@ void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPT7 v1 header invariants.
-    nextSeq = sCustomMgbaColosseumPacket.sequence + 1u;
-    sCustomMgbaColosseumPacket = *pkt;
-    sCustomMgbaColosseumPacket.magic = CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC;
-    sCustomMgbaColosseumPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaColosseumPacket.screenId = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
-    sCustomMgbaColosseumPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.colosseum = *pkt;
+    sCustomMgbaModalBuf.colosseum.magic = CUSTOM_MGBA_EXT_COLOSSEUM_MAGIC;
+    sCustomMgbaModalBuf.colosseum.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.colosseum.screenId = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
+    sCustomMgbaModalBuf.colosseum.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaColosseumPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.colosseum;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
 }
@@ -651,7 +666,7 @@ void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt)
 const struct CustomMgbaColosseumPacket *CustomMgbaExt_GetLastColosseumPacket(void)
 {
     // Returns static EWRAM HPT7 buffer for host inspection and unit tests.
-    return &sCustomMgbaColosseumPacket;
+    return &sCustomMgbaModalBuf.colosseum;
 }
 
 void CustomMgbaExt_PublishBattleUi(const struct CustomMgbaBattleUiPacket *pkt)
@@ -691,15 +706,15 @@ void CustomMgbaExt_PublishPartyUi(const struct CustomMgbaPartyUiPacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPT9 v1 header invariants.
-    nextSeq = sCustomMgbaPartyUiPacket.sequence + 1u;
-    sCustomMgbaPartyUiPacket = *pkt;
-    sCustomMgbaPartyUiPacket.magic = CUSTOM_MGBA_EXT_PARTY_UI_MAGIC;
-    sCustomMgbaPartyUiPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaPartyUiPacket.screenId = CUSTOM_MGBA_CMD_PARTY_UI_V1;
-    sCustomMgbaPartyUiPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.partyUi = *pkt;
+    sCustomMgbaModalBuf.partyUi.magic = CUSTOM_MGBA_EXT_PARTY_UI_MAGIC;
+    sCustomMgbaModalBuf.partyUi.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.partyUi.screenId = CUSTOM_MGBA_CMD_PARTY_UI_V1;
+    sCustomMgbaModalBuf.partyUi.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaPartyUiPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.partyUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_PARTY_UI_V1;
 }
@@ -707,7 +722,7 @@ void CustomMgbaExt_PublishPartyUi(const struct CustomMgbaPartyUiPacket *pkt)
 const struct CustomMgbaPartyUiPacket *CustomMgbaExt_GetLastPartyUiPacket(void)
 {
     // Returns static EWRAM HPT9 buffer for host inspection and unit tests.
-    return &sCustomMgbaPartyUiPacket;
+    return &sCustomMgbaModalBuf.partyUi;
 }
 
 void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt)
@@ -719,15 +734,15 @@ void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPTA v1 header invariants.
-    nextSeq = sCustomMgbaScoutPacket.sequence + 1u;
-    sCustomMgbaScoutPacket = *pkt;
-    sCustomMgbaScoutPacket.magic = CUSTOM_MGBA_EXT_SCOUT_MAGIC;
-    sCustomMgbaScoutPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaScoutPacket.screenId = CUSTOM_MGBA_CMD_SCOUT_V1;
-    sCustomMgbaScoutPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.scout = *pkt;
+    sCustomMgbaModalBuf.scout.magic = CUSTOM_MGBA_EXT_SCOUT_MAGIC;
+    sCustomMgbaModalBuf.scout.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.scout.screenId = CUSTOM_MGBA_CMD_SCOUT_V1;
+    sCustomMgbaModalBuf.scout.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaScoutPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.scout;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_SCOUT_V1;
 }
@@ -735,7 +750,7 @@ void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt)
 const struct CustomMgbaScoutPacket *CustomMgbaExt_GetLastScoutPacket(void)
 {
     // Returns static EWRAM HPTA buffer for host inspection and unit tests.
-    return &sCustomMgbaScoutPacket;
+    return &sCustomMgbaModalBuf.scout;
 }
 
 bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *req,
@@ -749,35 +764,35 @@ bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *
         return FALSE;
 
     // Copy request into static EWRAM transfer buffer and enforce HPTB v1 header invariants.
-    nextSeq = sCustomMgbaAiSelectPacket.sequence + 1u;
-    sCustomMgbaAiSelectPacket = *req;
-    sCustomMgbaAiSelectPacket.magic = CUSTOM_MGBA_EXT_AI_SELECT_MAGIC;
-    sCustomMgbaAiSelectPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaAiSelectPacket.commandId = CUSTOM_MGBA_CMD_AI_SELECT_V1;
-    sCustomMgbaAiSelectPacket.sequence = nextSeq;
-    sCustomMgbaAiSelectPacket.outStatus = CUSTOM_MGBA_AI_SELECT_STATUS_PENDING;
-    sCustomMgbaAiSelectPacket.outCount = 0u;
-    memset(sCustomMgbaAiSelectPacket.outIndices, 0, sizeof(sCustomMgbaAiSelectPacket.outIndices));
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.aiSelect = *req;
+    sCustomMgbaModalBuf.aiSelect.magic = CUSTOM_MGBA_EXT_AI_SELECT_MAGIC;
+    sCustomMgbaModalBuf.aiSelect.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.aiSelect.commandId = CUSTOM_MGBA_CMD_AI_SELECT_V1;
+    sCustomMgbaModalBuf.aiSelect.sequence = nextSeq;
+    sCustomMgbaModalBuf.aiSelect.outStatus = CUSTOM_MGBA_AI_SELECT_STATUS_PENDING;
+    sCustomMgbaModalBuf.aiSelect.outCount = 0u;
+    memset(sCustomMgbaModalBuf.aiSelect.outIndices, 0, sizeof(sCustomMgbaModalBuf.aiSelect.outIndices));
 
     // Skip doorbell when host extension is absent so stock mGBA / hardware stays untouched.
     if (!CustomMgbaExt_Probe())
     {
         if (outResp != NULL)
-            *outResp = sCustomMgbaAiSelectPacket;
+            *outResp = sCustomMgbaModalBuf.aiSelect;
         return FALSE;
     }
 
     // Compiler barrier ensures every EWRAM write is visible before ringing CTRL,
     // and prevents caching outStatus across the synchronous host write-back.
     __asm__ volatile("" ::: "memory");
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaAiSelectPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.aiSelect;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_AI_SELECT_V1;
     __asm__ volatile("" ::: "memory");
 
-    status = *(volatile const u8 *)&sCustomMgbaAiSelectPacket.outStatus;
+    status = *(volatile const u8 *)&sCustomMgbaModalBuf.aiSelect.outStatus;
     if (outResp != NULL)
-        *outResp = sCustomMgbaAiSelectPacket;
+        *outResp = sCustomMgbaModalBuf.aiSelect;
 
     // Succeed only when the host explicitly wrote CUSTOM_MGBA_AI_SELECT_STATUS_OK.
     return (status == CUSTOM_MGBA_AI_SELECT_STATUS_OK);
@@ -786,7 +801,7 @@ bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *
 const struct CustomMgbaAiSelectPacket *CustomMgbaExt_GetLastAiSelectPacket(void)
 {
     // Returns static EWRAM HPTB buffer for host inspection and unit tests.
-    return &sCustomMgbaAiSelectPacket;
+    return &sCustomMgbaModalBuf.aiSelect;
 }
 
 void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt)
@@ -798,15 +813,15 @@ void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPTC v1 header invariants.
-    nextSeq = sCustomMgbaHomePacket.sequence + 1u;
-    sCustomMgbaHomePacket = *pkt;
-    sCustomMgbaHomePacket.magic = CUSTOM_MGBA_EXT_HOME_MAGIC;
-    sCustomMgbaHomePacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaHomePacket.screenId = CUSTOM_MGBA_CMD_HOME_V1;
-    sCustomMgbaHomePacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.home = *pkt;
+    sCustomMgbaModalBuf.home.magic = CUSTOM_MGBA_EXT_HOME_MAGIC;
+    sCustomMgbaModalBuf.home.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.home.screenId = CUSTOM_MGBA_CMD_HOME_V1;
+    sCustomMgbaModalBuf.home.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaHomePacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.home;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_HOME_V1;
 }
@@ -814,7 +829,7 @@ void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt)
 const struct CustomMgbaHomePacket *CustomMgbaExt_GetLastHomePacket(void)
 {
     // Returns static EWRAM HPTC buffer for host inspection and unit tests.
-    return &sCustomMgbaHomePacket;
+    return &sCustomMgbaModalBuf.home;
 }
 
 void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt)
@@ -826,15 +841,15 @@ void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPTD v1 header invariants.
-    nextSeq = sCustomMgbaBoxUiPacket.sequence + 1u;
-    sCustomMgbaBoxUiPacket = *pkt;
-    sCustomMgbaBoxUiPacket.magic = CUSTOM_MGBA_EXT_BOX_UI_MAGIC;
-    sCustomMgbaBoxUiPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaBoxUiPacket.screenId = CUSTOM_MGBA_CMD_BOX_UI_V1;
-    sCustomMgbaBoxUiPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.boxUi = *pkt;
+    sCustomMgbaModalBuf.boxUi.magic = CUSTOM_MGBA_EXT_BOX_UI_MAGIC;
+    sCustomMgbaModalBuf.boxUi.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.boxUi.screenId = CUSTOM_MGBA_CMD_BOX_UI_V1;
+    sCustomMgbaModalBuf.boxUi.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBoxUiPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.boxUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BOX_UI_V1;
 }
@@ -842,7 +857,7 @@ void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt)
 const struct CustomMgbaBoxUiPacket *CustomMgbaExt_GetLastBoxUiPacket(void)
 {
     // Returns static EWRAM HPTD buffer for host inspection and unit tests.
-    return &sCustomMgbaBoxUiPacket;
+    return &sCustomMgbaModalBuf.boxUi;
 }
 
 void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt)
@@ -854,15 +869,15 @@ void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt)
         return;
 
     // Copy packet into EWRAM transfer buffer and enforce HPTE v1 header invariants.
-    nextSeq = sCustomMgbaQuestUiPacket.sequence + 1u;
-    sCustomMgbaQuestUiPacket = *pkt;
-    sCustomMgbaQuestUiPacket.magic = CUSTOM_MGBA_EXT_QUEST_UI_MAGIC;
-    sCustomMgbaQuestUiPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
-    sCustomMgbaQuestUiPacket.screenId = CUSTOM_MGBA_CMD_QUEST_UI_V1;
-    sCustomMgbaQuestUiPacket.sequence = nextSeq;
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.questUi = *pkt;
+    sCustomMgbaModalBuf.questUi.magic = CUSTOM_MGBA_EXT_QUEST_UI_MAGIC;
+    sCustomMgbaModalBuf.questUi.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.questUi.screenId = CUSTOM_MGBA_CMD_QUEST_UI_V1;
+    sCustomMgbaModalBuf.questUi.sequence = nextSeq;
 
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
-    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaQuestUiPacket;
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.questUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_QUEST_UI_V1;
 }
@@ -870,7 +885,7 @@ void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt)
 const struct CustomMgbaQuestUiPacket *CustomMgbaExt_GetLastQuestUiPacket(void)
 {
     // Returns static EWRAM HPTE buffer for host inspection and unit tests.
-    return &sCustomMgbaQuestUiPacket;
+    return &sCustomMgbaModalBuf.questUi;
 }
 
 void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pkt)
@@ -897,6 +912,34 @@ const struct CustomMgbaQuestToastPacket *CustomMgbaExt_GetLastQuestToastPacket(v
 {
     // Returns static EWRAM HPTF buffer for host inspection and unit tests.
     return &sCustomMgbaQuestToastPacket;
+}
+
+void CustomMgbaExt_PublishBattleMsg(const struct CustomMgbaBattleMsgPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy 464-byte HPTG packet into EWRAM transfer buffer and enforce invariants.
+    nextSeq = sCustomMgbaBattleMsgPacket.sequence + 1u;
+    sCustomMgbaBattleMsgPacket = *pkt;
+    sCustomMgbaBattleMsgPacket.magic = CUSTOM_MGBA_EXT_BATTLE_MSG_MAGIC;
+    sCustomMgbaBattleMsgPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaBattleMsgPacket.screenId = CUSTOM_MGBA_CMD_BATTLE_MSG_V1;
+    sCustomMgbaBattleMsgPacket.sequence = nextSeq;
+
+    // Ring non-modal HPTG doorbell so host renders Japanese battle narration cleanly.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleMsgPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_MSG_V1;
+}
+
+const struct CustomMgbaBattleMsgPacket *CustomMgbaExt_GetLastBattleMsgPacket(void)
+{
+    // Returns static EWRAM HPTG buffer for host inspection and unit tests.
+    return &sCustomMgbaBattleMsgPacket;
 }
 
 #endif // CUSTOM_MGBA_EXT

@@ -34,6 +34,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BOX_UI_MAGIC      0x44545048u /* "HPTD" */
 #define CUSTOM_MGBA_EXT_QUEST_UI_MAGIC    0x45545048u /* "HPTE" */
 #define CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC 0x46545048u /* "HPTF" */
+#define CUSTOM_MGBA_EXT_BATTLE_MSG_MAGIC  0x47545048u /* "HPTG" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -52,6 +53,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BOX_UI_V1         0x000Du
 #define CUSTOM_MGBA_CMD_QUEST_UI_V1       0x000Eu
 #define CUSTOM_MGBA_CMD_QUEST_TOAST_V1    0x000Fu
+#define CUSTOM_MGBA_CMD_BATTLE_MSG_V1     0x0010u
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -2219,6 +2221,173 @@ void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pk
  * Returns a read-only pointer to the most recently published HPTF toast buffer.
  */
 const struct CustomMgbaQuestToastPacket *CustomMgbaExt_GetLastQuestToastPacket(void);
+
+/* -------------------------------------------------------------------------
+ * HPTG v1: 720x480 HD Japanese Battle Message Box (0x0010, 464 B)
+ * Non-modal bottom narration overlay synced to BufferStringBattle / B_WIN_MSG.
+ * ------------------------------------------------------------------------- */
+
+#define CUSTOM_MGBA_BMSG_FLAG_IS_DOUBLES      (1u << 0)
+#define CUSTOM_MGBA_BMSG_FLAG_IS_WILD         (1u << 1)
+#define CUSTOM_MGBA_BMSG_FLAG_IS_COLOSSEUM    (1u << 2)
+#define CUSTOM_MGBA_BMSG_FLAG_WAITING_KEY     (1u << 3)
+#define CUSTOM_MGBA_BMSG_FLAG_INSTANT_SPEED   (1u << 4)
+#define CUSTOM_MGBA_BMSG_FLAG_IS_LINK         (1u << 5)
+#define CUSTOM_MGBA_BMSG_FLAG_FALLBACK_ONLY   (1u << 6)
+
+#define CUSTOM_MGBA_BMSG_MON_PRESENT          (1u << 0)
+#define CUSTOM_MGBA_BMSG_MON_IS_OPPONENT      (1u << 1)
+#define CUSTOM_MGBA_BMSG_MON_IS_WILD          (1u << 2)
+#define CUSTOM_MGBA_BMSG_MON_HAS_CUSTOM_NICK  (1u << 3)
+
+enum CustomMgbaBattleMsgEffTier
+{
+    CUSTOM_MGBA_BMSG_EFF_NONE = 0,        /* Normal / non-effectiveness line */
+    CUSTOM_MGBA_BMSG_EFF_SUPER_2X = 1,    /* 2x: 効果は ばつぐんだ！ */
+    CUSTOM_MGBA_BMSG_EFF_SUPER_4X = 2,    /* 4x+: 効果は 超ばつぐんだ！ (Champions) */
+    CUSTOM_MGBA_BMSG_EFF_NVE_HALF = 3,    /* 0.5x: 効果は いまひとつの ようだ…… */
+    CUSTOM_MGBA_BMSG_EFF_NVE_QUARTER = 4, /* 0.25x-: 効果は かなり いまひとつの ようだ…… (Champions) */
+};
+
+enum CustomMgbaBattleMsgBuffKind
+{
+    CUSTOM_MGBA_BMSG_BUFF_NONE = 0,
+    CUSTOM_MGBA_BMSG_BUFF_STRING = 1,     /* val0 = nested enum StringID */
+    CUSTOM_MGBA_BMSG_BUFF_NUMBER = 2,     /* numVal = decimal integer */
+    CUSTOM_MGBA_BMSG_BUFF_MOVE = 3,       /* val0 = enum Move */
+    CUSTOM_MGBA_BMSG_BUFF_TYPE = 4,       /* val0 = enum Type */
+    CUSTOM_MGBA_BMSG_BUFF_MON_PREFIX = 5, /* val0 = species, flags = sideFlags, textUtf8 = custom nick */
+    CUSTOM_MGBA_BMSG_BUFF_MON_PLAIN = 6,  /* val0 = species, flags = sideFlags, textUtf8 = custom nick */
+    CUSTOM_MGBA_BMSG_BUFF_STAT = 7,       /* val0 = enum Stat (0..7) */
+    CUSTOM_MGBA_BMSG_BUFF_SPECIES = 8,    /* val0 = enum Species */
+    CUSTOM_MGBA_BMSG_BUFF_FLAVOR = 9,     /* val0 = flavor index (0..4) */
+    CUSTOM_MGBA_BMSG_BUFF_ABILITY = 10,   /* val0 = enum Ability */
+    CUSTOM_MGBA_BMSG_BUFF_ITEM = 11,      /* val0 = enum Item */
+    CUSTOM_MGBA_BMSG_BUFF_STATUS = 12,    /* val0 = status ID (1=PSN..6=FRB) */
+    CUSTOM_MGBA_BMSG_BUFF_RAW_TEXT = 13,  /* textUtf8 = NUL-terminated text */
+};
+
+enum CustomMgbaBattleMsgSubVariant
+{
+    CUSTOM_MGBA_BMSG_SUB_NONE = 0,
+    CUSTOM_MGBA_BMSG_SUB_INTRO_TRAINER1_WANTS = 1,
+    CUSTOM_MGBA_BMSG_SUB_INTRO_TWO_TRAINERS_WANT = 2,
+    CUSTOM_MGBA_BMSG_SUB_INTRO_WILD_APPEARED = 3,
+    CUSTOM_MGBA_BMSG_SUB_INTRO_TWO_WILD_APPEARED = 4,
+    CUSTOM_MGBA_BMSG_SUB_INTRO_GHOST_APPEARED = 5,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_PLAYER_ONE = 6,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_PLAYER_TWO = 7,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_PLAYER_BE_CAREFUL = 8,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_PARTNER_AND_PLAYER = 9,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_TRAINER1_ONE = 10,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_TRAINER1_TWO = 11,
+    CUSTOM_MGBA_BMSG_SUB_SENDOUT_TWO_TRAINERS = 12,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_THATS_ENOUGH = 13,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_COME_BACK = 14,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_OK_COME_BACK = 15,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_GOOD_COME_BACK = 16,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_TRAINER1 = 17,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_TRAINER2 = 18,
+    CUSTOM_MGBA_BMSG_SUB_RETURN_PARTNER = 19,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_PLAYER_GO = 20,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_PLAYER_DO_IT = 21,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_PLAYER_GO_FOR_IT = 22,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_PLAYER_FOE_WEAK = 23,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_TRAINER1_MON1 = 24,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_TRAINER1_BUFF1 = 25,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_TRAINER2 = 26,
+    CUSTOM_MGBA_BMSG_SUB_SWITCH_PARTNER = 27,
+    CUSTOM_MGBA_BMSG_SUB_USED_MOVE = 28,
+    CUSTOM_MGBA_BMSG_SUB_USED_GENERIC_TYPE_MOVE = 29,
+    CUSTOM_MGBA_BMSG_SUB_END_GOT_AWAY = 30,
+    CUSTOM_MGBA_BMSG_SUB_END_WILD_FLED = 31,
+    CUSTOM_MGBA_BMSG_SUB_END_TWO_WILD_FLED = 32,
+    CUSTOM_MGBA_BMSG_SUB_END_WIN_TRAINER1 = 33,
+    CUSTOM_MGBA_BMSG_SUB_END_WIN_TWO_TRAINERS = 34,
+    CUSTOM_MGBA_BMSG_SUB_END_LOST_TRAINER1 = 35,
+    CUSTOM_MGBA_BMSG_SUB_END_LOST_TWO_TRAINERS = 36,
+    CUSTOM_MGBA_BMSG_SUB_END_DRAW_TRAINER1 = 37,
+    CUSTOM_MGBA_BMSG_SUB_END_DRAW_TWO_TRAINERS = 38,
+    CUSTOM_MGBA_BMSG_SUB_TRAINER_SLIDE = 39,
+};
+
+struct CustomMgbaBattleMsgMon
+{
+    /*0x00*/ u16 species;       /* Public species ID (respects Illusion disguise) */
+    /*0x02*/ u8 sideFlags;      /* CUSTOM_MGBA_BMSG_MON_* bits */
+    /*0x03*/ u8 reserved;
+    /*0x04*/ u8 nickUtf8[20];   /* Populated only when custom-nicknamed; empty => host species JP */
+};
+
+struct CustomMgbaBattleMsgBuff
+{
+    /*0x00*/ u8 kind;           /* enum CustomMgbaBattleMsgBuffKind */
+    /*0x01*/ u8 flags;          /* sideFlags for MON_PREFIX / MON_PLAIN */
+    /*0x02*/ u16 val0;          /* Primary numeric/enum ID */
+    /*0x04*/ s32 numVal;        /* Signed integer payload for NUMBER */
+    /*0x08*/ u8 textUtf8[24];   /* NUL-terminated custom nick or raw text */
+};
+
+/*
+ * 464-byte HPTG v1 non-modal battle message packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaBattleMsgPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_BATTLE_MSG_MAGIC ("HPTG") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_BATTLE_MSG_V1 (0x0010) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 visible;                 /* 1 = show HD battle message box, 0 = hidden */
+    /*0x00D*/ u8 flags;                   /* CUSTOM_MGBA_BMSG_FLAG_* */
+    /*0x00E*/ u8 textSpeed;               /* 0=SLOW, 1=MID, 2=FAST, 3=INSTANT */
+    /*0x00F*/ u8 effTier;                 /* enum CustomMgbaBattleMsgEffTier */
+    /*0x010*/ u16 stringId;               /* enum StringID or 0xFFFF for non-table */
+    /*0x012*/ u16 subVariant;             /* enum CustomMgbaBattleMsgSubVariant */
+    /*0x014*/ u8 atkSlot;                 /* 0..3 canonical slot or 0xFF */
+    /*0x015*/ u8 defSlot;                 /* 0..3 canonical slot or 0xFF */
+    /*0x016*/ u8 effSlot;                 /* 0..3 canonical slot or 0xFF */
+    /*0x017*/ u8 scrSlot;                 /* 0..3 canonical slot or 0xFF */
+    /*0x018*/ u8 msgSlot;                 /* 0..3 canonical slot or 0xFF */
+    /*0x019*/ u8 moveType;                /* gBattleStruct->stringMoveType */
+    /*0x01A*/ u16 currentMove;            /* gBattleMsgDataPtr->currentMove */
+    /*0x01C*/ u16 lastMove;               /* gBattleMsgDataPtr->originallyUsedMove */
+    /*0x01E*/ u16 lastItem;               /* gLastUsedItem */
+
+    /*0x020*/ u16 lastAbility;            /* gLastUsedAbility */
+    /*0x022*/ u16 battlerAbilities[4];    /* Canonical slot [0..3] abilities */
+    /*0x02A*/ u16 trainer1Class;          /* Opponent A trainer class */
+    /*0x02C*/ u16 trainer2Class;          /* Opponent B trainer class */
+    /*0x02E*/ u16 partnerClass;           /* In-game partner class */
+
+    /*0x030*/ struct CustomMgbaBattleMsgMon battlers[4]; /* [0..1] Player, [2..3] Opponent (96 B) */
+    /*0x090*/ struct CustomMgbaBattleMsgBuff buffs[3];   /* B_BUFF1..3 typed payloads (96 B) */
+
+    /*0x0F0*/ u8 trainer1Utf8[32];        /* Colosseum JP name or Hoenn trainer ASCII */
+    /*0x110*/ u8 trainer2Utf8[24];        /* Second opponent or partner name */
+    /*0x128*/ u8 playerUtf8[20];          /* Player name */
+    /*0x13C*/ u8 fallbackAscii[136];      /* Cleaned ASCII expansion for unknown/slide fallback */
+    /*0x1C4*/ u8 pageIndex;               /* 0-based page inside multi-page \p string */
+    /*0x1C5*/ u8 totalPages;              /* 1..2 total pages */
+    /*0x1C6*/ u8 reserved[10];            /* Zero padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleMsgMon) == 24, CustomMgbaBattleMsgMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleMsgBuff) == 32, CustomMgbaBattleMsgBuffAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattleMsgPacket) == 464, CustomMgbaBattleMsgPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTG battle message packet into EWRAM, stamps
+ * header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_BATTLE_MSG_V1
+ * without altering modal overlayActive or activeScreen. No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishBattleMsg(const struct CustomMgbaBattleMsgPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTG message buffer.
+ */
+const struct CustomMgbaBattleMsgPacket *CustomMgbaExt_GetLastBattleMsgPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
