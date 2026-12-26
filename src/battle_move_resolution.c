@@ -20,6 +20,9 @@
 #include "constants/songs.h"
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #endif
 
 static void ValidateBattlers(void);
@@ -3200,6 +3203,16 @@ static bool32 TryMoveDamageUpdate(struct BattleCalcValues *cv)
             hpLost = hpBefore - gBattleMons[cv->battlerDef].hp;
             if (hpLost != 0)
                 gBattleStruct->innardsOutHpLost[cv->battlerDef] += hpLost;
+#if CUSTOM_QUEST
+            if (hpBefore > 0 && gBattleMons[cv->battlerDef].hp == 0
+             && IsOnPlayerSide(cv->battlerAtk) && !IsOnPlayerSide(cv->battlerDef))
+            {
+                if (IsBattlerMoveResultSet(cv->battlerDef, MOVE_RESULT_SUPER_EFFECTIVE))
+                    CustomQuest_BattleRecordSuperEffectiveKo();
+                if (hpBefore == gBattleMons[cv->battlerDef].maxHP)
+                    CustomQuest_BattleRecordOhkoKo();
+            }
+#endif
 
             gProtectStructs[cv->battlerDef].assuranceDoubled = TRUE;
             gProtectStructs[cv->battlerDef].revengeDoubled |= 1u << cv->battlerAtk;

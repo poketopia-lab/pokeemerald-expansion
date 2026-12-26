@@ -24,6 +24,9 @@
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #endif
 
 #include "data/gimmicks.h"
@@ -130,6 +133,10 @@ void SetGimmickAsActivated(enum BattlerId battler, enum Gimmick gimmick)
     gBattleStruct->gimmick.activated[battler][gimmick] = TRUE;
     if (IsDoubleBattle() && (IsPartnerMonFromSameTrainer(battler) || (gimmick == GIMMICK_DYNAMAX)))
         gBattleStruct->gimmick.activated[GetPartnerBattler(battler)][gimmick] = TRUE;
+#if CUSTOM_QUEST
+    if (IsOnPlayerSide(battler))
+        CustomQuest_BattleRecordGimmick(gimmick);
+#endif
 }
 
 #define SINGLES_GIMMICK_TRIGGER_POS_X_OPTIMAL (30)

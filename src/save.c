@@ -14,6 +14,9 @@
 #include "constants/game_stat.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #endif
 
 static u16 CalculateChecksum(void *, u16);
@@ -901,6 +904,9 @@ u8 LoadGameSave(u8 saveType)
             CustomSave_OnLoad();
 #if CUSTOM_COLOSSEUM
             CustomColosseum_SyncUnlockedItemPacks();
+#endif
+#if CUSTOM_QUEST
+            CustomQuest_BackfillFromExistingSave();
 #endif
         }
         gSaveFileStatus = status;

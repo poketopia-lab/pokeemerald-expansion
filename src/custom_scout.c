@@ -12,6 +12,9 @@
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/state_editor.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 
 #if CUSTOM_SCOUT
 
@@ -795,6 +798,11 @@ enum CustomScoutResult CustomScout_ClaimGachaCandidate(
     if (outBoxPos != NULL)
         *outBoxPos = boxPos;
 
+#if CUSTOM_QUEST
+    CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_SCOUT_COUNT, 1);
+    CustomQuest_EvaluateAndNotify();
+#endif
+
     return CUSTOM_SCOUT_OK;
 }
 
@@ -863,6 +871,11 @@ enum CustomScoutResult CustomScout_PurchaseDirect(
         *outBoxPos = boxPos;
     if (outPaid != NULL)
         *outPaid = paidMoney;
+
+#if CUSTOM_QUEST
+    CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_SCOUT_COUNT, 1);
+    CustomQuest_EvaluateAndNotify();
+#endif
 
     return CUSTOM_SCOUT_OK;
 }

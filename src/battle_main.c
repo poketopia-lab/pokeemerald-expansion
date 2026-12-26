@@ -71,6 +71,9 @@
 #include "custom/colosseum.h"
 #endif
 #include "custom/ai_team_select.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -1766,6 +1769,9 @@ void BattleMainCB2(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
     CustomPartyUi_ObserveLiveBattle();
 #endif
+#if CUSTOM_QUEST
+    CustomQuest_TickToastSe();
+#endif
 
     if (JOY_HELD(B_BUTTON) && HasAnyBattleFlags(BATTLE_TYPE_RECORDED) && RecordedBattle_CanStopPlayback())
     {
@@ -2856,6 +2862,9 @@ static void BattleStartClearSetData(void)
 
     gMultiHitCounter = 0;
     gBattleOutcome = 0;
+#if CUSTOM_QUEST
+    CustomQuest_BattleBegin();
+#endif
     gBattleControllerExecFlags = 0;
     gPaydayMoney = 0;
     gBattleResources->battleScriptsStack->size = 0;
@@ -5524,6 +5533,12 @@ static void ReturnFromBattleToOverworld(void)
     }
 
     m4aSongNumStop(SE_LOW_HEALTH);
+#if CUSTOM_QUEST
+#if CUSTOM_COLOSSEUM
+    if (!CustomColosseum_IsBattleActive())
+#endif
+        CustomQuest_BattleFinish(gBattleOutcome);
+#endif
     SetMainCallback2(gMain.savedCallback);
 }
 

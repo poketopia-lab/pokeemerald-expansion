@@ -32,6 +32,8 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_AI_SELECT_MAGIC   0x42545048u /* "HPTB" */
 #define CUSTOM_MGBA_EXT_HOME_MAGIC        0x43545048u /* "HPTC" */
 #define CUSTOM_MGBA_EXT_BOX_UI_MAGIC      0x44545048u /* "HPTD" */
+#define CUSTOM_MGBA_EXT_QUEST_UI_MAGIC    0x45545048u /* "HPTE" */
+#define CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC 0x46545048u /* "HPTF" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -48,6 +50,8 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_AI_SELECT_V1      0x000Bu
 #define CUSTOM_MGBA_CMD_HOME_V1           0x000Cu
 #define CUSTOM_MGBA_CMD_BOX_UI_V1         0x000Du
+#define CUSTOM_MGBA_CMD_QUEST_UI_V1       0x000Eu
+#define CUSTOM_MGBA_CMD_QUEST_TOAST_V1    0x000Fu
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -1869,7 +1873,13 @@ struct CustomMgbaHomePacket
     /*0x0CA*/ u8 nextGoalId;              /* Next incomplete goal [0..5], or 0xFF if all done */
     /*0x0CB*/ u8 poketopiaRankTier;       /* 0..6 (Beginner .. Grand Champion) */
     /*0x0CC*/ u8 animHintFlags;           /* CUSTOM_HOME_ANIM_* feedback bits */
-    /*0x0CD*/ u8 reserved[259];           /* Explicit zero-filled padding to exact 464 B */
+    /*0x0CD*/ u8 questCompletedCount;     /* Completed quests [0..50] */
+    /*0x0CE*/ u8 questActiveTotal;        /* Active quest catalog count (50) */
+    /*0x0CF*/ u8 questClaimableCount;     /* Claimable quest rewards waiting [0..50] */
+    /*0x0D0*/ u8 questCompletionPercent;  /* Overall quest completion percentage [0..100] */
+    /*0x0D1*/ u8 questFeaturedId;         /* Pinned or recommended quest ID [0..49] or 0xFF */
+    /*0x0D2*/ u8 questFeaturedState;      /* enum CustomQuestState of questFeaturedId */
+    /*0x0D3*/ u8 reserved[253];           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
@@ -2055,6 +2065,160 @@ void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt);
  * packet buffer in EWRAM (valid for inspection and unit tests).
  */
 const struct CustomMgbaBoxUiPacket *CustomMgbaExt_GetLastBoxUiPacket(void);
+
+/* -------------------------------------------------------------------------
+ * HPTE v1 (0x000E, 464 B): 720x480 HD Poketopia Quest Board & Claim UI
+ * HPTF v1 (0x000F, 64 B): Non-blocking top-right cascade quest toast overlay
+ * ------------------------------------------------------------------------- */
+
+#define CUSTOM_MGBA_QUEST_UI_VISIBLE_ROWS 7u
+#define CUSTOM_MGBA_QUEST_UI_TAB_COUNT    7u
+#define CUSTOM_MGBA_QUEST_TOAST_MAX       8u
+
+enum CustomMgbaQuestUiTab
+{
+    CUSTOM_QUEST_TAB_CLAIMABLE = 0, /* Unclaimed rewards ready to collect */
+    CUSTOM_QUEST_TAB_ALL       = 1, /* All active quests */
+    CUSTOM_QUEST_TAB_MAIN      = 2, /* Main progression & start-dash */
+    CUSTOM_QUEST_TAB_FACILITY  = 3, /* Per-Colosseum Master/Phase C/Cauldron */
+    CUSTOM_QUEST_TAB_TRAINING  = 4, /* Scout, HPT3/HPT4, Teams, Box */
+    CUSTOM_QUEST_TAB_CHALLENGE = 5, /* Gimmicks, mono-type, Kanto-6 */
+    CUSTOM_QUEST_TAB_MILESTONE = 6, /* Completion-rate milestones */
+};
+
+enum CustomMgbaQuestUiStatusCode
+{
+    CUSTOM_QUEST_UI_STATUS_NONE  = 0,
+    CUSTOM_QUEST_UI_STATUS_OK    = 1,
+    CUSTOM_QUEST_UI_STATUS_ERR   = 2,
+    CUSTOM_QUEST_UI_STATUS_CLAIM = 3, /* Reward celebration highlight */
+};
+
+/*
+ * 12-byte compact row descriptor for visible quest list entries in HPTE.
+ */
+struct CustomMgbaQuestRow
+{
+    /*0x00*/ u8 questId;
+    /*0x01*/ u8 category;
+    /*0x02*/ u8 state;
+    /*0x03*/ u8 percent;
+    /*0x04*/ u16 currentValue;
+    /*0x06*/ u16 targetValue;
+    /*0x08*/ u16 rewardBp;
+    /*0x0A*/ u8 isPinned;
+    /*0x0B*/ u8 hasUnlock;
+};
+
+/*
+ * 20-byte focused quest detail descriptor for HPTE right-hand panel.
+ */
+struct CustomMgbaQuestDetail
+{
+    /*0x00*/ u8 questId;         /* 0..49 or 0xFF when list empty */
+    /*0x01*/ u8 category;        /* enum CustomQuestCategory */
+    /*0x02*/ u8 state;           /* enum CustomQuestState */
+    /*0x03*/ u8 percent;         /* [0..100] */
+    /*0x04*/ u8 prereqQuestId;   /* 0..49 or 0xFF */
+    /*0x05*/ u8 prereqCompleted; /* 1 if prereq done or none */
+    /*0x06*/ u8 isPinned;        /* 1 if pinned to HPTC Home strip */
+    /*0x07*/ u8 hasUnlockReward; /* 1 if rewardUnlockBit != 0 */
+    /*0x08*/ u16 currentValue;
+    /*0x0A*/ u16 targetValue;
+    /*0x0C*/ u16 rewardBp;
+    /*0x0E*/ u16 rewardMoneyHundred;
+    /*0x10*/ u32 rewardUnlockBit;
+};
+
+/*
+ * 464-byte HPTE v1 720x480 HD Quest Board packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaQuestUiPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_QUEST_UI_MAGIC ("HPTE") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_QUEST_UI_V1 (0x000E) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u32 playerMoney;            /* Current spendable yen */
+    /*0x010*/ u32 lifetimeQuestBp;        /* Cumulative BP claimed from quests */
+    /*0x014*/ u32 lifetimeQuestMoney;     /* Cumulative yen claimed from quests */
+    /*0x018*/ u16 playerBp;               /* Current spendable BP */
+    /*0x01A*/ u16 lastClaimedBp;          /* Most recent claim payout BP */
+    /*0x01C*/ u32 lastClaimedMoney;       /* Most recent claim payout yen */
+
+    /*0x020*/ u8 tab;                     /* enum CustomMgbaQuestUiTab (0..6) */
+    /*0x021*/ u8 cursor;                  /* Focused index inside current tab */
+    /*0x022*/ u8 scrollOffset;            /* First visible row index */
+    /*0x023*/ u8 visibleCount;            /* Populated entries in rows[] (0..7) */
+    /*0x024*/ u8 filteredTotal;           /* Total quests matching current tab */
+    /*0x025*/ u8 totalActiveQuests;       /* Active catalog size (50) */
+    /*0x026*/ u8 totalCompleted;          /* Completed quests across catalog */
+    /*0x027*/ u8 totalClaimable;          /* Claimable quests ready to collect */
+    /*0x028*/ u8 completionPercent;       /* [0..100] overall completion */
+    /*0x029*/ u8 pinnedQuestId;           /* Pinned quest ID (0xFF = auto) */
+    /*0x02A*/ u8 statusCode;              /* enum CustomMgbaQuestUiStatusCode */
+    /*0x02B*/ u8 lastClaimedCount;        /* Number of quests claimed in last action */
+    /*0x02C*/ u8 tabCounts[CUSTOM_MGBA_QUEST_UI_TAB_COUNT]; /* Count badge per tab */
+    /*0x033*/ u8 pad0;
+
+    /*0x034*/ struct CustomMgbaQuestDetail focused;                        /* 20 B */
+    /*0x048*/ struct CustomMgbaQuestRow rows[CUSTOM_MGBA_QUEST_UI_VISIBLE_ROWS]; /* 84 B */
+    /*0x09C*/ u8 statusUtf8[64];          /* NUL-terminated UTF-8 status/claim banner */
+    /*0x0DC*/ u8 reserved[244];           /* Explicit zero-filled padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaQuestRow) == 12, CustomMgbaQuestRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaQuestDetail) == 20, CustomMgbaQuestDetailAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaQuestUiPacket) == 464, CustomMgbaQuestUiPacketAbiSize);
+
+/*
+ * 64-byte HPTF v1 non-blocking top-right cascade quest completion toast packet.
+ * Ringing CUSTOM_MGBA_CMD_QUEST_TOAST_V1 appends newly completed quests to the
+ * host notification ring buffer without altering overlayActive or activeScreen.
+ */
+struct CustomMgbaQuestToastPacket
+{
+    /*0x00*/ u32 magic;                                 /* CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC ("HPTF") */
+    /*0x04*/ u16 version;                               /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x06*/ u16 screenId;                              /* CUSTOM_MGBA_CMD_QUEST_TOAST_V1 (0x000F) */
+    /*0x08*/ u16 batchSeq;                              /* Monotonic batch ID (deduplicates host enqueue) */
+    /*0x0A*/ u8 count;                                  /* Newly completed quests in batch [1..8] */
+    /*0x0B*/ u8 totalClaimable;                         /* Current total claimable quests */
+    /*0x0C*/ u16 completedCount;                        /* Total completed quests */
+    /*0x0E*/ u16 totalActiveQuests;                     /* Active catalog size (50) */
+    /*0x10*/ u8 questIds[CUSTOM_MGBA_QUEST_TOAST_MAX];  /* Completed quest IDs */
+    /*0x18*/ u8 categories[CUSTOM_MGBA_QUEST_TOAST_MAX];/* Category IDs for color badge */
+    /*0x20*/ u16 rewardBp[CUSTOM_MGBA_QUEST_TOAST_MAX]; /* BP reward per quest */
+    /*0x30*/ u16 rewardMoneyHundred[CUSTOM_MGBA_QUEST_TOAST_MAX]; /* Yen/100 reward per quest */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaQuestToastPacket) == 64, CustomMgbaQuestToastPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTE Quest Board packet into EWRAM, stamps
+ * header invariants, increments sequence, and rings CUSTOM_MGBA_CMD_QUEST_UI_V1.
+ * No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTE packet buffer.
+ */
+const struct CustomMgbaQuestUiPacket *CustomMgbaExt_GetLastQuestUiPacket(void);
+
+/*
+ * Copies a populated 64-byte HPTF non-blocking quest toast batch into EWRAM,
+ * stamps header invariants, and rings CUSTOM_MGBA_CMD_QUEST_TOAST_V1 without
+ * changing active modal overlay visibility. No-op if pkt is NULL or count == 0.
+ */
+void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTF toast buffer.
+ */
+const struct CustomMgbaQuestToastPacket *CustomMgbaExt_GetLastQuestToastPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 
