@@ -13,6 +13,7 @@
 #include "constants/species.h"
 #include "custom/battle_hud.h"
 #include "custom/battle_ui.h"
+#include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
 #include "custom/save_data.h"
 #include "test/test.h"
@@ -92,6 +93,7 @@ static void BeginBattleUiFixture(bool32 isDoubles, bool32 isWild)
     CustomSave_InitDefaults();
     CustomBattleHud_Reset();
     CustomBattleUi_Reset();
+    CustomColosseum_AbortRun();
 }
 
 static void EndBattleUiFixture(void)
@@ -797,6 +799,54 @@ TEST("CustomBattleUi: Public effectiveness honors revealed abilities, unpopped A
     CustomBattleHud_BuildPacket(&hudPkt);
     EXPECT_EQ((hudPkt.playerMoveEffVsOpp[0][0] & 0x0Fu), CUSTOM_MGBA_EFF_OCTUPLE);
     EXPECT_EQ(((hudPkt.playerMoveEffVsOpp[0][3] >> 4) & 0x0Fu), CUSTOM_MGBA_EFF_EIGHTH);
+
+    EndBattleUiFixture();
+}
+
+TEST("CustomBattleUi: HPT8 emits Phase C Reverse/Survival/Neon and Cauldron banner flags")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaBattleUiPacket pkt;
+
+    BeginBattleUiFixture(FALSE, FALSE);
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_CHARIZARD, 153, 153, ABILITY_BLAZE, ITEM_NONE, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_BLASTOISE, 154, 154, ABILITY_TORRENT, ITEM_NONE, TYPE_WATER, sMoves);
+
+    /* Reverse Colosseum + Cauldron Lv.3 emits REVERSE | CAULDRON and cauldronLevel == 3. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 3, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_NE(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_REVERSE, 0u);
+    EXPECT_NE(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_CAULDRON, 0u);
+    EXPECT_EQ(pkt.cauldronLevel, 3u);
+    CustomColosseum_EndBattleContext();
+
+    /* Survival Colosseum (Lv.0) emits SURVIVAL without CAULDRON. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_NE(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_SURVIVAL, 0u);
+    EXPECT_EQ(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_CAULDRON, 0u);
+    EXPECT_EQ(pkt.cauldronLevel, 0u);
+    CustomColosseum_EndBattleContext();
+
+    /* Neon Colosseum + Cauldron Lv.4 emits NEON | CAULDRON and cauldronLevel == 4. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_NE(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_NEON, 0u);
+    EXPECT_NE(pkt.battleBannerFlags & CUSTOM_MGBA_BATTLE_BANNER_CAULDRON, 0u);
+    EXPECT_EQ(pkt.cauldronLevel, 4u);
+    CustomColosseum_AbortRun();
 
     EndBattleUiFixture();
 }

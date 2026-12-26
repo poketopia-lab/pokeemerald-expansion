@@ -35,6 +35,9 @@
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
 #define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
 #define CUSTOM_COLOSSEUM_SHOP_COUNT             9u
+#define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
+#define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
+#define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
 
 /* Gimmick permission bitmasks indexed by (1u << enum Gimmick). */
 #define CUSTOM_COLOSSEUM_GIMMICKS_NONE          0u
@@ -63,7 +66,26 @@ enum CustomColosseumId
     CUSTOM_COLOSSEUM_FACTORY = 2,  /* Rental Only (0 Restricted, 0 Mythical, Tera) */
     CUSTOM_COLOSSEUM_CASTLE = 3,   /* GS Cup (<= 2 Restricted, 0 Mythical, Tera) */
     CUSTOM_COLOSSEUM_STARVIEW = 4, /* Unrestricted All-Gimmicks (Mega/Z/Dmax/Tera/Mythical) */
-    CUSTOM_COLOSSEUM_COUNT = 5,
+    CUSTOM_COLOSSEUM_REVERSE = 5,  /* Inverse Battle (type chart inverted, Tera) */
+    CUSTOM_COLOSSEUM_SURVIVAL = 6, /* HP/PP/Status carry-over + 2 intermission supplies (Tera) */
+    CUSTOM_COLOSSEUM_NEON = 7,     /* Neon Trade: swap 1 defeated opponent mon after wins (Tera) */
+    CUSTOM_COLOSSEUM_COUNT = 8,
+};
+
+enum CustomColosseumSpecialRule
+{
+    CUSTOM_COLOSSEUM_RULE_NORMAL = 0,
+    CUSTOM_COLOSSEUM_RULE_REVERSE = 1,
+    CUSTOM_COLOSSEUM_RULE_SURVIVAL = 2,
+    CUSTOM_COLOSSEUM_RULE_NEON_TRADE = 3,
+};
+
+enum CustomColosseumSupplyKind
+{
+    CUSTOM_COLOSSEUM_SUPPLY_HP_HALF = 0,    /* Heal all alive mons +50% Max HP */
+    CUSTOM_COLOSSEUM_SUPPLY_PP_STATUS = 1,  /* Restore full PP and cure status1 on all mons */
+    CUSTOM_COLOSSEUM_SUPPLY_REVIVE_ONE = 2, /* Revive 1 fainted mon to 50% Max HP */
+    CUSTOM_COLOSSEUM_SUPPLY_COUNT = 3,
 };
 
 enum CustomColosseumFormat
@@ -157,6 +179,7 @@ struct CustomColosseumCupDef
     enum TrainerPicID leaderPic;
     u8 restrictedPolicy;         /* enum CustomRestrictedPolicy */
     u8 allowedGimmickMask;       /* Bitmask of (1u << enum Gimmick) */
+    u8 specialRule;              /* enum CustomColosseumSpecialRule */
     bool8 rentalOnly;            /* TRUE enforces CUSTOM_COLOSSEUM_ENTRY_RENTAL */
     bool8 defaultUnlocked;       /* TRUE when playable from a brand-new save */
     u32 unlockPassBit;           /* Optional BP unlock pass bit in unlockFlags */
@@ -230,16 +253,26 @@ struct CustomColosseumRunState
     u8 entryIndex;               /* BattleTeam [0..5] or Rental [0..7] */
     u8 battleIndex;              /* Current round [0..6]; 6 == Colosseum Leader */
     u8 battlesWonInRun;          /* Wins accrued during this challenge [0..7] */
-    u16 bpEarnedInRun;           /* Total BP earned so far during this challenge */
+    u8 cauldronLevel;            /* Fiend's Cauldron level [0..4] (1.0x..2.5x) */
+    u8 survivalHealsLeft;        /* Remaining Survival supplies [0..2] */
+    bool8 neonTradeAvailable;    /* TRUE after winning Rounds 1..6 in Neon Colosseum */
+    bool8 neonTradeDoneThisRound;/* TRUE once 1 Neon swap executed in current Intermission */
+    bool8 lastTradeClearedDupItem;/* TRUE if last Neon trade stripped a duplicate held item */
+    u8 lastSelectedCount;        /* Valid entries in lastSelectedSlots[] for active battle */
+    u16 bpEarnedInRun;           /* Total BP earned so far during this challenge (incl. Cauldron) */
+    u16 baseBpEarnedInRun;       /* 1.0x base BP earned so far (guaranteed kept on defeat) */
     u16 lastBattleBpAwarded;     /* BP awarded by the most recent RecordBattleOutcome() */
     u32 moneyEarnedInRun;        /* Total prize money earned so far during this challenge */
+    u32 baseMoneyEarnedInRun;    /* 1.0x base money earned so far (guaranteed kept on defeat) */
     u32 lastBattleMoneyAwarded;  /* Prize money awarded by the most recent RecordBattleOutcome() */
     u8 playerRosterCount;        /* Valid entries in playerRoster[] */
     u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP]; /* 6 unique pool indices drawn from [0..9] */
+    u8 lastSelectedSlots[PARTY_SIZE]; /* playerRoster indices sent into active battle */
     u8 activeGimmickMask;        /* Cached allowedGimmickMask for active battle hooks */
     u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
     struct Pokemon playerRoster[PARTY_SIZE];
     struct Pokemon currentOpponentRoster[PARTY_SIZE];
+    struct Pokemon lastDefeatedOpponentRoster[PARTY_SIZE]; /* Snapshot for Neon 1-for-1 trade */
     struct Trainer activeTrainer;/* Synthesized opponent trainer metadata for GetTrainerStructFromId() */
 };
 
@@ -529,6 +562,81 @@ const struct CustomColosseumRunState *CustomColosseum_GetRunState(void);
  */
 void CustomColosseum_BeginBattleContext(void);
 void CustomColosseum_EndBattleContext(void);
+
+/*
+ * Returns the special rule mode for colosseumId (NORMAL for out-of-range IDs).
+ */
+enum CustomColosseumSpecialRule CustomColosseum_GetSpecialRule(enum CustomColosseumId colosseumId);
+
+/*
+ * Returns the quarter-unit reward multiplier numerator (4, 5, 6, 8, or 10) for
+ * Fiend's Cauldron level [0..4] representing 1.00x / 1.25x / 1.50x / 2.00x / 2.50x.
+ */
+u8 CustomColosseum_GetCauldronMultiplierQuarter(u8 cauldronLevel);
+
+/*
+ * Validates eligibility and starts a new 7-battle Colosseum run with explicit
+ * Fiend's Cauldron level [0..4]. Progressive opponent tier rank-up and boosted
+ * rewards apply across all 8 Colosseums.
+ */
+enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    enum CustomColosseumEntrySource entrySource,
+    u8 entryIndex,
+    u8 cauldronLevel,
+    struct CustomBattleRuleResult *outRuleResult);
+
+/*
+ * Voluntarily retires from an active Colosseum run during Intermission.
+ * Resets streak and concludes the run while preserving 100% of Cauldron-boosted
+ * BP and prize money already earned during this run.
+ */
+enum CustomColosseumResult CustomColosseum_RetireRun(void);
+
+/*
+ * Records which playerRoster[] slot indices were sent into the active battle
+ * so Survival Colosseum writes post-battle HP/PP/status back to the exact slots.
+ */
+void CustomColosseum_RecordSelectedSlots(const u8 *rosterSlots, u8 count);
+
+/*
+ * Returns a 6-bit mask of alive (HP > 0) members in sRunState.playerRoster[].
+ */
+u8 CustomColosseum_GetSurvivalAliveMask(void);
+
+/*
+ * Returns the count of alive (HP > 0) members in sRunState.playerRoster[].
+ */
+u8 CustomColosseum_GetSurvivalAliveCount(void);
+
+/*
+ * Copies post-battle HP, PP, and status1 from postBattleParty[0..count-1] back
+ * into sRunState.playerRoster[lastSelectedSlots[i]] for Survival Colosseum runs
+ * without mutating held items or the player's real party/box storage.
+ */
+bool32 CustomColosseum_SyncSurvivalPartyAfterBattle(const struct Pokemon *postBattleParty, u8 count);
+
+/*
+ * Consumes 1 Survival supply charge during Intermission to heal alive HP (+50%),
+ * restore all PP & cure status1, or revive 1 fainted mon (targetSlot or first
+ * fainted when 0xFF) to 50% Max HP. Rejects no-op supplies without burning uses.
+ */
+enum CustomColosseumResult CustomColosseum_ApplySurvivalSupply(enum CustomColosseumSupplyKind kind, u8 targetSlot);
+
+/*
+ * Checks whether Neon Colosseum 1-for-1 trade (oppSlot -> selfSlot) obeys
+ * Species Clause and reports whether duplicate held item auto-clear will trigger.
+ */
+bool32 CustomColosseum_CanTradeNeonSlot(u8 oppSlot, u8 selfSlot, bool32 *outWillClearDupItem);
+
+/*
+ * Executes a single Neon Colosseum 1-for-1 trade copying
+ * lastDefeatedOpponentRoster[oppSlot] into playerRoster[selfSlot] (clearing any
+ * duplicate held item cleanly) without modifying real party or PC storage.
+ */
+enum CustomColosseumResult CustomColosseum_ExecuteNeonTrade(u8 oppSlot, u8 selfSlot, bool32 *outClearedDupItem);
 
 /*
  * Thin battle-engine hook queries (safe no-op defaults outside Colosseum battles).

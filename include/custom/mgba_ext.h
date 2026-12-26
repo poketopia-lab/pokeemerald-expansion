@@ -75,8 +75,10 @@ struct Pokemon;
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
-#define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT   5u
-#define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT  9u
+#define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT       5u
+#define CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT 3u
+#define CUSTOM_MGBA_COLOSSEUM_TOTAL_CUP_COUNT (CUSTOM_MGBA_COLOSSEUM_CUP_COUNT + CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT)
+#define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT      9u
 #define CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT 9u
 #define CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE  8u
 
@@ -747,6 +749,24 @@ enum CustomMgbaColosseumTab
 #define CUSTOM_MGBA_COLOSSEUM_NEW_MASTER   (1u << 0)
 #define CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE   (1u << 1)
 #define CUSTOM_MGBA_COLOSSEUM_NEW_STARVIEW (1u << 2)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE  (1u << 3)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_SURVIVAL (1u << 4)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_NEON     (1u << 5)
+
+/* HPT7 Phase C Intermission sub-modes (offset 0x1CB). */
+enum CustomMgbaColosseumIntermissionSubMode
+{
+    CUSTOM_MGBA_COLOSSEUM_SUB_READY           = 0,
+    CUSTOM_MGBA_COLOSSEUM_SUB_SURVIVAL_SUPPLY = 1,
+    CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP   = 2,
+    CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_SELF  = 3,
+};
+
+/* HPT7 Phase C capability/state flags (offset 0x1CF). */
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_AVAILABLE   (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_DONE        (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_INVERSE_ACTIVE    (1u << 2)
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK (1u << 3)
 
 /* Special single-battle modes hosted through HPT7 v1 (offset 0x1A0). */
 enum CustomMgbaColosseumSpecialKind
@@ -849,7 +869,15 @@ struct CustomMgbaColosseumPacket
     /*0x1A1*/ u8 resultActionCursor;    /* Selected retry/result action [0..3] */
     /*0x1A2*/ u8 resultActionCount;     /* 0=standard single OK, 2=Opening loss, 4=Cup defeat retry */
     /*0x1A3*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
-    /*0x1A4*/ u8 reserved[44];          /* Explicit zero-filled padding to exact 464 B */
+    /*0x1A4*/ struct CustomMgbaColosseumCupView extraCups[CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT]; /* cups[5..7] */
+    /*0x1C8*/ u8 specialRuleMode;       /* enum CustomColosseumSpecialRule (0..3) */
+    /*0x1C9*/ u8 cauldronLevel;         /* Fiend's Cauldron level [0..4] */
+    /*0x1CA*/ u8 survivalHealsLeft;     /* Remaining Survival supply uses [0..2] */
+    /*0x1CB*/ u8 intermissionSubMode;   /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
+    /*0x1CC*/ u8 intermissionSubCursor; /* Active cursor in Supply [0..2] or Neon Trade [0..5] */
+    /*0x1CD*/ u8 tradeOppPickedSlot;    /* Selected defeated opponent slot [0..5], or 0xFF */
+    /*0x1CE*/ u8 survivalAliveMask;     /* Bits 0..5: alive status in Survival playerRoster */
+    /*0x1CF*/ u8 phaseCFlags;           /* CUSTOM_MGBA_COLOSSEUM_PFLAG_* */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaColosseumCupView) == 12, CustomMgbaColosseumCupViewAbiSize);
@@ -1024,8 +1052,9 @@ struct CustomMgbaBattleUiPacket
     /*0x13C*/ u8 playerBallState[6];                     /* enum CustomMgbaPartyBallState (0..3) */
     /*0x142*/ u8 oppBallState[6];                        /* enum CustomMgbaPartyBallState (0..3; 0 in wild) */
     /*0x148*/ u8 onboardingTipId;                        /* 0=none, 1=Turn1 matchup+Tera, 2=Turn2+ ZL/Switch, 3=Sparring */
-    /*0x149*/ u8 battleBannerFlags;                      /* bit0=Opening Exhibition, bit1=Sparring no-stakes */
-    /*0x14A*/ u8 reserved[134];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x149*/ u8 battleBannerFlags;                      /* bit0=Opening, bit1=Sparring, bit2..5=Phase C rules/cauldron */
+    /*0x14A*/ u8 cauldronLevel;                          /* Active Fiend's Cauldron level [0..4] (0 when off) */
+    /*0x14B*/ u8 reserved[133];                          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
@@ -1745,9 +1774,13 @@ enum CustomMgbaHomeModal
     CUSTOM_HOME_MODAL_FIELD_CONFIRM = 3, /* 0 = NO (safe default), 1 = YES */
 };
 
-/* HPT8 Phase B.5 banner flags (offset 0x149). */
+/* HPT8 Phase B.5 / Phase C banner flags (offset 0x149). */
 #define CUSTOM_MGBA_BATTLE_BANNER_OPENING   (1u << 0)
 #define CUSTOM_MGBA_BATTLE_BANNER_SPARRING  (1u << 1)
+#define CUSTOM_MGBA_BATTLE_BANNER_REVERSE   (1u << 2)
+#define CUSTOM_MGBA_BATTLE_BANNER_SURVIVAL  (1u << 3)
+#define CUSTOM_MGBA_BATTLE_BANNER_NEON      (1u << 4)
+#define CUSTOM_MGBA_BATTLE_BANNER_CAULDRON  (1u << 5)
 
 /* HPTC Phase B.5 visual feedback hint bits (offset 0x0CC). */
 #define CUSTOM_HOME_ANIM_GOAL_POP           (1u << 0)

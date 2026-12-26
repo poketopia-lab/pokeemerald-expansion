@@ -2,11 +2,14 @@
 #include "battle.h"
 #include "battle_gimmick.h"
 #include "battle_main.h"
+#include "event_data.h"
+#include "money.h"
 #include "pokemon.h"
 #include "random.h"
 #include "string_util.h"
 #include "constants/battle.h"
 #include "constants/battle_ai.h"
+#include "constants/flags.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
@@ -43,6 +46,9 @@ static const u8 sLeaderName_Ceres[]  = _("CERES");
 static const u8 sLeaderName_Nox[]    = _("NOX");
 static const u8 sLeaderName_Leonis[] = _("LEONIS");
 static const u8 sLeaderName_Astra[]  = _("ASTRA");
+static const u8 sLeaderName_Mira[]   = _("MIRA");
+static const u8 sLeaderName_Gardo[]  = _("GARDO");
+static const u8 sLeaderName_Lux[]    = _("LUX");
 
 static const u8 sRegName_Ren[]    = _("REN");
 static const u8 sRegName_Sora[]   = _("SORA");
@@ -177,6 +183,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .leaderPic = TRAINER_PIC_STEVEN,
         .restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED,
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL,
+        .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
         .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,
@@ -188,6 +195,75 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .moneyPerWinMaster = 4000,
         .moneyClearStandard = 15000,
         .moneyClearMaster = 30000,
+    },
+    [CUSTOM_COLOSSEUM_REVERSE] = {
+        .id = CUSTOM_COLOSSEUM_REVERSE,
+        .nameUtf8 = "リバースコロシアム",
+        .subtitleUtf8 = "さかさバトル・相性反転・テラス",
+        .leaderNameUtf8 = "ミラ",
+        .leaderGbaName = sLeaderName_Mira,
+        .leaderClass = TRAINER_CLASS_PSYCHIC,
+        .leaderPic = TRAINER_PIC_PSYCHIC_F,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .specialRule = CUSTOM_COLOSSEUM_RULE_REVERSE,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 3,
+        .bpPerWinMaster = 5,
+        .bpClearStandard = 30,
+        .bpClearMaster = 60,
+        .moneyPerWinStandard = 1500,
+        .moneyPerWinMaster = 3000,
+        .moneyClearStandard = 8000,
+        .moneyClearMaster = 16000,
+    },
+    [CUSTOM_COLOSSEUM_SURVIVAL] = {
+        .id = CUSTOM_COLOSSEUM_SURVIVAL,
+        .nameUtf8 = "サバイバルコロシアム",
+        .subtitleUtf8 = "HP/PP引継・補給2回・テラス",
+        .leaderNameUtf8 = "ガルド",
+        .leaderGbaName = sLeaderName_Gardo,
+        .leaderClass = TRAINER_CLASS_EXPERT,
+        .leaderPic = TRAINER_PIC_ELITE_FOUR_GLACIA,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .specialRule = CUSTOM_COLOSSEUM_RULE_SURVIVAL,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 3,
+        .bpPerWinMaster = 5,
+        .bpClearStandard = 36,
+        .bpClearMaster = 72,
+        .moneyPerWinStandard = 1800,
+        .moneyPerWinMaster = 3600,
+        .moneyClearStandard = 12000,
+        .moneyClearMaster = 24000,
+    },
+    [CUSTOM_COLOSSEUM_NEON] = {
+        .id = CUSTOM_COLOSSEUM_NEON,
+        .nameUtf8 = "ネオンコロシアム",
+        .subtitleUtf8 = "ネオントレード・1勝1体交換・テラス",
+        .leaderNameUtf8 = "ルクス",
+        .leaderGbaName = sLeaderName_Lux,
+        .leaderClass = TRAINER_CLASS_COOLTRAINER,
+        .leaderPic = TRAINER_PIC_COOLTRAINER_F,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .specialRule = CUSTOM_COLOSSEUM_RULE_NEON_TRADE,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 3,
+        .bpPerWinMaster = 5,
+        .bpClearStandard = 32,
+        .bpClearMaster = 64,
+        .moneyPerWinStandard = 1500,
+        .moneyPerWinMaster = 3000,
+        .moneyClearStandard = 9000,
+        .moneyClearMaster = 18000,
     },
 };
 
@@ -799,6 +875,45 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
             { SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
         },
     },
+    [CUSTOM_COLOSSEUM_REVERSE] = {
+        .nameUtf8 = "ミラ", .archetypeUtf8 = "リバースリーダー・氷草反転制圧", .gbaName = sLeaderName_Mira,
+        .trainerClass = TRAINER_CLASS_PSYCHIC, .trainerPic = TRAINER_PIC_PSYCHIC_F, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BULKY_CYCLE, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_AVALUGG, ITEM_HEAVY_DUTY_BOOTS, 2, NATURE_IMPISH, TYPE_ICE, FALSE, 0, FALSE, FALSE, { 32, 2, 32, 0, 0, 0 }, { MOVE_AVALANCHE, MOVE_BODY_PRESS, MOVE_IRON_DEFENSE, MOVE_RECOVER } },
+            { SPECIES_PORYGON2, ITEM_EVIOLITE, 1, NATURE_QUIET, TYPE_NORMAL, TRUE, 0, FALSE, FALSE, { 32, 0, 16, 18, 0, 0 }, { MOVE_TRI_ATTACK, MOVE_ICE_BEAM, MOVE_TRICK_ROOM, MOVE_RECOVER } },
+            { SPECIES_SERPERIOR, ITEM_LEFTOVERS, 2, NATURE_TIMID, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_LEAF_STORM, MOVE_DRAGON_PULSE, MOVE_GLARE, MOVE_PROTECT } },
+            { SPECIES_REGICE, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_ICE, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_ICE_BEAM, MOVE_THUNDERBOLT, MOVE_FOCUS_BLAST, MOVE_ICY_WIND } },
+            { SPECIES_GARDEVOIR, ITEM_CHOICE_SCARF, 1, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_PSYCHIC, MOVE_DAZZLING_GLEAM, MOVE_MYSTICAL_FIRE } },
+            { SPECIES_VOLCARONA, ITEM_CHARTI_BERRY, 0, NATURE_TIMID, TYPE_BUG, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_QUIVER_DANCE, MOVE_FIERY_DANCE, MOVE_BUG_BUZZ, MOVE_PROTECT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_SURVIVAL] = {
+        .nameUtf8 = "ガルド", .archetypeUtf8 = "サバイバルリーダー・鉄壁持久戦", .gbaName = sLeaderName_Gardo,
+        .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_ELITE_FOUR_GLACIA, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BULKY_CYCLE, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_TOXAPEX, ITEM_BLACK_SLUDGE, 2, NATURE_BOLD, TYPE_POISON, FALSE, 0, FALSE, FALSE, { 32, 0, 20, 0, 14, 0 }, { MOVE_SCALD, MOVE_TOXIC, MOVE_RECOVER, MOVE_BANEFUL_BUNKER } },
+            { SPECIES_CORVIKNIGHT, ITEM_ROCKY_HELMET, 2, NATURE_IMPISH, TYPE_DRAGON, FALSE, 0, FALSE, FALSE, { 32, 2, 32, 0, 0, 0 }, { MOVE_BRAVE_BIRD, MOVE_BODY_PRESS, MOVE_ROOST, MOVE_TAILWIND } },
+            { SPECIES_GARGANACL, ITEM_LEFTOVERS, 0, NATURE_CAREFUL, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 0, 14, 0, 20, 0 }, { MOVE_SALT_CURE, MOVE_RECOVER, MOVE_IRON_DEFENSE, MOVE_PROTECT } },
+            { SPECIES_SKELEDIRGE, ITEM_HEAVY_DUTY_BOOTS, 2, NATURE_BOLD, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 20, 14, 0, 0 }, { MOVE_TORCH_SONG, MOVE_SHADOW_BALL, MOVE_SLACK_OFF, MOVE_WILL_O_WISP } },
+            { SPECIES_AMOONGUSS, ITEM_SITRUS_BERRY, 2, NATURE_RELAXED, TYPE_WATER, TRUE, 0, FALSE, FALSE, { 32, 0, 18, 0, 16, 0 }, { MOVE_SPORE, MOVE_RAGE_POWDER, MOVE_POLLEN_PUFF, MOVE_PROTECT } },
+            { SPECIES_GARCHOMP, ITEM_ASSAULT_VEST, 2, NATURE_JOLLY, TYPE_GROUND, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_DRAGON_CLAW, MOVE_IRON_HEAD } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_NEON] = {
+        .nameUtf8 = "ルクス", .archetypeUtf8 = "ネオンリーダー・閃光ハイテンポ", .gbaName = sLeaderName_Lux,
+        .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_F, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_HYPER_OFFENSE, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_ROTOM_WASH, ITEM_SITRUS_BERRY, 0, NATURE_MODEST, TYPE_ELECTRIC, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_HYDRO_PUMP, MOVE_VOLT_SWITCH, MOVE_WILL_O_WISP, MOVE_PROTECT } },
+            { SPECIES_DRAGAPULT, ITEM_CHOICE_BAND, 0, NATURE_JOLLY, TYPE_DRAGON, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_DARTS, MOVE_PHANTOM_FORCE, MOVE_U_TURN, MOVE_SUCKER_PUNCH } },
+            { SPECIES_SCIZOR, ITEM_LIFE_ORB, 1, NATURE_ADAMANT, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_BULLET_PUNCH, MOVE_U_TURN, MOVE_CLOSE_COMBAT, MOVE_PROTECT } },
+            { SPECIES_MIMIKYU, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_PLAY_ROUGH, MOVE_SHADOW_CLAW, MOVE_SHADOW_SNEAK, MOVE_SWORDS_DANCE } },
+            { SPECIES_ROARING_MOON, ITEM_BOOSTER_ENERGY, 0, NATURE_JOLLY, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_KNOCK_OFF, MOVE_ACROBATICS, MOVE_TAILWIND, MOVE_PROTECT } },
+            { SPECIES_IRON_BUNDLE, ITEM_HEAVY_DUTY_BOOTS, 0, NATURE_TIMID, TYPE_ICE, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_ICY_WIND, MOVE_PROTECT } },
+        },
+    },
 };
 
 static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COLOSSEUM_COUNT] =
@@ -866,6 +981,45 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
             { SPECIES_XERNEAS, ITEM_POWER_HERB, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_GEOMANCY, MOVE_MOONBLAST, MOVE_DAZZLING_GLEAM, MOVE_PROTECT } },
             { SPECIES_CHARIZARD, ITEM_CHARCOAL, 2, NATURE_TIMID, TYPE_FIRE, FALSE, 10, TRUE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_AIR_SLASH, MOVE_SOLAR_BEAM, MOVE_PROTECT } },
             { SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_JUDGMENT, MOVE_EARTH_POWER, MOVE_RECOVER, MOVE_PROTECT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_REVERSE] = {
+        .nameUtf8 = "ミラ", .archetypeUtf8 = "リバースマスター・極寒反転崩壊", .gbaName = sLeaderName_Mira,
+        .trainerClass = TRAINER_CLASS_PSYCHIC, .trainerPic = TRAINER_PIC_PSYCHIC_F, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_WEATHER_TERRAIN, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_CHIEN_PAO, ITEM_FOCUS_SASH, 0, NATURE_JOLLY, TYPE_ICE, FALSE, 0, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_CRASH, MOVE_SUCKER_PUNCH, MOVE_SACRED_SWORD, MOVE_PROTECT } },
+            { SPECIES_NINETALES_ALOLA, ITEM_LIGHT_CLAY, 2, NATURE_TIMID, TYPE_ICE, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_AURORA_VEIL, MOVE_BLIZZARD, MOVE_MOONBLAST, MOVE_PROTECT } },
+            { SPECIES_URSALUNA_BLOODMOON, ITEM_LIFE_ORB, 0, NATURE_MODEST, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_BLOOD_MOON, MOVE_HYPER_VOICE, MOVE_EARTH_POWER, MOVE_PROTECT } },
+            { SPECIES_HATTERENE, ITEM_LEFTOVERS, 2, NATURE_QUIET, TYPE_PSYCHIC, TRUE, 0, FALSE, FALSE, { 32, 0, 2, 32, 0, 0 }, { MOVE_TRICK_ROOM, MOVE_DAZZLING_GLEAM, MOVE_PSYCHIC, MOVE_PROTECT } },
+            { SPECIES_VENUSAUR, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_GIGA_DRAIN, MOVE_SLUDGE_BOMB, MOVE_EARTH_POWER, MOVE_LEAF_STORM } },
+            { SPECIES_SNORLAX, ITEM_SITRUS_BERRY, 1, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 2, 0, 0, 0 }, { MOVE_BODY_SLAM, MOVE_HIGH_HORSEPOWER, MOVE_CRUNCH, MOVE_PROTECT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_SURVIVAL] = {
+        .nameUtf8 = "ガルド", .archetypeUtf8 = "サバイバルマスター・不沈要塞", .gbaName = sLeaderName_Gardo,
+        .trainerClass = TRAINER_CLASS_EXPERT, .trainerPic = TRAINER_PIC_ELITE_FOUR_GLACIA, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BULKY_CYCLE, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_DONDOZO, ITEM_LEFTOVERS, 0, NATURE_IMPISH, TYPE_GRASS, FALSE, 0, FALSE, TRUE, { 32, 2, 32, 0, 0, 0 }, { MOVE_WAVE_CRASH, MOVE_BODY_PRESS, MOVE_EARTHQUAKE, MOVE_PROTECT } },
+            { SPECIES_GLISCOR, ITEM_TOXIC_ORB, 2, NATURE_IMPISH, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 2, 32, 0, 0, 0 }, { MOVE_EARTHQUAKE, MOVE_TOXIC, MOVE_KNOCK_OFF, MOVE_PROTECT } },
+            { SPECIES_GARGANACL, ITEM_CLEAR_AMULET, 0, NATURE_CAREFUL, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 32, 0, 14, 0, 20, 0 }, { MOVE_SALT_CURE, MOVE_RECOVER, MOVE_WIDE_GUARD, MOVE_PROTECT } },
+            { SPECIES_GHOLDENGO, ITEM_CHOICE_SPECS, 0, NATURE_TIMID, TYPE_STEEL, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MAKE_IT_RAIN, MOVE_SHADOW_BALL, MOVE_THUNDERBOLT, MOVE_DAZZLING_GLEAM } },
+            { SPECIES_RAGING_BOLT, ITEM_ASSAULT_VEST, 0, NATURE_MODEST, TYPE_FAIRY, FALSE, 0, FALSE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_THUNDERCLAP, MOVE_DRACO_METEOR, MOVE_THUNDERBOLT, MOVE_SNARL } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_NEON] = {
+        .nameUtf8 = "ルクス", .archetypeUtf8 = "ネオンマスター・極光オールスター", .gbaName = sLeaderName_Lux,
+        .trainerClass = TRAINER_CLASS_COOLTRAINER, .trainerPic = TRAINER_PIC_COOLTRAINER_F, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_HYPER_OFFENSE, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 0, FALSE, TRUE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_IRON_HANDS, ITEM_ASSAULT_VEST, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_FAKE_OUT, MOVE_DRAIN_PUNCH, MOVE_WILD_CHARGE, MOVE_HEAVY_SLAM } },
+            { SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_WATER, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_SURGING_STRIKES, MOVE_CLOSE_COMBAT, MOVE_U_TURN, MOVE_AQUA_JET } },
+            { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_IRON_HEAD } },
+            { SPECIES_OGERPON_HEARTHFLAME, ITEM_HEARTHFLAME_MASK, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_IVY_CUDGEL, MOVE_WOOD_HAMMER, MOVE_FOLLOW_ME, MOVE_SPIKY_SHIELD } },
+            { SPECIES_CHI_YU, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_DARK_PULSE, MOVE_SNARL, MOVE_PROTECT } },
         },
     },
 };
@@ -999,6 +1153,48 @@ static bool32 HasClearedAnyStandardStarterCup(void)
         return TRUE;
 
     return FALSE;
+}
+
+/*
+ * Counts how many of the 5 base Colosseums (Gate..Starview) have been cleared
+ * at least once in either Singles or Doubles to gate Phase C progression unlocks.
+ */
+static u8 CountClearedBaseCups(void)
+{
+    const struct CustomColosseumSaveData *save = &gSaveBlock3Ptr->custom.colosseum;
+    u8 count = 0;
+    u32 i;
+
+    for (i = 0; i < 5u; i++)
+    {
+        if (save->cups[i].singlesClearRank > 0 || save->cups[i].doublesClearRank > 0)
+            count++;
+    }
+
+    return count;
+}
+
+/*
+ * Deterministically picks a distinct cross-cup Master Leader (never equal to
+ * ownCup) for Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) boss rush.
+ */
+static const struct CustomColosseumOpponentDef *PickCrossCupMasterLeader(enum CustomColosseumId ownCup, u8 offset)
+{
+    enum CustomColosseumId others[CUSTOM_COLOSSEUM_COUNT];
+    u8 otherCount = 0;
+    u8 base;
+    u32 i;
+
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        if ((enum CustomColosseumId)i != ownCup)
+            others[otherCount++] = (enum CustomColosseumId)i;
+    }
+    if (otherCount == 0)
+        return &sMasterLeaderOpponents[ownCup];
+
+    base = (u8)(sRunState.opponentOrder[3] % otherCount);
+    return &sMasterLeaderOpponents[others[(base + offset) % otherCount]];
 }
 
 static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
@@ -1188,8 +1384,10 @@ static const struct CustomColosseumOpponentDef sOpeningChallengerDef =
 
 static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
 {
-    u8 tier;
+    u8 baseTier;
+    u8 effectiveTier;
     u8 poolIdx;
+    u8 cauldron;
 
     // No opponent exists when no run is active or battleIndex is out of range.
     if (!sRunState.runActive || sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
@@ -1199,19 +1397,59 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
         return &sOpeningChallengerDef;
 
-    // Battle 7 (index 6) always faces the Colosseum's rank-specific Leader.
+    cauldron = sRunState.cauldronLevel;
+    if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    // Battle 7 (index 6) faces the Colosseum's Leader (upgraded to Master at Cauldron Lv.3+).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+    {
+        enum CustomColosseumRank effRank = (cauldron >= 3u)
+            ? CUSTOM_COLOSSEUM_RANK_MASTER
+            : (enum CustomColosseumRank)sRunState.rank;
         return CustomColosseum_GetLeaderOpponentDefForRank(
             (enum CustomColosseumId)sRunState.colosseumId,
-            (enum CustomColosseumRank)sRunState.rank);
+            effRank);
+    }
 
-    // Battles 1..6 draw from the sampled 6-of-10 regular pool for this cup's tier.
-    tier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+    // Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) summon cross-cup Master Leaders!
+    if (cauldron == 3u && sRunState.battleIndex == 5u)
+        return PickCrossCupMasterLeader((enum CustomColosseumId)sRunState.colosseumId, 0u);
+    if (cauldron >= 4u && sRunState.battleIndex >= 3u)
+        return PickCrossCupMasterLeader((enum CustomColosseumId)sRunState.colosseumId, (u8)(sRunState.battleIndex - 3u));
+
+    // Progressive opponent tier rank-up based on (cupBaseTier, cauldronLevel, battleIndex).
+    baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+    effectiveTier = baseTier;
+    if (cauldron == 1u)
+    {
+        if (sRunState.battleIndex >= 3u && effectiveTier < COLOSSEUM_TIER_GS)
+            effectiveTier = COLOSSEUM_TIER_GS;
+    }
+    else if (cauldron == 2u)
+    {
+        if (sRunState.battleIndex >= 1u && effectiveTier < COLOSSEUM_TIER_GS)
+            effectiveTier = COLOSSEUM_TIER_GS;
+        if (sRunState.battleIndex >= 4u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
+            effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+    }
+    else if (cauldron == 3u)
+    {
+        if (effectiveTier < COLOSSEUM_TIER_GS)
+            effectiveTier = COLOSSEUM_TIER_GS;
+        if (sRunState.battleIndex >= 2u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
+            effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+    }
+    else if (cauldron >= 4u)
+    {
+        effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+    }
+
     poolIdx = sRunState.opponentOrder[sRunState.battleIndex];
     if (poolIdx >= CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER)
         poolIdx = 0;
 
-    return &sRegularOpponents[tier][poolIdx];
+    return &sRegularOpponents[effectiveTier][poolIdx];
 }
 
 /* =========================================================================
@@ -1572,7 +1810,8 @@ bool32 CustomColosseum_IsCupUnlocked(enum CustomColosseumId colosseumId)
     if (cup->unlockPassBit != 0 && (save->unlockFlags & cup->unlockPassBit) != 0)
         return TRUE;
 
-    // Natural clear-based unlock chain: Starter Cup -> Castle GS -> Starview All-Gimmicks.
+    // Natural clear-based unlock chain: Starter Cup -> Castle GS -> Starview All-Gimmicks;
+    // Phase C special cups: 1 base cup clear -> Reverse & Neon; 2 base cup clears -> Survival.
     if (colosseumId == CUSTOM_COLOSSEUM_CASTLE)
         return HasClearedAnyStandardStarterCup();
 
@@ -1581,6 +1820,12 @@ bool32 CustomColosseum_IsCupUnlocked(enum CustomColosseumId colosseumId)
         return save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
             || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0;
     }
+
+    if (colosseumId == CUSTOM_COLOSSEUM_REVERSE || colosseumId == CUSTOM_COLOSSEUM_NEON)
+        return CountClearedBaseCups() >= 1u;
+
+    if (colosseumId == CUSTOM_COLOSSEUM_SURVIVAL)
+        return CountClearedBaseCups() >= 2u;
 
     return FALSE;
 }
@@ -1803,6 +2048,25 @@ enum CustomColosseumResult CustomColosseum_StartRun(
     u8 entryIndex,
     struct CustomBattleRuleResult *outRuleResult)
 {
+    return CustomColosseum_StartRunWithCauldron(
+        colosseumId,
+        format,
+        rank,
+        entrySource,
+        entryIndex,
+        0u,
+        outRuleResult);
+}
+
+enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    enum CustomColosseumEntrySource entrySource,
+    u8 entryIndex,
+    u8 cauldronLevel,
+    struct CustomBattleRuleResult *outRuleResult)
+{
     const struct CustomColosseumCupDef *cup;
     struct CustomBattleRules rules;
     struct Pokemon candidateParty[PARTY_SIZE];
@@ -1821,7 +2085,8 @@ enum CustomColosseumResult CustomColosseum_StartRun(
     if (colosseumId >= CUSTOM_COLOSSEUM_COUNT
      || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT
      || rank >= CUSTOM_COLOSSEUM_RANK_COUNT
-     || entrySource >= CUSTOM_COLOSSEUM_ENTRY_COUNT)
+     || entrySource >= CUSTOM_COLOSSEUM_ENTRY_COUNT
+     || cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_MAX)
         return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
 
     EnsureSaveReady();
@@ -1875,6 +2140,7 @@ enum CustomColosseumResult CustomColosseum_StartRun(
     gSaveBlock3Ptr->custom.colosseum.lastEntrySource = (u8)entrySource;
 
     // Initialize clean 7-battle run state in EWRAM and prepare Battle 1/7.
+    FlagClear(B_FLAG_INVERSE_BATTLE);
     memset(&sRunState, 0, sizeof(sRunState));
     sRunState.runActive = TRUE;
     sRunState.colosseumId = (u8)colosseumId;
@@ -1883,6 +2149,10 @@ enum CustomColosseumResult CustomColosseum_StartRun(
     sRunState.entrySource = (u8)entrySource;
     sRunState.entryIndex = entryIndex;
     sRunState.battleIndex = 0;
+    sRunState.cauldronLevel = cauldronLevel;
+    sRunState.survivalHealsLeft = (cup->specialRule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+        ? CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS
+        : 0u;
     sRunState.playerRosterCount = candidateCount;
     sRunState.activeGimmickMask = cup->allowedGimmickMask;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
@@ -1982,11 +2252,20 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     }
     else
     {
+        enum CustomColosseumRank aiRank = (enum CustomColosseumRank)sRunState.rank;
+        u8 aiRound = sRunState.battleIndex;
+
+        // Cross-cup Master Leaders summoned by Cauldron Lv.3+ fight at Master Leader AI tier.
+        if (opp->isLeader && sRunState.cauldronLevel >= 3u)
+        {
+            aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
+            aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
+        }
         sRunState.activeGimmickMask = cup->allowedGimmickMask;
         sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
             (enum CustomColosseumFormat)sRunState.format,
-            (enum CustomColosseumRank)sRunState.rank,
-            sRunState.battleIndex,
+            aiRank,
+            aiRound,
             (enum CustomColosseumAiStyle)opp->aiStyle);
     }
 
@@ -2090,10 +2369,15 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     struct CustomColosseumCupRecord *rec;
     bool32 isMaster;
     bool32 isDoubles;
+    u16 baseBp = 0;
     u16 awardedBp = 0;
+    u32 baseMoney = 0;
+    u32 awardedMoney = 0;
+    u8 multQ;
 
-    // Always deactivate live battle hooks before updating run progression.
+    // Always deactivate live battle hooks and inverse flag before updating run progression.
     sRunState.battleContextActive = FALSE;
+    FlagClear(B_FLAG_INVERSE_BATTLE);
 
     // Guard calls when no challenge run is active.
     if (!sRunState.runActive)
@@ -2118,6 +2402,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     rec = &save->cups[sRunState.colosseumId];
     isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER);
     isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    multQ = CustomColosseum_GetCauldronMultiplierQuarter(sRunState.cauldronLevel);
 
     if (battleOutcome == B_OUTCOME_WON)
     {
@@ -2128,74 +2413,157 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             save->currentStreak++;
 
         sRunState.battlesWonInRun++;
-        awardedBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
-        {
-            u32 awardedMoney = isMaster ? cup->moneyPerWinMaster : cup->moneyPerWinStandard;
+        baseBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
+        baseMoney = isMaster ? cup->moneyPerWinMaster : cup->moneyPerWinStandard;
 
-            // Track best consecutive wins per format inside this cup's record.
+        // Track best consecutive wins per format inside this cup's record.
+        if (isDoubles)
+        {
+            if (sRunState.battlesWonInRun > rec->doublesBestWins)
+                rec->doublesBestWins = sRunState.battlesWonInRun;
+        }
+        else
+        {
+            if (sRunState.battlesWonInRun > rec->singlesBestWins)
+                rec->singlesBestWins = sRunState.battlesWonInRun;
+        }
+
+        // Battle 7 victory clears the Colosseum Cup and awards the Clear Bonus BP and prize money.
+        if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        {
+            u8 achievedRank = isMaster ? 2u : 1u;
+
+            baseBp = (u16)(baseBp + (isMaster ? cup->bpClearMaster : cup->bpClearStandard));
+            baseMoney += isMaster ? cup->moneyClearMaster : cup->moneyClearStandard;
+            awardedBp = (u16)(((u32)baseBp * multQ) / 4u);
+            awardedMoney = (baseMoney * multQ) / 4u;
+
             if (isDoubles)
             {
-                if (sRunState.battlesWonInRun > rec->doublesBestWins)
-                    rec->doublesBestWins = sRunState.battlesWonInRun;
+                if (achievedRank > rec->doublesClearRank)
+                    rec->doublesClearRank = achievedRank;
+                if (rec->doublesClears < 0xFFFFu)
+                    rec->doublesClears++;
             }
             else
             {
-                if (sRunState.battlesWonInRun > rec->singlesBestWins)
-                    rec->singlesBestWins = sRunState.battlesWonInRun;
+                if (achievedRank > rec->singlesClearRank)
+                    rec->singlesClearRank = achievedRank;
+                if (rec->singlesClears < 0xFFFFu)
+                    rec->singlesClears++;
             }
 
-            // Battle 7 victory clears the Colosseum Cup and awards the Clear Bonus BP and prize money.
-            if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
-            {
-                u8 achievedRank = isMaster ? 2u : 1u;
-
-                awardedBp = (u16)(awardedBp + (isMaster ? cup->bpClearMaster : cup->bpClearStandard));
-                awardedMoney += isMaster ? cup->moneyClearMaster : cup->moneyClearStandard;
-                if (isDoubles)
-                {
-                    if (achievedRank > rec->doublesClearRank)
-                        rec->doublesClearRank = achievedRank;
-                    if (rec->doublesClears < 0xFFFFu)
-                        rec->doublesClears++;
-                }
-                else
-                {
-                    if (achievedRank > rec->singlesClearRank)
-                        rec->singlesClearRank = achievedRank;
-                    if (rec->singlesClears < 0xFFFFu)
-                        rec->singlesClears++;
-                }
-
-                CustomColosseum_AddBp(awardedBp);
-                CustomEconomy_AddMoney(awardedMoney);
-                sRunState.lastBattleBpAwarded = awardedBp;
-                sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
-                sRunState.lastBattleMoneyAwarded = awardedMoney;
-                sRunState.moneyEarnedInRun += awardedMoney;
-                sRunState.runActive = FALSE;
-                sRunState.runCleared = TRUE;
-                CustomAiTeamSelect_ResetBattlePlan();
-                return CUSTOM_COLOSSEUM_OK;
-            }
-
-            // Advance to the next round within the 7-battle cup.
             CustomColosseum_AddBp(awardedBp);
             CustomEconomy_AddMoney(awardedMoney);
             sRunState.lastBattleBpAwarded = awardedBp;
+            sRunState.baseBpEarnedInRun = (u16)(sRunState.baseBpEarnedInRun + baseBp);
             sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
             sRunState.lastBattleMoneyAwarded = awardedMoney;
+            sRunState.baseMoneyEarnedInRun += baseMoney;
             sRunState.moneyEarnedInRun += awardedMoney;
-            sRunState.battleIndex++;
+            sRunState.neonTradeAvailable = FALSE;
+            sRunState.runActive = FALSE;
+            sRunState.runCleared = TRUE;
+            CustomAiTeamSelect_ResetBattlePlan();
             return CUSTOM_COLOSSEUM_OK;
         }
+
+        // Advance to the next round within the 7-battle cup.
+        awardedBp = (u16)(((u32)baseBp * multQ) / 4u);
+        awardedMoney = (baseMoney * multQ) / 4u;
+        CustomColosseum_AddBp(awardedBp);
+        CustomEconomy_AddMoney(awardedMoney);
+        sRunState.lastBattleBpAwarded = awardedBp;
+        sRunState.baseBpEarnedInRun = (u16)(sRunState.baseBpEarnedInRun + baseBp);
+        sRunState.bpEarnedInRun = (u16)(sRunState.bpEarnedInRun + awardedBp);
+        sRunState.lastBattleMoneyAwarded = awardedMoney;
+        sRunState.baseMoneyEarnedInRun += baseMoney;
+        sRunState.moneyEarnedInRun += awardedMoney;
+
+        // Neon Colosseum: snapshot just-defeated opponent's 6-mon roster for 1-for-1 trade.
+        if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
+        {
+            memcpy(sRunState.lastDefeatedOpponentRoster,
+                   sRunState.currentOpponentRoster,
+                   sizeof(sRunState.lastDefeatedOpponentRoster));
+            sRunState.neonTradeAvailable = TRUE;
+            sRunState.neonTradeDoneThisRound = FALSE;
+            sRunState.lastTradeClearedDupItem = FALSE;
+        }
+
+        sRunState.battleIndex++;
+        return CUSTOM_COLOSSEUM_OK;
     }
 
-    // Defeat, draw, or forfeit ends the run cleanly while preserving earlier BP and prize money.
+    // Defeat, draw, or mid-battle forfeit ends the run cleanly.
+    // Under Fiend's Cauldron (Lv.1..4), forfeit ONLY the bonus earned above 1.0x base
+    // while guaranteeing 100% of base 1.0x BP and prize money!
+    if (sRunState.cauldronLevel > 0)
+    {
+        u16 bpBonus = (sRunState.bpEarnedInRun > sRunState.baseBpEarnedInRun)
+            ? (u16)(sRunState.bpEarnedInRun - sRunState.baseBpEarnedInRun)
+            : 0u;
+        u32 moneyBonus = (sRunState.moneyEarnedInRun > sRunState.baseMoneyEarnedInRun)
+            ? (sRunState.moneyEarnedInRun - sRunState.baseMoneyEarnedInRun)
+            : 0u;
+
+        if (bpBonus > 0)
+        {
+            u16 bpDeduct = (bpBonus > save->battlePoints) ? save->battlePoints : bpBonus;
+            save->battlePoints = (u16)(save->battlePoints - bpDeduct);
+            if (save->lifetimeBp >= bpDeduct)
+                save->lifetimeBp -= bpDeduct;
+            else
+                save->lifetimeBp = 0;
+        }
+        if (moneyBonus > 0)
+        {
+            u32 curMoney = GetMoney(&gSaveBlock1Ptr->money);
+            u32 moneyDeduct = (moneyBonus > curMoney) ? curMoney : moneyBonus;
+            if (moneyDeduct > 0)
+                RemoveMoney(&gSaveBlock1Ptr->money, moneyDeduct);
+        }
+        sRunState.bpEarnedInRun = sRunState.baseBpEarnedInRun;
+        sRunState.moneyEarnedInRun = sRunState.baseMoneyEarnedInRun;
+    }
+
     if (save->totalLosses < 0xFFFFu)
         save->totalLosses++;
     save->currentStreak = 0;
     sRunState.lastBattleBpAwarded = 0;
     sRunState.lastBattleMoneyAwarded = 0;
+    sRunState.neonTradeAvailable = FALSE;
+    sRunState.runActive = FALSE;
+    sRunState.runFailed = TRUE;
+    CustomAiTeamSelect_ResetBattlePlan();
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+enum CustomColosseumResult CustomColosseum_RetireRun(void)
+{
+    struct CustomColosseumSaveData *save;
+
+    sRunState.battleContextActive = FALSE;
+    FlagClear(B_FLAG_INVERSE_BATTLE);
+
+    if (!sRunState.runActive)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Voluntary intermission retire resets streak and ends run while keeping 100%
+    // of Cauldron-boosted BP and prize money already earned.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+    {
+        if (save->totalLosses < 0xFFFFu)
+            save->totalLosses++;
+        save->currentStreak = 0;
+    }
+
+    sRunState.lastBattleBpAwarded = 0;
+    sRunState.lastBattleMoneyAwarded = 0;
+    sRunState.neonTradeAvailable = FALSE;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
     CustomAiTeamSelect_ResetBattlePlan();
@@ -2204,7 +2572,8 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 
 void CustomColosseum_AbortRun(void)
 {
-    // Clear live battle context and active run flags cleanly.
+    // Clear live battle context, inverse flag, and active run flags cleanly.
+    FlagClear(B_FLAG_INVERSE_BATTLE);
     memset(&sRunState, 0, sizeof(sRunState));
     CustomAiTeamSelect_ResetBattlePlan();
 }
@@ -2221,11 +2590,17 @@ void CustomColosseum_BeginBattleContext(void)
         return;
 
     sRunState.battleContextActive = TRUE;
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+     && sRunState.colosseumId == CUSTOM_COLOSSEUM_REVERSE)
+        FlagSet(B_FLAG_INVERSE_BATTLE);
+    else
+        FlagClear(B_FLAG_INVERSE_BATTLE);
 }
 
 void CustomColosseum_EndBattleContext(void)
 {
     sRunState.battleContextActive = FALSE;
+    FlagClear(B_FLAG_INVERSE_BATTLE);
 }
 
 bool32 CustomColosseum_IsBattleActive(void)
@@ -2262,4 +2637,339 @@ bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick)
         return FALSE;
 
     return (sRunState.activeGimmickMask & (u8)(1u << gimmick)) != 0;
+}
+
+/* =========================================================================
+ * Phase C special rules: Cauldron multipliers, Survival carry-over/supply,
+ * and Neon Colosseum 1-for-1 post-win trade
+ * ========================================================================= */
+
+enum CustomColosseumSpecialRule CustomColosseum_GetSpecialRule(enum CustomColosseumId colosseumId)
+{
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return CUSTOM_COLOSSEUM_RULE_NORMAL;
+
+    return (enum CustomColosseumSpecialRule)sCupDefs[colosseumId].specialRule;
+}
+
+u8 CustomColosseum_GetCauldronMultiplierQuarter(u8 cauldronLevel)
+{
+    static const u8 sQuarters[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] = { 4u, 5u, 6u, 8u, 10u };
+
+    if (cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        cauldronLevel = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    return sQuarters[cauldronLevel];
+}
+
+void CustomColosseum_RecordSelectedSlots(const u8 *rosterSlots, u8 count)
+{
+    u8 i;
+
+    sRunState.lastSelectedCount = 0;
+    memset(sRunState.lastSelectedSlots, 0, sizeof(sRunState.lastSelectedSlots));
+
+    if (rosterSlots == NULL || count == 0)
+        return;
+
+    if (count > PARTY_SIZE)
+        count = PARTY_SIZE;
+
+    for (i = 0; i < count; i++)
+        sRunState.lastSelectedSlots[i] = rosterSlots[i];
+    sRunState.lastSelectedCount = count;
+}
+
+u8 CustomColosseum_GetSurvivalAliveMask(void)
+{
+    u8 mask = 0;
+    u8 i;
+
+    for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+    {
+        struct Pokemon copy = sRunState.playerRoster[i];
+        if (GetMonData(&copy, MON_DATA_SPECIES) != SPECIES_NONE
+         && GetMonData(&copy, MON_DATA_HP) > 0)
+            mask |= (u8)(1u << i);
+    }
+
+    return mask;
+}
+
+u8 CustomColosseum_GetSurvivalAliveCount(void)
+{
+    u8 mask = CustomColosseum_GetSurvivalAliveMask();
+    u8 count = 0;
+    u8 i;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (mask & (1u << i))
+            count++;
+    }
+
+    return count;
+}
+
+bool32 CustomColosseum_SyncSurvivalPartyAfterBattle(const struct Pokemon *postBattleParty, u8 count)
+{
+    u8 i;
+    u8 m;
+
+    // Only synchronize during an active Survival Colosseum run with recorded slot mapping.
+    if (!sRunState.runActive
+     || CustomColosseum_GetSpecialRule((enum CustomColosseumId)sRunState.colosseumId) != CUSTOM_COLOSSEUM_RULE_SURVIVAL
+     || postBattleParty == NULL
+     || count == 0
+     || sRunState.lastSelectedCount == 0)
+        return FALSE;
+
+    if (count > sRunState.lastSelectedCount)
+        count = sRunState.lastSelectedCount;
+    if (count > PARTY_SIZE)
+        count = PARTY_SIZE;
+
+    for (i = 0; i < count; i++)
+    {
+        u8 rosterIdx = sRunState.lastSelectedSlots[i];
+        struct Pokemon srcCopy;
+        struct Pokemon *dst;
+        u32 hp;
+        u32 maxHp;
+        u32 status;
+
+        if (rosterIdx >= sRunState.playerRosterCount || rosterIdx >= PARTY_SIZE)
+            continue;
+
+        srcCopy = postBattleParty[i];
+        dst = &sRunState.playerRoster[rosterIdx];
+        hp = GetMonData(&srcCopy, MON_DATA_HP);
+        maxHp = GetMonData(dst, MON_DATA_MAX_HP);
+        if (hp > maxHp)
+            hp = maxHp;
+        status = GetMonData(&srcCopy, MON_DATA_STATUS);
+
+        // Persist HP, status1, and remaining PP per move while preserving held items verbatim.
+        SetMonData(dst, MON_DATA_HP, &hp);
+        SetMonData(dst, MON_DATA_STATUS, &status);
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            u8 pp = (u8)GetMonData(&srcCopy, MON_DATA_PP1 + m);
+            SetMonData(dst, MON_DATA_PP1 + m, &pp);
+        }
+    }
+
+    return TRUE;
+}
+
+enum CustomColosseumResult CustomColosseum_ApplySurvivalSupply(enum CustomColosseumSupplyKind kind, u8 targetSlot)
+{
+    bool32 anyChanged = FALSE;
+    u8 i;
+
+    if (!sRunState.runActive
+     || CustomColosseum_GetSpecialRule((enum CustomColosseumId)sRunState.colosseumId) != CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    if (kind >= CUSTOM_COLOSSEUM_SUPPLY_COUNT)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    if (sRunState.survivalHealsLeft == 0)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    switch (kind)
+    {
+    case CUSTOM_COLOSSEUM_SUPPLY_HP_HALF:
+        for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+        {
+            struct Pokemon *mon = &sRunState.playerRoster[i];
+            u32 hp = GetMonData(mon, MON_DATA_HP);
+            u32 maxHp = GetMonData(mon, MON_DATA_MAX_HP);
+
+            if (hp > 0 && hp < maxHp)
+            {
+                u32 heal = maxHp / 2u;
+                if (heal == 0)
+                    heal = 1u;
+                hp += heal;
+                if (hp > maxHp)
+                    hp = maxHp;
+                SetMonData(mon, MON_DATA_HP, &hp);
+                anyChanged = TRUE;
+            }
+        }
+        break;
+
+    case CUSTOM_COLOSSEUM_SUPPLY_PP_STATUS:
+        for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+        {
+            struct Pokemon *mon = &sRunState.playerRoster[i];
+            u32 status = GetMonData(mon, MON_DATA_STATUS);
+            u8 ppBonuses = (u8)GetMonData(mon, MON_DATA_PP_BONUSES);
+            u8 m;
+
+            if (status != STATUS1_NONE)
+            {
+                u32 clearStatus = STATUS1_NONE;
+                SetMonData(mon, MON_DATA_STATUS, &clearStatus);
+                anyChanged = TRUE;
+            }
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                enum Move move = (enum Move)GetMonData(mon, MON_DATA_MOVE1 + m);
+                if (move != MOVE_NONE)
+                {
+                    u8 curPp = (u8)GetMonData(mon, MON_DATA_PP1 + m);
+                    u8 maxPp = CalculatePPWithBonus(move, ppBonuses, m);
+                    if (curPp < maxPp)
+                    {
+                        SetMonData(mon, MON_DATA_PP1 + m, &maxPp);
+                        anyChanged = TRUE;
+                    }
+                }
+            }
+        }
+        break;
+
+    case CUSTOM_COLOSSEUM_SUPPLY_REVIVE_ONE:
+    {
+        u8 chosen = 0xFFu;
+
+        if (targetSlot < sRunState.playerRosterCount && targetSlot < PARTY_SIZE)
+        {
+            if (GetMonData(&sRunState.playerRoster[targetSlot], MON_DATA_HP) == 0)
+                chosen = targetSlot;
+        }
+        else
+        {
+            for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+            {
+                if (GetMonData(&sRunState.playerRoster[i], MON_DATA_HP) == 0)
+                {
+                    chosen = i;
+                    break;
+                }
+            }
+        }
+
+        if (chosen != 0xFFu)
+        {
+            struct Pokemon *mon = &sRunState.playerRoster[chosen];
+            u32 maxHp = GetMonData(mon, MON_DATA_MAX_HP);
+            u32 reviveHp = maxHp / 2u;
+            u32 clearStatus = STATUS1_NONE;
+
+            if (reviveHp == 0)
+                reviveHp = 1u;
+            SetMonData(mon, MON_DATA_HP, &reviveHp);
+            SetMonData(mon, MON_DATA_STATUS, &clearStatus);
+            anyChanged = TRUE;
+        }
+        break;
+    }
+
+    default:
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+    }
+
+    // Refuse no-op supply actions without burning a limited charge.
+    if (!anyChanged)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    sRunState.survivalHealsLeft--;
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+bool32 CustomColosseum_CanTradeNeonSlot(u8 oppSlot, u8 selfSlot, bool32 *outWillClearDupItem)
+{
+    struct Pokemon oppCopy;
+    enum Species oppSpecies;
+    enum Item oppItem;
+    u16 oppDex;
+    bool32 dupItem = FALSE;
+    u8 i;
+
+    if (outWillClearDupItem != NULL)
+        *outWillClearDupItem = FALSE;
+
+    if (!sRunState.runActive
+     || CustomColosseum_GetSpecialRule((enum CustomColosseumId)sRunState.colosseumId) != CUSTOM_COLOSSEUM_RULE_NEON_TRADE
+     || !sRunState.neonTradeAvailable
+     || sRunState.neonTradeDoneThisRound
+     || oppSlot >= PARTY_SIZE
+     || selfSlot >= sRunState.playerRosterCount
+     || selfSlot >= PARTY_SIZE)
+        return FALSE;
+
+    oppCopy = sRunState.lastDefeatedOpponentRoster[oppSlot];
+    oppSpecies = (enum Species)GetMonData(&oppCopy, MON_DATA_SPECIES);
+    if (oppSpecies == SPECIES_NONE || oppSpecies >= NUM_SPECIES)
+        return FALSE;
+
+    oppDex = SpeciesToNationalPokedexNum(oppSpecies);
+    oppItem = (enum Item)GetMonData(&oppCopy, MON_DATA_HELD_ITEM);
+
+    // Enforce Species Clause across all OTHER slots (replacing same-species at selfSlot is allowed).
+    for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+    {
+        struct Pokemon selfCopy;
+        enum Species selfSpecies;
+        enum Item selfItem;
+
+        if (i == selfSlot)
+            continue;
+
+        selfCopy = sRunState.playerRoster[i];
+        selfSpecies = (enum Species)GetMonData(&selfCopy, MON_DATA_SPECIES);
+        if (selfSpecies != SPECIES_NONE && SpeciesToNationalPokedexNum(selfSpecies) == oppDex)
+            return FALSE;
+
+        selfItem = (enum Item)GetMonData(&selfCopy, MON_DATA_HELD_ITEM);
+        if (oppItem != ITEM_NONE && selfItem == oppItem)
+            dupItem = TRUE;
+    }
+
+    if (outWillClearDupItem != NULL)
+        *outWillClearDupItem = dupItem;
+    return TRUE;
+}
+
+enum CustomColosseumResult CustomColosseum_ExecuteNeonTrade(u8 oppSlot, u8 selfSlot, bool32 *outClearedDupItem)
+{
+    bool32 willClearDupItem = FALSE;
+    struct Pokemon incoming;
+
+    if (outClearedDupItem != NULL)
+        *outClearedDupItem = FALSE;
+
+    if (!sRunState.runActive
+     || CustomColosseum_GetSpecialRule((enum CustomColosseumId)sRunState.colosseumId) != CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    if (!sRunState.neonTradeAvailable || sRunState.neonTradeDoneThisRound)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    if (oppSlot >= PARTY_SIZE || selfSlot >= sRunState.playerRosterCount || selfSlot >= PARTY_SIZE)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    if (!CustomColosseum_CanTradeNeonSlot(oppSlot, selfSlot, &willClearDupItem))
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    incoming = sRunState.lastDefeatedOpponentRoster[oppSlot];
+    HealPokemon(&incoming);
+    if (willClearDupItem)
+    {
+        u16 noneItem = ITEM_NONE;
+        SetMonData(&incoming, MON_DATA_HELD_ITEM, &noneItem);
+    }
+
+    sRunState.playerRoster[selfSlot] = incoming;
+    sRunState.neonTradeDoneThisRound = TRUE;
+    sRunState.neonTradeAvailable = FALSE;
+    sRunState.lastTradeClearedDupItem = willClearDupItem ? TRUE : FALSE;
+
+    if (outClearedDupItem != NULL)
+        *outClearedDupItem = willClearDupItem;
+
+    return CUSTOM_COLOSSEUM_OK;
 }

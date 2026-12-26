@@ -67,4 +67,16 @@
 #define CUSTOM_OMNI_RING TRUE
 #endif
 
+/*
+ * Bind B_FLAG_INVERSE_BATTLE to an unused Emerald system flag so Reverse
+ * Colosseum (Phase C) can toggle official Inverse Battle type-chart inversion
+ * strictly during active Reverse Colosseum battles with zero upstream C edits.
+ * Under TESTING=1, include/config/test.h overrides this macro afterward.
+ */
+#ifndef B_FLAG_INVERSE_BATTLE
+#error "Upstream B_FLAG_INVERSE_BATTLE macro was renamed or removed"
+#endif
+#undef B_FLAG_INVERSE_BATTLE
+#define B_FLAG_INVERSE_BATTLE FLAG_UNUSED_0x8E6
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H

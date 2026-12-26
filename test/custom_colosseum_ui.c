@@ -63,8 +63,9 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
     EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
 
     /* Move to Source row (2) and switch to Rental (2) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4 (Cauldron) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 (Index) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 (Source) */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* 0 -> 2 (Rental) */
     EXPECT_EQ(CustomColosseumUi_GetState()->entrySource, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
     EXPECT_EQ(CustomColosseumUi_GetState()->entryValid, 1);
@@ -112,8 +113,9 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
 
     /* Enter Setup, pick Rental 0, press START to launch Gate Colosseum 7-battle run */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4 (Cauldron) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 (Index) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 (Source) */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Entry = Rental */
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
 
@@ -244,6 +246,144 @@ TEST("CustomColosseumUi Opening Exhibition supports beginner AI, first-play skip
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 0u);
     EXPECT_EQ(CustomColosseum_GetBp(), 20u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 13000u);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival supply [Y], and Neon 2-step trade [Y]")
+{
+    struct CustomMgbaColosseumPacket pkt;
+    struct Pokemon postBattle[3];
+    u8 picked[3] = { 0, 1, 2 };
+    u16 lowHp = 25u;
+    u32 i;
+
+    ResetColosseumUiTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    CustomColosseumUi_Init();
+
+    /* 1. Verify extraCups[0..2] serialize cups[5..7] unlocked state cleanly. */
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.extraCups[0].unlocked, 1u);
+    EXPECT_EQ(pkt.extraCups[1].unlocked, 1u);
+    EXPECT_EQ(pkt.extraCups[2].unlocked, 1u);
+
+    /* 2. Navigate to Setup Row 4 (Cauldron), bump to Lv.4, start Gate run, win 1, voluntary retire keeps 2.5x! */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4: Cauldron */
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* wrap 0 -> 4 */
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 4u);
+
+    /* Switch source to Rental 0 and launch run. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    EXPECT_EQ(pkt.cauldronLevel, 4u);
+
+    /* Win Round 1 (+5 BP = 2.5x of 2 BP), then voluntary B->B retire keeps 5 BP (no clawback!). */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+    EXPECT_EQ(CustomColosseum_GetBp(), 5u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(CustomColosseum_GetBp(), 5u);
+    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK, 0u);
+
+    /* Start again with Cauldron Lv.4, win Round 1 (+5 BP -> 10 BP), then LOSE Round 2 -> claws back +3 BP bonus! */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Immediate rematch */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(CustomColosseum_GetBp(), 7u); /* 5 previous + 2 base 1.0x */
+    EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK, 0u);
+
+    /* 3. Survival Colosseum [6]: [Y] opens Supply picker, A applies HP_HALF and decrements healsLeft. */
+    ResetColosseumUiTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    CustomColosseumUi_Init();
+    /* Select Survival (cup 6: 2x DPAD_UP from 0 -> 7 -> 6). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_SURVIVAL);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+
+    /* Damage slot 0 via survival sync, win Round 1, then press [Y] -> [A] to heal +50%. */
+    CustomColosseum_RecordSelectedSlots(picked, 3);
+    for (i = 0; i < 3; i++)
+        postBattle[i] = CustomColosseum_GetRunState()->playerRoster[i];
+    SetMonData(&postBattle[0], MON_DATA_HP, &lowHp);
+    EXPECT_EQ(CustomColosseum_SyncSurvivalPartyAfterBattle(postBattle, 3), TRUE);
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.specialRuleMode, CUSTOM_COLOSSEUM_RULE_SURVIVAL);
+    EXPECT_EQ(pkt.intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_SURVIVAL_SUPPLY);
+    EXPECT_EQ(pkt.survivalHealsLeft, 2u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Apply HP_HALF */
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_READY);
+    EXPECT_EQ(pkt.survivalHealsLeft, 1u);
+
+    /* 4. Neon Colosseum [7]: win Round 1, press [Y] -> oppPreview shows defeated roster -> pick opp -> pick self -> swap! */
+    ResetColosseumUiTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    CustomColosseumUi_Init();
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* cup 7 = Neon */
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.specialRuleMode, CUSTOM_COLOSSEUM_RULE_NEON_TRADE);
+    EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_AVAILABLE, 0u);
+
+    /* Open Neon Trade via [Y]: oppPreview must mirror lastDefeatedOpponentRoster. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP);
+    {
+        struct Pokemon defMon0 = CustomColosseum_GetRunState()->lastDefeatedOpponentRoster[0];
+        EXPECT_EQ(pkt.oppPreview[0].species, GetMonData(&defMon0, MON_DATA_SPECIES));
+    }
+
+    /* Find an opponent slot compatible with playerRoster slot 0 and complete 2-step swap. */
+    {
+        u8 targetOpp = 0;
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            if (CustomColosseum_CanTradeNeonSlot((u8)i, 0u, NULL))
+            {
+                targetOpp = (u8)i;
+                break;
+            }
+        }
+        for (i = 0; i < targetOpp; i++)
+            EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+        EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Pick opp -> PICK_SELF */
+        EXPECT_EQ(CustomColosseumUi_GetState()->intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_SELF);
+        EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Swap into self slot 0 */
+        CustomColosseumUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_READY);
+        EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_DONE, 0u);
+    }
 
     ResetColosseumUiTestEnv();
 }

@@ -288,14 +288,19 @@ static void TryStartSelectedCup(void)
         (enum CustomColosseumId)sUiState.selectedCup, CUSTOM_COLOSSEUM_RANK_MASTER) ? TRUE : FALSE;
     sUiState.hadCastleBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE) ? TRUE : FALSE;
     sUiState.hadStarviewBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW) ? TRUE : FALSE;
+    sUiState.hadReverseBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE) ? TRUE : FALSE;
+    sUiState.hadSurvivalBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL) ? TRUE : FALSE;
+    sUiState.hadNeonBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON) ? TRUE : FALSE;
     sUiState.newlyUnlockedMask = 0;
+    sUiState.lastRunClawedBackCauldron = FALSE;
 
-    res = CustomColosseum_StartRun(
+    res = CustomColosseum_StartRunWithCauldron(
         (enum CustomColosseumId)sUiState.selectedCup,
         (enum CustomColosseumFormat)sUiState.selectedFormat,
         (enum CustomColosseumRank)sUiState.selectedRank,
         (enum CustomColosseumEntrySource)sUiState.entrySource,
         sUiState.entryIndex,
+        sUiState.cauldronLevel,
         &ruleResult);
 
     if (res != CUSTOM_COLOSSEUM_OK)
@@ -311,6 +316,9 @@ static void TryStartSelectedCup(void)
     SyncIntermissionPreviewFromRun(opp);
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
     sUiState.retireConfirm = FALSE;
+    sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+    sUiState.intermissionSubCursor = 0;
+    sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
     sUiState.pendingBattlePreview = FALSE;
     SetStatusText("第1戦の準備が整いました！ Aボタンで選出画面へ");
     PlaySE(SE_SELECT);
@@ -342,6 +350,7 @@ void CustomColosseumUi_Init(void)
     sUiState.dirty = TRUE;
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
     sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+    sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
 
     // Restore last Lobby selectors cleanly from SaveBlock3 v5.
     sUiState.selectedCup = (save->lastColosseumId < CUSTOM_COLOSSEUM_COUNT) ? save->lastColosseumId : 0u;
@@ -513,6 +522,22 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
                     PlaySE(SE_SELECT);
                 }
                 break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON:
+            {
+                static const char *const sCauldronDescs[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] =
+                {
+                    "悪魔の釜 Lv.0（1.0x）：通常の相手構成",
+                    "悪魔の釜 Lv.1（1.25x）：4戦目からGS級へランクアップ",
+                    "悪魔の釜 Lv.2（1.5x）：2戦目GS級・5戦目から無制限級",
+                    "悪魔の釜 Lv.3（2.0x）：序盤GS・中盤無制限・6戦目マスター乱入",
+                    "悪魔の釜 Lv.4（2.5x）：全戦無制限・4〜6戦目マスター連戦！",
+                };
+                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u) + delta)
+                                              % (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
+                SetStatusText(sCauldronDescs[sUiState.cauldronLevel]);
+                PlaySE(SE_SELECT);
+                break;
+            }
             default:
                 break;
             }
@@ -609,8 +634,42 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
     return TRUE;
 }
 
+static void EnterResultAfterVoluntaryRetire(void)
+{
+    const struct CustomColosseumRunState *run;
+
+    CustomColosseum_RetireRun();
+    run = CustomColosseum_GetRunState();
+    sUiState.pendingBattlePreview = FALSE;
+    sUiState.pendingDirectBattle = FALSE;
+    sUiState.inTeamPreview = FALSE;
+    sUiState.retireConfirm = FALSE;
+    sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+    sUiState.intermissionSubCursor = 0;
+    sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+    sUiState.lastRunClawedBackCauldron = FALSE;
+    sUiState.newlyUnlockedMask = 0;
+    sUiState.bonusMoneyAwarded = 0;
+    sUiState.bonusBpAwarded = 0;
+
+    FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
+    sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;
+    sUiState.resultActionCount = 4u;
+    sUiState.resultActionCursor = 0u;
+    sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM
+                         | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
+    if (run->cauldronLevel > 0)
+        SetStatusText("途中撤退しました（釜倍率込みのBP・賞金をすべて持ち帰り！）");
+    else
+        SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
+    sUiState.dirty = TRUE;
+}
+
 static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
 {
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    enum CustomColosseumSpecialRule specialRule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
+
     // Opening Exhibition Intro: [A] launches 3v3 immediately; [START]/[X]/[B] skips to Home.
     if (sUiState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
     {
@@ -634,13 +693,158 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
         return TRUE;
     }
 
+    // Sub-mode 1: Survival Colosseum 3-option Supply Menu ([Y]).
+    if (sUiState.intermissionSubMode == CUSTOM_MGBA_COLOSSEUM_SUB_SURVIVAL_SUPPLY)
+    {
+        if (gbaNewKeys & DPAD_UP)
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + CUSTOM_COLOSSEUM_SUPPLY_COUNT - 1u)
+                                                  % CUSTOM_COLOSSEUM_SUPPLY_COUNT);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & DPAD_DOWN)
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + 1u)
+                                                  % CUSTOM_COLOSSEUM_SUPPLY_COUNT);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & A_BUTTON)
+        {
+            enum CustomColosseumResult res = CustomColosseum_ApplySurvivalSupply(
+                (enum CustomColosseumSupplyKind)sUiState.intermissionSubCursor,
+                0xFFu);
+            if (res == CUSTOM_COLOSSEUM_OK)
+            {
+                FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
+                sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+                SetStatusText("補給を実行しました！ Aボタンで次の試合へ");
+                PlaySE(SE_USE_ITEM);
+            }
+            else
+            {
+                SetStatusText("その補給の対象ポケモンがいません（回数は未消費）");
+                PlaySE(SE_FAILURE);
+            }
+            sUiState.dirty = TRUE;
+        }
+        else if ((gbaNewKeys & B_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_Y))
+        {
+            sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+            SetStatusText("補給メニューを閉じました");
+            PlaySE(SE_PC_OFF);
+            sUiState.dirty = TRUE;
+        }
+        return TRUE;
+    }
+
+    // Sub-mode 2: Neon Colosseum Trade Step 1 (pick 1 of 6 defeated opponent mons).
+    if (sUiState.intermissionSubMode == CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP)
+    {
+        if (gbaNewKeys & (DPAD_LEFT | DPAD_UP))
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + PARTY_SIZE - 1u) % PARTY_SIZE);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & (DPAD_RIGHT | DPAD_DOWN))
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + 1u) % PARTY_SIZE);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & A_BUTTON)
+        {
+            sUiState.tradeOppPickedSlot = sUiState.intermissionSubCursor;
+            sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_SELF;
+            sUiState.intermissionSubCursor = 0;
+            SetStatusText("入れ替える自分のポケモン枠を選んでください（A: 交換 / B: 戻る）");
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if ((gbaNewKeys & B_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_Y))
+        {
+            sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+            sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+            SetStatusText("トレードをキャンセルしました");
+            PlaySE(SE_PC_OFF);
+            sUiState.dirty = TRUE;
+        }
+        return TRUE;
+    }
+
+    // Sub-mode 3: Neon Colosseum Trade Step 2 (pick 1 of playerRoster slots to swap).
+    if (sUiState.intermissionSubMode == CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_SELF)
+    {
+        u8 selfCount = (run->playerRosterCount > 0 && run->playerRosterCount <= PARTY_SIZE)
+            ? run->playerRosterCount
+            : PARTY_SIZE;
+
+        if (gbaNewKeys & (DPAD_LEFT | DPAD_UP))
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + selfCount - 1u) % selfCount);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & (DPAD_RIGHT | DPAD_DOWN))
+        {
+            sUiState.intermissionSubCursor = (u8)((sUiState.intermissionSubCursor + 1u) % selfCount);
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & A_BUTTON)
+        {
+            bool32 clearedDupItem = FALSE;
+            enum CustomColosseumResult res = CustomColosseum_ExecuteNeonTrade(
+                sUiState.tradeOppPickedSlot,
+                sUiState.intermissionSubCursor,
+                &clearedDupItem);
+
+            if (res == CUSTOM_COLOSSEUM_OK)
+            {
+                FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
+                sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+                sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+                if (clearedDupItem)
+                    SetStatusText("トレード完了！（重複した持ち物を自動解除しました）");
+                else
+                    SetStatusText("ネオントレード完了！ 新しいポケモンが参加しました");
+                PlaySE(SE_USE_ITEM);
+            }
+            else
+            {
+                SetStatusText("同種ポケモンがいるためその枠とは交換できません");
+                PlaySE(SE_FAILURE);
+            }
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & B_BUTTON)
+        {
+            sUiState.intermissionSubCursor = (sUiState.tradeOppPickedSlot < PARTY_SIZE) ? sUiState.tradeOppPickedSlot : 0u;
+            sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+            sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP;
+            SetStatusText("獲得したい相手のポケモンを選び直してください");
+            PlaySE(SE_PC_OFF);
+            sUiState.dirty = TRUE;
+        }
+        else if (newVkeys & CUSTOM_MGBA_VKEY_Y)
+        {
+            sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+            sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+            SetStatusText("トレードをキャンセルしました");
+            PlaySE(SE_PC_OFF);
+            sUiState.dirty = TRUE;
+        }
+        return TRUE;
+    }
+
     if (sUiState.retireConfirm)
     {
-        // Second B confirms forfeit and records loss; A cancels back to ready state.
+        // Second B confirms voluntary retire (keeps 100% of Cauldron-boosted rewards); A cancels.
         if (gbaNewKeys & B_BUTTON)
         {
-            sUiState.retireConfirm = FALSE;
-            CustomColosseumUi_OnBattleFinished(B_OUTCOME_FORFEITED);
+            EnterResultAfterVoluntaryRetire();
             PlaySE(SE_PC_OFF);
             return TRUE;
         }
@@ -655,8 +859,60 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
         return TRUE;
     }
 
+    // [Y] shortcut in Intermission: Survival Supply or Neon 1-for-1 Trade.
+    if (newVkeys & CUSTOM_MGBA_VKEY_Y)
+    {
+        if (specialRule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+        {
+            if (run->survivalHealsLeft > 0)
+            {
+                sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_SURVIVAL_SUPPLY;
+                sUiState.intermissionSubCursor = 0;
+                SetStatusText("補給メニュー：回復項目を選んでください（A: 実行 / B: 戻る）");
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusText("この挑戦の補給回数（2回）を使い切りました");
+                PlaySE(SE_FAILURE);
+            }
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+        if (specialRule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
+        {
+            if (run->neonTradeAvailable && !run->neonTradeDoneThisRound)
+            {
+                sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP;
+                sUiState.intermissionSubCursor = 0;
+                sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+                SetStatusText("ネオントレード：直前に倒した相手から1体選んでください");
+                PlaySE(SE_SELECT);
+            }
+            else if (run->neonTradeDoneThisRound)
+            {
+                SetStatusText("この勝利後のトレードは完了済みです");
+                PlaySE(SE_FAILURE);
+            }
+            else
+            {
+                SetStatusText("1勝すると相手のポケモンと1体交換できます");
+                PlaySE(SE_FAILURE);
+            }
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
+    }
+
     if (gbaNewKeys & (A_BUTTON | START_BUTTON))
     {
+        if (specialRule == CUSTOM_COLOSSEUM_RULE_SURVIVAL && CustomColosseum_GetSurvivalAliveCount() == 0)
+        {
+            SetStatusText("戦闘可能なポケモンがいません（Yで蘇生するかBで撤退）");
+            PlaySE(SE_FAILURE);
+            sUiState.dirty = TRUE;
+            return TRUE;
+        }
         sUiState.pendingBattlePreview = TRUE;
         PlaySE(SE_SELECT);
         return TRUE;
@@ -665,7 +921,10 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
     if (gbaNewKeys & B_BUTTON)
     {
         sUiState.retireConfirm = TRUE;
-        SetStatusText("本当に挑戦をリタイアしますか？（B: 確定 / A: 戻る）");
+        if (run->cauldronLevel > 0)
+            SetStatusText("途中撤退しますか？ 釜倍率込みで持ち帰れます（B: 確定 / A: 戻る）");
+        else
+            SetStatusText("本当に挑戦をリタイアしますか？（B: 確定 / A: 戻る）");
         PlaySE(SE_SELECT);
         sUiState.dirty = TRUE;
     }
@@ -887,8 +1146,10 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
 
 void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
 {
-    const struct CustomColosseumRunState *run;
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
     u8 specialKind = CustomColosseum_GetActiveSpecialKind();
+    bool32 hadCauldronBonusBefore = (run->cauldronLevel > 0)
+        && (run->bpEarnedInRun > run->baseBpEarnedInRun || run->moneyEarnedInRun > run->baseMoneyEarnedInRun);
 
     // Record outcome in persistent SaveBlock3 and core run state (no-op for Opening/Sparring stats).
     CustomColosseum_RecordBattleOutcome(battleOutcome);
@@ -898,6 +1159,10 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
     sUiState.pendingDirectBattle = FALSE;
     sUiState.inTeamPreview = FALSE;
     sUiState.retireConfirm = FALSE;
+    sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
+    sUiState.intermissionSubCursor = 0;
+    sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+    sUiState.lastRunClawedBackCauldron = (battleOutcome != B_OUTCOME_WON && hadCauldronBonusBefore) ? TRUE : FALSE;
 
     // Opening Exhibition 1-battle outcome handling.
     if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
@@ -936,9 +1201,15 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
     {
         // Advance cleanly to next round Intermission and prepare next opponent.
         const struct CustomColosseumOpponentDef *nextOpp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
+
         SyncIntermissionPreviewFromRun(nextOpp);
         sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
-        if (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+            SetStatusText("勝利！ HP/PPは引き継がれます（Yで補給 / Aで次の試合へ）");
+        else if (rule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE && run->neonTradeAvailable)
+            SetStatusText("勝利！ Yで直前の相手から1体トレード可能（Aで次の試合へ）");
+        else if (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
             SetStatusText("勝利！ いよいよ最終戦・コロシアムリーダー戦です！");
         else
             SetStatusText("勝利！ ポケモンを回復しました。次の試合へ進めます");
@@ -955,6 +1226,12 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE;
     if (!sUiState.hadStarviewBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW))
         sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_STARVIEW;
+    if (!sUiState.hadReverseBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE))
+        sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE;
+    if (!sUiState.hadSurvivalBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL))
+        sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_SURVIVAL;
+    if (!sUiState.hadNeonBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON))
+        sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_NEON;
 
     FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;
@@ -974,7 +1251,9 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         sUiState.resultActionCursor = 0u;
         sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM
                              | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
-        if (battleOutcome == B_OUTCOME_FORFEITED)
+        if (sUiState.lastRunClawedBackCauldron)
+            SetStatusText("惜敗！ 釜ボーナスは没収されましたが基礎報酬（1.0x）はすべて持ち帰り！");
+        else if (battleOutcome == B_OUTCOME_FORFEITED)
             SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
         else
             SetStatusText("惜敗！ 獲得済みBP・賞金はすべて持ち帰り！ すぐ再戦できます");
@@ -1058,27 +1337,71 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     {
         const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)i);
         const struct CustomColosseumCupRecord *rec = CustomColosseum_GetCupRecord((enum CustomColosseumId)i);
+        struct CustomMgbaColosseumCupView *dst = (i < CUSTOM_MGBA_COLOSSEUM_CUP_COUNT)
+            ? &outPkt->cups[i]
+            : &outPkt->extraCups[i - CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
         u32 totalClears = (u32)rec->singlesClears + (u32)rec->doublesClears;
 
-        outPkt->cups[i].unlocked = CustomColosseum_IsCupUnlocked((enum CustomColosseumId)i) ? 1u : 0u;
-        outPkt->cups[i].masterUnlocked = CustomColosseum_IsRankUnlocked((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_RANK_MASTER) ? 1u : 0u;
-        outPkt->cups[i].restrictedPolicy = cup->restrictedPolicy;
-        outPkt->cups[i].gimmickMask = cup->allowedGimmickMask;
-        outPkt->cups[i].rentalOnly = cup->rentalOnly ? 1u : 0u;
-        outPkt->cups[i].singlesClearRank = rec->singlesClearRank;
-        outPkt->cups[i].doublesClearRank = rec->doublesClearRank;
-        outPkt->cups[i].singlesBestWins = rec->singlesBestWins;
-        outPkt->cups[i].doublesBestWins = rec->doublesBestWins;
-        outPkt->cups[i].bpClearStd = cup->bpClearStandard;
-        outPkt->cups[i].totalClears = (totalClears > 0xFFFFu) ? 0xFFFFu : (u16)totalClears;
+        dst->unlocked = CustomColosseum_IsCupUnlocked((enum CustomColosseumId)i) ? 1u : 0u;
+        dst->masterUnlocked = CustomColosseum_IsRankUnlocked((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_RANK_MASTER) ? 1u : 0u;
+        dst->restrictedPolicy = cup->restrictedPolicy;
+        dst->gimmickMask = cup->allowedGimmickMask;
+        dst->rentalOnly = cup->rentalOnly ? 1u : 0u;
+        dst->singlesClearRank = rec->singlesClearRank;
+        dst->doublesClearRank = rec->doublesClearRank;
+        dst->singlesBestWins = rec->singlesBestWins;
+        dst->doublesBestWins = rec->doublesBestWins;
+        dst->bpClearStd = cup->bpClearStandard;
+        dst->totalClears = (totalClears > 0xFFFFu) ? 0xFFFFu : (u16)totalClears;
     }
 
     memcpy(outPkt->previewTeam, sUiState.previewTeam, sizeof(outPkt->previewTeam));
-    memcpy(outPkt->oppPreview, sUiState.oppPreview, sizeof(outPkt->oppPreview));
+    if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION
+     && (sUiState.intermissionSubMode == CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_OPP
+      || sUiState.intermissionSubMode == CUSTOM_MGBA_COLOSSEUM_SUB_NEON_PICK_SELF))
+    {
+        // Expose the just-defeated opponent's 6 mons directly during Neon Trade selection.
+        u8 tradeOppCnt = 0;
+        FillPreviewSlotsFromMons(outPkt->oppPreview, &tradeOppCnt, run->lastDefeatedOpponentRoster, PARTY_SIZE);
+        outPkt->oppPreviewCount = tradeOppCnt;
+    }
+    else
+    {
+        memcpy(outPkt->oppPreview, sUiState.oppPreview, sizeof(outPkt->oppPreview));
+    }
     memcpy(outPkt->opponentNameUtf8, sUiState.opponentNameUtf8, sizeof(outPkt->opponentNameUtf8));
     memcpy(outPkt->opponentThemeUtf8, sUiState.opponentThemeUtf8, sizeof(outPkt->opponentThemeUtf8));
     memcpy(outPkt->teamLabelUtf8, sUiState.teamLabelUtf8, sizeof(outPkt->teamLabelUtf8));
     memcpy(outPkt->statusUtf8, sUiState.statusUtf8, sizeof(outPkt->statusUtf8));
+
+    // Phase C tail fields (0x1C8..0x1CF).
+    {
+        enum CustomColosseumId activeCup = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+            ? (enum CustomColosseumId)sUiState.selectedCup
+            : (enum CustomColosseumId)run->colosseumId;
+        enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule(activeCup);
+
+        outPkt->specialRuleMode = (u8)rule;
+        outPkt->cauldronLevel = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+            ? sUiState.cauldronLevel
+            : run->cauldronLevel;
+        outPkt->survivalHealsLeft = run->survivalHealsLeft;
+        outPkt->intermissionSubMode = sUiState.intermissionSubMode;
+        outPkt->intermissionSubCursor = sUiState.intermissionSubCursor;
+        outPkt->tradeOppPickedSlot = sUiState.tradeOppPickedSlot;
+        outPkt->survivalAliveMask = (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL && run->runActive)
+            ? CustomColosseum_GetSurvivalAliveMask()
+            : 0x3Fu;
+        outPkt->phaseCFlags = 0;
+        if (run->neonTradeAvailable)
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_AVAILABLE;
+        if (run->neonTradeDoneThisRound)
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_DONE;
+        if (rule == CUSTOM_COLOSSEUM_RULE_REVERSE)
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_INVERSE_ACTIVE;
+        if (sUiState.lastRunClawedBackCauldron)
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK;
+    }
 }
 
 void CustomColosseumUi_Publish(void)
@@ -1154,6 +1477,18 @@ static void FieldCB_ResumeBoxAfterSparring(void)
 static void CB2_ColosseumBattleReturn(void)
 {
     u8 specialKind = CustomColosseum_GetActiveSpecialKind();
+
+    // Survival Colosseum: persist post-battle HP/PP/status back onto run->playerRoster
+    // BEFORE RestoreRealPlayerParty() restores the player's untouched real hand!
+    if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        if (run->runActive
+         && CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId) == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+        {
+            CustomColosseum_SyncSurvivalPartyAfterBattle(gParties[B_TRAINER_PLAYER], gPartiesCount[B_TRAINER_PLAYER]);
+        }
+    }
 
     CustomColosseum_EndBattleContext();
     RestoreRealPlayerParty();
@@ -1246,10 +1581,20 @@ static void LaunchConfirmedColosseumBattle(void)
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
     const struct CustomTeamPreviewState *preview = CustomTeamPreview_GetState();
     bool32 isDoubles = (run->format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    u8 mappedSlots[PARTY_SIZE];
     u16 battleBgm;
     u8 oppCount;
     u8 taskId;
     u32 i;
+
+    // Record exact playerRoster[] slot indices chosen in Team Preview (critical for Survival sync).
+    memset(mappedSlots, 0, sizeof(mappedSlots));
+    for (i = 0; i < preview->builtEntryCount && i < PARTY_SIZE; i++)
+    {
+        u8 previewIdx = preview->selectedSlots[i];
+        mappedSlots[i] = (previewIdx < PARTY_SIZE) ? sUiState.previewSlotMap[previewIdx] : (u8)i;
+    }
+    CustomColosseum_RecordSelectedSlots(mappedSlots, preview->builtEntryCount);
 
     // Preserve real player hand party in EWRAM before installing Lv50 picked slice.
     BackupRealPlayerParty();
@@ -1343,14 +1688,54 @@ static void BeginRoundTeamPreview(void)
 {
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
     struct CustomBattleRules rules;
+    struct Pokemon previewRoster[PARTY_SIZE];
+    u8 previewCount = 0;
     u8 pickCount = CustomColosseum_GetPickCount((enum CustomColosseumFormat)run->format);
+    enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
+    u8 i;
 
     CustomColosseum_BuildBattleRules((enum CustomColosseumId)run->colosseumId,
                                      (enum CustomColosseumFormat)run->format,
                                      &rules);
+
+    memset(previewRoster, 0, sizeof(previewRoster));
+    for (i = 0; i < PARTY_SIZE; i++)
+        sUiState.previewSlotMap[i] = i;
+
+    if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+    {
+        // Survival Colosseum exposes only alive (HP > 0) members and scales pickCount down if needed.
+        for (i = 0; i < run->playerRosterCount && i < PARTY_SIZE; i++)
+        {
+            struct Pokemon copy = run->playerRoster[i];
+            if (GetMonData(&copy, MON_DATA_HP) > 0)
+            {
+                sUiState.previewSlotMap[previewCount] = i;
+                previewRoster[previewCount++] = copy;
+            }
+        }
+        if (previewCount == 0)
+        {
+            sUiState.pendingBattlePreview = FALSE;
+            SetStatusText("戦闘可能なポケモンがいません（Yで蘇生するかBで撤退）");
+            CustomColosseumUi_Publish();
+            return;
+        }
+        if (pickCount > previewCount)
+            pickCount = previewCount;
+        rules.minPartySize = pickCount;
+        rules.maxPartySize = pickCount;
+    }
+    else
+    {
+        previewCount = run->playerRosterCount;
+        for (i = 0; i < previewCount && i < PARTY_SIZE; i++)
+            previewRoster[i] = run->playerRoster[i];
+    }
+
     if (!CustomTeamPreview_InitFromParties(
-            run->playerRoster,
-            run->playerRosterCount,
+            previewRoster,
+            previewCount,
             run->currentOpponentRoster,
             PARTY_SIZE,
             pickCount,

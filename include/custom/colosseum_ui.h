@@ -7,12 +7,13 @@
 
 struct ScriptContext;
 
-#define CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT 0u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_RANK   1u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_SOURCE 2u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_INDEX  3u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_START  4u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT  5u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT   0u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_RANK     1u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_SOURCE   2u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_INDEX    3u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON 4u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_START    5u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT    6u
 
 /*
  * Interactive EWRAM state driving the 720x480 HD Poketopia Colosseum UI (HPT7)
@@ -40,15 +41,24 @@ struct CustomColosseumUiState
     bool8 hadMasterBeforeRun;
     bool8 hadCastleBeforeRun;
     bool8 hadStarviewBeforeRun;
+    bool8 hadReverseBeforeRun;
+    bool8 hadSurvivalBeforeRun;
+    bool8 hadNeonBeforeRun;
+    bool8 lastRunClawedBackCauldron;
     u8 screenMode;           /* enum CustomMgbaColosseumMode */
     u8 activeTab;            /* enum CustomMgbaColosseumTab */
-    u8 selectedCup;          /* enum CustomColosseumId (0..4) */
+    u8 selectedCup;          /* enum CustomColosseumId (0..7) */
     u8 selectedFormat;       /* enum CustomColosseumFormat (0..1) */
     u8 selectedRank;         /* enum CustomColosseumRank (0..1) */
     u8 entrySource;          /* enum CustomColosseumEntrySource (0..2) */
-    u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..5] */
-    u8 setupCursor;          /* 0..4 */
+    u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..7] */
+    u8 cauldronLevel;        /* Fiend's Cauldron level [0..4] */
+    u8 setupCursor;          /* 0..5 */
     u8 shopCursor;           /* 0..8 */
+    u8 intermissionSubMode;  /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
+    u8 intermissionSubCursor;/* Supply [0..2] or Neon Trade slot [0..5] */
+    u8 tradeOppPickedSlot;   /* Selected opponent slot [0..5], or 0xFF */
+    u8 previewSlotMap[PARTY_SIZE]; /* Alive-only Team Preview slot -> playerRoster slot */
     u8 specialBattleKind;    /* enum CustomMgbaColosseumSpecialKind */
     u8 resultActionCursor;   /* Selected action [0..3] on Defeat / Opening Result */
     u8 resultActionCount;    /* 0=standard OK, 2=Opening loss, 4=Cup defeat retry */
