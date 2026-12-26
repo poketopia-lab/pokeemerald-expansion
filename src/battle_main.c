@@ -5555,8 +5555,17 @@ static void ReturnFromBattleToOverworld(void)
     }
 
     m4aSongNumStop(SE_LOW_HEALTH);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    CustomBattleHud_Reset();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_Reset();
+#endif
 #if CUSTOM_MGBA_EXT
-    CustomBattleMsgHd_Hide();
+    CustomBattleMsgHd_ExitBattle();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    CustomPartyUi_ResetBattleTracker();
 #endif
 #if CUSTOM_QUEST
 #if CUSTOM_COLOSSEUM

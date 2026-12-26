@@ -851,4 +851,93 @@ TEST("CustomBattleUi: HPT8 emits Phase C Reverse/Survival/Neon and Cauldron bann
     EndBattleUiFixture();
 }
 
+TEST("CustomBattleUi: HD Ability/Item popups track slide-in, SE, live update, fixedPopup hold, and destroy")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaBattleUiPacket pkt;
+    u16 seId = 0;
+    u32 f;
+
+    EXPECT_EQ(sizeof(struct CustomMgbaBattlePopupSlot), 8u);
+    EXPECT_EQ(sizeof(struct CustomMgbaBattleUiPacket), 464u);
+
+    BeginBattleUiFixture(TRUE, FALSE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_INCINEROAR, 202, 202, ABILITY_INTIMIDATE, ITEM_SITRUS_BERRY, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_PORYGON2, 192, 192, ABILITY_TRACE, ITEM_EVIOLITE, TYPE_NORMAL, sMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_HEATRAN, 198, 198, ABILITY_FLASH_FIRE, ITEM_AIR_BALLOON, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_TORKOAL, 177, 177, ABILITY_DROUGHT, ITEM_HEAT_ROCK, TYPE_FIRE, sMoves);
+
+    // Stock mGBA (Probe() == FALSE) must bypass live popup & party-summary hooks.
+    EXPECT(!CustomBattleUi_ShouldSkipVanillaPartySummary());
+    EXPECT(!CustomBattleUi_StartAbilityPopUp(B_BATTLER_0, ABILITY_INTIMIDATE));
+    EXPECT(!CustomBattleUi_StartItemPopUp(B_BATTLER_1, ITEM_AIR_BALLOON));
+
+    // Simultaneous Ability popup (Player Right, Trace) and Item popup (Opponent Left, Air Balloon).
+    EXPECT(CustomBattleUi_BeginPopupSlot(B_BATTLER_2, CUSTOM_MGBA_BATTLE_POPUP_ABILITY, ABILITY_TRACE));
+    EXPECT(CustomBattleUi_BeginPopupSlot(B_BATTLER_1, CUSTOM_MGBA_BATTLE_POPUP_ITEM, ITEM_AIR_BALLOON));
+    EXPECT(CustomBattleUi_HasActivePopups());
+    EXPECT(gBattleStruct->battlerState[B_BATTLER_2].activeAbilityPopUps);
+    EXPECT(gBattleStruct->battlerState[B_BATTLER_1].activeAbilityPopUps);
+
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
+    EXPECT_EQ(pkt.popups[1].kind, CUSTOM_MGBA_BATTLE_POPUP_ABILITY);
+    EXPECT_EQ(pkt.popups[1].state, CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN);
+    EXPECT_EQ(pkt.popups[1].entryId, ABILITY_TRACE);
+    EXPECT_EQ(pkt.popups[2].kind, CUSTOM_MGBA_BATTLE_POPUP_ITEM);
+    EXPECT_EQ(pkt.popups[2].state, CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN);
+    EXPECT_EQ(pkt.popups[2].entryId, ITEM_AIR_BALLOON);
+
+    // Tick 10 frames: SE_BALL_TRAY_ENTER fires once during slide-in and both enter IDLE at progress=100.
+    {
+        bool32 sawSe = FALSE;
+        for (f = 0; f < 10u; f++)
+        {
+            seId = 0;
+            CustomBattleUi_TickPopups(TRUE, &seId);
+            if (seId == SE_BALL_TRAY_ENTER)
+                sawSe = TRUE;
+        }
+        EXPECT(sawSe);
+    }
+
+    // Trace live update replaces ability and stamps UPDATED flag.
+    EXPECT(CustomBattleUi_UpdatePopupSlot(B_BATTLER_2, ABILITY_DROUGHT));
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
+    EXPECT_EQ(pkt.popups[1].state, CUSTOM_MGBA_BATTLE_POPUP_STATE_IDLE);
+    EXPECT_EQ(pkt.popups[1].progress, 100u);
+    EXPECT_EQ(pkt.popups[1].entryId, ABILITY_DROUGHT);
+    EXPECT_NE(pkt.popups[1].flags & CUSTOM_MGBA_BATTLE_POPUP_FLAG_UPDATED, 0u);
+
+    // While fixedPopup == TRUE, ticking 50 frames must keep popups alive in IDLE.
+    for (f = 0; f < 50u; f++)
+        CustomBattleUi_TickPopups(TRUE, NULL);
+    EXPECT(CustomBattleUi_HasActivePopups());
+    EXPECT(gBattleStruct->battlerState[B_BATTLER_2].activeAbilityPopUps);
+
+    // Destroying B_BATTLER_2 transitions it to SLIDE_OUT and clears activeAbilityPopUps after 8 frames.
+    EXPECT(CustomBattleUi_RequestDestroyPopupSlot(B_BATTLER_2));
+    for (f = 0; f < 10u; f++)
+        CustomBattleUi_TickPopups(TRUE, NULL);
+    EXPECT(!gBattleStruct->battlerState[B_BATTLER_2].activeAbilityPopUps);
+    EXPECT(gBattleStruct->battlerState[B_BATTLER_1].activeAbilityPopUps);
+
+    // Releasing fixedPopup lets B_BATTLER_1 finish naturally and clears HasActivePopups.
+    for (f = 0; f < 60u; f++)
+        CustomBattleUi_TickPopups(FALSE, NULL);
+    EXPECT(!gBattleStruct->battlerState[B_BATTLER_1].activeAbilityPopUps);
+    EXPECT(!CustomBattleUi_HasActivePopups());
+
+    // [L] Move Detail flag propagates strictly during PHASE_MOVE when descriptionSubmenu is active.
+    gBattleStruct->descriptionSubmenu = TRUE;
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.moveDetailOpen, 1u);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ(pkt.moveDetailOpen, 0u);
+    gBattleStruct->descriptionSubmenu = FALSE;
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.moveDetailOpen, 0u);
+
+    EndBattleUiFixture();
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI

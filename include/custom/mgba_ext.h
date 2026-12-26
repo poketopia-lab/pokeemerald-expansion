@@ -945,6 +945,32 @@ enum CustomMgbaPartyBallState
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK     (1u << 1)
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_STAB         (1u << 2)
 
+/* HPT8 HD Ability / Item popup slot constants (CustomMgbaBattlePopupSlot). */
+#define CUSTOM_MGBA_BATTLE_POPUP_NONE             0u
+#define CUSTOM_MGBA_BATTLE_POPUP_ABILITY          1u
+#define CUSTOM_MGBA_BATTLE_POPUP_ITEM             2u
+
+#define CUSTOM_MGBA_BATTLE_POPUP_STATE_HIDDEN     0u
+#define CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN   1u
+#define CUSTOM_MGBA_BATTLE_POPUP_STATE_IDLE       2u
+#define CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_OUT  3u
+
+#define CUSTOM_MGBA_BATTLE_POPUP_FLAG_UPDATED     (1u << 0)
+
+/*
+ * 8-byte HD battle Ability / Item popup slot for HPT8 (4-byte aligned on ARM & x86-64).
+ * Replaces vanilla GBA English ability/item sprite popups on Poketopia mGBA.
+ */
+struct CustomMgbaBattlePopupSlot
+{
+    /*0x00*/ u16 entryId;   /* enum Ability or enum Item */
+    /*0x02*/ u8 kind;       /* CUSTOM_MGBA_BATTLE_POPUP_* */
+    /*0x03*/ u8 state;      /* CUSTOM_MGBA_BATTLE_POPUP_STATE_* */
+    /*0x04*/ u8 progress;   /* 0..100 slide-in / slide-out progress */
+    /*0x05*/ u8 flags;      /* CUSTOM_MGBA_BATTLE_POPUP_FLAG_* */
+    /*0x06*/ u8 reserved[2];/* Explicit 4-byte alignment padding (0) */
+};
+
 /*
  * 20-byte active battler slot for HPT8 (4-byte aligned).
  * Hidden opponent fields (hp, maxHp, heldItem, unrevealed teraType, Illusion
@@ -1060,11 +1086,14 @@ struct CustomMgbaBattleUiPacket
     /*0x148*/ u8 onboardingTipId;                        /* 0=none, 1=Turn1 matchup+Tera, 2=Turn2+ ZL/Switch, 3=Sparring */
     /*0x149*/ u8 battleBannerFlags;                      /* bit0=Opening, bit1=Sparring, bit2..5=Phase C rules/cauldron */
     /*0x14A*/ u8 cauldronLevel;                          /* Active Fiend's Cauldron level [0..4] (0 when off) */
-    /*0x14B*/ u8 reserved[133];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x14B*/ u8 moveDetailOpen;                         /* 1 = [L] HD Japanese Move Detail panel open */
+    /*0x14C*/ struct CustomMgbaBattlePopupSlot popups[4];/* [0..1] Player, [2..3] Opponent HD popups (32 B) */
+    /*0x16C*/ u8 reserved[100];                          /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiMove) == 16, CustomMgbaBattleUiMoveAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaBattlePopupSlot) == 8, CustomMgbaBattlePopupSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiPacket) == 464, CustomMgbaBattleUiPacketAbiSize);
 
 /*
@@ -2242,6 +2271,7 @@ const struct CustomMgbaQuestToastPacket *CustomMgbaExt_GetLastQuestToastPacket(v
 #define CUSTOM_MGBA_BMSG_FLAG_INSTANT_SPEED   (1u << 4)
 #define CUSTOM_MGBA_BMSG_FLAG_IS_LINK         (1u << 5)
 #define CUSTOM_MGBA_BMSG_FLAG_FALLBACK_ONLY   (1u << 6)
+#define CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE       (1u << 7)
 
 #define CUSTOM_MGBA_BMSG_MON_PRESENT          (1u << 0)
 #define CUSTOM_MGBA_BMSG_MON_IS_OPPONENT      (1u << 1)

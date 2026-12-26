@@ -1494,9 +1494,6 @@ static void SwapPartyPokemon(struct Pokemon *mon1, struct Pokemon *mon2)
 
 static void Task_ClosePartyMenu(u8 taskId)
 {
-#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
-    CustomPartyUi_Hide();
-#endif
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
     gTasks[taskId].func = Task_ClosePartyMenuAndSetCB2;
 }
@@ -1505,6 +1502,9 @@ static void Task_ClosePartyMenuAndSetCB2(u8 taskId)
 {
     if (!gPaletteFade.active)
     {
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+        CustomPartyUi_Hide();
+#endif
         if (gPartyMenu.menuType == PARTY_MENU_TYPE_IN_BATTLE)
             UpdatePartyToFieldOrder();
 
@@ -9095,7 +9095,7 @@ static void SyncCustomPartyUiOverlay(void)
     }
 #endif
 
-    if (FuncIsActiveTask(Task_ClosePartyMenu) || FuncIsActiveTask(Task_ClosePartyMenuAndSetCB2))
+    if (FuncIsActiveTask(Task_ClosePartyMenuAndSetCB2) && !gPaletteFade.active)
     {
         CustomPartyUi_Hide();
         return;

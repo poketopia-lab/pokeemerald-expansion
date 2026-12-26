@@ -17,6 +17,19 @@
 #include "window.h"
 #include "constants/songs.h"
 #include "constants/speaker_names.h"
+#if CUSTOM_MGBA_EXT
+#include "constants/battle.h"
+#include "custom/battle_msg_hd.h"
+#endif
+
+#if CUSTOM_MGBA_EXT
+static bool32 IsHeadlessBattleMsgPrinter(const struct TextPrinter *textPrinter)
+{
+    return textPrinter->printerTemplate.type == WINDOW_TEXT_PRINTER
+        && textPrinter->printerTemplate.windowId == B_WIN_MSG
+        && CustomBattleMsgHd_ShouldUseHeadlessPrinter();
+}
+#endif
 
 static u16 RenderText(struct TextPrinter *);
 static u32 RenderFont(struct TextPrinter *);
@@ -557,7 +570,10 @@ void RunTextPrinters(void)
                         switch (currentPrinter->printerTemplate.type)
                         {
                         case WINDOW_TEXT_PRINTER:
-                            CopyWindowToVram(currentPrinter->printerTemplate.windowId, COPYWIN_GFX);
+#if CUSTOM_MGBA_EXT
+                            if (!IsHeadlessBattleMsgPrinter(currentPrinter))
+#endif
+                                CopyWindowToVram(currentPrinter->printerTemplate.windowId, COPYWIN_GFX);
                             break;
                         case SPRITE_TEXT_PRINTER:
                             break;
@@ -607,6 +623,26 @@ bool32 IsTextPrinterActiveOnWindow(u32 windowId)
          && currentPrinter->printerTemplate.windowId == windowId)
         {
             return currentPrinter->active;
+        }
+        currentPrinter = currentPrinter->nextPrinter;
+    }
+
+    return FALSE;
+}
+
+bool32 IsTextPrinterWaitingForInputOnWindow(u32 windowId)
+{
+    struct TextPrinter *currentPrinter = sFirstTextPrinter;
+
+    while (currentPrinter != NULL)
+    {
+        if (currentPrinter->printerTemplate.type == WINDOW_TEXT_PRINTER
+         && currentPrinter->printerTemplate.windowId == windowId
+         && currentPrinter->active)
+        {
+            return currentPrinter->state == RENDER_STATE_WAIT
+                || currentPrinter->state == RENDER_STATE_CLEAR
+                || currentPrinter->state == RENDER_STATE_SCROLL_START;
         }
         currentPrinter = currentPrinter->nextPrinter;
     }
@@ -1331,10 +1367,17 @@ static u16 RenderText(struct TextPrinter *textPrinter)
     u16 currChar;
     s32 width;
     s32 widthHelper;
+#if CUSTOM_MGBA_EXT
+    bool32 headless = IsHeadlessBattleMsgPrinter(textPrinter);
+#endif
 
     switch (textPrinter->state)
     {
     case RENDER_STATE_HANDLE_CHAR:
+#if CUSTOM_MGBA_EXT
+        if (headless)
+            textPrinter->delayCounter = 0;
+#endif
         if ((JOY_HELD(A_BUTTON | B_BUTTON) && textPrinter->hasPrintBeenSpedUp) || IsPlayerTextSpeedInstant())
             textPrinter->delayCounter = 0;
 
@@ -1481,7 +1524,10 @@ static u16 RenderText(struct TextPrinter *textPrinter)
             case EXT_CTRL_CODE_FILL_WINDOW:
                 if (textPrinter->printerTemplate.type == WINDOW_TEXT_PRINTER)
                 {
-                    FillWindowPixelBuffer(textPrinter->printerTemplate.windowId, PIXEL_FILL(textPrinter->printerTemplate.color.background));
+#if CUSTOM_MGBA_EXT
+                    if (!headless)
+#endif
+                        FillWindowPixelBuffer(textPrinter->printerTemplate.windowId, PIXEL_FILL(textPrinter->printerTemplate.color.background));
                     textPrinter->printerTemplate.currentX = textPrinter->printerTemplate.x;
                     textPrinter->printerTemplate.currentY = textPrinter->printerTemplate.y;
                 }
@@ -1497,6 +1543,10 @@ static u16 RenderText(struct TextPrinter *textPrinter)
                 textPrinter->printerTemplate.currentChar++;
                 if (width > 0)
                 {
+#if CUSTOM_MGBA_EXT
+                    if (headless)
+                        return RENDER_REPEAT;
+#endif
                     ClearTextSpan(textPrinter, width);
                     textPrinter->printerTemplate.currentX += width;
                     return RENDER_PRINT;
@@ -1514,6 +1564,10 @@ static u16 RenderText(struct TextPrinter *textPrinter)
                     width = widthHelper - textPrinter->printerTemplate.currentX;
                     if (width > 0)
                     {
+#if CUSTOM_MGBA_EXT
+                        if (headless)
+                            return RENDER_REPEAT;
+#endif
                         ClearTextSpan(textPrinter, width);
                         textPrinter->printerTemplate.currentX += width;
                         return RENDER_PRINT;
@@ -1554,6 +1608,10 @@ static u16 RenderText(struct TextPrinter *textPrinter)
             if (textPrinter->printerTemplate.type == WINDOW_TEXT_PRINTER)
             {
                 currChar = *textPrinter->printerTemplate.currentChar++;
+#if CUSTOM_MGBA_EXT
+                if (headless)
+                    return RENDER_REPEAT;
+#endif
                 gCurGlyph.width = DrawKeypadIcon(textPrinter->printerTemplate.windowId, currChar, textPrinter->printerTemplate.currentX, textPrinter->printerTemplate.currentY);
                 textPrinter->printerTemplate.currentX += gCurGlyph.width + textPrinter->printerTemplate.letterSpacing;
                 return RENDER_PRINT;
@@ -1580,6 +1638,11 @@ static u16 RenderText(struct TextPrinter *textPrinter)
             textPrinter->isInUse = FALSE;
             return RENDER_FINISH;
         }
+
+#if CUSTOM_MGBA_EXT
+        if (headless)
+            return RENDER_REPEAT;
+#endif
 
         switch (textPrinter->fontId)
         {
@@ -1625,6 +1688,14 @@ static u16 RenderText(struct TextPrinter *textPrinter)
             textPrinter->state = RENDER_STATE_HANDLE_CHAR;
         return RENDER_UPDATE;
     case RENDER_STATE_CLEAR:
+#if CUSTOM_MGBA_EXT
+        if (headless)
+        {
+            if (TextPrinterWait(textPrinter))
+                textPrinter->state = RENDER_STATE_HANDLE_CHAR;
+            return RENDER_UPDATE;
+        }
+#endif
         if (textPrinter->printerTemplate.type == WINDOW_TEXT_PRINTER && TextPrinterWaitWithDownArrow(textPrinter))
         {
             FillWindowPixelBuffer(textPrinter->printerTemplate.windowId, PIXEL_FILL(textPrinter->printerTemplate.color.background));
@@ -1634,6 +1705,14 @@ static u16 RenderText(struct TextPrinter *textPrinter)
         }
         return RENDER_UPDATE;
     case RENDER_STATE_SCROLL_START:
+#if CUSTOM_MGBA_EXT
+        if (headless)
+        {
+            if (TextPrinterWait(textPrinter))
+                textPrinter->state = RENDER_STATE_HANDLE_CHAR;
+            return RENDER_UPDATE;
+        }
+#endif
         if (TextPrinterWaitWithDownArrow(textPrinter))
         {
             textPrinter->utilityCounter = 0;

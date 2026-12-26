@@ -288,6 +288,75 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler);
 bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum CustomMgbaBattleUiPhase phase);
 
 /*
+ * Reports whether the vanilla GBA 6-Pokeball party status summary bar and its
+ * ~93-frame slide/wait animation should be skipped because Poketopia HPT8
+ * already displays both 6-slot Pokeball rows permanently in the top HUD bar.
+ *
+ * Returns:
+ *   TRUE on live Poketopia mGBA battles outside the test runner; FALSE otherwise.
+ */
+bool32 CustomBattleUi_ShouldSkipVanillaPartySummary(void);
+
+/*
+ * Starts an HD Ability popup in sBattleUi.popups[] for battler and marks
+ * activeAbilityPopUps = TRUE while suppressing vanilla GBA English sprites.
+ *
+ * Params:
+ *   battler - Battler whose ability triggered.
+ *   ability - Effective enum Ability ID to display in Japanese.
+ * Returns:
+ *   TRUE when HD popup took ownership (caller must skip vanilla GBA sprite work);
+ *   FALSE on stock mGBA, unsupported battle types, or test runner.
+ */
+bool32 CustomBattleUi_StartAbilityPopUp(enum BattlerId battler, enum Ability ability);
+
+/*
+ * Updates an already-active HD Ability popup (e.g. Trace, Mummy, Receiver) with
+ * a new ability ID and sets CUSTOM_MGBA_BATTLE_POPUP_FLAG_UPDATED.
+ *
+ * Params:
+ *   battler - Battler whose popup is being updated.
+ *   ability - Replacement enum Ability ID.
+ * Returns:
+ *   TRUE when handled by the HD popup state; FALSE to let vanilla update sprites.
+ */
+bool32 CustomBattleUi_UpdateAbilityPopUp(enum BattlerId battler, enum Ability ability);
+
+/*
+ * Starts an HD Item popup in sBattleUi.popups[] for battler (e.g. Air Balloon,
+ * Booster Energy, Focus Sash) while suppressing vanilla GBA English sprites.
+ *
+ * Params:
+ *   battler - Battler whose item triggered.
+ *   item    - enum Item ID to render with icon and Japanese name.
+ * Returns:
+ *   TRUE when HD popup took ownership; FALSE on stock mGBA or test runner.
+ */
+bool32 CustomBattleUi_StartItemPopUp(enum BattlerId battler, enum Item item);
+
+/*
+ * Requests early slide-out of an active HD popup for battler (matches
+ * DestroyAbilityPopUp for fixedPopup abilities/items).
+ *
+ * Params:
+ *   battler - Battler whose popup should slide out.
+ * Returns:
+ *   TRUE when an HD popup owned this battler; FALSE to let vanilla destroy sprites.
+ */
+bool32 CustomBattleUi_DestroyPopUp(enum BattlerId battler);
+
+/*
+ * Pure deterministic popup state-machine primitives used internally by the live
+ * hooks above and directly exercised by CustomBattleUi unit tests without
+ * requiring a Poketopia mGBA Probe() attachment.
+ */
+bool32 CustomBattleUi_BeginPopupSlot(enum BattlerId battler, u8 kind, u16 entryId);
+bool32 CustomBattleUi_UpdatePopupSlot(enum BattlerId battler, u16 entryId);
+bool32 CustomBattleUi_RequestDestroyPopupSlot(enum BattlerId battler);
+void CustomBattleUi_TickPopups(bool32 fixedPopup, u16 *outSeId);
+bool32 CustomBattleUi_HasActivePopups(void);
+
+/*
  * Dirty-checked per-frame synchronizer called from BattleMainCB2().
  * Publishes active HPT8 snapshots during player command selection and immediately
  * publishes active=0 on animations, fades, HPT5 open, Bag/Party menus, or battle end.

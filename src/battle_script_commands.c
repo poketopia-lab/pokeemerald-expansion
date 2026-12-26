@@ -71,6 +71,9 @@
 #include "constants/trainers.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/battle_msg_hd.h"
+#endif
 #endif
 #include "test/battle.h"
 #include "battle_util.h"
@@ -1204,6 +1207,9 @@ static void Cmd_waitmessage(void)
         else
         {
             u16 toWait = cmd->time;
+#if CUSTOM_MGBA_EXT
+            toWait = CustomBattleMsgHd_ResolveWaitMessageFrames(toWait, gPauseCounterBattle, gMain.newKeys, gMain.heldKeys);
+#endif
             if (gTestRunnerHeadless)
                 gPauseCounterBattle = toWait;
             if (++gPauseCounterBattle >= toWait)

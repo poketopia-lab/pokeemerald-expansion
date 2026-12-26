@@ -458,4 +458,37 @@ TEST("CustomPartyUi: Wild battle uses WILD_1 and PublishPartyUi stamps HPT9 head
     RestorePartyFixture();
 }
 
+TEST("CustomPartyUi: ResetBattleTracker clears prior battle opponent tracker completely")
+{
+    struct CustomMgbaPartyUiPacket pkt;
+
+    SaveAndInitPartyFixture(TRUE, FALSE, TRUE);
+    SetupTestMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_RAICHU, 50, 0x9001u, ITEM_NONE,
+                 MOVE_THUNDERBOLT, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    SetupTestMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_RAPIDASH, 50, 0x9002u, ITEM_NONE,
+                 MOVE_FLAME_CHARGE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    CalculatePlayerPartyCount();
+    CalculateEnemyPartyCount();
+    SyncBattleMonFromParty(B_BATTLER_0, &gParties[B_TRAINER_PLAYER][0], 0, SPECIES_NONE);
+    SyncBattleMonFromParty(B_BATTLER_1, &gParties[B_TRAINER_OPPONENT_A][0], 0, SPECIES_NONE);
+
+    CustomPartyUi_ObserveLiveBattle();
+    CustomPartyUi_BuildPacket(&pkt, NULL);
+    EXPECT_EQ(pkt.oppTrackerCount, 1u);
+    EXPECT_EQ(pkt.oppTracker[0].species, SPECIES_RAPIDASH);
+
+    // Exiting battle resets the tracker so the next battle initializes cleanly from new foes.
+    CustomPartyUi_ResetBattleTracker();
+    SetupTestMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_TORNADUS, 50, 0x9003u, ITEM_NONE,
+                 MOVE_TAILWIND, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    SyncBattleMonFromParty(B_BATTLER_1, &gParties[B_TRAINER_OPPONENT_A][0], 0, SPECIES_NONE);
+
+    CustomPartyUi_ObserveLiveBattle();
+    CustomPartyUi_BuildPacket(&pkt, NULL);
+    EXPECT_EQ(pkt.oppTrackerCount, 1u);
+    EXPECT_EQ(pkt.oppTracker[0].species, SPECIES_TORNADUS);
+
+    RestorePartyFixture();
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI

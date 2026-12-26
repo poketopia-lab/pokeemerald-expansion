@@ -6,8 +6,10 @@
 #include "battle_util.h"
 #include "battle_z_move.h"
 #include "data.h"
+#include "main.h"
 #include "pokemon.h"
 #include "string_util.h"
+#include "test_runner.h"
 #include "text.h"
 #include "constants/battle.h"
 #include "constants/battle_string_ids.h"
@@ -677,7 +679,7 @@ void CustomBattleMsgHd_BuildPacket(enum StringID stringID, enum BattlerId battle
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_BATTLE_MSG_V1;
     outPkt->visible = 1u;
-    outPkt->flags = 0u;
+    outPkt->flags = gMain.inBattle ? CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE : 0u;
     if (IsDoubleBattle())
         outPkt->flags |= CUSTOM_MGBA_BMSG_FLAG_IS_DOUBLES;
     if (!IsTrainerBattle())
@@ -768,7 +770,7 @@ void CustomBattleMsgHd_OnPutMsgText(const u8 *text)
 
         memset(&fb, 0, sizeof(fb));
         fb.visible = 1u;
-        fb.flags = CUSTOM_MGBA_BMSG_FLAG_FALLBACK_ONLY;
+        fb.flags = CUSTOM_MGBA_BMSG_FLAG_FALLBACK_ONLY | (gMain.inBattle ? CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE : 0u);
         fb.stringId = 0xFFFFu;
         fb.atkSlot = 0xFFu;
         fb.defSlot = 0xFFu;
@@ -803,8 +805,9 @@ void CustomBattleMsgHd_Tick(void)
     if (!sBattleMsg.isVisible || !CustomMgbaExt_Probe())
         return;
 
-    // Show the ▼ advance marker once GBA's B_WIN_MSG text printer finishes typing.
-    waiting = !IsTextPrinterActiveOnWindow(B_WIN_MSG);
+    // Show the ▼ advance marker when GBA's B_WIN_MSG text printer finished typing or awaits \p / key press.
+    waiting = !IsTextPrinterActiveOnWindow(B_WIN_MSG)
+           || IsTextPrinterWaitingForInputOnWindow(B_WIN_MSG);
     if (waiting != sBattleMsg.lastWaitingKey)
     {
         sBattleMsg.lastWaitingKey = waiting;
@@ -828,7 +831,79 @@ void CustomBattleMsgHd_Hide(void)
         return;
 
     sBattleMsg.pending.visible = 0u;
+    sBattleMsg.pending.flags = gMain.inBattle ? CUSTOM_MGBA_BMSG_FLAG_IN_BATTLE : 0u;
     CustomMgbaExt_PublishBattleMsg(&sBattleMsg.pending);
+}
+
+void CustomBattleMsgHd_ExitBattle(void)
+{
+    memset(&sBattleMsg, 0, sizeof(sBattleMsg));
+
+    if (!CustomMgbaExt_Probe())
+        return;
+
+    // Publish visible=0 and IN_BATTLE=0 so the host drops the bottom tray and resets battleLog.
+    CustomMgbaExt_PublishBattleMsg(&sBattleMsg.pending);
+}
+
+bool32 CustomBattleMsgHd_ShouldUseHeadlessPrinter(void)
+{
+    // Never suppress GBA text rendering on stock mGBA, outside battle, or inside test runner.
+    if (gTestRunnerEnabled || !CustomMgbaExt_Probe())
+        return FALSE;
+
+    return IsSupportedBattleForHdMsg();
+}
+
+bool32 CustomBattleMsgHd_IsReplaceableBattleWindow(u8 windowId)
+{
+    // Windows completely replaced by 720x480 HPT8 / HPTG; keep YESNO / LEVEL_UP / VS / OAK_OLD_MAN intact.
+    switch (windowId)
+    {
+    case B_WIN_MSG:
+    case B_WIN_ACTION_PROMPT:
+    case B_WIN_ACTION_MENU:
+    case B_WIN_MOVE_NAME_1:
+    case B_WIN_MOVE_NAME_2:
+    case B_WIN_MOVE_NAME_3:
+    case B_WIN_MOVE_NAME_4:
+    case B_WIN_PP:
+    case B_WIN_DUMMY:
+    case B_WIN_PP_REMAINING:
+    case B_WIN_MOVE_TYPE:
+    case B_WIN_SWITCH_PROMPT:
+    case B_WIN_MOVE_DESCRIPTION:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+bool32 CustomBattleMsgHd_ShouldSkipVanillaBattleWindow(u8 windowId)
+{
+    if (!CustomBattleMsgHd_ShouldUseHeadlessPrinter())
+        return FALSE;
+
+    return CustomBattleMsgHd_IsReplaceableBattleWindow(windowId);
+}
+
+u16 CustomBattleMsgHd_ComputeFastWaitFrames(u16 requestedFrames, u16 currentElapsed, u16 newKeys, u16 heldKeys)
+{
+    u16 capped = (requestedFrames > 36u) ? 36u : requestedFrames;
+
+    // Allow A/B skip once the minimum readability floor (8 frames ~= 133ms) has passed.
+    if (currentElapsed >= 8u && ((newKeys | heldKeys) & (A_BUTTON | B_BUTTON)) != 0u)
+        return (u16)(currentElapsed + 1u);
+
+    return capped;
+}
+
+u16 CustomBattleMsgHd_ResolveWaitMessageFrames(u16 requestedFrames, u16 currentElapsed, u16 newKeys, u16 heldKeys)
+{
+    if (!CustomBattleMsgHd_ShouldUseHeadlessPrinter())
+        return requestedFrames;
+
+    return CustomBattleMsgHd_ComputeFastWaitFrames(requestedFrames, currentElapsed, newKeys, heldKeys);
 }
 
 #endif // CUSTOM_MGBA_EXT

@@ -991,10 +991,12 @@ static u8 FindFirstPresentSlot(void)
 
 static u8 MoveFocusAcrossSides(u8 curSlot)
 {
-    u8 mirror = curSlot ^ 2u;
+    // In Doubles, HPT5 renders Screen-Left Opponent (slot 3) on top and Screen-Right (slot 2)
+    // on bottom so top-row [0 <-> 3] and bottom-row [1 <-> 2] align horizontally across columns.
+    u8 mirror = IsDoubleBattle() ? (curSlot ^ 3u) : (curSlot ^ 2u);
     u8 alt = mirror ^ 1u;
 
-    // Prefer the aligned flank on the opposite side; fall back to the partner flank.
+    // Prefer the aligned visual row on the opposite side; fall back to the partner slot.
     if (IsSlotPresentNow(mirror))
         return mirror;
     if (IsSlotPresentNow(alt))
