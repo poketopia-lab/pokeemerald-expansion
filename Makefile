@@ -470,6 +470,8 @@ $(C_BUILDDIR)/move_relearner.o: $(C_SUBDIR)/move_relearner.c $(DATA_SRC_SUBDIR)/
 $(C_BUILDDIR)/pokemon.o: $(C_SUBDIR)/pokemon.c $(DATA_SRC_SUBDIR)/pokemon/teachable_learnsets.h
 $(C_BUILDDIR)/custom_move_editor.o: $(C_SUBDIR)/custom_move_editor.c $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
 $(C_BUILDDIR)/custom_move_editor.d: $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
+$(C_BUILDDIR)/custom_species_rank.o: $(C_SUBDIR)/custom_species_rank.c $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
+$(C_BUILDDIR)/custom_species_rank.d: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 $(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
@@ -577,6 +579,12 @@ CUSTOM_LEARNABLES_GEN_DEPS := $(wildcard $(LEARNSET_HELPERS_DATA_DIR)/*.json) $(
 $(DATA_SRC_SUBDIR)/custom/generated_learnables.h: $(CUSTOM_LEARNABLES_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_move_editor/gen_learnables.py --porymoves-dir $(LEARNSET_HELPERS_DATA_DIR) --species-header $(INCLUDE_DIRS)/constants/species.h --moves-header $(INCLUDE_DIRS)/constants/moves.h --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
+
+CUSTOM_SPECIES_RANK_GEN_DEPS := $(INCLUDE_DIRS)/constants/species.h $(DATA_SRC_SUBDIR)/abilities.h $(DATA_SRC_SUBDIR)/pokemon/species_info.h $(wildcard $(DATA_SRC_SUBDIR)/pokemon/species_info/*_families.h) $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(TOOLS_DIR)/custom_species_rank/rank_overrides.tsv $(TOOLS_DIR)/custom_species_rank/scout_pre_evo_allowlist.tsv $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py
+$(DATA_SRC_SUBDIR)/custom/generated_species_rank.h: $(CUSTOM_SPECIES_RANK_GEN_DEPS)
+	python3 $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py --repo-root . --output $@
+AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
+generated: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 
 $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h: $(MINING_DEPS)
 	python3 $(TOOLS_DIR)/mining_minigame/analyze_sprites.py

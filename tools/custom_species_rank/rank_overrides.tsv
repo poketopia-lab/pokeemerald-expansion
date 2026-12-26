@@ -1,0 +1,152 @@
+# Curated relative-strength anchor overrides for custom species rank generation.
+# Format: species<TAB>cost_quarter<TAB>reason
+# cost_quarter must be an integer in [1..40]:
+#   F: 1..2 | E: 3..6 | D: 7..10 | C: 11..14 | B: 15..18 | A: 19..22 | S: 23..26 | SS: 27..32 | EX: 33..40
+# Alias enum names are resolved to canonical species IDs; duplicate canonical IDs fail validation.
+#
+# F tier (1..2)
+SPECIES_COSMOG	1	Non-combat legendary baby with negligible offense and bulk
+SPECIES_COSMOEM	2	Passive legendary cocoon with no attacking pressure
+SPECIES_CATERPIE	1	Early-route unevolved bug baseline
+SPECIES_WEEDLE	1	Early-route unevolved bug baseline
+SPECIES_LEDYBA	1	Minimal early-route unevolved bug
+SPECIES_CHERUBI	1	Minimal unevolved grass baseline
+SPECIES_UNOWN	1	Single-move gimmick species
+SPECIES_SUNKERN	1	Lowest-tier unevolved stat baseline
+SPECIES_MAGIKARP	1	Minimal unevolved fish baseline
+SPECIES_FEEBAS	1	Minimal unevolved fish baseline
+SPECIES_WURMPLE	1	Early-route unevolved bug baseline
+SPECIES_KRICKETOT	1	Early-route unevolved bug baseline
+SPECIES_WISHIWASHI_SOLO	2	Base solo form before Schooling threshold
+SPECIES_PYUKUMUKU	2	No direct attacking moveset, niche stall only
+
+# E tier (3..6)
+SPECIES_LEDIAN	4	Low offensive and HP profile despite high SpDef
+SPECIES_DELIBIRD	4	Weak stats and typing with limited utility
+SPECIES_CHERRIM	4	Overcast base form anchor
+SPECIES_CHERRIM_SUNSHINE	6	Sun-conditional form boost above overcast base
+SPECIES_SPINDA	3	Flat 60-all stat line
+SPECIES_LUVDISC	3	Low combat output despite speed
+SPECIES_CASTFORM	4	Flat 70-all weather gimmick base form
+SPECIES_BUTTERFREE	5	Fragile early-route final stage with sleep utility
+SPECIES_BEEDRILL	4	Fragile early-route final stage
+SPECIES_CALYREX	5	Base form burdened by many weaknesses including 4x Bug
+SPECIES_PHIONE	6	Flat 80-all mythical anchor below Manaphy
+SPECIES_KRICKETUNE	4	Early-route final stage with low bulk and speed
+SPECIES_SUNFLORA	4	Very slow low-bulk Grass attacker
+SPECIES_HAPPINY	3	Pre-evolution Eviolite/Chansey-line floor
+
+# D tier (7..10)
+SPECIES_REGICE	10	Pure Ice defensive typing limits practical bulk
+SPECIES_REGIGIGAS	10	Slow Start cripples high raw stat total
+SPECIES_ARTICUNO	10	Quad Rock weakness and passive profile
+SPECIES_UXIE	10	Passive utility-oriented lake guardian
+SPECIES_MESPRIT	10	Flat balanced lake guardian without standout role
+
+# C tier (11..14)
+SPECIES_MANAPHY	13	Flat 100-all mythical anchor with Tail Glow upside
+SPECIES_CELEBI	13	Flat 100-all mythical burdened by 7 weaknesses
+SPECIES_JIRACHI	14	Flat 100-all mythical with Steel typing and Serene Grace
+SPECIES_SHAYMIN	13	Flat 100-all Land form mythical anchor
+SPECIES_VICTINI	14	Flat 100-all mythical with strong signature burst
+SPECIES_SCEPTILE	12	Fast starter outclassed by stronger modern sweepers
+SPECIES_FLYGON	12	Balanced Ground/Dragon benchmark in C tier
+SPECIES_PIKACHU	12	Light Ball glass-cannon pre-evolution exception
+SPECIES_SMEARGLE	14	Minimal stats offset by universal Sketch support
+
+# B tier (15..18)
+SPECIES_MEW	16	Flat 100-all mythical with unmatched movepool versatility
+SPECIES_NECROZMA	18	Base form anchor below Dusk Mane and Dawn Wings
+SPECIES_BRUTE_BONNET	16	Lower-tier Paradox anchor with exploitable typing
+SPECIES_IRON_THORNS	17	Quad Ground weakness limits Paradox ceiling
+SPECIES_SANDY_SHOCKS	17	Solid fast Paradox anchor in upper B
+SPECIES_SLITHER_WING	16	Strong physical Paradox balanced by typing and speed
+SPECIES_SCREAM_TAIL	17	High-bulk fast Paradox support anchor
+SPECIES_BRELOOM	16	Technician and Spore anchor in B tier
+SPECIES_WHIMSICOTT	17	Prankster Tailwind support anchor
+SPECIES_SABLEYE	15	Prankster disruptor anchor
+SPECIES_PORYGON2	18	Premier Eviolite Trick Room pivot
+SPECIES_CHANSEY	17	Premier Eviolite special wall
+SPECIES_CLEFAIRY	16	Friend Guard and Follow Me Eviolite support
+SPECIES_MURKROW	15	Prankster Tailwind and Haze Eviolite support
+SPECIES_DUSCLOPS	16	Bulky Eviolite Trick Room setter
+
+# A tier (19..22)
+SPECIES_GARCHOMP	21	Optimized pseudo-legendary anchor above flat 600 BST
+SPECIES_DRAGONITE	21	Multiscale and Extreme Speed pseudo-legendary anchor
+SPECIES_INCINEROAR	22	Premier Intimidate pivot and Fake Out disruptor
+SPECIES_RILLABOOM	21	Grassy Surge priority and Fake Out anchor
+SPECIES_GHOLDENGO	21	Good as Gold defensive typing and spread STAB
+SPECIES_KINGAMBIT	21	Supreme Overlord and Sucker Punch endgame threat
+SPECIES_AMOONGUSS	20	Regenerator Spore and Rage Powder anchor
+SPECIES_URSALUNA	20	Guts Trick Room wallbreaker
+SPECIES_URSALUNA_BLOODMOON	22	Unchecked Normal/Ground special wallbreaker
+SPECIES_ARCHALUDON	21	Stamina and Steel/Dragon bulk anchor
+SPECIES_ROARING_MOON	21	Fast high-attack Protosynthesis Paradox
+SPECIES_IRON_VALIANT	21	High-speed mixed Quark Drive Paradox
+SPECIES_GREAT_TUSK	21	High-stat Ground/Fighting Paradox anchor
+SPECIES_WALKING_WAKE	21	Water/Dragon sun-synergy Paradox
+SPECIES_GOUGING_FIRE	22	Bulky Fire/Dragon Paradox setup threat
+SPECIES_IRON_CROWN	21	Fast Steel/Psychic Paradox anchor
+SPECIES_IRON_HANDS	22	High-bulk Fake Out Fighting/Electric Paradox
+
+# S tier (23..26)
+SPECIES_FLUTTER_MANE	26	Top-tier speed, typing, and special offense Paradox
+SPECIES_IRON_BUNDLE	25	Top-tier speed and unresisted STAB Paradox
+SPECIES_RAGING_BOLT	25	High-bulk Dragon/Electric with Thunderclap priority
+SPECIES_URSHIFU_RAPID_STRIKE	26	Unseen Fist multi-hit crit pressure
+SPECIES_URSHIFU_SINGLE_STRIKE	25	Unseen Fist Dark crit breaker
+SPECIES_CHIEN_PAO	26	Sword of Ruin fast Ice/Dark breaker
+SPECIES_CHI_YU	24	Beads of Ruin special breaker
+SPECIES_LANDORUS_THERIAN	25	Intimidate Ground/Flying benchmark
+SPECIES_LANDORUS_INCARNATE	25	Sheer Force wallbreaker benchmark
+SPECIES_TORNADUS_INCARNATE	24	Prankster Tailwind benchmark
+SPECIES_OGERPON_HEARTHFLAME	25	Fire/Grass Mold Breaker offensive anchor
+SPECIES_OGERPON_WELLSPRING	25	Water Absorb redirection and breaker anchor
+SPECIES_OGERPON_TEAL	23	Defiant fast Grass anchor
+SPECIES_OGERPON_CORNERSTONE	24	Sturdy Rock/Grass anchor
+SPECIES_SHAYMIN_SKY	25	Fast Serene Grace Sky form well above Land form
+SPECIES_DARKRAI	24	High-speed Dark mythical pressure
+SPECIES_MARSHADOW	26	Ghost/Fighting Technician and Spectral Thief threat
+SPECIES_MAGEARNA	26	Steel/Fairy typing and Soul-Heart snowball threat
+
+# SS tier (27..32)
+SPECIES_NECROZMA_DUSK_MANE	30	Steel/Psychic Prism Armor restricted anchor
+SPECIES_NECROZMA_DAWN_WINGS	28	Two 4x weaknesses hold Dawn Wings below Dusk Mane
+SPECIES_LUNALA	30	Shadow Shield wide utility restricted anchor
+SPECIES_SOLGALEO	28	Solid restricted Steel/Psychic anchor
+SPECIES_KYOGRE	32	Drizzle and Water Spout restricted benchmark
+SPECIES_GROUDON	32	Drought and Precipice Blades restricted benchmark
+SPECIES_ZAMAZENTA	30	Fast high-bulk Hero form restricted anchor
+SPECIES_ZAMAZENTA_CROWNED	32	Crowned Steel/Fighting bulk restricted upgrade
+SPECIES_ZACIAN	31	Hero form restricted anchor below Crowned
+SPECIES_ETERNATUS	31	High-speed Poison/Dragon restricted anchor
+SPECIES_MEWTWO	30	Classic high-speed special restricted anchor
+SPECIES_HO_OH	31	Regenerator special tank restricted anchor
+SPECIES_LUGIA	30	Multiscale defensive restricted anchor
+SPECIES_DIALGA	29	Steel/Dragon restricted anchor
+SPECIES_PALKIA	29	Water/Dragon restricted anchor
+SPECIES_GIRATINA	29	Bulky Ghost/Dragon Altered form anchor
+SPECIES_GIRATINA_ORIGIN	30	Offensive Levitate Origin form upgrade
+SPECIES_RAYQUAZA	31	Air Lock mixed restricted anchor
+SPECIES_TERAPAGOS	31	Normal base form restricted anchor
+SPECIES_KYUREM_WHITE	31	Massive special burst restricted anchor
+SPECIES_KYUREM_BLACK	30	High physical burst restricted anchor
+SPECIES_YVELTAL	31	Dark Aura high-utility restricted anchor
+SPECIES_XERNEAS	32	Neutral form Fairy Aura Geomancy benchmark
+SPECIES_XERNEAS_ACTIVE	32	Active visual form matching Neutral battle power
+
+# EX tier (33..40)
+SPECIES_ARCEUS	38	720 BST apex versatile form
+SPECIES_CALYREX_SHADOW	38	Extreme speed, SpAtk, and As One Ghost sweeper
+SPECIES_CALYREX_ICE	36	Bulky Trick Room Glacial Lance apex threat
+SPECIES_NECROZMA_ULTRA	38	754 BST Ultra Burst apex form
+SPECIES_MIRAIDON	38	Hadron Engine apex Electric/Dragon restricted
+SPECIES_KORAIDON	38	Orichalcum Pulse apex Fighting/Dragon restricted
+SPECIES_ZACIAN_CROWNED	38	Steel/Fairy Intrepid Sword apex restricted
+SPECIES_RAYQUAZA_MEGA	38	780 BST Delta Stream Mega apex form
+SPECIES_GROUDON_PRIMAL	38	770 BST Desolate Land Primal apex form
+SPECIES_KYOGRE_PRIMAL	38	770 BST Primordial Sea Primal apex form
+SPECIES_MEWTWO_MEGA_Y	36	780 BST extreme special Mega form
+SPECIES_MEWTWO_MEGA_X	35	780 BST physical Mega form
+SPECIES_ETERNATUS_ETERNAMAX	40	1125 BST ceiling boss form

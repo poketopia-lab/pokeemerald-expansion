@@ -1,0 +1,21 @@
+# Pre-evolution species explicitly allowed into Scout pools (CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION).
+# Format: species<TAB>reason
+# Alias enum names are resolved to canonical species IDs; duplicate canonical IDs fail validation.
+SPECIES_PIKACHU	Iconic Light Ball glass-cannon pre-evolution
+SPECIES_HAPPINY	Notable Eviolite support line entry
+SPECIES_CHANSEY	Premier Eviolite special wall
+SPECIES_PORYGON2	Premier Eviolite Trick Room pivot
+SPECIES_CLEFAIRY	Friend Guard and Follow Me Eviolite support
+SPECIES_MURKROW	Prankster Tailwind and Haze Eviolite support
+SPECIES_DUSCLOPS	Bulky Eviolite Trick Room setter
+SPECIES_SCYTHER	High-BST Eviolite Technician attacker
+SPECIES_SNEASEL	Fast Eviolite attacker distinct from Weavile
+SPECIES_RHYDON	Bulky Eviolite physical attacker
+SPECIES_BISHARP	High-BST Eviolite Defiant attacker
+SPECIES_DURALUDON	High-BST Eviolite Steel/Dragon attacker
+SPECIES_DIPPLIN	Bulky Eviolite Dragon/Grass support
+SPECIES_GLIGAR	Bulky Eviolite Ground/Flying pivot
+SPECIES_DOUBLADE	Eviolite Steel/Ghost bulky attacker
+SPECIES_MAGMAR	Follow Me Eviolite support option
+SPECIES_ELECTABUZZ	Follow Me Eviolite support option
+SPECIES_TYPE_NULL	High-BST Eviolite normal-type wall
