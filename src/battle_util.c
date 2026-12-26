@@ -60,6 +60,7 @@
 #include "constants/trainers.h"
 #include "constants/weather.h"
 #include "custom/owned_items.h"
+#include "custom/save_data.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #endif
@@ -1608,6 +1609,9 @@ u8 GetImprisonedMovesCount(enum BattlerId battler, enum Move move)
 
 u32 GetBattlerAffectionHearts(enum BattlerId battler)
 {
+    if (!CustomSave_IsValid() || !CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON))
+        return AFFECTION_NO_HEARTS;
+
     if (!IsOnPlayerSide(battler)
      || gBattleStruct->battlerState[battler].notOnField
      || gSpecialStatuses[battler].attackerInParty)

@@ -381,6 +381,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_AFFECTION_ASSIST,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("AFFECTION"),
+        .description = COMPOUND_STRING("Enable affection battle bonuses (assist mode)."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_SURRENDER_MODE,
         .category = CUSTOM_OPTION_CAT_CUSTOM,
         .label = COMPOUND_STRING("SURRENDER"),
@@ -607,6 +614,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->levelFixed = CustomStateEditor_IsLevelFixedMode() ? TRUE : FALSE;
     draft->colosseumSandbox = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK) ? TRUE : FALSE;
     draft->battleBagEnabled = CustomBattleUi_IsBattleBagEnabled() ? TRUE : FALSE;
+    draft->affectionAssist = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON) ? TRUE : FALSE;
     draft->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
     draft->scoutFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT) ? TRUE : FALSE;
     draft->moveEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT) ? TRUE : FALSE;
@@ -669,6 +677,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     else
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     CustomBattleUi_SetBattleBagEnabled(draft->battleBagEnabled != FALSE);
+    if (draft->affectionAssist != FALSE)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
     CustomBattleUi_SetSurrenderMode((enum CustomSurrenderMode)draft->surrenderMode);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT, draft->scoutFree != FALSE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT, draft->moveEditFree != FALSE);
@@ -713,6 +725,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->colosseumSandbox ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BATTLE_BAG:
         return draft->battleBagEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_AFFECTION_ASSIST:
+        return draft->affectionAssist ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_SURRENDER_MODE:
         return (draft->surrenderMode < CUSTOM_SURRENDER_MODE_COUNT)
             ? draft->surrenderMode
@@ -782,6 +796,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_BATTLE_BAG:
         draft->battleBagEnabled = (choice == 0);
+        break;
+    case CUSTOM_OPT_AFFECTION_ASSIST:
+        draft->affectionAssist = (choice == 0);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:
         draft->surrenderMode = (choice < CUSTOM_SURRENDER_MODE_COUNT)
@@ -970,6 +987,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_LEVEL_FIXED:
     case CUSTOM_OPT_COLOSSEUM_SANDBOX:
     case CUSTOM_OPT_BATTLE_BAG:
+    case CUSTOM_OPT_AFFECTION_ASSIST:
     case CUSTOM_OPT_SCOUT_FREE:
     case CUSTOM_OPT_MOVE_EDIT_FREE:
     case CUSTOM_OPT_STATE_EDIT_FREE:

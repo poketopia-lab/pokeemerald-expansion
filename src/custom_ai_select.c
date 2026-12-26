@@ -1,13 +1,205 @@
 #include "global.h"
 #include "battle.h"
+#include "battle_gimmick.h"
 #include "battle_main.h"
+#include "item.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
+#include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
+#include "custom/colosseum.h"
+
+static EWRAM_DATA struct CustomAiBattlePlan sActiveBattlePlan = {0};
+static EWRAM_DATA struct Pokemon sApplySnapshot[PARTY_SIZE] = {0};
+#if CUSTOM_MGBA_EXT
+static EWRAM_DATA struct CustomMgbaAiSelectPacket sAiSelectReqPkt = {0};
+#endif
+
+/*
+ * Computes the explicit HPTB v1.1 allowed gimmick bitmask for the active context.
+ * Uses Colosseum run->activeGimmickMask whenever a run is active (including Team
+ * Preview before BeginBattleContext() sets battleContextActive).
+ */
+static u8 ComputeActiveAllowedGimmickMask(void)
+{
+    u8 mask = CUSTOM_MGBA_AI_GIMMICK_MASK_EXPLICIT;
+    u32 g;
+
+#if CUSTOM_COLOSSEUM
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    if (run != NULL && run->runActive)
+    {
+        for (g = GIMMICK_MEGA; g <= GIMMICK_TERA; g++)
+        {
+            if ((run->activeGimmickMask & (u8)(1u << g)) != 0)
+                mask |= (u8)(1u << g);
+        }
+        return mask;
+    }
+#endif
+
+    // Overworld / Frontier: mirror gimmicks unlocked on the player side.
+    for (g = GIMMICK_MEGA; g <= GIMMICK_TERA; g++)
+    {
+        if (HasPlayerUnlockedGimmick((enum Gimmick)g))
+            mask |= (u8)(1u << g);
+    }
+    return mask;
+}
+
+static u32 GetSpeciesBst(enum Species species)
+{
+    const struct SpeciesInfo *info;
+
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return 0;
+
+    info = &gSpeciesInfo[species];
+    return (u32)info->baseHP
+         + (u32)info->baseAttack
+         + (u32)info->baseDefense
+         + (u32)info->baseSpAttack
+         + (u32)info->baseSpDefense
+         + (u32)info->baseSpeed;
+}
+
+/*
+ * Checks whether a mon carries a Mega Stone, Primal Orb, or Rayquaza's Dragon
+ * Ascent so fallback scoring and gimmick plans align on Mega/Primal eligibility.
+ */
+static bool32 MonCanMegaOrPrimal(struct Pokemon *mon)
+{
+    enum Species species;
+    enum Item item;
+    enum HoldEffect holdEffect;
+    u32 m;
+
+    if (mon == NULL)
+        return FALSE;
+
+    species = GetMonData(mon, MON_DATA_SPECIES);
+    item = (enum Item)GetMonData(mon, MON_DATA_HELD_ITEM);
+    holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
+    if (holdEffect == HOLD_EFFECT_MEGA_STONE || holdEffect == HOLD_EFFECT_PRIMAL_ORB)
+        return TRUE;
+
+    if (species == SPECIES_RAYQUAZA)
+    {
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            if (GetMonData(mon, MON_DATA_MOVE1 + m) == MOVE_DRAGON_ASCENT)
+                return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static bool32 TypesInclude(u8 type1, u8 type2, u8 target)
+{
+    return (type1 == target || type2 == target);
+}
+
+/*
+ * Populates a lightweight ROM fallback gimmick plan over the final selected
+ * slice outIndices[0..outCount-1] when host HPTB RPC is unavailable or rejected.
+ */
+static void PopulateFallbackBattlePlan(
+    const struct Pokemon *selfRoster,
+    const u8 *outIndices,
+    u8 outCount,
+    u8 allowedGimmickMask)
+{
+    u8 i;
+    u8 dmaxFallbackSlot = CUSTOM_MGBA_AI_SLOT_NONE;
+    u32 dmaxFallbackBst = 0;
+    u32 bestTeraBst = 0;
+    bool32 allowMega = (allowedGimmickMask & (1u << GIMMICK_MEGA)) != 0;
+    bool32 allowDmax = (allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0;
+    bool32 allowZ = (allowedGimmickMask & ((1u << GIMMICK_ULTRA_BURST) | (1u << GIMMICK_Z_MOVE))) != 0;
+    bool32 allowTera = (allowedGimmickMask & (1u << GIMMICK_TERA)) != 0;
+
+    CustomAiTeamSelect_ResetBattlePlan();
+    sActiveBattlePlan.valid = TRUE;
+    sActiveBattlePlan.allowedGimmickMask = allowedGimmickMask;
+    sActiveBattlePlan.activeComboMask = 0u;
+    sActiveBattlePlan.recTeraIntent = CUSTOM_MGBA_AI_TERA_INTENT_AUTO;
+
+    if (selfRoster == NULL || outIndices == NULL)
+        return;
+
+    for (i = 0; i < outCount; i++)
+    {
+        struct Pokemon copy = selfRoster[outIndices[i]];
+        enum Species species = GetMonData(&copy, MON_DATA_SPECIES);
+        enum Item item;
+        enum HoldEffect holdEffect;
+        u32 bst;
+        bool32 isMegaCandidate;
+
+        if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+            continue;
+
+        item = (enum Item)GetMonData(&copy, MON_DATA_HELD_ITEM);
+        holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
+        bst = GetSpeciesBst(species);
+        isMegaCandidate = MonCanMegaOrPrimal(&copy);
+
+        if (allowMega && sActiveBattlePlan.recMegaSlot == CUSTOM_MGBA_AI_SLOT_NONE && isMegaCandidate)
+            sActiveBattlePlan.recMegaSlot = i;
+
+        if (allowZ && sActiveBattlePlan.recZSlot == CUSTOM_MGBA_AI_SLOT_NONE && holdEffect == HOLD_EFFECT_Z_CRYSTAL)
+            sActiveBattlePlan.recZSlot = i;
+
+        if (allowDmax && GetMonData(&copy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
+        {
+            if (sActiveBattlePlan.recDmaxSlot == CUSTOM_MGBA_AI_SLOT_NONE
+             && GetMonData(&copy, MON_DATA_GIGANTAMAX_FACTOR) != 0)
+            {
+                sActiveBattlePlan.recDmaxSlot = i;
+            }
+            else if (!isMegaCandidate && (dmaxFallbackSlot == CUSTOM_MGBA_AI_SLOT_NONE || bst > dmaxFallbackBst))
+            {
+                dmaxFallbackSlot = i;
+                dmaxFallbackBst = bst;
+            }
+        }
+
+        if (allowTera && !isMegaCandidate)
+        {
+            u8 teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
+            if (teraType != TYPE_NONE && teraType != TYPE_MYSTERY && teraType < NUMBER_OF_MON_TYPES)
+            {
+                if (sActiveBattlePlan.recTeraSlot == CUSTOM_MGBA_AI_SLOT_NONE || bst > bestTeraBst)
+                {
+                    sActiveBattlePlan.recTeraSlot = i;
+                    bestTeraBst = bst;
+                }
+            }
+        }
+    }
+
+    if (allowDmax && sActiveBattlePlan.recDmaxSlot == CUSTOM_MGBA_AI_SLOT_NONE)
+        sActiveBattlePlan.recDmaxSlot = dmaxFallbackSlot;
+}
+
+const struct CustomAiBattlePlan *CustomAiTeamSelect_GetBattlePlan(void)
+{
+    return &sActiveBattlePlan;
+}
+
+void CustomAiTeamSelect_ResetBattlePlan(void)
+{
+    memset(&sActiveBattlePlan, 0, sizeof(sActiveBattlePlan));
+    sActiveBattlePlan.recMegaSlot = CUSTOM_MGBA_AI_SLOT_NONE;
+    sActiveBattlePlan.recDmaxSlot = CUSTOM_MGBA_AI_SLOT_NONE;
+    sActiveBattlePlan.recTeraSlot = CUSTOM_MGBA_AI_SLOT_NONE;
+    sActiveBattlePlan.recZSlot = CUSTOM_MGBA_AI_SLOT_NONE;
+}
 
 /*
  * Computes defensive type effectiveness of atkType against a public species
@@ -90,12 +282,20 @@ static s32 ScoreSelfCandidateFallback(
     u8 selfSlot,
     const struct Pokemon *oppRoster,
     u8 oppCount,
-    bool32 isDoubles)
+    bool32 isDoubles,
+    u8 allowedGimmickMask)
 {
     struct Pokemon selfCopy;
     enum Species selfSpecies;
+    enum Species baseSpecies;
+    enum Item heldItem;
+    enum HoldEffect holdEffect;
+    u8 selfType1;
+    u8 selfType2;
     enum Move moves[MAX_MON_MOVES];
     u8 moveTypes[MAX_MON_MOVES];
+    u32 bst;
+    u32 damagingMoves = 0;
     s32 score = 0;
     u32 p;
     u32 m;
@@ -108,10 +308,41 @@ static s32 ScoreSelfCandidateFallback(
     if (selfSpecies == SPECIES_NONE || selfSpecies >= NUM_SPECIES || GetMonData(&selfCopy, MON_DATA_IS_EGG))
         return -10000;
 
+    baseSpecies = GetBaseSpecies(selfSpecies);
+    heldItem = (enum Item)GetMonData(&selfCopy, MON_DATA_HELD_ITEM);
+    holdEffect = (heldItem != ITEM_NONE) ? GetItemHoldEffect(heldItem) : HOLD_EFFECT_NONE;
+    selfType1 = gSpeciesInfo[selfSpecies].types[0];
+    selfType2 = gSpeciesInfo[selfSpecies].types[1];
+
+    // Modest BST tier bonus (+0..25) above 520 BST.
+    bst = GetSpeciesBst(selfSpecies);
+    if (bst > 520u)
+    {
+        s32 bstBonus = (s32)((bst - 520u) / 8u);
+        score += (bstBonus > 25) ? 25 : bstBonus;
+    }
+
+    // Bonus for allowed gimmick carriers in the active ruleset.
+    if ((allowedGimmickMask & (1u << GIMMICK_MEGA)) != 0 && MonCanMegaOrPrimal(&selfCopy))
+        score += 18;
+    if ((allowedGimmickMask & ((1u << GIMMICK_ULTRA_BURST) | (1u << GIMMICK_Z_MOVE))) != 0
+     && holdEffect == HOLD_EFFECT_Z_CRYSTAL)
+        score += 16;
+    if ((allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0
+     && GetMonData(&selfCopy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX
+     && GetMonData(&selfCopy, MON_DATA_GIGANTAMAX_FACTOR) != 0)
+    {
+        score += 16;
+        if (baseSpecies == SPECIES_LAPRAS || baseSpecies == SPECIES_CHARIZARD)
+            score += 10;
+    }
+
     for (m = 0; m < MAX_MON_MOVES; m++)
     {
         moves[m] = GetMonData(&selfCopy, MON_DATA_MOVE1 + m);
         moveTypes[m] = (moves[m] != MOVE_NONE) ? GetMoveType(moves[m]) : TYPE_NONE;
+        if (moves[m] != MOVE_NONE && GetMoveCategory(moves[m]) != DAMAGE_CATEGORY_STATUS)
+            damagingMoves++;
     }
 
     // Score offensive and defensive type matchups against each visible opponent species.
@@ -169,12 +400,26 @@ static s32 ScoreSelfCandidateFallback(
                 score += 8;
             else if (defEff < UQ_4_12(1.0))
                 score += 5;
+
+            // Lightweight type-intrinsic bonuses against visible opponent threats.
+            if (TypesInclude(selfType1, selfType2, TYPE_GHOST)
+             && (TypesInclude(oppType1, oppType2, TYPE_FIGHTING) || TypesInclude(oppType1, oppType2, TYPE_NORMAL)))
+                score += 4;
+            if (TypesInclude(selfType1, selfType2, TYPE_GRASS)
+             && (TypesInclude(oppType1, oppType2, TYPE_GRASS) || TypesInclude(oppType1, oppType2, TYPE_POISON)))
+                score += 4;
+            if (TypesInclude(selfType1, selfType2, TYPE_DARK)
+             && (TypesInclude(oppType1, oppType2, TYPE_PSYCHIC) || TypesInclude(oppType1, oppType2, TYPE_GHOST)))
+                score += 4;
         }
     }
 
     // Format-specific adjustments: avoid dead Doubles support in Singles, value utility in Doubles.
     if (!isDoubles)
     {
+        if (damagingMoves <= 1u)
+            score -= 20;
+
         if (selfSpecies == SPECIES_TATSUGIRI
          || selfSpecies == SPECIES_TATSUGIRI_DROOPY
          || selfSpecies == SPECIES_TATSUGIRI_STRETCHY)
@@ -218,6 +463,7 @@ static u8 SelectIndicesFallbackRom(
     u8 pickCount,
     u8 hintCoreMask,
     bool32 aceReserveLast,
+    u8 allowedGimmickMask,
     u8 *outIndices)
 {
     s32 scores[PARTY_SIZE];
@@ -235,7 +481,7 @@ static u8 SelectIndicesFallbackRom(
 
     memset(picked, 0, sizeof(picked));
     for (i = 0; i < selfCount; i++)
-        scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles);
+        scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask);
 
     // Preserve explicit opening core hints in Doubles when running on stock mGBA fallback.
     if (isDoubles && hintCoreMask != 0u)
@@ -359,6 +605,7 @@ bool32 CustomAiTeamSelect_BuildPacket(
     outPkt->pickCount = pickCount;
     outPkt->hintCoreMask = hintCoreMask;
     outPkt->aceReserveLast = aceReserveLast ? 1u : 0u;
+    outPkt->allowedGimmickMask = ComputeActiveAllowedGimmickMask();
 
     // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).
     for (i = 0; i < clampedSelf; i++)
@@ -366,6 +613,7 @@ bool32 CustomAiTeamSelect_BuildPacket(
         struct Pokemon copy = selfRoster[i];
         enum Species species = GetMonData(&copy, MON_DATA_SPECIES);
         struct CustomMgbaAiSelectSelfMon *dst = &outPkt->selfParty[i];
+        u8 gflags = 0;
 
         if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
             continue;
@@ -387,6 +635,13 @@ bool32 CustomAiTeamSelect_BuildPacket(
         dst->stats[3] = (u16)GetMonData(&copy, MON_DATA_SPATK);
         dst->stats[4] = (u16)GetMonData(&copy, MON_DATA_SPDEF);
         dst->stats[5] = (u16)GetMonData(&copy, MON_DATA_SPEED);
+
+        if (GetMonData(&copy, MON_DATA_GIGANTAMAX_FACTOR))
+            gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX;
+        if ((outPkt->allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0
+         && GetMonData(&copy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
+            gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX;
+        dst->gimmickFlags = gflags;
     }
 
     // Serialize opponent's STRICTLY public Team Preview info (never hidden items/moves/stats).
@@ -421,14 +676,17 @@ u8 CustomAiTeamSelect_ChooseIndices(
     u8 clampedSelf;
     u8 targetPick;
     u8 fallbackCount;
+    u8 allowedGimmickMask;
 
     if (outDiag != NULL)
         memset(outDiag, 0, sizeof(*outDiag));
+    CustomAiTeamSelect_ResetBattlePlan();
 
     // Guard invalid pointers or empty capacity.
     if (selfRoster == NULL || selfCount == 0 || outIndices == NULL || maxOutCount == 0)
         return 0;
 
+    allowedGimmickMask = ComputeActiveAllowedGimmickMask();
     clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
     targetPick = (pickCount > 0u) ? pickCount : (isDoubles ? 4u : 3u);
     if (targetPick > clampedSelf)
@@ -440,6 +698,7 @@ u8 CustomAiTeamSelect_ChooseIndices(
     if (clampedSelf == 1u)
     {
         outIndices[0] = 0u;
+        PopulateFallbackBattlePlan(selfRoster, outIndices, 1u, allowedGimmickMask);
         if (outDiag != NULL)
             outDiag->selectedCount = 1u;
         return 1u;
@@ -449,27 +708,39 @@ u8 CustomAiTeamSelect_ChooseIndices(
     // Attempt synchronous host RPC when Poketopia-extended mGBA is attached and opponent info exists.
     if (oppRoster != NULL && oppCount > 0 && CustomMgbaExt_Probe())
     {
-        struct CustomMgbaAiSelectPacket req;
-        struct CustomMgbaAiSelectPacket resp;
-
         if (CustomAiTeamSelect_BuildPacket(
                 selfRoster, clampedSelf, oppRoster, oppCount,
-                isDoubles, targetPick, hintCoreMask, aceReserveLast, &req)
-         && CustomMgbaExt_RequestAiTeamSelect(&req, &resp)
-         && CustomAiTeamSelect_ValidateIndices(resp.outIndices, resp.outCount, targetPick, clampedSelf))
+                isDoubles, targetPick, hintCoreMask, aceReserveLast, &sAiSelectReqPkt)
+         && CustomMgbaExt_RequestAiTeamSelect(&sAiSelectReqPkt, NULL))
         {
-            memcpy(outIndices, resp.outIndices, targetPick);
-            if (outDiag != NULL)
+            const struct CustomMgbaAiSelectPacket *resp = CustomMgbaExt_GetLastAiSelectPacket();
+            if (resp != NULL
+             && CustomAiTeamSelect_ValidateIndices(resp->outIndices, resp->outCount, targetPick, clampedSelf))
             {
-                outDiag->usedHostRpc = TRUE;
-                outDiag->selectedCount = targetPick;
-                outDiag->plansEvaluated = resp.outPlansEvaluated;
-                outDiag->detectedSelfCombo = resp.outDetectedSelfCombo;
-                outDiag->detectedOppCombo = resp.outDetectedOppCombo;
-                outDiag->bestScore = resp.outBestScore;
-                outDiag->worstScore = resp.outWorstScore;
+                memcpy(outIndices, resp->outIndices, targetPick);
+                sActiveBattlePlan.valid = TRUE;
+                sActiveBattlePlan.allowedGimmickMask = sAiSelectReqPkt.allowedGimmickMask;
+                sActiveBattlePlan.activeComboMask = resp->outDetectedSelfCombo;
+                if (resp->outExtFlags & CUSTOM_MGBA_AI_EXT_FLAG_GIMMICK_PLAN)
+                {
+                    sActiveBattlePlan.recMegaSlot = resp->outGimmickPlan.recMegaSlot;
+                    sActiveBattlePlan.recDmaxSlot = resp->outGimmickPlan.recDmaxSlot;
+                    sActiveBattlePlan.recTeraSlot = resp->outGimmickPlan.recTeraSlot;
+                    sActiveBattlePlan.recZSlot = resp->outGimmickPlan.recZSlot;
+                    sActiveBattlePlan.recTeraIntent = resp->outGimmickPlan.recTeraIntent;
+                }
+                if (outDiag != NULL)
+                {
+                    outDiag->usedHostRpc = TRUE;
+                    outDiag->selectedCount = targetPick;
+                    outDiag->plansEvaluated = resp->outPlansEvaluated;
+                    outDiag->detectedSelfCombo = resp->outDetectedSelfCombo;
+                    outDiag->detectedOppCombo = resp->outDetectedOppCombo;
+                    outDiag->bestScore = resp->outBestScore;
+                    outDiag->worstScore = resp->outWorstScore;
+                }
+                return targetPick;
             }
-            return targetPick;
         }
     }
 #endif
@@ -477,7 +748,8 @@ u8 CustomAiTeamSelect_ChooseIndices(
     // Transparent deterministic fallback for stock mGBA, real GBA hardware, or missing host TSVs.
     fallbackCount = SelectIndicesFallbackRom(
         selfRoster, clampedSelf, oppRoster, oppCount,
-        isDoubles, targetPick, hintCoreMask, aceReserveLast, outIndices);
+        isDoubles, targetPick, hintCoreMask, aceReserveLast, allowedGimmickMask, outIndices);
+    PopulateFallbackBattlePlan(selfRoster, outIndices, fallbackCount, allowedGimmickMask);
     if (outDiag != NULL)
         outDiag->selectedCount = fallbackCount;
     return fallbackCount;
@@ -494,7 +766,6 @@ u8 CustomAiTeamSelect_ApplyToParty(
     bool32 aceReserveLast,
     struct CustomAiTeamSelectDiag *outDiag)
 {
-    struct Pokemon snapshot[PARTY_SIZE];
     u8 selected[PARTY_SIZE];
     u8 clampedSelf;
     u8 outCount;
@@ -506,10 +777,10 @@ u8 CustomAiTeamSelect_ApplyToParty(
 
     clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
     for (i = 0; i < clampedSelf; i++)
-        snapshot[i] = selfParty[i];
+        sApplySnapshot[i] = selfParty[i];
 
     outCount = CustomAiTeamSelect_ChooseIndices(
-        snapshot, clampedSelf, oppRoster, oppCount,
+        sApplySnapshot, clampedSelf, oppRoster, oppCount,
         isDoubles, pickCount, hintCoreMask, aceReserveLast,
         selected, PARTY_SIZE, outDiag);
     if (outCount == 0)
@@ -517,7 +788,7 @@ u8 CustomAiTeamSelect_ApplyToParty(
 
     // Materialize chosen order in front and clear any trimmed trailing slots.
     for (i = 0; i < outCount; i++)
-        selfParty[i] = snapshot[selected[i]];
+        selfParty[i] = sApplySnapshot[selected[i]];
     for (i = outCount; i < PARTY_SIZE; i++)
         ZeroMonData(&selfParty[i]);
 

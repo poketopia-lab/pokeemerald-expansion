@@ -29,6 +29,31 @@ struct CustomAiTeamSelectDiag
     s32 worstScore;
 };
 
+struct CustomAiBattlePlan
+{
+    bool8 valid;
+    u8 recMegaSlot;        /* 0..pickCount-1 in final AI party, or 0xFF */
+    u8 recDmaxSlot;        /* 0..pickCount-1 in final AI party, or 0xFF */
+    u8 recTeraSlot;        /* 0..pickCount-1 in final AI party, or 0xFF */
+    u8 recZSlot;           /* 0..pickCount-1 in final AI party, or 0xFF */
+    u8 recTeraIntent;      /* 0=auto, 1=defensive, 2=offensive, 3=status */
+    u8 allowedGimmickMask; /* Explicit HPTB v1.1 gimmick mask */
+    u32 activeComboMask;   /* HPTB outDetectedSelfCombo (or 0 on ROM fallback) */
+};
+
+/*
+ * Returns a read-only pointer to the persistent AI battle gimmick plan populated
+ * by the most recent CustomAiTeamSelect_ChooseIndices() / ApplyToParty() call.
+ * Check plan->valid before consuming slot indices; unset slots use 0xFF.
+ */
+const struct CustomAiBattlePlan *CustomAiTeamSelect_GetBattlePlan(void);
+
+/*
+ * Clears the persistent AI battle plan back to invalid state (valid == FALSE,
+ * all recommended gimmick slots set to 0xFF).
+ */
+void CustomAiTeamSelect_ResetBattlePlan(void);
+
 /*
  * Computes the opponent's target pick count for a battle.
  *

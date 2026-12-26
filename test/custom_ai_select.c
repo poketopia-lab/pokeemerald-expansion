@@ -9,8 +9,12 @@
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
 #include "custom/battle_rules.h"
+#include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
+#include "custom/save_data.h"
 #include "custom/team_preview.h"
+#include "battle_util.h"
+#include "item.h"
 #include "test/test.h"
 
 static void SeedMon(struct Pokemon *mon, enum Species species, enum Item item, enum Move m0, enum Move m1, enum Move m2, enum Move m3)
@@ -108,7 +112,187 @@ TEST("CustomAiTeamSelect HPTB packet enforces 464B ABI and redacts Arceus/Silval
     EXPECT_EQ(pkt.oppParty[2].type1, TYPE_DRAGON);
     EXPECT_EQ(pkt.oppParty[2].type2, TYPE_FLYING);
 }
+
+TEST("CustomAiTeamSelect HPTB v1.1 sets allowedGimmickMask and self gimmickFlags while honoring Colosseum runActive")
+{
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+    u8 gmax = 1;
+    u8 dmaxOk = 10;
+    u8 dmaxBlock = BLOCK_AI_DYNAMAX;
+    bool32 hadOmniRing = CheckBagHasItem(ITEM_OMNI_RING, 1);
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+
+    SeedMon(&selfParty[0], SPECIES_LAPRAS, ITEM_LIGHT_CLAY, MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_THUNDER, MOVE_PROTECT);
+    SetMonData(&selfParty[0], MON_DATA_GIGANTAMAX_FACTOR, &gmax);
+    SetMonData(&selfParty[0], MON_DATA_DYNAMAX_LEVEL, &dmaxOk);
+
+    SeedMon(&selfParty[1], SPECIES_DRAGONITE, ITEM_CHOICE_BAND, MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_FIRE_PUNCH);
+    SetMonData(&selfParty[1], MON_DATA_DYNAMAX_LEVEL, &dmaxBlock);
+
+    SeedMon(&oppParty[0], SPECIES_ARCEUS_FIRE, ITEM_FLAME_PLATE, MOVE_JUDGMENT, MOVE_RECOVER, MOVE_CALM_MIND, MOVE_PROTECT);
+
+    if (!hadOmniRing)
+        EXPECT_EQ(AddBagItem(ITEM_OMNI_RING, 1), TRUE);
+
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 2, oppParty, 1, TRUE, 2, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.allowedGimmickMask, (u8)(CUSTOM_MGBA_AI_GIMMICK_MASK_EXPLICIT | CUSTOM_MGBA_AI_GIMMICK_ALL));
+    EXPECT_EQ(pkt.selfParty[0].gimmickFlags, (u8)(CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX | CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX));
+    EXPECT_EQ(pkt.selfParty[1].gimmickFlags, 0u);
+    EXPECT_EQ(pkt.oppParty[0].typeDisplayPolicy, TYPE_DISPLAY_HIDDEN);
+
+    // During Colosseum Team Preview, runActive is TRUE while battleContextActive is FALSE;
+    // allowedGimmickMask must still obey the cup's restriction (Gate = Tera only).
+    EXPECT_EQ(CustomColosseum_StartRun(
+                  CUSTOM_COLOSSEUM_GATE,
+                  CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+                  CUSTOM_COLOSSEUM_RANK_STANDARD,
+                  CUSTOM_COLOSSEUM_ENTRY_RENTAL,
+                  0,
+                  NULL),
+              CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsBattleActive(), FALSE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 2, oppParty, 1, FALSE, 2, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.allowedGimmickMask, (u8)(CUSTOM_MGBA_AI_GIMMICK_MASK_EXPLICIT | CUSTOM_MGBA_AI_GIMMICK_TERA));
+    EXPECT_EQ(pkt.selfParty[0].gimmickFlags, CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX);
+
+    CustomColosseum_AbortRun();
+    if (!hadOmniRing)
+        RemoveBagItem(ITEM_OMNI_RING, 1);
+}
 #endif
+
+TEST("CustomAiTeamSelect ROM fallback populates battle plan and ResetBattlePlan clears it")
+{
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomAiTeamSelectDiag diag;
+    const struct CustomAiBattlePlan *plan;
+    u8 gmax = 1;
+    u8 dmaxOk = 10;
+    u8 teraType = TYPE_NORMAL;
+    u8 count;
+    bool32 hadOmniRing = CheckBagHasItem(ITEM_OMNI_RING, 1);
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    if (!hadOmniRing)
+        EXPECT_EQ(AddBagItem(ITEM_OMNI_RING, 1), TRUE);
+
+    SeedMon(&selfParty[0], SPECIES_CHARIZARD, ITEM_CHARIZARDITE_X, MOVE_FLARE_BLITZ, MOVE_DRAGON_CLAW, MOVE_EARTHQUAKE, MOVE_DRAGON_DANCE);
+    SeedMon(&selfParty[1], SPECIES_LAPRAS, ITEM_LIGHT_CLAY, MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_THUNDER, MOVE_PROTECT);
+    SetMonData(&selfParty[1], MON_DATA_GIGANTAMAX_FACTOR, &gmax);
+    SetMonData(&selfParty[1], MON_DATA_DYNAMAX_LEVEL, &dmaxOk);
+    SeedMon(&selfParty[2], SPECIES_NECROZMA_DUSK_MANE, ITEM_ULTRANECROZIUM_Z, MOVE_PHOTON_GEYSER, MOVE_SUNSTEEL_STRIKE, MOVE_EARTHQUAKE, MOVE_PROTECT);
+    SeedMon(&selfParty[3], SPECIES_DRAGONITE, ITEM_CHOICE_BAND, MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_FIRE_PUNCH);
+    SetMonData(&selfParty[3], MON_DATA_TERA_TYPE, &teraType);
+
+    SeedMon(&oppParty[0], SPECIES_PELIPPER, ITEM_DAMP_ROCK, MOVE_SCALD, MOVE_HURRICANE, MOVE_TAILWIND, MOVE_PROTECT);
+    SeedMon(&oppParty[1], SPECIES_SWAMPERT, ITEM_LEFTOVERS, MOVE_EARTHQUAKE, MOVE_LIQUIDATION, MOVE_ICE_PUNCH, MOVE_PROTECT);
+    SeedMon(&oppParty[2], SPECIES_CORVIKNIGHT, ITEM_ROCKY_HELMET, MOVE_BRAVE_BIRD, MOVE_BODY_PRESS, MOVE_ROOST, MOVE_PROTECT);
+
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 4, oppParty, 3, TRUE, 4, 0u, FALSE, &diag);
+    EXPECT_EQ(count, 4u);
+
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT(plan != NULL);
+    EXPECT_EQ(plan->valid, TRUE);
+    EXPECT_EQ(plan->allowedGimmickMask, (u8)(CUSTOM_MGBA_AI_GIMMICK_MASK_EXPLICIT | CUSTOM_MGBA_AI_GIMMICK_ALL));
+    EXPECT_EQ(plan->activeComboMask, 0u);
+    EXPECT(plan->recMegaSlot < count);
+    EXPECT_EQ(GetMonData(&selfParty[plan->recMegaSlot], MON_DATA_HELD_ITEM), ITEM_CHARIZARDITE_X);
+    EXPECT(plan->recDmaxSlot < count);
+    EXPECT_EQ(GetMonData(&selfParty[plan->recDmaxSlot], MON_DATA_SPECIES), SPECIES_LAPRAS);
+    EXPECT(plan->recZSlot < count);
+    EXPECT_EQ(GetMonData(&selfParty[plan->recZSlot], MON_DATA_HELD_ITEM), ITEM_ULTRANECROZIUM_Z);
+    EXPECT(plan->recTeraSlot < count);
+
+    CustomAiTeamSelect_ResetBattlePlan();
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->valid, FALSE);
+    EXPECT_EQ(plan->recMegaSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+    EXPECT_EQ(plan->recDmaxSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+    EXPECT_EQ(plan->recTeraSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+    EXPECT_EQ(plan->recZSlot, CUSTOM_MGBA_AI_SLOT_NONE);
+
+    if (!hadOmniRing)
+        RemoveBagItem(ITEM_OMNI_RING, 1);
+}
+
+TEST("CustomAiTeamSelect ROM fallback penalizes passive support in Singles")
+{
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    u8 count;
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+
+    SeedMon(&selfParty[0], SPECIES_DRAGONITE, ITEM_LEFTOVERS, MOVE_PROTECT, MOVE_THUNDER_WAVE, MOVE_ROOST, MOVE_TAILWIND);
+    SeedMon(&selfParty[1], SPECIES_DRAGONITE, ITEM_CHOICE_BAND, MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_FIRE_PUNCH);
+    SeedMon(&oppParty[0], SPECIES_SNORLAX, ITEM_LEFTOVERS, MOVE_BODY_SLAM, MOVE_CURSE, MOVE_REST, MOVE_EARTHQUAKE);
+
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 2, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_HELD_ITEM), ITEM_CHOICE_BAND);
+}
+
+static EWRAM_DATA struct BattleStruct sTestBattleStruct = {0};
+
+TEST("CustomAffection: GetBattlerAffectionHearts is default-off and respects CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON")
+{
+    struct BattleStruct *savedBattleStruct = gBattleStruct;
+    struct SpecialStatus savedSpecial = gSpecialStatuses[B_BATTLER_0];
+    struct BattlePokemon savedMon = gBattleMons[B_BATTLER_0];
+    u8 savedPos = gBattlerPositions[B_BATTLER_0];
+    u32 savedFlags = gBattleTypeFlags;
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon mon;
+    u8 maxFriendship = MAX_FRIENDSHIP;
+
+    memset(&sTestBattleStruct, 0, sizeof(sTestBattleStruct));
+    gBattleStruct = &sTestBattleStruct;
+    memset(&gSpecialStatuses[B_BATTLER_0], 0, sizeof(gSpecialStatuses[B_BATTLER_0]));
+    memset(&gBattleMons[B_BATTLER_0], 0, sizeof(gBattleMons[B_BATTLER_0]));
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+
+    SeedMon(&mon, SPECIES_PIKACHU, ITEM_LIGHT_BALL, MOVE_THUNDERBOLT, MOVE_PROTECT, MOVE_VOLT_SWITCH, MOVE_FAKE_OUT);
+    SetMonData(&mon, MON_DATA_FRIENDSHIP, &maxFriendship);
+    gBattleMons[B_BATTLER_0].species = SPECIES_PIKACHU;
+    gBattleMons[B_BATTLER_0].affectionHearts = GetMonAffectionHearts(&mon);
+    EXPECT_EQ(gBattleMons[B_BATTLER_0].affectionHearts, AFFECTION_FIVE_HEARTS);
+
+    // Default save state: flag bit 15 is 0 (OFF) -> returns AFFECTION_NO_HEARTS.
+    CustomSave_InitDefaults();
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), FALSE);
+    EXPECT_EQ(GetBattlerAffectionHearts(B_BATTLER_0), AFFECTION_NO_HEARTS);
+
+    // Enabling assist flag restores affection hearts.
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
+    EXPECT_EQ(GetBattlerAffectionHearts(B_BATTLER_0), AFFECTION_FIVE_HEARTS);
+
+    // Invalid save header fails closed to AFFECTION_NO_HEARTS.
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
+    gSaveBlock3Ptr->custom.magic = 0;
+    EXPECT_EQ(GetBattlerAffectionHearts(B_BATTLER_0), AFFECTION_NO_HEARTS);
+
+    gBattleStruct = savedBattleStruct;
+    gSpecialStatuses[B_BATTLER_0] = savedSpecial;
+    gBattleMons[B_BATTLER_0] = savedMon;
+    gBattlerPositions[B_BATTLER_0] = savedPos;
+    gBattleTypeFlags = savedFlags;
+    gSaveBlock3Ptr->custom = savedCustom;
+}
 
 TEST("CustomAiTeamSelect ROM fallback avoids Tatsugiri in Singles and trims opponent party safely")
 {

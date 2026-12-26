@@ -6298,7 +6298,7 @@ bool32 AI_OpponentCanFaintAiWithMod(enum BattlerId battler, u32 healAmount)
     // Check special cases to NOT heal
     for (enum BattlerId battlerIndex = 0; battlerIndex < gBattlersCount; battlerIndex++)
     {
-        if (IsOnPlayerSide(battlerIndex) && CanTargetFaintAiWithMod(battlerIndex, battler, healAmount, 0))
+        if (!IsBattlerAlly(battlerIndex, battler) && CanTargetFaintAiWithMod(battlerIndex, battler, healAmount, 0))
         {
             // Target is expected to faint us
             return TRUE;

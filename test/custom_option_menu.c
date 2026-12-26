@@ -35,7 +35,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 15); /* 14 Poketopia QoL/rule/economy options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 16); /* 15 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -142,6 +142,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(draft.levelFixed, TRUE);
     EXPECT_EQ(draft.colosseumSandbox, FALSE);
     EXPECT_EQ(draft.battleBagEnabled, FALSE);
+    EXPECT_EQ(draft.affectionAssist, FALSE);
     EXPECT_EQ(draft.surrenderMode, CUSTOM_SURRENDER_MODE_DIALOG);
     EXPECT_EQ(draft.scoutFree, FALSE);
     EXPECT_EQ(draft.moveEditFree, FALSE);
@@ -156,6 +157,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED), 0);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE), CUSTOM_SURRENDER_MODE_DIALOG);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE), 1);
@@ -178,6 +180,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_LEVEL_FIXED, 1);      /* OFF (unlocked) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_COLOSSEUM_SANDBOX, 0);/* ON (sandbox unlock) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG, 0);       /* ON (Normal Mode) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST, 0); /* ON (assist mode, bit 15) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE, 0);       /* ON (bit 16) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE, 0);   /* ON (bit 17) */
@@ -204,6 +207,7 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_IV_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_LEVEL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_STATE_EDIT_FREE), TRUE);
@@ -229,7 +233,16 @@ TEST("CustomOptionMenu loads and commits all 13 options including INSTANT text s
     EXPECT_EQ(reloaded.levelFixed, FALSE);
     EXPECT_EQ(reloaded.colosseumSandbox, TRUE);
     EXPECT_EQ(reloaded.battleBagEnabled, TRUE);
+    EXPECT_EQ(reloaded.affectionAssist, TRUE);
     EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+
+    /* Round-trip AFFECTION back to OFF (bit 15 clear) */
+    CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_AFFECTION_ASSIST, 1);
+    CustomOptionMenu_CommitDraft(&reloaded);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), FALSE);
+    CustomOptionMenu_LoadDraft(&draft);
+    EXPECT_EQ(draft.affectionAssist, FALSE);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
     EXPECT_EQ(reloaded.scoutFree, TRUE);
     EXPECT_EQ(reloaded.moveEditFree, TRUE);
     EXPECT_EQ(reloaded.stateEditFree, TRUE);
@@ -260,6 +273,9 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 7);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_COLOSSEUM_SANDBOX);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 9);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
