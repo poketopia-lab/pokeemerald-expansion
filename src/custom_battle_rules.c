@@ -2,6 +2,9 @@
 #include "custom/battle_rules.h"
 #include "custom/save_data.h"
 #include "pokemon.h"
+#if CUSTOM_SPECIES_RANK
+#include "custom/species_rank.h"
+#endif // CUSTOM_SPECIES_RANK
 
 static void InitRuleResult(struct CustomBattleRuleResult *outResult)
 {
@@ -13,6 +16,8 @@ static void InitRuleResult(struct CustomBattleRuleResult *outResult)
     outResult->slotB = CUSTOM_RULE_SLOT_NONE;
     outResult->dupItem = ITEM_NONE;
     outResult->dupSpecies = SPECIES_NONE;
+    outResult->totalCostQuarter = 0;
+    outResult->offendingCostQuarter = 0;
 }
 
 static enum Item ReadMonHeldItemConstSafe(const struct Pokemon *mon)
@@ -319,6 +324,51 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
             }
         }
     }
+
+#if CUSTOM_SPECIES_RANK
+    // Compute total quarter-point cost once for non-empty parties and enforce optional cost caps.
+    if (count > 0)
+    {
+        u16 totalCost = CustomSpeciesRank_CalcPartyCostQuarter(party, count);
+
+        if (outResult != NULL)
+            outResult->totalCostQuarter = totalCost;
+
+        // Enforce per-species cost cap before total cap so the offending slot and species are reported.
+        if (effectiveRules.maxSpeciesCostQuarter > 0)
+        {
+            for (i = 0; i < count; i++)
+            {
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                u8 cost;
+
+                if (species == SPECIES_NONE)
+                    continue;
+
+                cost = CustomSpeciesRank_GetCostQuarter(species);
+                if (cost > effectiveRules.maxSpeciesCostQuarter)
+                {
+                    if (outResult != NULL)
+                    {
+                        outResult->violation = CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED;
+                        outResult->slotA = i;
+                        outResult->dupSpecies = species;
+                        outResult->offendingCostQuarter = cost;
+                    }
+                    return FALSE;
+                }
+            }
+        }
+
+        // Enforce cumulative party cost cap across valid non-egg entries.
+        if (effectiveRules.maxTotalCostQuarter > 0 && totalCost > effectiveRules.maxTotalCostQuarter)
+        {
+            if (outResult != NULL)
+                outResult->violation = CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED;
+            return FALSE;
+        }
+    }
+#endif // CUSTOM_SPECIES_RANK
 
     // All enabled entry clauses passed.
     return TRUE;

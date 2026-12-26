@@ -23,6 +23,8 @@ enum CustomBattleRuleViolation
     CUSTOM_RULE_ERR_DUPLICATE_SPECIES,
     CUSTOM_RULE_ERR_RESTRICTED_LIMIT,
     CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
+    CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED,
+    CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED,
 };
 
 /*
@@ -47,13 +49,15 @@ struct CustomBattleRuleResult
     u8 slotA;                /* First offending slot index, or CUSTOM_RULE_SLOT_NONE */
     u8 slotB;                /* Second offending slot index for duplicate errors, or CUSTOM_RULE_SLOT_NONE */
     enum Item dupItem;       /* Offending item when CUSTOM_RULE_ERR_DUPLICATE_ITEM; else ITEM_NONE */
-    enum Species dupSpecies; /* Offending species when CUSTOM_RULE_ERR_DUPLICATE_SPECIES; else SPECIES_NONE */
+    enum Species dupSpecies; /* Offending species for species/restricted/mythical/species-cost errors; else SPECIES_NONE */
+    u16 totalCostQuarter;    /* Sum of valid non-egg party members' costQuarter once cost check runs; 0 if empty/NULL or skipped */
+    u8 offendingCostQuarter; /* Offending species' costQuarter on CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED; else 0 */
 };
 
 /*
  * Battle entry / team-selection rule set evaluated separately from the inventory
  * and team-storage layers. Zero-initialization yields strict Item/Species/Egg
- * clauses with no party-size bounds and no level normalization.
+ * clauses with no party-size bounds, no level normalization, and unlimited cost.
  */
 struct CustomBattleRules
 {
@@ -64,6 +68,8 @@ struct CustomBattleRules
     u8 maxPartySize;               /* 0 disables maximum check; e.g. 6 */
     u8 normalizeLevel;             /* 0 keeps original level; e.g. 50 normalizes battle copies to Lv50 */
     u8 restrictedPolicy;           /* enum CustomRestrictedPolicy (0 = unlimited default) */
+    u16 maxTotalCostQuarter;       /* 0 disables total cost limit; e.g. 40 = 10.0 max (when CUSTOM_SPECIES_RANK) */
+    u8 maxSpeciesCostQuarter;      /* 0 disables per-species cost limit; e.g. 14 = 3.5 / Tier C max (when CUSTOM_SPECIES_RANK) */
 };
 
 /*
@@ -113,14 +119,19 @@ bool32 CustomBattleRules_HasDuplicateSpecies(const struct Pokemon *party, u8 cou
 
 /*
  * Evaluates full battle-entry rules (party size bounds, empty/egg slots, Species
- * Clause, and Item Clause) against party[0..count-1] without mutating party.
+ * Clause, Item Clause, Restricted/Mythical policy, and optional species/total
+ * cost caps when CUSTOM_SPECIES_RANK is enabled) against party[0..count-1]
+ * without mutating party.
  *
  * Params:
  *   party     - Pointer to an array of at least count Pokemon.
  *   count     - Number of party entries to validate.
  *   rules     - Rule configuration; NULL defaults to strict Item/Species/Egg clauses
- *               with no size bounds.
- *   outResult - Optional detailed violation output.
+ *               with no size bounds and unlimited cost.
+ *   outResult - Optional detailed violation output. Populates totalCostQuarter once
+ *               evaluation reaches the cost-check stage with count > 0 under
+ *               CUSTOM_SPECIES_RANK, and offendingCostQuarter on
+ *               CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED.
  * Returns:
  *   TRUE iff violation == CUSTOM_RULE_OK; FALSE on the first violated rule.
  */
