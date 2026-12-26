@@ -3,13 +3,14 @@
 #include "save.h"
 #include "test/test.h"
 
-TEST("CustomSaveData v5 layout matches ABI and fits SAVE_LINK sectors of SaveBlock3")
+TEST("CustomSaveData v6 layout matches ABI and fits SAVE_LINK sectors of SaveBlock3")
 {
     EXPECT_EQ(sizeof(struct CustomBattleTeamSlot), 4);
     EXPECT_EQ(sizeof(struct CustomBattleTeamRegistry), 148);
     EXPECT_EQ(sizeof(struct CustomColosseumCupRecord), 12);
     EXPECT_EQ(sizeof(struct CustomColosseumSaveData), 116);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 400);
+    EXPECT_EQ(sizeof(struct CustomQuestSaveData), 128);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 528);
     EXPECT_EQ(sizeof(struct CustomSaveData) % 4, 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, magic), 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, version), 4);
@@ -18,6 +19,7 @@ TEST("CustomSaveData v5 layout matches ABI and fits SAVE_LINK sectors of SaveBlo
     EXPECT_EQ(offsetof(struct CustomSaveData, ownedItemFlags), 24);
     EXPECT_EQ(offsetof(struct CustomSaveData, battleTeams), 136);
     EXPECT_EQ(offsetof(struct CustomSaveData, colosseum), 284);
+    EXPECT_EQ(offsetof(struct CustomSaveData, quest), 400);
 
     // SaveBlock3 must fit within 14 * 116-byte chunks, stay within SAVE_LINK sectors 0..4
     // (580 B) for full link/frontier persistence, and keep even/4-byte alignment for CpuFill16.
@@ -27,7 +29,7 @@ TEST("CustomSaveData v5 layout matches ABI and fits SAVE_LINK sectors of SaveBlo
     EXPECT_EQ(sizeof(struct SaveBlock3) % 4, 0);
 }
 
-TEST("CustomSave_InitDefaults and ClearSav3 initialize v5 header, default ON mode, bitsets, empty teams, and colosseum")
+TEST("CustomSave_InitDefaults and ClearSav3 initialize v6 header, default ON mode, bitsets, empty teams, colosseum, and quest")
 {
     u16 i;
     u32 t, p;
@@ -73,9 +75,11 @@ TEST("CustomSave_InitDefaults and ClearSav3 initialize v5 header, default ON mod
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalWins, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.totalCompleted, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.pinnedQuestId, CUSTOM_QUEST_ID_NONE);
 }
 
-TEST("CustomSave_OnLoad preserves valid v5 data across flags, owned items, battle teams, and colosseum records")
+TEST("CustomSave_OnLoad preserves valid v6 data across flags, owned items, battle teams, colosseum, and quest records")
 {
     CustomSave_InitDefaults();
     CustomSave_SetFlag(0);
@@ -105,6 +109,11 @@ TEST("CustomSave_OnLoad preserves valid v5 data across flags, owned items, battl
     gSaveBlock3Ptr->custom.colosseum.lastEntrySource = 2;
     gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClearRank = 2;
     gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClears = 4;
+    gSaveBlock3Ptr->custom.quest.completedBits[0] = 0x05u;
+    gSaveBlock3Ptr->custom.quest.claimedBits[0] = 0x01u;
+    gSaveBlock3Ptr->custom.quest.counters[0] = 3;
+    gSaveBlock3Ptr->custom.quest.totalCompleted = 2;
+    gSaveBlock3Ptr->custom.quest.pinnedQuestId = 7;
 
     CustomSave_OnLoad();
 
@@ -131,9 +140,14 @@ TEST("CustomSave_OnLoad preserves valid v5 data across flags, owned items, battl
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.lastEntrySource, 2);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClearRank, 2);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[3].doublesClears, 4);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.completedBits[0], 0x05u);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.claimedBits[0], 0x01u);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.counters[0], 3);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.totalCompleted, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.pinnedQuestId, 7);
 }
 
-TEST("CustomSave_OnLoad migrates v1 saves to v5 enabling default ON mode and resetting items, teams, and colosseum")
+TEST("CustomSave_OnLoad migrates v1 saves to v6 enabling default ON mode and resetting items, teams, colosseum, and quest")
 {
     u16 i;
 
@@ -164,7 +178,7 @@ TEST("CustomSave_OnLoad migrates v1 saves to v5 enabling default ON mode and res
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
 }
 
-TEST("CustomSave_OnLoad migrates v2 saves to v5 preserving mode and v2 bits while resetting tail, teams, and colosseum")
+TEST("CustomSave_OnLoad migrates v2 saves to v6 preserving mode and v2 bits while resetting tail, teams, colosseum, and quest")
 {
     u16 i;
 
@@ -199,7 +213,7 @@ TEST("CustomSave_OnLoad migrates v2 saves to v5 preserving mode and v2 bits whil
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
 }
 
-TEST("CustomSave_OnLoad migrates v4 saves to v5 preserving battleTeams and zeroing colosseum payload")
+TEST("CustomSave_OnLoad migrates v4 saves to v6 preserving battleTeams and zeroing colosseum and quest payloads")
 {
     CustomSave_InitDefaults();
     gSaveBlock3Ptr->custom.version = 4;
@@ -228,9 +242,39 @@ TEST("CustomSave_OnLoad migrates v4 saves to v5 preserving battleTeams and zeroi
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank, 0);
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[7].doublesClears, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.totalCompleted, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.pinnedQuestId, CUSTOM_QUEST_ID_NONE);
 }
 
-TEST("CustomSave_OnLoad migrates v3 saves to v5 preserving all 896-bit owned items and resetting teams and colosseum")
+TEST("CustomSave_OnLoad migrates v5 saves to v6 preserving colosseum and initializing quest payload")
+{
+    CustomSave_InitDefaults();
+    gSaveBlock3Ptr->custom.version = 5;
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_ONBOARDING_DONE);
+    CustomSave_GrantOwnedItem(ITEM_LIFE_ORB);
+    gSaveBlock3Ptr->custom.colosseum.battlePoints = 120;
+    gSaveBlock3Ptr->custom.colosseum.totalWins = 14;
+    gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank = 2;
+    memset(&gSaveBlock3Ptr->custom.quest, 0xEE, sizeof(gSaveBlock3Ptr->custom.quest));
+
+    EXPECT_EQ(CustomSave_IsValid(), FALSE);
+    CustomSave_OnLoad();
+
+    EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_ONBOARDING_DONE), TRUE);
+    EXPECT_EQ(CustomSave_HasOwnedItem(ITEM_LIFE_ORB), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 120);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalWins, 14);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank, 2);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.completedBits[0], 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.claimedBits[0], 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.counters[0], 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.totalCompleted, 0);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.quest.pinnedQuestId, CUSTOM_QUEST_ID_NONE);
+}
+
+TEST("CustomSave_OnLoad migrates v3 saves to v6 preserving all 896-bit owned items and resetting teams, colosseum, and quest")
 {
     u32 t, p;
 
