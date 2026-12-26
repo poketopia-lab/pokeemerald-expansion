@@ -643,6 +643,12 @@ enum CustomColosseumResult CustomColosseum_ExecuteNeonTrade(u8 oppSlot, u8 selfS
  */
 bool32 CustomColosseum_IsBattleActive(void);
 const struct Trainer *CustomColosseum_GetActiveTrainerStruct(void);
+/*
+ * Returns the UTF-8 Japanese display name of the active Colosseum opponent
+ * (including Opening Exhibition / Sparring / Leaders), or NULL outside an
+ * active Colosseum battle.
+ */
+const char *CustomColosseum_GetActiveTrainerNameUtf8(void);
 u64 CustomColosseum_GetActiveAiFlags(void);
 bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick);
 

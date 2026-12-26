@@ -64,6 +64,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_MGBA_EXT
+#include "custom/battle_msg_hd.h"
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
 #include "custom/party_ui.h"
 #endif
@@ -1769,6 +1772,9 @@ void BattleMainCB2(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_SyncOverlay();
 #endif
+#if CUSTOM_MGBA_EXT
+    CustomBattleMsgHd_Tick();
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
     CustomPartyUi_ObserveLiveBattle();
 #endif
@@ -1793,6 +1799,9 @@ static void FreeRestoreBattleData(void)
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
+#endif
+#if CUSTOM_MGBA_EXT
+    CustomBattleMsgHd_Reset();
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
     CustomPartyUi_ResetBattleTracker();
@@ -5540,6 +5549,9 @@ static void ReturnFromBattleToOverworld(void)
     }
 
     m4aSongNumStop(SE_LOW_HEALTH);
+#if CUSTOM_MGBA_EXT
+    CustomBattleMsgHd_Hide();
+#endif
 #if CUSTOM_QUEST
 #if CUSTOM_COLOSSEUM
     if (!CustomColosseum_IsBattleActive())

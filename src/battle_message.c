@@ -38,6 +38,9 @@
 #include "constants/trainers.h"
 #include "constants/trainer_hill.h"
 #include "constants/weather.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/battle_msg_hd.h"
+#endif
 
 struct BattleWindowText
 {
@@ -2817,6 +2820,9 @@ void BufferStringBattle(enum StringID stringID, enum BattlerId battler)
     }
 
     BattleStringExpandPlaceholdersToDisplayedString(stringPtr);
+#if CUSTOM_MGBA_EXT
+    CustomBattleMsgHd_OnBufferString(stringID, battler);
+#endif
 }
 
 u32 BattleStringExpandPlaceholdersToDisplayedString(const u8 *src)
@@ -3908,6 +3914,10 @@ void BattlePutTextOnWindow(const u8 *text, u8 windowId)
             speed = GetPlayerTextSpeedDelay();
 
         gTextFlags.canABSpeedUpPrint = 1;
+#if CUSTOM_MGBA_EXT
+        if (windowId == B_WIN_MSG)
+            CustomBattleMsgHd_OnPutMsgText(text);
+#endif
     }
     else
     {

@@ -2672,6 +2672,21 @@ const struct Trainer *CustomColosseum_GetActiveTrainerStruct(void)
     return &sRunState.activeTrainer;
 }
 
+const char *CustomColosseum_GetActiveTrainerNameUtf8(void)
+{
+    const struct CustomColosseumOpponentDef *opp;
+
+    // Return NULL outside active Colosseum battles so vanilla Hoenn trainers use GBA names.
+    if (!CustomColosseum_IsBattleActive())
+        return NULL;
+
+    opp = GetCurrentRoundOpponentDef();
+    if (opp == NULL)
+        return NULL;
+
+    return opp->nameUtf8;
+}
+
 u64 CustomColosseum_GetActiveAiFlags(void)
 {
     // Return 0 outside Colosseum battles so GetAiFlags() stays vanilla.
