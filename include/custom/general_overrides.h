@@ -143,4 +143,13 @@
 #define CUSTOM_SPECIES_RANK TRUE
 #endif
 
+/*
+ * Enable runtime balance mode overrides (species stats/types/abilities, held
+ * items, moves, and per-species bonus move lookup tables) gated behind
+ * SaveBlock3 customFlags bits 24..29 (default OFF for vanilla parity).
+ */
+#ifndef CUSTOM_BALANCE
+#define CUSTOM_BALANCE TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

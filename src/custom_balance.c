@@ -1,0 +1,692 @@
+#include "global.h"
+#include "constants/battle.h"
+#include "custom/balance.h"
+#include "custom/save_data.h"
+#include "pokemon.h"
+
+#if CUSTOM_BALANCE
+
+#include "data/custom/generated_balance.h"
+
+STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceSpeciesOverrides) == CUSTOM_BALANCE_SPECIES_OVERRIDE_COUNT,
+              CustomBalanceSpeciesOverrideCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceItemOverrides) == CUSTOM_BALANCE_ITEM_OVERRIDE_COUNT,
+              CustomBalanceItemOverrideCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceMoveOverrides) == CUSTOM_BALANCE_MOVE_OVERRIDE_COUNT,
+              CustomBalanceMoveOverrideCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceBonusMoves) == CUSTOM_BALANCE_BONUS_MOVE_COUNT,
+              CustomBalanceBonusMoveCountMismatch);
+
+/*
+ * Finds a species override entry using binary search on the ID-sorted ROM table.
+ *
+ * Params:
+ *   species - Species enum key.
+ * Returns:
+ *   Pointer to matching ROM entry, or NULL if absent or out of range.
+ */
+static const struct CustomBalanceSpeciesOverride *FindSpeciesOverride(enum Species species)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_BALANCE_SPECIES_OVERRIDE_COUNT;
+
+    // Reject sentinel and out-of-range IDs before searching.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return NULL;
+
+    // Half-open [lo, hi) binary search avoids unsigned underflow on miss.
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        u16 key = sCustomBalanceSpeciesOverrides[mid].species;
+
+        if (key == (u16)species)
+            return &sCustomBalanceSpeciesOverrides[mid];
+        if (key < (u16)species)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // No override entry exists for species.
+    return NULL;
+}
+
+/*
+ * Finds an item override entry using binary search on the ID-sorted ROM table.
+ *
+ * Params:
+ *   itemId - Item enum key.
+ * Returns:
+ *   Pointer to matching ROM entry, or NULL if absent or ITEM_NONE.
+ */
+static const struct CustomBalanceItemOverride *FindItemOverride(enum Item itemId)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_BALANCE_ITEM_OVERRIDE_COUNT;
+
+    // ITEM_NONE cannot carry a held item override.
+    if (itemId == ITEM_NONE)
+        return NULL;
+
+    // Half-open [lo, hi) binary search across ascending item IDs.
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        u16 key = sCustomBalanceItemOverrides[mid].item;
+
+        if (key == (u16)itemId)
+            return &sCustomBalanceItemOverrides[mid];
+        if (key < (u16)itemId)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // No override entry exists for itemId.
+    return NULL;
+}
+
+/*
+ * Finds a move override entry using binary search on the ID-sorted ROM table.
+ *
+ * Params:
+ *   moveId - Move enum key.
+ * Returns:
+ *   Pointer to matching ROM entry, or NULL if absent or MOVE_NONE.
+ */
+static const struct CustomBalanceMoveOverride *FindMoveOverride(enum Move moveId)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_BALANCE_MOVE_OVERRIDE_COUNT;
+
+    // MOVE_NONE cannot carry a move balance override.
+    if (moveId == MOVE_NONE)
+        return NULL;
+
+    // Half-open [lo, hi) binary search across ascending move IDs.
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        u16 key = sCustomBalanceMoveOverrides[mid].move;
+
+        if (key == (u16)moveId)
+            return &sCustomBalanceMoveOverrides[mid];
+        if (key < (u16)moveId)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // No override entry exists for moveId.
+    return NULL;
+}
+
+/*
+ * Finds a species bonus move entry using binary search on the ID-sorted ROM table.
+ *
+ * Params:
+ *   species - Species enum key.
+ * Returns:
+ *   Pointer to matching ROM entry, or NULL if absent or out of range.
+ */
+static const struct CustomBalanceBonusMoveEntry *FindBonusMoves(enum Species species)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_BALANCE_BONUS_MOVE_COUNT;
+
+    // Reject sentinel and out-of-range species IDs before searching.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return NULL;
+
+    // Half-open [lo, hi) binary search across ascending species IDs.
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        u16 key = sCustomBalanceBonusMoves[mid].species;
+
+        if (key == (u16)species)
+            return &sCustomBalanceBonusMoves[mid];
+        if (key < (u16)species)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // No bonus move entry exists for species.
+    return NULL;
+}
+
+/*
+ * Reads a single SaveBlock3 balance flag, failing closed when save is invalid.
+ *
+ * Params:
+ *   flagId - SaveBlock3 customFlags bit index.
+ * Returns:
+ *   TRUE only when CustomSave_IsValid() is TRUE and flagId is set.
+ */
+static bool32 IsSaveFlagActive(u16 flagId)
+{
+    // Fail closed to vanilla OFF when CustomSaveData is uninitialized or corrupt.
+    if (!CustomSave_IsValid())
+        return FALSE;
+
+    // Read the requested persistent mode bit directly from SaveBlock3.
+    return CustomSave_GetFlag(flagId);
+}
+
+bool32 CustomBalance_IsStatsTypesActive(void)
+{
+    // Bit 24 controls species base stats and type overrides.
+    return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
+}
+
+bool32 CustomBalance_IsAbilitiesActive(void)
+{
+    // Bit 25 controls normal and hidden ability slot overrides.
+    return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON);
+}
+
+bool32 CustomBalance_IsItemsActive(void)
+{
+    // Bit 26 controls held item holdEffect and holdEffectParam overrides.
+    return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
+}
+
+bool32 CustomBalance_IsMovesActive(void)
+{
+    // Bit 27 controls move power, accuracy, PP, type, and priority overrides.
+    return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
+}
+
+bool32 CustomBalance_IsBonusMovesActive(void)
+{
+    // Bit 28 controls runtime unlocking of per-species bonus egg moves.
+    return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+}
+
+bool32 CustomBalance_IsBalanceModeActive(void)
+{
+    // Only the four core balance bits (24..27) participate in balance mode.
+    return (CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL) != 0;
+}
+
+void CustomBalance_SetBalanceModeEnabled(bool32 enabled)
+{
+    // Ensure a valid CustomSaveData header exists before mutating persistent bits.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Update all four balance category flags together without touching bits 28..29.
+    if (enabled)
+    {
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON);
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
+    }
+    else
+    {
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON);
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
+    }
+}
+
+void CustomBalance_SetBonusMovesEnabled(bool32 enabled)
+{
+    // Ensure a valid CustomSaveData header exists before mutating bit 28.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Toggle only bit 28 so core balance flags (24..27) stay independent.
+    if (enabled)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+}
+
+u8 CustomBalance_GetActiveModeMask(void)
+{
+    u8 mask = 0;
+
+    // Fail closed to 0 when CustomSaveData is uninitialized or corrupt.
+    if (!CustomSave_IsValid())
+        return 0;
+
+    // Pack SaveBlock3 bits 24..29 into contiguous low bits 0..5.
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_STATS_TYPES;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_ABILITIES;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_ITEMS;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_MOVES;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES;
+    if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON))
+        mask |= CUSTOM_BALANCE_MODE_MASK_PASSIVE;
+
+    // Returns 0..0x3F reflecting active runtime flags.
+    return mask;
+}
+
+u32 CustomBalance_GetSpeciesBaseStat(enum Species species, u32 statIndex, u32 vanillaVal)
+{
+    const struct CustomBalanceSpeciesOverride *entry;
+    u32 overrideVal = 0;
+
+    // Fast path: preserve vanilla stat when stats/types mode is OFF.
+    if (!CustomBalance_IsStatsTypesActive())
+        return vanillaVal;
+
+    // Return vanilla when species has no override entry.
+    entry = FindSpeciesOverride(species);
+    if (entry == NULL)
+        return vanillaVal;
+
+    // Select the requested stat field (0 means keep vanilla).
+    switch (statIndex)
+    {
+    case STAT_HP:
+        overrideVal = entry->baseHP;
+        break;
+    case STAT_ATK:
+        overrideVal = entry->baseAttack;
+        break;
+    case STAT_DEF:
+        overrideVal = entry->baseDefense;
+        break;
+    case STAT_SPATK:
+        overrideVal = entry->baseSpAttack;
+        break;
+    case STAT_SPDEF:
+        overrideVal = entry->baseSpDefense;
+        break;
+    case STAT_SPEED:
+        overrideVal = entry->baseSpeed;
+        break;
+    default:
+        return vanillaVal;
+    }
+
+    // Return override only when explicitly populated (non-zero).
+    return (overrideVal != 0u) ? overrideVal : vanillaVal;
+}
+
+enum Type CustomBalance_GetSpeciesType(enum Species species, u8 slot, enum Type vanillaType)
+{
+    const struct CustomBalanceSpeciesOverride *entry;
+    u8 overrideType;
+
+    // Fast path: preserve vanilla type when mode is OFF or slot is out of bounds.
+    if (!CustomBalance_IsStatsTypesActive() || slot >= 2u)
+        return vanillaType;
+
+    // Return vanilla when species has no override entry.
+    entry = FindSpeciesOverride(species);
+    if (entry == NULL)
+        return vanillaType;
+
+    // TYPE_NONE (0) denotes keeping the vanilla type for this slot.
+    overrideType = (slot == 0u) ? entry->type1 : entry->type2;
+    return (overrideType != TYPE_NONE) ? (enum Type)overrideType : vanillaType;
+}
+
+enum Ability CustomBalance_GetSpeciesAbility(enum Species species, u8 slot, enum Ability vanillaAbility)
+{
+    const struct CustomBalanceSpeciesOverride *entry;
+    u16 overrideAbility;
+
+    // Fast path: preserve vanilla ability when mode is OFF or slot is out of bounds.
+    if (!CustomBalance_IsAbilitiesActive() || slot >= NUM_ABILITY_SLOTS)
+        return vanillaAbility;
+
+    // Return vanilla when species has no override entry.
+    entry = FindSpeciesOverride(species);
+    if (entry == NULL)
+        return vanillaAbility;
+
+    // Only CUSTOM_BALANCE_ABILITY_KEEP (0xFFFF) keeps vanilla; ABILITY_NONE (0) clears.
+    overrideAbility = entry->abilities[slot];
+    return (overrideAbility != CUSTOM_BALANCE_ABILITY_KEEP) ? (enum Ability)overrideAbility : vanillaAbility;
+}
+
+enum HoldEffect CustomBalance_GetItemHoldEffect(enum Item itemId, enum HoldEffect vanillaEffect)
+{
+    const struct CustomBalanceItemOverride *entry;
+
+    // Fast path: preserve vanilla effect when items mode is OFF.
+    if (!CustomBalance_IsItemsActive())
+        return vanillaEffect;
+
+    // Return vanilla when item has no override entry or effect flag is unset.
+    entry = FindItemOverride(itemId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_ITEM_FLAG_EFFECT))
+        return vanillaEffect;
+
+    // Return the overridden HoldEffect enum value.
+    return (enum HoldEffect)entry->holdEffect;
+}
+
+u32 CustomBalance_GetItemHoldEffectParam(enum Item itemId, u32 vanillaParam)
+{
+    const struct CustomBalanceItemOverride *entry;
+
+    // Fast path: preserve vanilla param when items mode is OFF.
+    if (!CustomBalance_IsItemsActive())
+        return vanillaParam;
+
+    // Return vanilla when item has no override entry or param flag is unset.
+    entry = FindItemOverride(itemId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_ITEM_FLAG_PARAM))
+        return vanillaParam;
+
+    // Return the overridden holdEffectParam value.
+    return entry->holdEffectParam;
+}
+
+enum Type CustomBalance_GetMoveType(enum Move moveId, enum Type vanillaType)
+{
+    const struct CustomBalanceMoveOverride *entry;
+
+    // Fast path: preserve vanilla type when moves mode is OFF.
+    if (!CustomBalance_IsMovesActive())
+        return vanillaType;
+
+    // Return vanilla when move has no override entry or type flag is unset.
+    entry = FindMoveOverride(moveId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_TYPE))
+        return vanillaType;
+
+    // Return the overridden move type.
+    return (enum Type)entry->type;
+}
+
+u32 CustomBalance_GetMovePower(enum Move moveId, u32 vanillaPower)
+{
+    const struct CustomBalanceMoveOverride *entry;
+
+    // Fast path: preserve vanilla power when moves mode is OFF.
+    if (!CustomBalance_IsMovesActive())
+        return vanillaPower;
+
+    // Return vanilla when move has no override entry or power flag is unset.
+    entry = FindMoveOverride(moveId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_POWER))
+        return vanillaPower;
+
+    // Return the overridden move base power.
+    return entry->power;
+}
+
+u32 CustomBalance_GetMoveAccuracy(enum Move moveId, u32 vanillaAccuracy)
+{
+    const struct CustomBalanceMoveOverride *entry;
+
+    // Fast path: preserve vanilla accuracy when moves mode is OFF.
+    if (!CustomBalance_IsMovesActive())
+        return vanillaAccuracy;
+
+    // Return vanilla when move has no override entry or accuracy flag is unset.
+    entry = FindMoveOverride(moveId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_ACCURACY))
+        return vanillaAccuracy;
+
+    // Return the overridden move accuracy.
+    return entry->accuracy;
+}
+
+u32 CustomBalance_GetMovePP(enum Move moveId, u32 vanillaPP)
+{
+    const struct CustomBalanceMoveOverride *entry;
+
+    // Fast path: preserve vanilla PP when moves mode is OFF.
+    if (!CustomBalance_IsMovesActive())
+        return vanillaPP;
+
+    // Return vanilla when move has no override entry or PP flag is unset.
+    entry = FindMoveOverride(moveId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PP))
+        return vanillaPP;
+
+    // Return the overridden move base PP.
+    return entry->pp;
+}
+
+s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
+{
+    const struct CustomBalanceMoveOverride *entry;
+
+    // Fast path: preserve vanilla priority when moves mode is OFF.
+    if (!CustomBalance_IsMovesActive())
+        return vanillaPriority;
+
+    // Return vanilla when move has no override entry or priority flag is unset.
+    entry = FindMoveOverride(moveId);
+    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PRIORITY))
+        return vanillaPriority;
+
+    // Sign-extend s8 priority to s32.
+    return entry->priority;
+}
+
+u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)
+{
+    const struct CustomBalanceBonusMoveEntry *entry;
+    u8 copyCount;
+    u8 i;
+
+    // Data-table query ignores CUSTOM_SAVE_FLAG_BONUS_MOVES_ON; return 0 if absent.
+    entry = FindBonusMoves(species);
+    if (entry == NULL)
+        return 0;
+
+    // Copy at most min(entry->count, maxMoves) when the caller supplied a buffer.
+    if (outMoves != NULL)
+    {
+        copyCount = (entry->count < maxMoves) ? entry->count : maxMoves;
+        for (i = 0; i < copyCount; i++)
+            outMoves[i] = entry->moves[i];
+    }
+
+    // Always report the full ROM bonus move count even if output was truncated.
+    return entry->count;
+}
+
+bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
+{
+    const struct CustomBalanceBonusMoveEntry *entry;
+    u8 i;
+
+    // MOVE_NONE is never a valid bonus move.
+    if (move == MOVE_NONE)
+        return FALSE;
+
+    // Look up the species entry independently of the runtime toggle bit.
+    entry = FindBonusMoves(species);
+    if (entry == NULL)
+        return FALSE;
+
+    // Scan the small fixed list (at most 4 moves) for an exact match.
+    for (i = 0; i < entry->count; i++)
+    {
+        if (entry->moves[i] == (u16)move)
+            return TRUE;
+    }
+
+    // Move is not in this species' bonus move list.
+    return FALSE;
+}
+
+void CustomBalance_OnModeChanged(void)
+{
+    u32 i;
+
+    // Refresh stats and clamp downward PP across all active non-egg party slots.
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+        u8 ppBonuses;
+        u32 slot;
+
+        // Skip empty slots, Eggs, and Bad Eggs.
+        if (GetMonData(mon, MON_DATA_SPECIES) == SPECIES_NONE
+         || GetMonData(mon, MON_DATA_IS_EGG)
+         || GetMonData(mon, MON_DATA_SANITY_IS_BAD_EGG))
+            continue;
+
+        // Recalculate stats (preserves fainted 0 HP, clamps hp <= maxHP, keeps full HP full).
+        CalculateMonStats(mon);
+
+        // Clamp current PP downward to match any reduced base PP without altering moves or PP Ups.
+        ppBonuses = GetMonData(mon, MON_DATA_PP_BONUSES);
+        for (slot = 0; slot < MAX_MON_MOVES; slot++)
+        {
+            enum Move move = GetMonData(mon, MON_DATA_MOVE1 + slot);
+            u8 maxPp;
+            u8 curPp;
+
+            if (move == MOVE_NONE)
+                continue;
+
+            maxPp = CalculatePPWithBonus(move, ppBonuses, slot);
+            curPp = GetMonData(mon, MON_DATA_PP1 + slot);
+            if (curPp > maxPp)
+                SetMonData(mon, MON_DATA_PP1 + slot, &maxPp);
+        }
+    }
+}
+
+#else // !CUSTOM_BALANCE
+
+bool32 CustomBalance_IsStatsTypesActive(void)
+{
+    return FALSE;
+}
+
+bool32 CustomBalance_IsAbilitiesActive(void)
+{
+    return FALSE;
+}
+
+bool32 CustomBalance_IsItemsActive(void)
+{
+    return FALSE;
+}
+
+bool32 CustomBalance_IsMovesActive(void)
+{
+    return FALSE;
+}
+
+bool32 CustomBalance_IsBonusMovesActive(void)
+{
+    return FALSE;
+}
+
+bool32 CustomBalance_IsBalanceModeActive(void)
+{
+    return FALSE;
+}
+
+void CustomBalance_SetBalanceModeEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+void CustomBalance_SetBonusMovesEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+u8 CustomBalance_GetActiveModeMask(void)
+{
+    return 0;
+}
+
+u32 CustomBalance_GetSpeciesBaseStat(enum Species species, u32 statIndex, u32 vanillaVal)
+{
+    (void)species;
+    (void)statIndex;
+    return vanillaVal;
+}
+
+enum Type CustomBalance_GetSpeciesType(enum Species species, u8 slot, enum Type vanillaType)
+{
+    (void)species;
+    (void)slot;
+    return vanillaType;
+}
+
+enum Ability CustomBalance_GetSpeciesAbility(enum Species species, u8 slot, enum Ability vanillaAbility)
+{
+    (void)species;
+    (void)slot;
+    return vanillaAbility;
+}
+
+enum HoldEffect CustomBalance_GetItemHoldEffect(enum Item itemId, enum HoldEffect vanillaEffect)
+{
+    (void)itemId;
+    return vanillaEffect;
+}
+
+u32 CustomBalance_GetItemHoldEffectParam(enum Item itemId, u32 vanillaParam)
+{
+    (void)itemId;
+    return vanillaParam;
+}
+
+enum Type CustomBalance_GetMoveType(enum Move moveId, enum Type vanillaType)
+{
+    (void)moveId;
+    return vanillaType;
+}
+
+u32 CustomBalance_GetMovePower(enum Move moveId, u32 vanillaPower)
+{
+    (void)moveId;
+    return vanillaPower;
+}
+
+u32 CustomBalance_GetMoveAccuracy(enum Move moveId, u32 vanillaAccuracy)
+{
+    (void)moveId;
+    return vanillaAccuracy;
+}
+
+u32 CustomBalance_GetMovePP(enum Move moveId, u32 vanillaPP)
+{
+    (void)moveId;
+    return vanillaPP;
+}
+
+s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
+{
+    (void)moveId;
+    return vanillaPriority;
+}
+
+u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)
+{
+    (void)species;
+    (void)outMoves;
+    (void)maxMoves;
+    return 0;
+}
+
+bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
+{
+    (void)species;
+    (void)move;
+    return FALSE;
+}
+
+void CustomBalance_OnModeChanged(void)
+{
+}
+
+#endif // CUSTOM_BALANCE

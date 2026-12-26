@@ -276,8 +276,8 @@ static bool32 MatchesActiveFilter(u16 species, u16 heldItem, u8 teraType, u8 isS
         return FALSE;
 
     // Check species base types against the active Type filter.
-    type1 = gSpeciesInfo[species].types[0];
-    type2 = gSpeciesInfo[species].types[1];
+    type1 = GetSpeciesType(species, 0);
+    type2 = GetSpeciesType(species, 1);
 
     if (filterType != TYPE_NONE && type1 != filterType && type2 != filterType)
         return FALSE;
@@ -704,8 +704,8 @@ static void BuildBoxSortKey(u8 boxId, u8 pos, struct BoxSortKey *outKey)
     outKey->isEgg = GetBoxMonData(boxMon, MON_DATA_IS_EGG) ? 1u : 0u;
     outKey->natDex = SpeciesToNationalPokedexNum(species);
     outKey->level = GetLevelFromBoxMonExp(boxMon);
-    outKey->type1 = gSpeciesInfo[species].types[0];
-    outKey->type2 = gSpeciesInfo[species].types[1];
+    outKey->type1 = GetSpeciesType(species, 0);
+    outKey->type2 = GetSpeciesType(species, 1);
     outKey->bst = ComputeSpeciesBst(species);
     outKey->isShiny = GetBoxMonData(boxMon, MON_DATA_IS_SHINY) ? 1u : 0u;
     outKey->inTeam = CustomBattleTeams_IsBoxSlotRegistered(boxId, pos) ? 1u : 0u;
@@ -1094,8 +1094,8 @@ static s32 ScoreAutoCandidate(enum CustomMgbaBoxAssistItem mode,
 
     if (mode == CUSTOM_BOX_ASSIST_AUTO_BALANCED)
     {
-        u8 t1 = gSpeciesInfo[species].types[0];
-        u8 t2 = gSpeciesInfo[species].types[1];
+        u8 t1 = GetSpeciesType(species, 0);
+        u8 t2 = GetSpeciesType(species, 1);
         s32 score = (s32)(bst / 4u) + ((heldItem != ITEM_NONE) ? 20 : 0);
 
         if (t1 < 32u && (coveredTypeMask & (1u << t1)) == 0)
@@ -1200,10 +1200,14 @@ u8 CustomBoxUi_AutoBuildParty(enum CustomMgbaBoxAssistItem mode)
                 break;
 
             picks[picked++] = best;
-            if (gSpeciesInfo[best.species].types[0] < 32u)
-                coveredTypes |= (1u << gSpeciesInfo[best.species].types[0]);
-            if (gSpeciesInfo[best.species].types[1] < 32u)
-                coveredTypes |= (1u << gSpeciesInfo[best.species].types[1]);
+            {
+                u8 bestT1 = GetSpeciesType(best.species, 0);
+                u8 bestT2 = GetSpeciesType(best.species, 1);
+                if (bestT1 < 32u)
+                    coveredTypes |= (1u << bestT1);
+                if (bestT2 < 32u)
+                    coveredTypes |= (1u << bestT2);
+            }
         }
     }
 

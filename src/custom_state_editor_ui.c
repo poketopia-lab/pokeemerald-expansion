@@ -1051,7 +1051,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
     case CUSTOM_STATUS_ROW_TERA_TYPE:
         if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
         {
-            enum Type baseType = gSpeciesInfo[species].types[0];
+            enum Type baseType = GetSpeciesType(species, 0);
             res = CustomStateEditor_SetTeraType(mon, baseType);
             if (res == CUSTOM_STATE_EDIT_OK)
             {
@@ -1404,8 +1404,8 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     for (i = 0; i < MAX_MON_MOVES; i++)
         outPkt->moves[i] = (u16)GetMonData(&mon, MON_DATA_MOVE1 + i);
 
-    outPkt->type1 = gSpeciesInfo[species].types[0];
-    outPkt->type2 = gSpeciesInfo[species].types[1];
+    outPkt->type1 = GetSpeciesType(species, 0);
+    outPkt->type2 = GetSpeciesType(species, 1);
     outPkt->nature = (u8)GetMonData(&mon, MON_DATA_HIDDEN_NATURE);
     outPkt->originalNature = GetNatureFromPersonality(GetMonData(&mon, MON_DATA_PERSONALITY));
     outPkt->ball = (u8)GetMonData(&mon, MON_DATA_POKEBALL);
@@ -1420,12 +1420,12 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     outPkt->isShiny = GetMonData(&mon, MON_DATA_IS_SHINY) ? 1u : 0u;
 
     // Populate 6-stat arrays in UI display order (HP, Atk, Def, SpA, SpD, Spe).
-    outPkt->baseStats[0] = gSpeciesInfo[species].baseHP;
-    outPkt->baseStats[1] = gSpeciesInfo[species].baseAttack;
-    outPkt->baseStats[2] = gSpeciesInfo[species].baseDefense;
-    outPkt->baseStats[3] = gSpeciesInfo[species].baseSpAttack;
-    outPkt->baseStats[4] = gSpeciesInfo[species].baseSpDefense;
-    outPkt->baseStats[5] = gSpeciesInfo[species].baseSpeed;
+    outPkt->baseStats[0] = GetSpeciesBaseHP(species);
+    outPkt->baseStats[1] = GetSpeciesBaseAttack(species);
+    outPkt->baseStats[2] = GetSpeciesBaseDefense(species);
+    outPkt->baseStats[3] = GetSpeciesBaseSpAttack(species);
+    outPkt->baseStats[4] = GetSpeciesBaseSpDefense(species);
+    outPkt->baseStats[5] = GetSpeciesBaseSpeed(species);
 
     outPkt->stats[0] = (u16)GetMonData(&mon, MON_DATA_MAX_HP);
     outPkt->stats[1] = (u16)GetMonData(&mon, MON_DATA_ATK);

@@ -284,8 +284,8 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
     if (defIllusion && !(gBattleStruct != NULL && GetActiveGimmick(defBattler) == GIMMICK_TERA))
     {
         enum Species visualSpecies = GetMonData(gBattleStruct->illusion[defBattler].mon, MON_DATA_SPECIES);
-        defTypes[0] = gSpeciesInfo[visualSpecies].types[0];
-        defTypes[1] = gSpeciesInfo[visualSpecies].types[1];
+        defTypes[0] = GetSpeciesType(visualSpecies, 0);
+        defTypes[1] = GetSpeciesType(visualSpecies, 1);
         defTypes[2] = defMon->types[2];
     }
     else if (gBattleStruct != NULL)
@@ -870,8 +870,8 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
     // Resolve effective types while preventing Illusion/Arceus/Silvally leaks on opponents.
     if (isOpponent && illusionActive && activeGimmick != GIMMICK_TERA)
     {
-        types[0] = gSpeciesInfo[visualSpecies].types[0];
-        types[1] = gSpeciesInfo[visualSpecies].types[1];
+        types[0] = GetSpeciesType(visualSpecies, 0);
+        types[1] = GetSpeciesType(visualSpecies, 1);
         types[2] = TYPE_MYSTERY;
     }
     else if (gBattleStruct != NULL)

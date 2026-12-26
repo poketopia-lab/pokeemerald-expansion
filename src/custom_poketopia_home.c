@@ -1018,8 +1018,8 @@ static void FillPreviewSlotFromPartyMon(struct CustomMgbaHomeMonSlot *dst, const
     dst->species = species;
     dst->heldItem = GetMonData((struct Pokemon *)mon, MON_DATA_HELD_ITEM);
     dst->level = GetMonData((struct Pokemon *)mon, MON_DATA_LEVEL);
-    dst->type1 = gSpeciesInfo[species].types[0];
-    dst->type2 = gSpeciesInfo[species].types[1];
+    dst->type1 = GetSpeciesType(species, 0);
+    dst->type2 = GetSpeciesType(species, 1);
     dst->teraType = GetMonData((struct Pokemon *)mon, MON_DATA_TERA_TYPE);
     dst->hpPercent = ComputeHpPercent(hp, maxHp);
     dst->status1Code = EncodeStatus1Code(status1);
@@ -1048,8 +1048,8 @@ static void FillPreviewSlotFromTeam(struct CustomMgbaHomeMonSlot *dst, u8 teamId
         ? slot.heldItemOverride
         : GetBoxMonData(boxMon, MON_DATA_HELD_ITEM);
     dst->level = 50u;
-    dst->type1 = gSpeciesInfo[species].types[0];
-    dst->type2 = gSpeciesInfo[species].types[1];
+    dst->type1 = GetSpeciesType(species, 0);
+    dst->type2 = GetSpeciesType(species, 1);
     dst->teraType = GetBoxMonData(boxMon, MON_DATA_TERA_TYPE);
     dst->hpPercent = 100u;
     dst->status1Code = CUSTOM_MGBA_BATTLE_STATUS_NONE;

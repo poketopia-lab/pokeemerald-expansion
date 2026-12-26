@@ -12,6 +12,9 @@
 #include "constants/battle_z_move_effects.h"
 #include "constants/battle_set_effect.h"
 #include "constants/moves.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #define STAT_CHANGE_FORCE_MAX 7 // Used for belly drum as a way to show that stats are maxed
 
@@ -300,7 +303,12 @@ static inline const u8 *GetMoveDescription(enum Move moveId)
 
 static inline enum Type GetMoveType(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].type;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetMoveType(moveId, gMovesInfo[moveId].type);
+#else
+    return gMovesInfo[moveId].type;
+#endif
 }
 
 static inline enum DamageCategory GetMoveCategory(enum Move moveId)
@@ -310,12 +318,22 @@ static inline enum DamageCategory GetMoveCategory(enum Move moveId)
 
 static inline u32 GetMovePower(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].power;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetMovePower(moveId, gMovesInfo[moveId].power);
+#else
+    return gMovesInfo[moveId].power;
+#endif
 }
 
 static inline u32 GetMoveAccuracy(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].accuracy;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetMoveAccuracy(moveId, gMovesInfo[moveId].accuracy);
+#else
+    return gMovesInfo[moveId].accuracy;
+#endif
 }
 
 static inline enum MoveTarget GetMoveTarget(enum Move moveId)
@@ -328,7 +346,12 @@ static inline enum MoveTarget GetMoveTarget(enum Move moveId)
 
 static inline u32 GetMovePP(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].pp;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetMovePP(moveId, gMovesInfo[moveId].pp);
+#else
+    return gMovesInfo[moveId].pp;
+#endif
 }
 
 static inline enum ZEffect GetMoveZEffect(enum Move moveId)
@@ -347,7 +370,12 @@ static inline u32 GetMoveZPowerOverride(enum Move moveId)
 
 static inline s32 GetMovePriority(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].priority;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetMovePriority(moveId, gMovesInfo[moveId].priority);
+#else
+    return gMovesInfo[moveId].priority;
+#endif
 }
 
 static inline u32 GetMoveStrikeCount(enum Move moveId)

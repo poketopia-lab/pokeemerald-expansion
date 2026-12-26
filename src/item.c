@@ -22,6 +22,9 @@
 #include "constants/item_effects.h"
 #include "constants/hold_effects.h"
 #include "custom/owned_items.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #define DUMMY_PC_BAG_POCKET                 \
 {                                           \
@@ -859,12 +862,24 @@ enum HoldEffect GetItemHoldEffect(enum Item itemId)
         return HOLD_EFFECT_NONE;
     #endif //FREE_ENIGMA_BERRY
     else
-        return gItemsInfo[SanitizeItemId(itemId)].holdEffect;
+    {
+        itemId = SanitizeItemId(itemId);
+    #if CUSTOM_BALANCE
+        return CustomBalance_GetItemHoldEffect(itemId, gItemsInfo[itemId].holdEffect);
+    #else
+        return gItemsInfo[itemId].holdEffect;
+    #endif
+    }
 }
 
 u32 GetItemHoldEffectParam(enum Item itemId)
 {
-    return gItemsInfo[SanitizeItemId(itemId)].holdEffectParam;
+    itemId = SanitizeItemId(itemId);
+#if CUSTOM_BALANCE
+    return CustomBalance_GetItemHoldEffectParam(itemId, gItemsInfo[itemId].holdEffectParam);
+#else
+    return gItemsInfo[itemId].holdEffectParam;
+#endif
 }
 
 const u8 *GetItemDescription(enum Item itemId)

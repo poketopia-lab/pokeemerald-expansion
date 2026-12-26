@@ -669,8 +669,8 @@ static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, e
     // Resolve public types while redacting Illusion, Arceus Plates, and Silvally Memories on opponents.
     if (isOpponent && illusionActive && activeGimmick != GIMMICK_TERA)
     {
-        types[0] = gSpeciesInfo[visualSpecies].types[0];
-        types[1] = gSpeciesInfo[visualSpecies].types[1];
+        types[0] = GetSpeciesType(visualSpecies, 0);
+        types[1] = GetSpeciesType(visualSpecies, 1);
         types[2] = TYPE_MYSTERY;
     }
     else if (gBattleStruct != NULL)
