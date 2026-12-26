@@ -1,0 +1,280 @@
+#include "global.h"
+#include "battle.h"
+#include "item.h"
+#include "pokemon.h"
+#include "pokemon_storage_system.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/species.h"
+#include "custom/battle_teams.h"
+#include "custom/box_ui.h"
+#include "custom/colosseum.h"
+#include "custom/mgba_ext.h"
+#include "custom/save_data.h"
+#include "test/test.h"
+
+#if CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT
+
+static void ResetBoxUiTestEnv(void)
+{
+    CustomSave_InitDefaults();
+    ZeroPlayerPartyMons();
+    ClearBag();
+    memset(gPokemonStoragePtr, 0, sizeof(*gPokemonStoragePtr));
+    CalculatePlayerPartyCount();
+}
+
+static void SeedBoxMon(u8 boxId, u8 pos, enum Species species, u8 level, enum Item item, u8 teraType, bool32 shiny)
+{
+    struct Pokemon mon;
+    u32 shinyFlag = shiny ? 1u : 0u;
+
+    CreateMonWithIVs(&mon, species, level, 0, OTID_STRUCT_PLAYER_ID, 31);
+    if (item != ITEM_NONE)
+        SetMonData(&mon, MON_DATA_HELD_ITEM, &item);
+    if (teraType != TYPE_NONE)
+        SetMonData(&mon, MON_DATA_TERA_TYPE, &teraType);
+    if (shiny)
+        SetMonData(&mon, MON_DATA_IS_SHINY, &shinyFlag);
+    SetBoxMonAt(boxId, pos, &mon.box);
+}
+
+static void SeedPartyMon(u8 slot, enum Species species, u8 level, enum Item item)
+{
+    struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][slot];
+
+    CreateMonWithIVs(mon, species, level, 0, OTID_STRUCT_PLAYER_ID, 31);
+    if (item != ITEM_NONE)
+        SetMonData(mon, MON_DATA_HELD_ITEM, &item);
+    CalculatePlayerPartyCount();
+}
+
+TEST("CustomBoxUi HPTD packet ABI is 464 bytes and serializes Party, Box, and Filter matches")
+{
+    struct CustomMgbaBoxUiPacket pkt;
+
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedPartyMon(1, SPECIES_CHARIZARD, 50, ITEM_LEFTOVERS);
+    SeedBoxMon(0, 0, SPECIES_LAPRAS, 50, ITEM_ASSAULT_VEST, TYPE_FAIRY, FALSE);
+    SeedBoxMon(0, 4, SPECIES_GARCHOMP, 60, ITEM_NONE, TYPE_FIRE, TRUE);
+    SeedBoxMon(2, 7, SPECIES_MEWTWO, 50, ITEM_LIFE_ORB, TYPE_PSYCHIC, FALSE);
+
+    EXPECT_EQ(sizeof(struct CustomMgbaBoxUiPacket), 464u);
+    CustomBoxUi_Init(0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_BOX_UI_MAGIC);
+    EXPECT_EQ(pkt.screenId, CUSTOM_MGBA_CMD_BOX_UI_V1);
+    EXPECT_EQ(pkt.pane, CUSTOM_BOX_PANE_BOX);
+    EXPECT_EQ(pkt.boxId, 0u);
+    EXPECT_EQ(pkt.partyCount, 2u);
+    EXPECT_EQ(pkt.boxOccupiedCount, 2u);
+    EXPECT_EQ(pkt.totalPcMons, 3u);
+    EXPECT_EQ(pkt.focusedMon.species, SPECIES_LAPRAS);
+    EXPECT_EQ(pkt.boxCells[0].species, SPECIES_LAPRAS);
+    EXPECT_EQ(pkt.boxCells[4].species, SPECIES_GARCHOMP);
+    EXPECT_NE(pkt.boxCells[4].flags & CUSTOM_BOX_CELL_FLAG_SHINY, 0u);
+
+    /* Open Sort/Filter modal via [X], select Attr = SPECIAL (index 5) -> matches Mewtwo in Box 2 only. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0); /* Wrap 0 -> 5 (SPECIAL) */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.filterAttr, CUSTOM_BOX_FILTER_SPECIAL);
+    EXPECT_EQ(pkt.boxMatchCount, 0u);
+    EXPECT_EQ(pkt.totalMatchedMons, 1u);
+    EXPECT_EQ(pkt.boxMatchMask, (u16)(1u << 2));
+
+    /* Reset filter via Row 3. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_UP, 0); /* Wrap 0 -> 3 (Reset) */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.filterAttr, CUSTOM_BOX_FILTER_ALL);
+    EXPECT_EQ(pkt.totalMatchedMons, 5u);
+
+    ResetBoxUiTestEnv();
+}
+
+TEST("CustomBoxUi moves and swaps Pokemon across Party and Boxes while preserving Battle Team references")
+{
+    struct CustomBattleTeamSlot teamSlot;
+
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedPartyMon(1, SPECIES_VENUSAUR, 50, ITEM_NONE);
+    SeedBoxMon(0, 0, SPECIES_DRAGONITE, 50, ITEM_NONE, TYPE_NORMAL, FALSE);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE);
+
+    CustomBoxUi_Init(0);
+    /* Pick up Dragonite at Box 0 Slot 0 via [Y], move to Box 1 Slot 2, place via [Y]. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_Y);
+    CustomBoxUi_StepInput(R_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_Y);
+
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_NONE);
+    EXPECT_EQ(GetBoxMonDataAt(1, 2, MON_DATA_SPECIES), SPECIES_DRAGONITE);
+    /* Battle Team 0 Slot 0 must follow Dragonite automatically to (Box 1, Slot 2). */
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
+    EXPECT_EQ(teamSlot.boxId, 1u);
+    EXPECT_EQ(teamSlot.boxPosition, 2u);
+
+    /* Quick-deposit Party slot 1 (Venusaur) into Box 1 via Party pane + [SELECT]. */
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0); /* Col 0 -> Party pane slot 0 */
+    CustomBoxUi_StepInput(DPAD_DOWN, 0); /* Party slot 1 */
+    CustomBoxUi_StepInput(SELECT_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 1u);
+    EXPECT_EQ(GetBoxMonDataAt(1, 0, MON_DATA_SPECIES), SPECIES_VENUSAUR);
+
+    /* Trying to deposit the LAST alive Party mon (Raichu at slot 0) must be blocked. */
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(SELECT_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 1u);
+    EXPECT_EQ(CustomBoxUi_GetState()->statusCode, CUSTOM_BOX_STATUS_ERR);
+
+    /* Quick-withdraw Dragonite from Box 1 Slot 2 into Party via [SELECT] (clears stale team ref). */
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0); /* Box 1 Slot 0 */
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0); /* Box 1 Slot 2 */
+    CustomBoxUi_StepInput(SELECT_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 2u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_SPECIES), SPECIES_DRAGONITE);
+    EXPECT_EQ(GetBoxMonDataAt(1, 2, MON_DATA_SPECIES), SPECIES_NONE);
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), FALSE);
+
+    ResetBoxUiTestEnv();
+}
+
+TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Battle Team references")
+{
+    struct CustomBattleTeamSlot teamSlot;
+
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    /* Place mons out-of-order with gaps: Snorlax (143, Lv40), Bulbasaur (1, Lv30), Mewtwo (150, Lv70, Team 0). */
+    SeedBoxMon(0, 5, SPECIES_SNORLAX, 40, ITEM_NONE, TYPE_NORMAL, FALSE);
+    SeedBoxMon(0, 12, SPECIES_BULBASAUR, 30, ITEM_NONE, TYPE_GRASS, FALSE);
+    SeedBoxMon(0, 20, SPECIES_MEWTWO, 70, ITEM_NONE, TYPE_PSYCHIC, FALSE);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 20), TRUE);
+
+    CustomBoxUi_Init(0);
+    /* Open Sort/Filter modal -> Row 2 (Sort, default DEX_ASC) -> A executes sort. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_BULBASAUR);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_SNORLAX);
+    EXPECT_EQ(GetBoxMonDataAt(0, 2, MON_DATA_SPECIES), SPECIES_MEWTWO);
+    EXPECT_EQ(GetBoxMonDataAt(0, 20, MON_DATA_SPECIES), SPECIES_NONE);
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
+    EXPECT_EQ(teamSlot.boxId, 0u);
+    EXPECT_EQ(teamSlot.boxPosition, 2u);
+
+    /* Sort by LEVEL_DESC (mode 1): Mewtwo (70) -> Snorlax (40) -> Bulbasaur (30). */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_MEWTWO);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_SNORLAX);
+    EXPECT_EQ(GetBoxMonDataAt(0, 2, MON_DATA_SPECIES), SPECIES_BULBASAUR);
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
+    EXPECT_EQ(teamSlot.boxId, 0u);
+    EXPECT_EQ(teamSlot.boxPosition, 0u);
+
+    ResetBoxUiTestEnv();
+}
+
+TEST("CustomBoxUi enforces safe Release guards for last Party mon and Battle Team members")
+{
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedBoxMon(0, 0, SPECIES_CHARIZARD, 50, ITEM_NONE, TYPE_FIRE, FALSE);
+    SeedBoxMon(0, 1, SPECIES_LAPRAS, 50, ITEM_NONE, TYPE_ICE, FALSE);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE);
+
+    CustomBoxUi_Init(0);
+    /* Attempting to release Battle-Team-registered Charizard at Box 0 Slot 0 must fail cleanly. */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0); /* Wrap 0 -> 4 (RELEASE) */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalKind, CUSTOM_BOX_MODAL_NONE);
+    EXPECT_EQ(CustomBoxUi_GetState()->statusCode, CUSTOM_BOX_STATUS_ERR);
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_CHARIZARD);
+
+    /* Unregistered Lapras at Box 0 Slot 1 opens Release Confirm defaulting to safe NO (0). */
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalKind, CUSTOM_BOX_MODAL_RELEASE_CONFIRM);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalCursor, 0u);
+
+    /* Pressing A on default NO keeps Lapras safe. */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_LAPRAS);
+
+    /* Explicitly choosing YES (1) releases Lapras cleanly. */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->modalCursor, 1u);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_NONE);
+
+    /* Last alive Party mon (Raichu) cannot be released. */
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0); /* Party slot 0 */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CalculatePlayerPartyCount(), 1u);
+    EXPECT_EQ(CustomBoxUi_GetState()->statusCode, CUSTOM_BOX_STATUS_ERR);
+
+    ResetBoxUiTestEnv();
+}
+
+TEST("CustomBoxUi embeds HPT3 Status Editor and HPT4 Move Editor on both Party and Box targets")
+{
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedBoxMon(0, 0, SPECIES_SNORLAX, 50, ITEM_NONE, TYPE_NORMAL, FALSE);
+
+    CustomBoxUi_Init(0);
+    /* Box 0 Slot 0 -> [ZL] opens embedded HPT3 -> B returns to HPTD. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL);
+    EXPECT_EQ(CustomBoxUi_IsEditingStatus(), TRUE);
+    CustomBoxUi_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_IsEditingStatus(), FALSE);
+
+    /* Box 0 Slot 0 -> [ZR] opens embedded HPT4 -> B returns to HPTD. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR);
+    EXPECT_EQ(CustomBoxUi_IsEditingMoves(), TRUE);
+    CustomBoxUi_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_IsEditingMoves(), FALSE);
+
+    /* Party Slot 0 -> [ZL] opens embedded HPT3 -> B returns to HPTD. */
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    EXPECT_EQ(CustomBoxUi_GetState()->pane, CUSTOM_BOX_PANE_PARTY);
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL);
+    EXPECT_EQ(CustomBoxUi_IsEditingStatus(), TRUE);
+    CustomBoxUi_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(CustomBoxUi_IsEditingStatus(), FALSE);
+
+    ResetBoxUiTestEnv();
+}
+
+#endif // CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT

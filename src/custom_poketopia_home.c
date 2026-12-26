@@ -36,6 +36,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
+#include "custom/box_ui.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_lobby.h"
 #include "custom/colosseum_ui.h"
@@ -671,6 +672,21 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
         }
         dirty = TRUE;
     }
+    else if (newKeys & SELECT_BUTTON)
+    {
+        // Direct HPT9 Party Screen shortcut ([SELECT]) while [4] launches HPTD directly.
+        if (CalculatePlayerPartyCount() == 0)
+        {
+            PlaySE(SE_BOO);
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "手持ちポケモンがいません");
+        }
+        else
+        {
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_PARTY_HPT9;
+        }
+        dirty = TRUE;
+    }
     else if (newKeys & START_BUTTON)
     {
         // Direct Option Menu shortcut ([START]).
@@ -707,7 +723,8 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
             sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
             break;
         case CUSTOM_HOME_ITEM_ORGANIZE:
-            OpenModal(CUSTOM_HOME_MODAL_ORGANIZE_PICK);
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_BOX_HPTD;
             break;
         case CUSTOM_HOME_ITEM_SHOP:
             PlaySE(SE_SELECT);
@@ -1021,6 +1038,13 @@ static void DispatchPendingAction(u8 taskId, u8 action)
         break;
     case CUSTOM_HOME_ACTION_TEAMS:
         if (CustomTeamEditor_StartFromHome())
+        {
+            sHomeState.subOverlayActive = TRUE;
+            DestroyTask(taskId);
+        }
+        break;
+    case CUSTOM_HOME_ACTION_BOX_HPTD:
+        if (CustomBoxUi_StartFromHome())
         {
             sHomeState.subOverlayActive = TRUE;
             DestroyTask(taskId);
