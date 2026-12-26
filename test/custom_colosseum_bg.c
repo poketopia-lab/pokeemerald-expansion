@@ -17,7 +17,7 @@ static void ResetColosseumBgTestEnv(void)
     CustomColosseum_SetSandboxUnlocked(TRUE);
 }
 
-TEST("CustomColosseumBg: all 5 cups expose valid normal and leader assets within GBA limits")
+TEST("CustomColosseumBg: all 8 cups expose valid normal and leader assets within GBA limits")
 {
     u32 cup;
     u32 other;

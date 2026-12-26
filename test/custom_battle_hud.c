@@ -2,6 +2,7 @@
 #include "battle.h"
 #include "battle_gimmick.h"
 #include "battle_terastal.h"
+#include "event_data.h"
 #include "main.h"
 #include "palette.h"
 #include "pokemon.h"
@@ -544,6 +545,40 @@ TEST("CustomBattleHud: HPT6 live Doubles opponent HP% badges follow visibility a
     gMain.callback2 = prevCb2;
     gDoingBattleAnim = prevDoingAnim;
     gPaletteFade.active = prevFadeActive;
+    EndBattleHudFixture();
+}
+
+TEST("CustomBattleHud: Inverse Battle flag inverts public move effectiveness badges cleanly")
+{
+    static const enum Move sP0Moves[4] = { MOVE_FLAMETHROWER, MOVE_SURF, MOVE_HYPER_VOICE, MOVE_EARTHQUAKE };
+    static const enum Move sO0Moves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+
+    BeginBattleHudFixture(FALSE);
+    FlagClear(B_FLAG_INVERSE_BATTLE);
+
+    /* Player Koraidon attacking Opponent Pelipper (Water/Flying) and Gengar (Ghost/Poison). */
+    SeedBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 176, 176, ABILITY_ORICHALCUM_PULSE, ITEM_NONE, TYPE_FIRE, sP0Moves);
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_PELIPPER, 135, 135, ABILITY_DRIZZLE, ITEM_NONE, TYPE_WATER, sO0Moves);
+
+    /* Normal Battle vs Water/Flying: Fire 0.5x, Ground IMMUNE, Freeze-Dry 4x. */
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_FLAMETHROWER, TYPE_FIRE, FALSE), CUSTOM_MGBA_EFF_HALF);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_EARTHQUAKE, TYPE_GROUND, FALSE), CUSTOM_MGBA_EFF_IMMUNE);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_FREEZE_DRY, TYPE_ICE, FALSE), CUSTOM_MGBA_EFF_QUAD);
+
+    /* Inverse Battle vs Water/Flying: Fire 2x (Water resists Fire -> inverted 2x), Ground 2x (Flying immunity inverted & grounded!), Freeze-Dry stays 2x vs Water & 0.5x vs Flying = 1x! */
+    FlagSet(B_FLAG_INVERSE_BATTLE);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_FLAMETHROWER, TYPE_FIRE, FALSE), CUSTOM_MGBA_EFF_SUPER);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_EARTHQUAKE, TYPE_GROUND, FALSE), CUSTOM_MGBA_EFF_SUPER);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_FREEZE_DRY, TYPE_ICE, FALSE), CUSTOM_MGBA_EFF_NEUTRAL);
+
+    /* Inverse Battle vs Ghost (Dusknoir): Normal hits for 2x instead of IMMUNE. */
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_DUSKNOIR, 150, 150, ABILITY_PRESSURE, ITEM_NONE, TYPE_GHOST, sO0Moves);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_HYPER_VOICE, TYPE_NORMAL, FALSE), CUSTOM_MGBA_EFF_SUPER);
+
+    /* Clearing B_FLAG_INVERSE_BATTLE restores Normal -> Ghost immunity. */
+    FlagClear(B_FLAG_INVERSE_BATTLE);
+    EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(B_BATTLER_0, B_BATTLER_1, MOVE_HYPER_VOICE, TYPE_NORMAL, FALSE), CUSTOM_MGBA_EFF_IMMUNE);
+
     EndBattleHudFixture();
 }
 

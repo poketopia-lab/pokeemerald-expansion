@@ -762,3 +762,407 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum Phase C unlocks Reverse & Neon after 1 cup clear and Survival after 2 cup clears")
+{
+    u32 round;
+
+    ResetColosseumTestEnv();
+
+    /* Fresh save: Reverse [5], Survival [6], Neon [7] are all locked. */
+    EXPECT_EQ(CUSTOM_COLOSSEUM_COUNT, 8u);
+    EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_REVERSE), CUSTOM_COLOSSEUM_RULE_REVERSE);
+    EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_SURVIVAL), CUSTOM_COLOSSEUM_RULE_SURVIVAL);
+    EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_NEON), CUSTOM_COLOSSEUM_RULE_NEON_TRADE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), FALSE);
+
+    /* Clear 1 existing cup (Gate) -> Reverse & Neon unlock; Survival remains locked. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), FALSE);
+
+    /* Clear a 2nd distinct existing cup (Sunset) -> Survival unlocks too. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), TRUE);
+
+    /* Sandbox unlocks all 8 cups immediately on a brand-new save. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Reverse Colosseum scopes B_FLAG_INVERSE_BATTLE strictly to active battle context")
+{
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    FlagClear(B_FLAG_INVERSE_BATTLE);
+
+    /* Normal chart before Reverse battle. */
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), FALSE);
+    EXPECT_EQ(GetTypeModifier(TYPE_NORMAL, TYPE_GHOST), UQ_4_12(0.0));
+    EXPECT_EQ(GetTypeModifier(TYPE_FIRE, TYPE_WATER), UQ_4_12(0.5));
+    EXPECT_EQ(GetTypeModifier(TYPE_WATER, TYPE_FIRE), UQ_4_12(2.0));
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+
+    /* Before BeginBattleContext(), inverse flag remains OFF. */
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), FALSE);
+
+    /* Inside Reverse battle context, type chart is inverted. */
+    CustomColosseum_BeginBattleContext();
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), TRUE);
+    EXPECT_EQ(GetTypeModifier(TYPE_NORMAL, TYPE_GHOST), UQ_4_12(2.0));
+    EXPECT_EQ(GetTypeModifier(TYPE_FIRE, TYPE_WATER), UQ_4_12(2.0));
+    EXPECT_EQ(GetTypeModifier(TYPE_WATER, TYPE_FIRE), UQ_4_12(0.5));
+
+    /* EndBattleContext() restores normal chart immediately. */
+    CustomColosseum_EndBattleContext();
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), FALSE);
+    EXPECT_EQ(GetTypeModifier(TYPE_NORMAL, TYPE_GHOST), UQ_4_12(0.0));
+
+    /* AbortRun() during active context also clears inverse flag cleanly. */
+    CustomColosseum_BeginBattleContext();
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), TRUE);
+    CustomColosseum_AbortRun();
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), FALSE);
+
+    /* Non-Reverse cups never enable B_FLAG_INVERSE_BATTLE. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    EXPECT_EQ(FlagGet(B_FLAG_INVERSE_BATTLE), FALSE);
+    CustomColosseum_EndBattleContext();
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, keeps on retire, and claws back bonus on defeat")
+{
+    const struct CustomColosseumRunState *run;
+    const struct CustomColosseumOpponentDef *opp;
+    const struct CustomColosseumOpponentDef *r4;
+    const struct CustomColosseumOpponentDef *r5;
+    const struct CustomColosseumOpponentDef *r6;
+    u32 round;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+
+    /* Verify multiplier quarters 4/5/6/8/10 for Lv.0..4. */
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(0), 4u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(1), 5u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(2), 6u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(3), 8u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(4), 10u);
+
+    /* Reject out-of-range cauldron level. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 5, NULL), CUSTOM_COLOSSEUM_ERR_INVALID_ARG);
+
+    /* Sunset (No Gimmicks) + Cauldron Lv.4 (2.5x): R1..3 Unrestricted, R4..6 3 distinct cross-cup Master Leaders, R7 Sunset Master Leader, gimmicks stay NONE! */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->cauldronLevel, 4u);
+
+    /* Round 1 (index 0): Unrestricted opponent while keeping Sunset No-Gimmicks mask. */
+    opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT(opp != NULL);
+    EXPECT_EQ(opp->isLeader, FALSE);
+    EXPECT_EQ(run->activeGimmickMask, CUSTOM_COLOSSEUM_GIMMICKS_NONE);
+    {
+        bool32 inUnrestrictedPool = FALSE;
+        u32 idx;
+        for (idx = 0; idx < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; idx++)
+        {
+            if (opp == CustomColosseum_GetRegularOpponentDef(2, (u8)idx))
+                inUnrestrictedPool = TRUE;
+        }
+        EXPECT_EQ(inUnrestrictedPool, TRUE);
+    }
+
+    /* Advance through Rounds 1..3 and inspect Rounds 4..6 cross-cup Master Leaders. */
+    for (round = 0; round < 3; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    r4 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT(r4 != NULL);
+    EXPECT_EQ(r4->isLeader, TRUE);
+    EXPECT(r4 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    r5 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT(r5 != NULL);
+    EXPECT_EQ(r5->isLeader, TRUE);
+    EXPECT(r5 != r4);
+    EXPECT(r5 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    r6 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT(r6 != NULL);
+    EXPECT_EQ(r6->isLeader, TRUE);
+    EXPECT(r6 != r4);
+    EXPECT(r6 != r5);
+    EXPECT(r6 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 7: Sunset Master Leader even when run rank was Standard! */
+    opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(opp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Gate Standard (base 2 BP / 1000 yen per win) with Cauldron Lv.4 (2.5x -> 5 BP / 2500 yen per win).
+     * Win 2 -> voluntary Retire keeps 100% boosted (10 BP, 5000 yen)! */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    for (round = 0; round < 2; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
+    EXPECT_EQ(CustomColosseum_RetireRun(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->runActive, FALSE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
+
+    /* Same Gate Standard Lv.4 run: Win 2 (10 BP / 5000 yen, base 4 BP / 2000 yen), then LOSE Round 3:
+     * Cauldron bonus (+6 BP / +3000 yen) clawed back, 100% of 1.0x base (4 BP / 2000 yen) kept! */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SetMoney(&gSaveBlock1Ptr->money, 1000);
+    CustomColosseum_AddBp(20);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    for (round = 0; round < 2; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_GetBp(), 30u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 6000u);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetBp(), 24u);       /* 20 pre-existing + 4 base 1.0x */
+    EXPECT_EQ(CustomEconomy_GetMoney(), 3000u);    /* 1000 pre-existing + 2000 base 1.0x */
+    EXPECT_EQ(CustomColosseum_GetRunState()->bpEarnedInRun, 4u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->moneyEarnedInRun, 2000u);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Survival Colosseum carries HP/PP/status across rounds and enforces 2-use supplies")
+{
+    const struct CustomColosseumRunState *run;
+    struct Pokemon postBattle[3];
+    u8 picked[3] = { 0, 2, 4 };
+    struct Pokemon monCopy;
+    u16 maxHp0;
+    u16 maxHp2;
+    u16 lowHp;
+    u16 zeroHp = 0;
+    u32 burn = STATUS1_BURN;
+    u8 lowPp = 1;
+    u8 fullPp0;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->survivalHealsLeft, CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS);
+    EXPECT_EQ(CustomColosseum_GetSurvivalAliveMask(), 0x3Fu);
+    EXPECT_EQ(CustomColosseum_GetSurvivalAliveCount(), 6u);
+
+    /* Simulate Battle 1 damage on picked slots [0, 2, 4]:
+     * slot 0 -> 20 HP + Burn + 1 PP on move 0; slot 2 -> Fainted (0 HP); slot 4 -> full HP. */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_RecordSelectedSlots(picked, 3);
+    postBattle[0] = run->playerRoster[0];
+    postBattle[1] = run->playerRoster[2];
+    postBattle[2] = run->playerRoster[4];
+    maxHp0 = (u16)GetMonData(&postBattle[0], MON_DATA_MAX_HP);
+    maxHp2 = (u16)GetMonData(&postBattle[1], MON_DATA_MAX_HP);
+    fullPp0 = (u8)GetMonData(&postBattle[0], MON_DATA_PP1);
+    lowHp = 20u;
+    SetMonData(&postBattle[0], MON_DATA_HP, &lowHp);
+    SetMonData(&postBattle[0], MON_DATA_STATUS, &burn);
+    SetMonData(&postBattle[0], MON_DATA_PP1, &lowPp);
+    SetMonData(&postBattle[1], MON_DATA_HP, &zeroHp);
+
+    EXPECT_EQ(CustomColosseum_SyncSurvivalPartyAfterBattle(postBattle, 3), TRUE);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Verify damage carried over onto playerRoster[0] & [2] while slot [1] stayed untouched. */
+    monCopy = run->playerRoster[0];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HP), 20u);
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_STATUS), STATUS1_BURN);
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_PP1), 1u);
+    monCopy = run->playerRoster[2];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HP), 0u);
+    EXPECT_EQ(CustomColosseum_GetSurvivalAliveMask(), (u8)(0x3Fu & ~(1u << 2)));
+    EXPECT_EQ(CustomColosseum_GetSurvivalAliveCount(), 5u);
+
+    /* Supply #1: HP_HALF heals alive slot 0 (+50% maxHp) without reviving fainted slot 2! */
+    EXPECT_EQ(CustomColosseum_ApplySurvivalSupply(CUSTOM_COLOSSEUM_SUPPLY_HP_HALF, 0xFF), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(run->survivalHealsLeft, 1u);
+    monCopy = run->playerRoster[0];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HP), (u32)(20u + (maxHp0 / 2u)));
+    monCopy = run->playerRoster[2];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HP), 0u);
+
+    /* Supply #2: REVIVE_ONE revives fainted slot 2 to 50% maxHp. */
+    EXPECT_EQ(CustomColosseum_ApplySurvivalSupply(CUSTOM_COLOSSEUM_SUPPLY_REVIVE_ONE, 0xFF), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(run->survivalHealsLeft, 0u);
+    monCopy = run->playerRoster[2];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HP), (u32)(maxHp2 / 2u));
+    EXPECT_EQ(CustomColosseum_GetSurvivalAliveCount(), 6u);
+
+    /* Supply #3 rejected when survivalHealsLeft == 0. */
+    EXPECT_NE(CustomColosseum_ApplySurvivalSupply(CUSTOM_COLOSSEUM_SUPPLY_PP_STATUS, 0xFF), CUSTOM_COLOSSEUM_OK);
+
+    /* Test PP_STATUS supply separately on a fresh Survival run. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    /* No-op HP_HALF at full HP must fail without consuming a supply charge. */
+    EXPECT_NE(CustomColosseum_ApplySurvivalSupply(CUSTOM_COLOSSEUM_SUPPLY_HP_HALF, 0xFF), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->survivalHealsLeft, CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS);
+
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_RecordSelectedSlots(picked, 3);
+    EXPECT_EQ(CustomColosseum_SyncSurvivalPartyAfterBattle(postBattle, 3), TRUE);
+    EXPECT_EQ(CustomColosseum_ApplySurvivalSupply(CUSTOM_COLOSSEUM_SUPPLY_PP_STATUS, 0xFF), CUSTOM_COLOSSEUM_OK);
+    monCopy = CustomColosseum_GetRunState()->playerRoster[0];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_STATUS), STATUS1_NONE);
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_PP1), fullPp0);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Neon Colosseum enables 1-for-1 post-win trade with Species & Item Clause safety")
+{
+    const struct CustomColosseumRunState *run;
+    struct Pokemon monCopy;
+    u16 origHandSpecies;
+    u16 oppSpecies;
+    u16 oppItem;
+    u8 validOppSlot = 0xFF;
+    u8 dupSpeciesOppSlot = 0xFF;
+    u8 dupSelfSlot = 0xFF;
+    u32 o;
+    u32 s;
+    bool32 willClear = FALSE;
+    bool32 didClear = FALSE;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+
+    /* Seed real hand party from Rental 0 so we can assert zero mutation to real party. */
+    {
+        const struct CustomColosseumRentalDef *r0 = CustomColosseum_GetRentalDef(0);
+        for (s = 0; s < PARTY_SIZE; s++)
+            MakeTestMon(&gParties[B_TRAINER_PLAYER][s], r0->members[s].species, r0->members[s].heldItem, 50);
+        CalculatePlayerPartyCount();
+        origHandSpecies = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES);
+    }
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    /* Before Round 1 win, no defeated opponent roster is tradeable yet. */
+    EXPECT_EQ(run->neonTradeAvailable, FALSE);
+
+    /* Win Round 1 -> lastDefeatedOpponentRoster populated and neonTradeAvailable == TRUE. */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(run->neonTradeAvailable, TRUE);
+    EXPECT_EQ(run->neonTradeDoneThisRound, FALSE);
+
+    /* Find one opponent mon whose species is NOT in our roster, and (if present) one that IS. */
+    for (o = 0; o < PARTY_SIZE; o++)
+    {
+        struct Pokemon om = run->lastDefeatedOpponentRoster[o];
+        u16 oDex = SpeciesToNationalPokedexNum(GetMonData(&om, MON_DATA_SPECIES));
+        bool32 inSelf = FALSE;
+        for (s = 0; s < PARTY_SIZE; s++)
+        {
+            struct Pokemon sm = run->playerRoster[s];
+            if (SpeciesToNationalPokedexNum(GetMonData(&sm, MON_DATA_SPECIES)) == oDex)
+            {
+                inSelf = TRUE;
+                if (dupSpeciesOppSlot == 0xFF)
+                {
+                    dupSpeciesOppSlot = (u8)o;
+                    dupSelfSlot = (u8)s;
+                }
+            }
+        }
+        if (!inSelf && validOppSlot == 0xFF)
+            validOppSlot = (u8)o;
+    }
+    EXPECT_NE(validOppSlot, 0xFF);
+
+    /* If opponent shares a species with our slot dupSelfSlot, trading into a DIFFERENT slot is blocked by Species Clause,
+     * while replacing dupSelfSlot itself is allowed! */
+    if (dupSpeciesOppSlot != 0xFF)
+    {
+        u8 otherSlot = (u8)((dupSelfSlot + 1u) % PARTY_SIZE);
+        EXPECT_EQ(CustomColosseum_CanTradeNeonSlot(dupSpeciesOppSlot, otherSlot, NULL), FALSE);
+        EXPECT_EQ(CustomColosseum_ExecuteNeonTrade(dupSpeciesOppSlot, otherSlot, NULL), CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION);
+        EXPECT_EQ(CustomColosseum_CanTradeNeonSlot(dupSpeciesOppSlot, dupSelfSlot, NULL), TRUE);
+    }
+
+    /* Execute valid 1-for-1 trade into slot 0. */
+    monCopy = run->lastDefeatedOpponentRoster[validOppSlot];
+    oppSpecies = (u16)GetMonData(&monCopy, MON_DATA_SPECIES);
+    oppItem = (u16)GetMonData(&monCopy, MON_DATA_HELD_ITEM);
+    EXPECT_EQ(CustomColosseum_CanTradeNeonSlot(validOppSlot, 0, &willClear), TRUE);
+    EXPECT_EQ(CustomColosseum_ExecuteNeonTrade(validOppSlot, 0, &didClear), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(didClear, willClear);
+    EXPECT_EQ(run->neonTradeDoneThisRound, TRUE);
+    EXPECT_EQ(run->neonTradeAvailable, FALSE);
+
+    /* Verify run roster slot 0 became oppSpecies (and item auto-cleared if duplicate), while real hand party is UNTOUCHED! */
+    monCopy = run->playerRoster[0];
+    EXPECT_EQ(GetMonData(&monCopy, MON_DATA_SPECIES), oppSpecies);
+    if (didClear)
+        EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HELD_ITEM), ITEM_NONE);
+    else
+        EXPECT_EQ(GetMonData(&monCopy, MON_DATA_HELD_ITEM), oppItem);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), origHandSpecies);
+
+    /* Second trade in the same Intermission round is blocked. */
+    EXPECT_NE(CustomColosseum_ExecuteNeonTrade(validOppSlot, 1, NULL), CUSTOM_COLOSSEUM_OK);
+
+    ResetColosseumTestEnv();
+}

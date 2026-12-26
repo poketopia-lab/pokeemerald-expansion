@@ -1334,6 +1334,24 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_SPARRING;
             outPkt->onboardingTipId = 3u;
         }
+        else
+        {
+            const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+            enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
+
+            if (rule == CUSTOM_COLOSSEUM_RULE_REVERSE)
+                outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_REVERSE;
+            else if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+                outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_SURVIVAL;
+            else if (rule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
+                outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_NEON;
+
+            if (run->cauldronLevel > 0)
+            {
+                outPkt->battleBannerFlags |= CUSTOM_MGBA_BATTLE_BANNER_CAULDRON;
+                outPkt->cauldronLevel = run->cauldronLevel;
+            }
+        }
     }
 #endif
     if (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER))

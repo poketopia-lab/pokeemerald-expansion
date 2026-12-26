@@ -37,6 +37,21 @@ static const u32 sColosseumBgTilemap_Starview[] = INCGFX_U32("graphics/battle_en
 static const u16 sColosseumBgPal_Starview[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_starview/palette.pal", ".gbapal");
 static const u16 sColosseumBgPal_StarviewLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_starview/leader.pal", ".gbapal");
 
+static const u32 sColosseumBgTiles_Reverse[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_reverse/tiles.png", ".4bpp.smol");
+static const u32 sColosseumBgTilemap_Reverse[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_reverse/map.bin", ".smolTM");
+static const u16 sColosseumBgPal_Reverse[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_reverse/palette.pal", ".gbapal");
+static const u16 sColosseumBgPal_ReverseLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_reverse/leader.pal", ".gbapal");
+
+static const u32 sColosseumBgTiles_Survival[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_survival/tiles.png", ".4bpp.smol");
+static const u32 sColosseumBgTilemap_Survival[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_survival/map.bin", ".smolTM");
+static const u16 sColosseumBgPal_Survival[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_survival/palette.pal", ".gbapal");
+static const u16 sColosseumBgPal_SurvivalLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_survival/leader.pal", ".gbapal");
+
+static const u32 sColosseumBgTiles_Neon[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_neon/tiles.png", ".4bpp.smol");
+static const u32 sColosseumBgTilemap_Neon[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_neon/map.bin", ".smolTM");
+static const u16 sColosseumBgPal_Neon[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_neon/palette.pal", ".gbapal");
+static const u16 sColosseumBgPal_NeonLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_neon/leader.pal", ".gbapal");
+
 /*
  * Index [cup][0] = Regular round (Battles 1-6); [cup][1] = Leader round (Battle 7).
  */
@@ -100,6 +115,42 @@ static const struct CustomColosseumBattleBg sColosseumBattleBgs[CUSTOM_COLOSSEUM
             .tileset = sColosseumBgTiles_Starview,
             .tilemap = sColosseumBgTilemap_Starview,
             .palette = sColosseumBgPal_StarviewLeader,
+        },
+    },
+    [CUSTOM_COLOSSEUM_REVERSE] = {
+        {
+            .tileset = sColosseumBgTiles_Reverse,
+            .tilemap = sColosseumBgTilemap_Reverse,
+            .palette = sColosseumBgPal_Reverse,
+        },
+        {
+            .tileset = sColosseumBgTiles_Reverse,
+            .tilemap = sColosseumBgTilemap_Reverse,
+            .palette = sColosseumBgPal_ReverseLeader,
+        },
+    },
+    [CUSTOM_COLOSSEUM_SURVIVAL] = {
+        {
+            .tileset = sColosseumBgTiles_Survival,
+            .tilemap = sColosseumBgTilemap_Survival,
+            .palette = sColosseumBgPal_Survival,
+        },
+        {
+            .tileset = sColosseumBgTiles_Survival,
+            .tilemap = sColosseumBgTilemap_Survival,
+            .palette = sColosseumBgPal_SurvivalLeader,
+        },
+    },
+    [CUSTOM_COLOSSEUM_NEON] = {
+        {
+            .tileset = sColosseumBgTiles_Neon,
+            .tilemap = sColosseumBgTilemap_Neon,
+            .palette = sColosseumBgPal_Neon,
+        },
+        {
+            .tileset = sColosseumBgTiles_Neon,
+            .tilemap = sColosseumBgTilemap_Neon,
+            .palette = sColosseumBgPal_NeonLeader,
         },
     },
 };
