@@ -146,6 +146,10 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
 {
     struct CustomBattleRuleResult ruleRes;
     enum CustomScoutGrantDest dest;
+    u16 i;
+    u16 catalogCount;
+    u16 unlockedIdx = 0;
+    bool32 foundUnlocked = FALSE;
 
     ResetQuestUiTestEnv();
     CustomColosseum_AddBp(100);
@@ -156,7 +160,20 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
     EXPECT_EQ(CustomQuest_IsCompleted(32), TRUE);
 
     // Direct Scout triggers Q29 (id 28) automatically.
-    EXPECT_EQ(CustomScout_PurchaseDirect(0, &dest, NULL, NULL, NULL), CUSTOM_SCOUT_OK);
+    catalogCount = CustomScout_GetCatalogCount();
+    for (i = 0; i < catalogCount; i++)
+    {
+        if (CustomScout_IsEntryUnlocked(i))
+        {
+            unlockedIdx = i;
+            foundUnlocked = TRUE;
+            break;
+        }
+    }
+    EXPECT_EQ(foundUnlocked, TRUE);
+    if (CustomEconomy_GetMoney() < CustomScout_GetDirectBaseCost(unlockedIdx))
+        CustomEconomy_AddMoney(CustomScout_GetDirectBaseCost(unlockedIdx) - CustomEconomy_GetMoney());
+    EXPECT_EQ(CustomScout_PurchaseDirect(unlockedIdx, &dest, NULL, NULL, NULL), CUSTOM_SCOUT_OK);
     EXPECT_EQ(CustomQuest_GetCounter(CUSTOM_QUEST_CTR_SCOUT_COUNT), 1u);
     EXPECT_EQ(CustomQuest_IsCompleted(28), TRUE);
 

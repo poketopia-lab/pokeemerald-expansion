@@ -2,13 +2,16 @@
 #include "money.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "random.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/species.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
+#include "custom/mgba_ext.h"
 #include "custom/save_data.h"
 #include "custom/scout.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor.h"
 #include "test/test.h"
 
@@ -340,4 +343,263 @@ TEST("CustomScout catalog covers all 4 rarities with >= 18 unique species each a
     EXPECT_GE(rarityCounts[CUSTOM_SCOUT_RARITY_R], 18u);
     EXPECT_GE(rarityCounts[CUSTOM_SCOUT_RARITY_SR], 18u);
     EXPECT_GE(rarityCounts[CUSTOM_SCOUT_RARITY_UR], 18u);
+}
+
+static u8 ExpectedRarityForTier(enum CustomSpeciesTier tier)
+{
+    if (tier <= CUSTOM_SPECIES_TIER_C)
+        return CUSTOM_SCOUT_RARITY_N;
+    if (tier == CUSTOM_SPECIES_TIER_B)
+        return CUSTOM_SCOUT_RARITY_R;
+    if (tier <= CUSTOM_SPECIES_TIER_S)
+        return CUSTOM_SCOUT_RARITY_SR;
+    return CUSTOM_SCOUT_RARITY_UR;
+}
+
+static s32 CompareExpectedSortPair(u16 idxA, u16 idxB, u8 sortMode)
+{
+    const struct CustomScoutEntry *a = CustomScout_GetCatalogEntry(idxA);
+    const struct CustomScoutEntry *b = CustomScout_GetCatalogEntry(idxB);
+    u8 costA = CustomSpeciesRank_GetCostQuarter(a->species);
+    u8 costB = CustomSpeciesRank_GetCostQuarter(b->species);
+    u8 typeA = gSpeciesInfo[a->species].types[0];
+    u8 typeB = gSpeciesInfo[b->species].types[0];
+
+    switch (sortMode)
+    {
+    case CUSTOM_MGBA_SCOUT_SORT_TYPE:
+        if (typeA != typeB) return (typeA < typeB) ? -1 : 1;
+        if (a->rarity != b->rarity) return (a->rarity < b->rarity) ? -1 : 1;
+        if (costA != costB) return (costA > costB) ? -1 : 1;
+        break;
+    case CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC:
+        if (a->rarity != b->rarity) return (a->rarity < b->rarity) ? -1 : 1;
+        if (costA != costB) return (costA < costB) ? -1 : 1;
+        break;
+    case CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC:
+        if (a->rarity != b->rarity) return (a->rarity > b->rarity) ? -1 : 1;
+        if (costA != costB) return (costA > costB) ? -1 : 1;
+        break;
+    case CUSTOM_MGBA_SCOUT_SORT_COST_DESC:
+        if (costA != costB) return (costA > costB) ? -1 : 1;
+        break;
+    case CUSTOM_MGBA_SCOUT_SORT_COST_ASC:
+        if (costA != costB) return (costA < costB) ? -1 : 1;
+        break;
+    case CUSTOM_MGBA_SCOUT_SORT_TIER:
+    default:
+        if (a->requiredTier != b->requiredTier) return (a->requiredTier < b->requiredTier) ? -1 : 1;
+        if (a->rarity != b->rarity) return (a->rarity < b->rarity) ? -1 : 1;
+        if (costA != costB) return (costA < costB) ? -1 : 1;
+        break;
+    }
+
+    if (idxA == idxB) return 0;
+    return (idxA < idxB) ? -1 : 1;
+}
+
+TEST("CustomScout 675-species catalog matches Phase A-1 ranks, eligibility, and legality invariants")
+{
+    u16 count = CustomScout_GetCatalogCount();
+    u16 rarityCounts[CUSTOM_SCOUT_RARITY_COUNT] = { 0 };
+    u16 tierCounts[CUSTOM_SPECIES_TIER_COUNT] = { 0 };
+    u16 prevSpecies = 0;
+    u16 i;
+
+    EXPECT_EQ(count, 675u);
+    for (i = 0; i < count; i++)
+    {
+        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(i);
+        enum CustomSpeciesTier tier;
+        u8 expectedRarity;
+        u32 pointSum = 0;
+        u32 k;
+        u32 m;
+
+        EXPECT(entry != NULL);
+        EXPECT_GT(entry->species, prevSpecies);
+        prevSpecies = entry->species;
+        EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(entry->species), TRUE);
+
+        tier = CustomSpeciesRank_GetTier(entry->species);
+        expectedRarity = ExpectedRarityForTier(tier);
+        EXPECT_EQ(entry->rarity, expectedRarity);
+        EXPECT_EQ(entry->requiredTier, expectedRarity);
+        rarityCounts[entry->rarity]++;
+        tierCounts[tier]++;
+
+        EXPECT_NE(entry->moves[0], MOVE_NONE);
+        for (k = 0; k < MAX_MON_MOVES; k++)
+        {
+            if (entry->moves[k] == MOVE_NONE)
+                continue;
+            for (m = k + 1; m < MAX_MON_MOVES; m++)
+                EXPECT_NE(entry->moves[k], entry->moves[m]);
+        }
+
+        for (k = 0; k < 6; k++)
+        {
+            EXPECT_LE(entry->points[k], 32u);
+            pointSum += entry->points[k];
+        }
+        EXPECT_LE(pointSum, 66u);
+    }
+
+    EXPECT_EQ(rarityCounts[CUSTOM_SCOUT_RARITY_N], 255u);
+    EXPECT_EQ(rarityCounts[CUSTOM_SCOUT_RARITY_R], 266u);
+    EXPECT_EQ(rarityCounts[CUSTOM_SCOUT_RARITY_SR], 125u);
+    EXPECT_EQ(rarityCounts[CUSTOM_SCOUT_RARITY_UR], 29u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_F], 3u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_E], 16u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_D], 27u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_C], 209u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_B], 266u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_A], 98u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_S], 27u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_SS], 24u);
+    EXPECT_EQ(tierCounts[CUSTOM_SPECIES_TIER_EX], 5u);
+}
+
+TEST("CustomScout Direct sort order tables are exact 675-entry permutations for all 6 modes")
+{
+    u16 count = CustomScout_GetCatalogCount();
+    u8 mode;
+    u16 i;
+
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_TIER, 0);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_TYPE, 1);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC, 2);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC, 3);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COST_DESC, 4);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COST_ASC, 5);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COUNT, 6);
+    EXPECT_EQ(count, 675u);
+
+    for (mode = 0; mode < CUSTOM_MGBA_SCOUT_SORT_COUNT; mode++)
+    {
+        const u16 *order = CustomScout_GetDirectSortOrder(mode);
+        bool8 seen[675] = { 0 };
+
+        EXPECT(order != NULL);
+        for (i = 0; i < count; i++)
+        {
+            u16 idx = order[i];
+            EXPECT_LT(idx, count);
+            EXPECT_EQ(seen[idx], FALSE);
+            seen[idx] = TRUE;
+            if (i + 1u < count)
+                EXPECT_LE(CompareExpectedSortPair(idx, order[i + 1u], mode), 0);
+        }
+    }
+
+    EXPECT_EQ(
+        CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_COST_DESC)[0])->species),
+        CUSTOM_SPECIES_TIER_EX);
+    EXPECT_EQ(
+        CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_COST_ASC)[0])->species),
+        CUSTOM_SPECIES_TIER_F);
+    EXPECT_EQ(CustomScout_GetDirectSortOrder(6u), CustomScout_GetDirectSortOrder(0u));
+    EXPECT_EQ(CustomScout_GetDirectSortOrder(0xFFu), CustomScout_GetDirectSortOrder(0u));
+}
+
+TEST("CustomScout Gacha tier sub-band balancing shifts Low-N, S, and EX odds by tier")
+{
+    u32 draw;
+    u32 c;
+    u32 tier0LowN = 0, tier0CoreN = 0;
+    u32 tier1LowN = 0, tier1CoreN = 0;
+    u32 tier2LowN = 0, tier2CoreN = 0;
+    u32 tier3S = 0, tier3A = 0, tier3EX = 0, tier3SS = 0;
+
+    ResetScoutTestEnv();
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT, TRUE);
+    SeedRng(0x13572468u);
+
+    /* Tier 0: 15% Low-N (<= D) / 85% Core-N (C) */
+    for (draw = 0; draw < 80; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(0u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            if (session->rarities[c] == CUSTOM_SCOUT_RARITY_N)
+            {
+                enum CustomSpeciesTier t = CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(session->catalogIndices[c])->species);
+                if (t <= CUSTOM_SPECIES_TIER_D) tier0LowN++;
+                else if (t == CUSTOM_SPECIES_TIER_C) tier0CoreN++;
+            }
+        }
+    }
+
+    /* Tier 1 (Gate clear): 5% Low-N / 95% Core-N */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1u;
+    for (draw = 0; draw < 80; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(1u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            if (session->rarities[c] == CUSTOM_SCOUT_RARITY_N)
+            {
+                enum CustomSpeciesTier t = CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(session->catalogIndices[c])->species);
+                if (t <= CUSTOM_SPECIES_TIER_D) tier1LowN++;
+                else if (t == CUSTOM_SPECIES_TIER_C) tier1CoreN++;
+            }
+        }
+    }
+
+    /* Tier 2 (Sunset clear): 0% Low-N / 100% Core-N */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank = 1u;
+    for (draw = 0; draw < 80; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(2u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            if (session->rarities[c] == CUSTOM_SCOUT_RARITY_N)
+            {
+                enum CustomSpeciesTier t = CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(session->catalogIndices[c])->species);
+                if (t <= CUSTOM_SPECIES_TIER_D) tier2LowN++;
+                else if (t == CUSTOM_SPECIES_TIER_C) tier2CoreN++;
+            }
+        }
+    }
+
+    /* Tier 3 (Castle clear, standard weights): SR splits 50/50 S/A, UR splits 35/65 EX/SS */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1u;
+    for (draw = 0; draw < 80; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(3u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            enum CustomSpeciesTier t = CustomSpeciesRank_GetTier(CustomScout_GetCatalogEntry(session->catalogIndices[c])->species);
+            if (session->rarities[c] == CUSTOM_SCOUT_RARITY_SR)
+            {
+                if (t == CUSTOM_SPECIES_TIER_S) tier3S++;
+                else if (t == CUSTOM_SPECIES_TIER_A) tier3A++;
+            }
+            else if (session->rarities[c] == CUSTOM_SCOUT_RARITY_UR)
+            {
+                if (t == CUSTOM_SPECIES_TIER_EX) tier3EX++;
+                else if (t == CUSTOM_SPECIES_TIER_SS) tier3SS++;
+            }
+        }
+    }
+
+    EXPECT_GT(tier0LowN, 0u);
+    EXPECT_LT(tier0LowN, tier0CoreN);
+    EXPECT_GT(tier1LowN, 0u);
+    EXPECT_LT(tier1LowN, tier1CoreN);
+    EXPECT_GT(tier0LowN, tier1LowN);
+    EXPECT_EQ(tier2LowN, 0u);
+    EXPECT_GT(tier2CoreN, 0u);
+    EXPECT_GT(tier3S, 0u);
+    EXPECT_GT(tier3A, 0u);
+    EXPECT_GT(tier3EX, 0u);
+    EXPECT_GT(tier3SS, 0u);
 }

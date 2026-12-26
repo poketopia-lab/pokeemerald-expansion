@@ -89,9 +89,9 @@ TEST("CustomBoxUi HPTD packet ABI is 464 bytes and serializes Party, Box, and Fi
     EXPECT_EQ(pkt.totalMatchedMons, 1u);
     EXPECT_EQ(pkt.boxMatchMask, (u16)(1u << 2));
 
-    /* Reset filter via Row 3. */
+    /* Reset filter via Row 4 (wraps 0 -> 4). */
     CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
-    CustomBoxUi_StepInput(DPAD_UP, 0); /* Wrap 0 -> 3 (Reset) */
+    CustomBoxUi_StepInput(DPAD_UP, 0); /* Wrap 0 -> 4 (Reset) */
     CustomBoxUi_StepInput(A_BUTTON, 0);
     CustomBoxUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.filterAttr, CUSTOM_BOX_FILTER_ALL);
@@ -156,6 +156,7 @@ TEST("CustomBoxUi moves and swaps Pokemon across Party and Boxes while preservin
 TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Battle Team references")
 {
     struct CustomBattleTeamSlot teamSlot;
+    struct CustomMgbaBoxUiPacket pkt;
 
     ResetBoxUiTestEnv();
     SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
@@ -166,8 +167,9 @@ TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Bat
     EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 20), TRUE);
 
     CustomBoxUi_Init(0);
-    /* Open Sort/Filter modal -> Row 2 (Sort, default DEX_ASC) -> A executes sort. */
+    /* Open Sort/Filter modal -> Row 3 (Sort, default DEX_ASC) -> A executes sort. */
     CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
     CustomBoxUi_StepInput(DPAD_DOWN, 0);
     CustomBoxUi_StepInput(DPAD_DOWN, 0);
     CustomBoxUi_StepInput(A_BUTTON, 0);
@@ -184,6 +186,7 @@ TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Bat
     CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
     CustomBoxUi_StepInput(DPAD_DOWN, 0);
     CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
     CustomBoxUi_StepInput(DPAD_RIGHT, 0);
     CustomBoxUi_StepInput(A_BUTTON, 0);
 
@@ -193,6 +196,135 @@ TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Bat
     EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
     EXPECT_EQ(teamSlot.boxId, 0u);
     EXPECT_EQ(teamSlot.boxPosition, 0u);
+
+    /* Seed 5 relative-rank species out of order and track Arceus-Normal in Battle Team 0. */
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedBoxMon(0, 1, SPECIES_COSMOG, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE);
+    SeedBoxMon(0, 4, SPECIES_MANAPHY, 50, ITEM_NONE, TYPE_WATER, FALSE);
+    SeedBoxMon(0, 9, SPECIES_ARCEUS_NORMAL, 50, ITEM_NONE, TYPE_NORMAL, FALSE);
+    SeedBoxMon(0, 15, SPECIES_CALYREX, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE);
+    SeedBoxMon(0, 22, SPECIES_GARCHOMP, 50, ITEM_NONE, TYPE_DRAGON, FALSE);
+    EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 9), TRUE);
+
+    CustomBoxUi_Init(0);
+    /* Row 3 Sort: wrap 0 -> 6 (COST_ASC) -> 5 (COST_DESC) via 2x DPAD_LEFT. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.sortMode, CUSTOM_BOX_SORT_COST_DESC);
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_ARCEUS_NORMAL);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_GARCHOMP);
+    EXPECT_EQ(GetBoxMonDataAt(0, 2, MON_DATA_SPECIES), SPECIES_MANAPHY);
+    EXPECT_EQ(GetBoxMonDataAt(0, 3, MON_DATA_SPECIES), SPECIES_CALYREX);
+    EXPECT_EQ(GetBoxMonDataAt(0, 4, MON_DATA_SPECIES), SPECIES_COSMOG);
+    EXPECT_EQ(GetBoxMonDataAt(0, 9, MON_DATA_SPECIES), SPECIES_NONE);
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
+    EXPECT_EQ(teamSlot.boxId, 0u);
+    EXPECT_EQ(teamSlot.boxPosition, 0u);
+
+    /* Row 3 Sort: advance 5 (COST_DESC) -> 6 (COST_ASC) via DPAD_RIGHT. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.sortMode, CUSTOM_BOX_SORT_COST_ASC);
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_COSMOG);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_CALYREX);
+    EXPECT_EQ(GetBoxMonDataAt(0, 2, MON_DATA_SPECIES), SPECIES_MANAPHY);
+    EXPECT_EQ(GetBoxMonDataAt(0, 3, MON_DATA_SPECIES), SPECIES_GARCHOMP);
+    EXPECT_EQ(GetBoxMonDataAt(0, 4, MON_DATA_SPECIES), SPECIES_ARCEUS_NORMAL);
+    EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &teamSlot), TRUE);
+    EXPECT_EQ(teamSlot.boxId, 0u);
+    EXPECT_EQ(teamSlot.boxPosition, 4u);
+
+    ResetBoxUiTestEnv();
+}
+
+TEST("CustomBoxUi filters Party and 14 PC Boxes by species rank tier and resets cleanly")
+{
+    struct CustomMgbaBoxUiPacket pkt;
+
+    ResetBoxUiTestEnv();
+    EXPECT_EQ(offsetof(struct CustomMgbaBoxUiPacket, filterRank), 0x1BFu);
+    EXPECT_EQ(sizeof(struct CustomMgbaBoxUiPacket), 464u);
+
+    SeedPartyMon(0, SPECIES_MANAPHY, 50, ITEM_NONE);          /* Water, Tier C (4) */
+    SeedBoxMon(0, 0, SPECIES_COSMOG, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE); /* Tier F (1) */
+    SeedBoxMon(0, 1, SPECIES_GARCHOMP, 50, ITEM_NONE, TYPE_DRAGON, FALSE); /* Tier A (6) */
+    SeedBoxMon(3, 4, SPECIES_ARCEUS_NORMAL, 50, ITEM_NONE, TYPE_NORMAL, FALSE); /* Tier EX (9) */
+
+    CustomBoxUi_Init(0);
+
+    /* Open [X] -> Row 2 (Rank) -> DPAD_LEFT wraps 0 -> 9 (EX) -> A applies. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.filterRank, 9u);
+    EXPECT_EQ(pkt.totalMatchedMons, 1u);
+    EXPECT_EQ(pkt.boxMatchMask, (u16)(1u << 3));
+    EXPECT_EQ(pkt.boxMatchCount, 0u);
+
+    /* Open [X] -> Row 2 (Rank) -> DPAD_LEFT x3 (9 -> 8 -> 7 -> 6 = A) -> A applies. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.filterRank, 6u);
+    EXPECT_EQ(pkt.totalMatchedMons, 1u);
+    EXPECT_EQ(pkt.boxMatchMask, (u16)(1u << 0));
+    EXPECT_EQ(pkt.boxMatchCount, 1u);
+    EXPECT_NE(pkt.boxCells[1].flags & CUSTOM_BOX_CELL_FLAG_FILTER_MATCH, 0u);
+    EXPECT_EQ(pkt.boxCells[0].flags & CUSTOM_BOX_CELL_FLAG_FILTER_MATCH, 0u);
+
+    /* Combine Type (Water, index 3) + Rank C (6 -> 4) -> matches Party Manaphy only. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0); /* Row 0 Type: NONE -> NORMAL -> FIRE -> WATER */
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);  /* Row 2 Rank */
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);
+    CustomBoxUi_StepInput(DPAD_LEFT, 0);  /* 6 -> 5 -> 4 (C) */
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.filterType, TYPE_WATER);
+    EXPECT_EQ(pkt.filterRank, 4u);
+    EXPECT_EQ(pkt.totalMatchedMons, 1u);
+    EXPECT_EQ(pkt.boxMatchMask, 0u);
+    EXPECT_EQ(pkt.boxMatchCount, 0u);
+    EXPECT_NE(pkt.partyCells[0].flags & CUSTOM_BOX_CELL_FLAG_FILTER_MATCH, 0u);
+
+    /* Open [X] -> DPAD_UP wraps 0 -> 4 (Reset) -> A clears Type, Attr, and Rank. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_UP, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.filterRank, 0u);
+    EXPECT_EQ(pkt.filterType, 0u);
+    EXPECT_EQ(pkt.filterAttr, CUSTOM_BOX_FILTER_ALL);
+    EXPECT_EQ(pkt.totalMatchedMons, 4u);
 
     ResetBoxUiTestEnv();
 }

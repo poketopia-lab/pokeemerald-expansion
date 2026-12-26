@@ -24,13 +24,13 @@
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
+#include "custom/species_rank.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_SCOUT
 
-#define CUSTOM_SCOUT_MAX_CATALOG_SORT 128u
+#define CUSTOM_SCOUT_DIRECT_JUMP_ROWS 40u
 
 static EWRAM_DATA struct CustomScoutUiState sScoutUi = {0};
-static EWRAM_DATA u16 sDirectSortedOrder[CUSTOM_SCOUT_MAX_CATALOG_SORT] = {0};
 static EWRAM_DATA u16 sDirectSortedCount = 0;
 
 static void Task_CustomScoutUi(u8 taskId);
@@ -68,54 +68,136 @@ static const char *GetSortToast(u8 sortMode)
         return "並替：価格が安い順";
     case CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC:
         return "並替：価格が高い順";
+    case CUSTOM_MGBA_SCOUT_SORT_COST_DESC:
+        return "並替：コスト高い順";
+    case CUSTOM_MGBA_SCOUT_SORT_COST_ASC:
+        return "並替：コスト低い順";
     default:
         return "並替：ティア順";
     }
 }
 
-static s32 CompareDirectCatalogIndices(u16 idxA, u16 idxB, u8 sortMode)
+/*
+ * Returns the UTF-8 toast message for the active Direct Scout rank filter.
+ *
+ * Params:
+ *   rankFilter - 0 for ALL, or 1..CUSTOM_SPECIES_TIER_COUNT for F..EX.
+ * Returns:
+ *   Static NUL-terminated UTF-8 string describing the selected filter.
+ */
+static const char *GetRankFilterToast(u8 rankFilter)
 {
-    const struct CustomScoutEntry *a = CustomScout_GetCatalogEntry(idxA);
-    const struct CustomScoutEntry *b = CustomScout_GetCatalogEntry(idxB);
+    static const char *const sFilterToasts[CUSTOM_SPECIES_TIER_COUNT + 1] = {
+        "絞込：全ランク",
+        "絞込：ランクF",
+        "絞込：ランクE",
+        "絞込：ランクD",
+        "絞込：ランクC",
+        "絞込：ランクB",
+        "絞込：ランクA",
+        "絞込：ランクS",
+        "絞込：ランクSS",
+        "絞込：ランクEX",
+    };
 
-    if (a == NULL || b == NULL)
-        return (idxA < idxB) ? -1 : ((idxA > idxB) ? 1 : 0);
+    // Guard out-of-range filter states by returning the ALL toast.
+    if (rankFilter > CUSTOM_SPECIES_TIER_COUNT)
+        return sFilterToasts[0];
+    return sFilterToasts[rankFilter];
+}
 
-    if (sortMode == CUSTOM_MGBA_SCOUT_SORT_TYPE)
+/*
+ * Reports whether `catalogIndex` passes the active Direct Scout rank filter.
+ *
+ * Params:
+ *   catalogIndex - Index into the static ROM Scout catalog.
+ *   rankFilter   - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_TIER_F..EX.
+ * Returns:
+ *   TRUE when included by the filter; FALSE otherwise.
+ */
+static bool32 MatchesDirectRankFilter(u16 catalogIndex, u8 rankFilter)
+{
+    const struct CustomScoutEntry *entry;
+
+    // Filter 0 means all ranks match without looking up the entry.
+    if (rankFilter == 0)
+        return TRUE;
+
+    entry = CustomScout_GetCatalogEntry(catalogIndex);
+    if (entry == NULL)
+        return FALSE;
+
+    // Cost 0 maps to Tier F (unranked), so reject unranked species explicitly.
+    if (CustomSpeciesRank_GetCostQuarter(entry->species) == 0u)
+        return FALSE;
+
+    // Filter values 1..9 correspond directly to enum CustomSpeciesTier 0..8.
+    return ((u8)CustomSpeciesRank_GetTier(entry->species) + 1u == rankFilter) ? TRUE : FALSE;
+}
+
+/*
+ * Counts how many catalog entries pass `rankFilter` using zero EWRAM scratch.
+ *
+ * Params:
+ *   rankFilter - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_TIER_F..EX.
+ * Returns:
+ *   Total matching catalog entries.
+ */
+static u16 CountDirectFilteredEntries(u8 rankFilter)
+{
+    u16 total = CustomScout_GetCatalogCount();
+    u16 matched = 0;
+    u16 i;
+
+    // Fast path avoids scanning all 675 entries when no rank filter is active.
+    if (rankFilter == 0)
+        return total;
+
+    for (i = 0; i < total; i++)
     {
-        u8 ta = gSpeciesInfo[a->species].types[0];
-        u8 tb = gSpeciesInfo[b->species].types[0];
-        if (ta != tb)
-            return (ta < tb) ? -1 : 1;
-        if (a->rarity != b->rarity)
-            return (a->rarity < b->rarity) ? -1 : 1;
+        if (MatchesDirectRankFilter(i, rankFilter))
+            matched++;
     }
-    else if (sortMode == CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC)
+    return matched;
+}
+
+/*
+ * Resolves the `filteredOrdinal`-th catalog index in the ROM precomputed sort
+ * permutation after applying `rankFilter` (0 B EWRAM).
+ *
+ * Params:
+ *   sortMode        - enum CustomMgbaScoutDirectSort [0..5].
+ *   rankFilter      - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_TIER_F..EX.
+ *   filteredOrdinal - Zero-based position inside the filtered view.
+ * Returns:
+ *   Catalog index in [0..count-1], or 0xFFFFu if empty or out of range.
+ */
+static u16 GetFilteredDirectCatalogIndexAt(u8 sortMode, u8 rankFilter, u16 filteredOrdinal)
+{
+    const u16 *sortOrder = CustomScout_GetDirectSortOrder(sortMode);
+    u16 total = CustomScout_GetCatalogCount();
+    u16 matched = 0;
+    u16 i;
+
+    // Guard missing ROM sort pointer or out-of-range ordinal.
+    if (sortOrder == NULL || filteredOrdinal >= total)
+        return 0xFFFFu;
+
+    // O(1) lookup when no rank filter is active.
+    if (rankFilter == 0)
+        return sortOrder[filteredOrdinal];
+
+    for (i = 0; i < total; i++)
     {
-        u32 pa = CustomScout_GetDirectBaseCost(idxA);
-        u32 pb = CustomScout_GetDirectBaseCost(idxB);
-        if (pa != pb)
-            return (pa < pb) ? -1 : 1;
-    }
-    else if (sortMode == CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC)
-    {
-        u32 pa = CustomScout_GetDirectBaseCost(idxA);
-        u32 pb = CustomScout_GetDirectBaseCost(idxB);
-        if (pa != pb)
-            return (pa > pb) ? -1 : 1;
-    }
-    else
-    {
-        /* Default: Tier / rarity ascending, then deterministic catalog order. */
-        if (a->requiredTier != b->requiredTier)
-            return (a->requiredTier < b->requiredTier) ? -1 : 1;
-        if (a->rarity != b->rarity)
-            return (a->rarity < b->rarity) ? -1 : 1;
+        u16 catIdx = sortOrder[i];
+        if (!MatchesDirectRankFilter(catIdx, rankFilter))
+            continue;
+        if (matched == filteredOrdinal)
+            return catIdx;
+        matched++;
     }
 
-    if (idxA == idxB)
-        return 0;
-    return (idxA < idxB) ? -1 : 1;
+    return 0xFFFFu;
 }
 
 static void NormalizeDirectScroll(void)
@@ -143,48 +225,12 @@ static void NormalizeDirectScroll(void)
         sScoutUi.directScroll = (u16)(sDirectSortedCount - vis);
 }
 
-static void RebuildDirectCatalogOrder(void)
-{
-    static const u16 sGaps[] = { 57, 23, 10, 4, 1 };
-    u16 count = CustomScout_GetCatalogCount();
-    u16 i;
-    u32 g;
-
-    if (count > CUSTOM_SCOUT_MAX_CATALOG_SORT)
-        count = CUSTOM_SCOUT_MAX_CATALOG_SORT;
-
-    for (i = 0; i < count; i++)
-        sDirectSortedOrder[i] = i;
-    sDirectSortedCount = count;
-
-    // Non-recursive Shell sort keeps stack tiny on ARM7TDMI.
-    for (g = 0; g < ARRAY_COUNT(sGaps); g++)
-    {
-        u16 gap = sGaps[g];
-        if (gap >= count)
-            continue;
-        for (i = gap; i < count; i++)
-        {
-            u16 temp = sDirectSortedOrder[i];
-            u16 j = i;
-            while (j >= gap && CompareDirectCatalogIndices(temp, sDirectSortedOrder[j - gap], sScoutUi.directSortMode) < 0)
-            {
-                sDirectSortedOrder[j] = sDirectSortedOrder[j - gap];
-                j = (u16)(j - gap);
-            }
-            sDirectSortedOrder[j] = temp;
-        }
-    }
-
-    NormalizeDirectScroll();
-}
-
 static u16 GetFocusedDirectCatalogIndex(void)
 {
     if (sDirectSortedCount == 0 || sScoutUi.directCursor >= sDirectSortedCount)
-        return 0;
+        return 0xFFFFu;
 
-    return sDirectSortedOrder[sScoutUi.directCursor];
+    return GetFilteredDirectCatalogIndexAt(sScoutUi.directSortMode, sScoutUi.directRankFilter, sScoutUi.directCursor);
 }
 
 static const char *GetTierLockMessage(u8 requiredTier)
@@ -313,7 +359,8 @@ void CustomScoutUi_Init(void)
         sScoutUi.gachaCursor = CustomScout_GetSession()->cursor;
     }
 
-    RebuildDirectCatalogOrder();
+    sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter);
+    NormalizeDirectScroll();
     SetStatus(CUSTOM_SCOUT_OK, "ティアを選んで9候補を抽選できます");
 }
 
@@ -357,6 +404,7 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
     outPkt->gachaCursor = sScoutUi.gachaCursor;
     outPkt->confirmCursor = sScoutUi.confirmCursor;
     outPkt->directSortMode = sScoutUi.directSortMode;
+    outPkt->directRankFilter = sScoutUi.directRankFilter;
     outPkt->resultRarity = sScoutUi.resultRarity;
     outPkt->resultDest = sScoutUi.resultDest;
     outPkt->resultBoxId = sScoutUi.resultBoxId;
@@ -391,13 +439,27 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
             FillCardFromSession(&outPkt->candidates[i], (u8)i);
     }
 
-    for (i = 0; i < CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE; i++)
     {
-        u32 idx = (u32)sScoutUi.directScroll + i;
-        if (idx >= sDirectSortedCount)
-            break;
-        FillDirectRow(&outPkt->directRows[i], sDirectSortedOrder[idx]);
-        visCount++;
+        const u16 *sortOrder = CustomScout_GetDirectSortOrder(sScoutUi.directSortMode);
+        u16 catalogCount = CustomScout_GetCatalogCount();
+        u16 matched = 0;
+
+        // Fill up to 8 visible Direct Scout rows in one forward pass over ROM sort order.
+        if (sortOrder != NULL)
+        {
+            for (i = 0; i < catalogCount && visCount < CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE; i++)
+            {
+                u16 catIdx = sortOrder[i];
+                if (!MatchesDirectRankFilter(catIdx, sScoutUi.directRankFilter))
+                    continue;
+                if (matched >= sScoutUi.directScroll)
+                {
+                    FillDirectRow(&outPkt->directRows[visCount], catIdx);
+                    visCount++;
+                }
+                matched++;
+            }
+        }
     }
     outPkt->directVisibleCount = visCount;
 
@@ -591,13 +653,27 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [Y] or SELECT cycles catalog sort order (Tier / Type / Price asc / Price desc).
+    // Virtual [X] cycles Direct Scout rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + 1u) % (CUSTOM_SPECIES_TIER_COUNT + 1u));
+        sScoutUi.directCursor = 0;
+        sScoutUi.directScroll = 0;
+        sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter);
+        NormalizeDirectScroll();
+        SetStatus(CUSTOM_SCOUT_OK, GetRankFilterToast(sScoutUi.directRankFilter));
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
+
+    // Virtual [Y] or SELECT cycles catalog sort order across all 6 precomputed ROM modes.
     if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y) || (newKeys & SELECT_BUTTON))
     {
         sScoutUi.directSortMode = (u8)((sScoutUi.directSortMode + 1u) % CUSTOM_MGBA_SCOUT_SORT_COUNT);
         sScoutUi.directCursor = 0;
         sScoutUi.directScroll = 0;
-        RebuildDirectCatalogOrder();
+        NormalizeDirectScroll();
         SetStatus(CUSTOM_SCOUT_OK, GetSortToast(sScoutUi.directSortMode));
         PlaySE(SE_SELECT);
         CustomScoutUi_Publish();
@@ -606,6 +682,32 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
 
     if (sDirectSortedCount == 0)
         return TRUE;
+
+    // Virtual [ZL]/[ZR] jump cursor by 5 pages (40 rows) across the filtered catalog.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
+    {
+        if (sScoutUi.directCursor >= CUSTOM_SCOUT_DIRECT_JUMP_ROWS)
+            sScoutUi.directCursor = (u16)(sScoutUi.directCursor - CUSTOM_SCOUT_DIRECT_JUMP_ROWS);
+        else
+            sScoutUi.directCursor = 0;
+        NormalizeDirectScroll();
+        SetStatus(CUSTOM_SCOUT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
+    {
+        if ((u32)sScoutUi.directCursor + CUSTOM_SCOUT_DIRECT_JUMP_ROWS < sDirectSortedCount)
+            sScoutUi.directCursor = (u16)(sScoutUi.directCursor + CUSTOM_SCOUT_DIRECT_JUMP_ROWS);
+        else
+            sScoutUi.directCursor = (u16)(sDirectSortedCount - 1u);
+        NormalizeDirectScroll();
+        SetStatus(CUSTOM_SCOUT_OK, NULL);
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
 
     // Up/Down steps single row; Left/Right jumps by one 8-row page.
     if (newKeys & DPAD_UP)

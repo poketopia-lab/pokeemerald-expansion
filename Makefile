@@ -472,6 +472,8 @@ $(C_BUILDDIR)/custom_move_editor.o: $(C_SUBDIR)/custom_move_editor.c $(DATA_SRC_
 $(C_BUILDDIR)/custom_move_editor.d: $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
 $(C_BUILDDIR)/custom_species_rank.o: $(C_SUBDIR)/custom_species_rank.c $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 $(C_BUILDDIR)/custom_species_rank.d: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
+$(C_BUILDDIR)/custom_scout.o: $(C_SUBDIR)/custom_scout.c $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
+$(C_BUILDDIR)/custom_scout.d: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 $(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
@@ -585,6 +587,12 @@ $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h: $(CUSTOM_SPECIES_RANK_GEN_DE
 	python3 $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
+
+CUSTOM_SCOUT_CATALOG_GEN_DEPS := $(CUSTOM_SPECIES_RANK_GEN_DEPS) $(INCLUDE_DIRS)/constants/moves.h $(INCLUDE_DIRS)/constants/pokemon.h $(DATA_SRC_SUBDIR)/moves_info.h $(DATA_SRC_SUBDIR)/pokemon/level_up_learnsets/gen_9.h $(wildcard $(LEARNSET_HELPERS_DATA_DIR)/*.json) $(TOOLS_DIR)/custom_move_editor/gen_learnables.py $(TOOLS_DIR)/custom_scout/curated_scout_sets.tsv $(TOOLS_DIR)/custom_scout/gen_scout_catalog.py
+$(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h: $(CUSTOM_SCOUT_CATALOG_GEN_DEPS)
+	python3 $(TOOLS_DIR)/custom_scout/gen_scout_catalog.py --repo-root . --output $@
+AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
+generated: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 
 $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h: $(MINING_DEPS)
 	python3 $(TOOLS_DIR)/mining_minigame/analyze_sprites.py

@@ -1,7 +1,9 @@
 #include <string.h>
 #include "global.h"
 #include "custom/battle_rules.h"
+#include "custom/colosseum.h"
 #include "custom/species_rank.h"
+#include "custom/team_preview.h"
 #include "pokemon.h"
 #include "test/test.h"
 
@@ -410,4 +412,32 @@ TEST("CustomSpeciesRank CustomBattleRules cost checks handle NULL outResult on p
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &speciesRules, NULL), FALSE);
     CreateMon(&party[0], SPECIES_MANAPHY, 50, 0, OTID_STRUCT_PLAYER_ID);
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 3, &speciesRules, NULL), TRUE);
+}
+
+TEST("CustomSpeciesRank Colosseum and TeamPreview early-return rule results zero-initialize cost fields")
+{
+    struct CustomBattleRuleResult res;
+
+    // Invalid colosseumId triggers early return before any rule evaluation.
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_COUNT, 0, 0, 0, 0, 0, &res),
+              CUSTOM_COLOSSEUM_ERR_INVALID_ARG);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.slotA, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.slotB, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.dupItem, ITEM_NONE);
+    EXPECT_EQ(res.dupSpecies, SPECIES_NONE);
+    EXPECT_EQ(res.totalCostQuarter, 0u);
+    EXPECT_EQ(res.offendingCostQuarter, 0u);
+
+    // NULL outParty triggers early return with INVALID_PARTY.
+    memset(&res, 0xAA, sizeof(res));
+    EXPECT_EQ(CustomTeamPreview_BuildSelectedParty(NULL, 0, NULL, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_INVALID_PARTY);
+    EXPECT_EQ(res.slotA, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.slotB, CUSTOM_RULE_SLOT_NONE);
+    EXPECT_EQ(res.dupItem, ITEM_NONE);
+    EXPECT_EQ(res.dupSpecies, SPECIES_NONE);
+    EXPECT_EQ(res.totalCostQuarter, 0u);
+    EXPECT_EQ(res.offendingCostQuarter, 0u);
 }

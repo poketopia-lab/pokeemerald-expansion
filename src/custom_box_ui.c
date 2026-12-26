@@ -22,12 +22,13 @@
 #include "custom/move_editor_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor_ui.h"
 
 #if CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT
 
 #define BOX_FILTER_TYPE_COUNT 19u
-#define BOX_SORT_FILTER_ROWS  4u
+#define BOX_SORT_FILTER_ROWS  5u
 
 static EWRAM_DATA struct CustomBoxUiState sBoxUi = {0};
 
@@ -237,6 +238,26 @@ static u8 GetActiveFilterType(void)
     return sBoxFilterTypes[sBoxUi.filterTypeIdx];
 }
 
+/*
+ * Evaluates whether a Party or Box slot matches the active Type, Attribute, and
+ * Rank Tier filters.
+ *
+ * Params:
+ *   species  - Species enum ID stored in the slot.
+ *   heldItem - Held item ID (ITEM_NONE when empty).
+ *   teraType - Effective Tera type enum ID.
+ *   isShiny  - Non-zero if the Pokemon is shiny.
+ *   isEgg    - Non-zero if the slot is an Egg.
+ *   teamMask - Bitmask of Battle Teams (0..5) referencing this Box slot.
+ * Returns:
+ *   TRUE when the slot satisfies all active filters; FALSE for empty slots,
+ *   Eggs while any filter is active, unranked species (cost 0) while a rank
+ *   filter is active, or any filter mismatch.
+ * Preconditions:
+ *   sBoxUi holds the active filterTypeIdx, filterAttr, and filterRank values.
+ * Postconditions:
+ *   Does not mutate sBoxUi or storage state.
+ */
 static bool32 MatchesActiveFilter(u16 species, u16 heldItem, u8 teraType, u8 isShiny, u8 isEgg, u8 teamMask)
 {
     u8 filterType = GetActiveFilterType();
@@ -244,19 +265,33 @@ static bool32 MatchesActiveFilter(u16 species, u16 heldItem, u8 teraType, u8 isS
     u8 type1;
     u8 type2;
 
+    // Reject empty or out-of-range species IDs before indexing gSpeciesInfo.
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return FALSE;
-    if (filterType == TYPE_NONE && filterAttr == CUSTOM_BOX_FILTER_ALL)
+    // Match everything when Type, Attr, and Rank filters are all inactive.
+    if (filterType == TYPE_NONE && filterAttr == CUSTOM_BOX_FILTER_ALL && sBoxUi.filterRank == 0u)
         return TRUE;
+    // Exclude Eggs whenever any filter criterion is active.
     if (isEgg)
         return FALSE;
 
+    // Check species base types against the active Type filter.
     type1 = gSpeciesInfo[species].types[0];
     type2 = gSpeciesInfo[species].types[1];
 
     if (filterType != TYPE_NONE && type1 != filterType && type2 != filterType)
         return FALSE;
 
+    // Enforce Rank Tier filter (cost 0 maps to Tier F, so reject unranked species explicitly).
+    if (sBoxUi.filterRank != 0u)
+    {
+        if (CustomSpeciesRank_GetCostQuarter(species) == 0u)
+            return FALSE;
+        if ((u8)CustomSpeciesRank_GetTier(species) + 1u != sBoxUi.filterRank)
+            return FALSE;
+    }
+
+    // Evaluate attribute filter criterion.
     switch (filterAttr)
     {
     case CUSTOM_BOX_FILTER_ALL:
@@ -272,6 +307,7 @@ static bool32 MatchesActiveFilter(u16 species, u16 heldItem, u8 teraType, u8 isS
     case CUSTOM_BOX_FILTER_SPECIAL:
         return IsSpecialSpecies(species);
     default:
+        // Unknown attribute enum falls open to preserve forward compatibility.
         return TRUE;
     }
 }
@@ -629,22 +665,40 @@ struct BoxSortKey
     u8 type2;
     u8 isShiny;
     u8 inTeam;
+    u8 costQuarter;
     u16 natDex;
     u16 bst;
 };
 
+/*
+ * Extracts a stack-local sort key for one PC Box slot so insertion sorting
+ * avoids repeated decryption or ROM lookups during comparisons.
+ *
+ * Params:
+ *   boxId  - PC Box index [0..TOTAL_BOXES_COUNT-1].
+ *   pos    - Slot index [0..IN_BOX_COUNT-1].
+ *   outKey - Output key buffer (fully zero-initialized before populating).
+ * Returns:
+ *   None. Sets outKey->empty = 1 when the slot is unoccupied or out of bounds.
+ * Preconditions:
+ *   outKey != NULL; gPokemonStoragePtr initialized for occupied reads.
+ * Postconditions:
+ *   Does not mutate box storage. costQuarter holds quarter-point rank cost (0 if unranked).
+ */
 static void BuildBoxSortKey(u8 boxId, u8 pos, struct BoxSortKey *outKey)
 {
     struct BoxPokemon *boxMon;
     u16 species;
 
     memset(outKey, 0, sizeof(*outKey));
+    // Mark empty or out-of-range slots so they always sink to the back.
     if (!IsBoxSlotOccupied(boxId, pos))
     {
         outKey->empty = 1;
         return;
     }
 
+    // Populate cached attributes and relative-rank cost for comparison.
     boxMon = &gPokemonStoragePtr->boxes[boxId][pos];
     species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
     outKey->isEgg = GetBoxMonData(boxMon, MON_DATA_IS_EGG) ? 1u : 0u;
@@ -655,20 +709,38 @@ static void BuildBoxSortKey(u8 boxId, u8 pos, struct BoxSortKey *outKey)
     outKey->bst = ComputeSpeciesBst(species);
     outKey->isShiny = GetBoxMonData(boxMon, MON_DATA_IS_SHINY) ? 1u : 0u;
     outKey->inTeam = CustomBattleTeams_IsBoxSlotRegistered(boxId, pos) ? 1u : 0u;
+    outKey->costQuarter = CustomSpeciesRank_GetCostQuarter(species);
 }
 
+/*
+ * Defines strict weak ordering between two PC Box sort keys for the selected mode.
+ * Empty slots always sort last, Eggs sort after hatched Pokemon, and ties break
+ * by National Dex number ascending.
+ *
+ * Params:
+ *   a        - Left-hand sort key.
+ *   b        - Right-hand sort key.
+ *   sortMode - enum CustomMgbaBoxSortMode selector (0..6).
+ * Returns:
+ *   -1 if a precedes b, 1 if b precedes a, or 0 when equivalent.
+ * Preconditions:
+ *   a != NULL && b != NULL, both produced by BuildBoxSortKey().
+ * Postconditions:
+ *   Pure comparator; does not mutate keys or global state.
+ */
 static s32 CompareBoxSortKeys(const struct BoxSortKey *a, const struct BoxSortKey *b, u8 sortMode)
 {
-    /* Empty slots always sink to the back of the box. */
+    // Empty slots always sink to the back of the box.
     if (a->empty != b->empty)
         return (a->empty < b->empty) ? -1 : 1;
     if (a->empty)
         return 0;
 
-    /* Eggs sink after hatched Pokemon. */
+    // Eggs sink after hatched Pokemon regardless of sort mode.
     if (a->isEgg != b->isEgg)
         return (a->isEgg < b->isEgg) ? -1 : 1;
 
+    // Apply primary key ordering for the active sort mode.
     switch (sortMode)
     {
     case CUSTOM_BOX_SORT_LEVEL_DESC:
@@ -691,11 +763,20 @@ static s32 CompareBoxSortKeys(const struct BoxSortKey *a, const struct BoxSortKe
         if (a->inTeam != b->inTeam)
             return (a->inTeam > b->inTeam) ? -1 : 1;
         break;
+    case CUSTOM_BOX_SORT_COST_DESC:
+        if (a->costQuarter != b->costQuarter)
+            return (a->costQuarter > b->costQuarter) ? -1 : 1;
+        break;
+    case CUSTOM_BOX_SORT_COST_ASC:
+        if (a->costQuarter != b->costQuarter)
+            return (a->costQuarter < b->costQuarter) ? -1 : 1;
+        break;
     case CUSTOM_BOX_SORT_DEX_ASC:
     default:
         break;
     }
 
+    // Break ties deterministically by National Dex ascending.
     if (a->natDex != b->natDex)
         return (a->natDex < b->natDex) ? -1 : 1;
     return 0;
@@ -1184,6 +1265,22 @@ u8 CustomBoxUi_AutoBuildParty(enum CustomMgbaBoxAssistItem mode)
     return CalculatePlayerPartyCount();
 }
 
+/*
+ * Advances the active HPTD modal dialog (Action Menu, Sort/Filter, Release
+ * Confirm, or Assist) by one input frame.
+ *
+ * Params:
+ *   newKeys  - Newly pressed GBA button bitmask.
+ *   rawVkeys - Live modified-mGBA virtual button bitmask forwarded to sub-editors.
+ * Returns:
+ *   TRUE when state changed and the caller should republish HPTD; FALSE when
+ *   input was ignored or an embedded HPT3/HPT4 sub-editor took over publishing.
+ * Preconditions:
+ *   sBoxUi.modalKind != CUSTOM_BOX_MODAL_NONE.
+ * Postconditions:
+ *   Updates sBoxUi modal/filter/sort fields or triggers the selected action;
+ *   closes the modal cleanly on B or confirm actions.
+ */
 static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
 {
     if (sBoxUi.modalKind == CUSTOM_BOX_MODAL_ACTION_MENU)
@@ -1252,6 +1349,7 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
 
     if (sBoxUi.modalKind == CUSTOM_BOX_MODAL_SORT_FILTER)
     {
+        // Row order: 0=Type, 1=Attr, 2=Rank, 3=SortNow, 4=ResetFilter.
         if (newKeys & DPAD_UP)
         {
             sBoxUi.modalCursor = (sBoxUi.modalCursor == 0)
@@ -1271,6 +1369,7 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
         if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
         {
             bool32 right = (newKeys & DPAD_RIGHT) != 0;
+            // Row 0 cycles Type filter (0..18).
             if (sBoxUi.modalCursor == 0)
             {
                 if (right)
@@ -1282,6 +1381,7 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 PlaySE(SE_SELECT);
                 return TRUE;
             }
+            // Row 1 cycles Attribute filter (0..5).
             if (sBoxUi.modalCursor == 1)
             {
                 if (right)
@@ -1293,7 +1393,20 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 PlaySE(SE_SELECT);
                 return TRUE;
             }
+            // Row 2 cycles Rank Tier filter (0=ALL, 1..9=F..EX).
             if (sBoxUi.modalCursor == 2)
+            {
+                if (right)
+                    sBoxUi.filterRank = (u8)((sBoxUi.filterRank + 1u) % (CUSTOM_SPECIES_TIER_COUNT + 1u));
+                else
+                    sBoxUi.filterRank = (sBoxUi.filterRank == 0)
+                        ? CUSTOM_SPECIES_TIER_COUNT
+                        : (u8)(sBoxUi.filterRank - 1u);
+                PlaySE(SE_SELECT);
+                return TRUE;
+            }
+            // Row 3 cycles active Box sort mode (0..6).
+            if (sBoxUi.modalCursor == 3)
             {
                 if (right)
                     sBoxUi.sortMode = (u8)((sBoxUi.sortMode + 1u) % CUSTOM_BOX_SORT_COUNT);
@@ -1315,24 +1428,27 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
         }
         if (newKeys & A_BUTTON)
         {
-            if (sBoxUi.modalCursor == 2)
+            // Row 3 executes in-place sort on the active PC Box and closes modal.
+            if (sBoxUi.modalCursor == 3)
             {
                 SortActiveBoxInPlace();
                 sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
                 sBoxUi.modalCursor = 0;
                 return TRUE;
             }
-            if (sBoxUi.modalCursor == 3)
+            // Row 4 clears Type, Attribute, and Rank Tier filters.
+            if (sBoxUi.modalCursor == 4)
             {
                 sBoxUi.filterTypeIdx = 0;
                 sBoxUi.filterAttr = CUSTOM_BOX_FILTER_ALL;
+                sBoxUi.filterRank = 0;
                 SetStatus(CUSTOM_BOX_STATUS_OK, "絞り込みをリセットしました");
                 PlaySE(SE_SELECT);
                 sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
                 sBoxUi.modalCursor = 0;
                 return TRUE;
             }
-            /* Pressing A on Type or Attr filter rows applies and closes the modal cleanly. */
+            // Rows 0, 1, and 2 apply the active filter selection and close modal cleanly.
             sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
             sBoxUi.modalCursor = 0;
             PlaySE(SE_SELECT);
@@ -1780,6 +1896,7 @@ void CustomBoxUi_BuildPacket(struct CustomMgbaBoxUiPacket *outPkt)
     outPkt->holdingSlot = sBoxUi.holdingSlot;
     outPkt->filterType = GetActiveFilterType();
     outPkt->filterAttr = sBoxUi.filterAttr;
+    outPkt->filterRank = sBoxUi.filterRank;
     outPkt->sortMode = sBoxUi.sortMode;
     outPkt->statusCode = sBoxUi.statusCode;
 

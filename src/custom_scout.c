@@ -9,8 +9,10 @@
 #include "constants/species.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
+#include "custom/mgba_ext.h"
 #include "custom/save_data.h"
 #include "custom/scout.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor.h"
 #if CUSTOM_QUEST
 #include "custom/quest.h"
@@ -55,120 +57,21 @@ static const struct CustomScoutTierDef sTierDefs[CUSTOM_SCOUT_TIER_COUNT] =
 };
 
 /* =========================================================================
- * Static ROM Scout Catalog (92 Lv50 battle-ready species across N/R/SR/UR)
+ * Generated ROM Scout Catalog & Direct Sort Tables (675 eligible species)
  *
- * - N  (20 entries, Tier 0): Accessible evolved Hoenn & all-gen favorites
- * - R  (28 entries, Tier 1): Competitive staples matching Colosseum rosters
- * - SR (23 entries, Tier 2): 600-BST, Sub-legendaries, Paradox species
- * - UR (21 entries, Tier 3): Restricted Legendaries & Mythical Pokemon
+ * Generated from Phase A-1 species ranks, curated_scout_sets.tsv,
+ * moves_info.h, porymoves JSONs, and level_up_learnsets/gen_9.h.
+ *   - N  (255 entries, Tier 0): F (3), E (16), D (27), C (209)
+ *   - R  (266 entries, Tier 1): B (266)
+ *   - SR (125 entries, Tier 2): A (98), S (27)
+ *   - UR ( 29 entries, Tier 3): SS (24), EX (5)
  *
  * Held items are intentionally omitted (ITEM_NONE) so Scout never bypasses
  * BP Item Packs; form-changing items (Rusted Sword/Shield, Masks, Plates)
  * are obtained via BP Exchange.
  * ========================================================================= */
 
-static const struct CustomScoutEntry sScoutCatalog[] =
-{
-    /* ---- Rarity N (Tier 0): 20 distinct species ---- */
-    { SPECIES_SCEPTILE,    CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_TIMID,   TYPE_DRAGON,   FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_LEAF_STORM,   MOVE_DRAGON_PULSE, MOVE_FOCUS_BLAST, MOVE_PROTECT } },
-    { SPECIES_BLAZIKEN,    CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_ADAMANT, TYPE_FIRE,     FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_FLARE_BLITZ,  MOVE_CLOSE_COMBAT, MOVE_BRAVE_BIRD,  MOVE_PROTECT } },
-    { SPECIES_SWAMPERT,    CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_ADAMANT, TYPE_WATER,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_WATERFALL,    MOVE_EARTHQUAKE,   MOVE_ICE_PUNCH,   MOVE_FLIP_TURN } },
-    { SPECIES_BRELOOM,     CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_JOLLY,   TYPE_GRASS,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_SPORE,        MOVE_MACH_PUNCH,   MOVE_BULLET_SEED, MOVE_ROCK_TOMB } },
-    { SPECIES_MILOTIC,     CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_BOLD,    TYPE_FAIRY,    FALSE, { 32,  0, 20,  0, 14,  0 }, { MOVE_SCALD,        MOVE_ICE_BEAM,     MOVE_RECOVER,     MOVE_ICY_WIND } },
-    { SPECIES_FLYGON,      CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_JOLLY,   TYPE_GROUND,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_EARTHQUAKE,   MOVE_DRAGON_CLAW,  MOVE_U_TURN,      MOVE_ROCK_SLIDE } },
-    { SPECIES_ALTARIA,     CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_MODEST,  TYPE_FAIRY,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_DRACO_METEOR, MOVE_HYPER_VOICE,  MOVE_ROOST,       MOVE_TAILWIND } },
-    { SPECIES_AGGRON,      CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_ADAMANT, TYPE_STEEL,    FALSE, { 32, 32,  2,  0,  0,  0 }, { MOVE_HEAD_SMASH,   MOVE_HEAVY_SLAM,   MOVE_EARTHQUAKE,  MOVE_BODY_PRESS } },
-    { SPECIES_MANECTRIC,   CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_TIMID,   TYPE_ELECTRIC, FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_THUNDERBOLT,  MOVE_VOLT_SWITCH,  MOVE_OVERHEAT,    MOVE_SNARL } },
-    { SPECIES_ABSOL,       CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_JOLLY,   TYPE_DARK,     FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_SUCKER_PUNCH, MOVE_NIGHT_SLASH,  MOVE_PLAY_ROUGH,  MOVE_CLOSE_COMBAT } },
-    { SPECIES_GYARADOS,    CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_JOLLY,   TYPE_GROUND,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_WATERFALL,    MOVE_EARTHQUAKE,   MOVE_DRAGON_DANCE,MOVE_PROTECT } },
-    { SPECIES_ARCANINE,    CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_ADAMANT, TYPE_NORMAL,   FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_FLARE_BLITZ,  MOVE_EXTREME_SPEED,MOVE_WILL_O_WISP, MOVE_SNARL } },
-    { SPECIES_AZUMARILL,   CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_ADAMANT, TYPE_WATER,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_LIQUIDATION,  MOVE_PLAY_ROUGH,   MOVE_AQUA_JET,    MOVE_PROTECT } },
-    { SPECIES_TALONFLAME,  CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_JOLLY,   TYPE_GHOST,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_BRAVE_BIRD,   MOVE_FLARE_BLITZ,  MOVE_TAILWIND,    MOVE_WILL_O_WISP } },
-    { SPECIES_MIMIKYU,     CUSTOM_SCOUT_RARITY_N, 0, 0, NATURE_JOLLY,   TYPE_GHOST,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_PLAY_ROUGH,   MOVE_SHADOW_CLAW,  MOVE_SHADOW_SNEAK,MOVE_SWORDS_DANCE } },
-    { SPECIES_CORVIKNIGHT, CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_IMPISH,  TYPE_DRAGON,   FALSE, { 32,  0, 32,  0,  2,  0 }, { MOVE_BRAVE_BIRD,   MOVE_IRON_HEAD,    MOVE_BODY_PRESS,  MOVE_ROOST } },
-    { SPECIES_TOGEKISS,    CUSTOM_SCOUT_RARITY_N, 0, 1, NATURE_TIMID,   TYPE_STEEL,    FALSE, { 32,  0,  0, 18,  0, 16 }, { MOVE_AIR_SLASH,    MOVE_DAZZLING_GLEAM,MOVE_FOLLOW_ME,  MOVE_TAILWIND } },
-    { SPECIES_CLODSIRE,    CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_CAREFUL, TYPE_DARK,     FALSE, { 32,  0, 14,  0, 20,  0 }, { MOVE_EARTHQUAKE,   MOVE_POISON_JAB,   MOVE_TOXIC,       MOVE_RECOVER } },
-    { SPECIES_SKELEDIRGE,  CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_BOLD,    TYPE_FAIRY,    FALSE, { 32,  0, 20,  0, 14,  0 }, { MOVE_TORCH_SONG,   MOVE_HEX,          MOVE_WILL_O_WISP, MOVE_SLACK_OFF } },
-    { SPECIES_MEOWSCARADA, CUSTOM_SCOUT_RARITY_N, 0, 2, NATURE_JOLLY,   TYPE_GRASS,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_FLOWER_TRICK, MOVE_KNOCK_OFF,    MOVE_U_TURN,      MOVE_TRIPLE_AXEL } },
-
-    /* ---- Rarity R (Tier 1): 28 distinct species ---- */
-    { SPECIES_INCINEROAR,     CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_CAREFUL, TYPE_GRASS,    FALSE, { 32,  2, 16,  0, 16,  0 }, { MOVE_FAKE_OUT,       MOVE_FLARE_BLITZ,    MOVE_KNOCK_OFF,      MOVE_PARTING_SHOT } },
-    { SPECIES_RILLABOOM,      CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_ADAMANT, TYPE_FIRE,     FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_FAKE_OUT,       MOVE_WOOD_HAMMER,    MOVE_GRASSY_GLIDE,   MOVE_U_TURN } },
-    { SPECIES_GHOLDENGO,      CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_TIMID,   TYPE_STEEL,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_MAKE_IT_RAIN,   MOVE_SHADOW_BALL,    MOVE_THUNDERBOLT,    MOVE_NASTY_PLOT } },
-    { SPECIES_KINGAMBIT,      CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_ADAMANT, TYPE_DARK,     FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_KOWTOW_CLEAVE,  MOVE_SUCKER_PUNCH,   MOVE_IRON_HEAD,      MOVE_PROTECT } },
-    { SPECIES_ANNIHILAPE,     CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_CAREFUL, TYPE_FIRE,     FALSE, { 32,  2, 16,  0, 16,  0 }, { MOVE_RAGE_FIST,      MOVE_DRAIN_PUNCH,    MOVE_BULK_UP,        MOVE_PROTECT } },
-    { SPECIES_URSALUNA,       CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_BRAVE,   TYPE_GHOST,    TRUE,  { 32, 32,  0,  0,  2,  0 }, { MOVE_FACADE,         MOVE_HEADLONG_RUSH,  MOVE_EARTHQUAKE,     MOVE_PROTECT } },
-    { SPECIES_DONDOZO,        CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_ADAMANT, TYPE_GRASS,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_WAVE_CRASH,     MOVE_ORDER_UP,       MOVE_EARTHQUAKE,     MOVE_PROTECT } },
-    { SPECIES_TATSUGIRI,      CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_TIMID,   TYPE_DRAGON,   FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_DRACO_METEOR,   MOVE_MUDDY_WATER,    MOVE_ICY_WIND,       MOVE_PROTECT } },
-    { SPECIES_GLIMMORA,       CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_TIMID,   TYPE_GRASS,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_MORTAL_SPIN,    MOVE_SLUDGE_BOMB,    MOVE_EARTH_POWER,    MOVE_SPIKY_SHIELD } },
-    { SPECIES_GRIMMSNARL,     CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_CAREFUL, TYPE_GHOST,    FALSE, { 32,  0, 16,  0, 18,  0 }, { MOVE_REFLECT,        MOVE_LIGHT_SCREEN,   MOVE_SPIRIT_BREAK,   MOVE_PARTING_SHOT } },
-    { SPECIES_GARDEVOIR,      CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_TIMID,   TYPE_FAIRY,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_MOONBLAST,      MOVE_PSYCHIC,        MOVE_DAZZLING_GLEAM, MOVE_PROTECT } },
-    { SPECIES_GENGAR,         CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_SHADOW_BALL,    MOVE_SLUDGE_BOMB,    MOVE_ICY_WIND,       MOVE_PROTECT } },
-    { SPECIES_SCIZOR,         CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_ADAMANT, TYPE_STEEL,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_BULLET_PUNCH,   MOVE_U_TURN,         MOVE_CLOSE_COMBAT,   MOVE_PROTECT } },
-    { SPECIES_LUCARIO,        CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_JOLLY,   TYPE_NORMAL,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_CLOSE_COMBAT,   MOVE_METEOR_MASH,    MOVE_EXTREME_SPEED,  MOVE_PROTECT } },
-    { SPECIES_EXCADRILL,      CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_ADAMANT, TYPE_GROUND,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_HIGH_HORSEPOWER,MOVE_IRON_HEAD,      MOVE_ROCK_SLIDE,     MOVE_PROTECT } },
-    { SPECIES_ROTOM_WASH,     CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_CALM,    TYPE_GRASS,    FALSE, { 32,  0, 12,  0, 22,  0 }, { MOVE_HYDRO_PUMP,     MOVE_THUNDERBOLT,    MOVE_WILL_O_WISP,    MOVE_PROTECT } },
-    { SPECIES_NINETALES_ALOLA,CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_AURORA_VEIL,    MOVE_BLIZZARD,       MOVE_FREEZE_DRY,     MOVE_PROTECT } },
-    { SPECIES_ARMAROUGE,      CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_QUIET,   TYPE_GRASS,    TRUE,  { 32,  0,  2, 32,  0,  0 }, { MOVE_EXPANDING_FORCE,MOVE_ARMOR_CANNON,   MOVE_WIDE_GUARD,     MOVE_TRICK_ROOM } },
-    { SPECIES_INDEEDEE_F,     CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_BOLD,    TYPE_FAIRY,    FALSE, { 32,  0, 20,  0, 14,  0 }, { MOVE_FOLLOW_ME,      MOVE_HELPING_HAND,   MOVE_TRICK_ROOM,     MOVE_PSYCHIC } },
-    { SPECIES_FARIGIRAF,      CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_BOLD,    TYPE_FAIRY,    FALSE, { 32,  0, 18,  0, 16,  0 }, { MOVE_PSYCHIC,        MOVE_HYPER_VOICE,    MOVE_TRICK_ROOM,     MOVE_HELPING_HAND } },
-    { SPECIES_HATTERENE,      CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_QUIET,   TYPE_FIRE,     TRUE,  { 32,  0,  2, 32,  0,  0 }, { MOVE_DAZZLING_GLEAM, MOVE_EXPANDING_FORCE,MOVE_TRICK_ROOM,     MOVE_PROTECT } },
-    { SPECIES_AMOONGUSS,      CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_RELAXED, TYPE_WATER,    TRUE,  { 32,  0, 20,  0, 14,  0 }, { MOVE_SPORE,          MOVE_RAGE_POWDER,    MOVE_POLLEN_PUFF,    MOVE_PROTECT } },
-    { SPECIES_WHIMSICOTT,     CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_TAILWIND,       MOVE_MOONBLAST,      MOVE_ENCORE,         MOVE_PROTECT } },
-    { SPECIES_TORKOAL,        CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_QUIET,   TYPE_FIRE,     TRUE,  { 32,  0,  2, 32,  0,  0 }, { MOVE_ERUPTION,       MOVE_HEAT_WAVE,      MOVE_EARTH_POWER,    MOVE_PROTECT } },
-    { SPECIES_PELIPPER,       CUSTOM_SCOUT_RARITY_R, 1, 1, NATURE_MODEST,  TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_WEATHER_BALL,   MOVE_HURRICANE,      MOVE_TAILWIND,       MOVE_WIDE_GUARD } },
-    { SPECIES_CHARIZARD,      CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_TIMID,   TYPE_FIRE,     FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_HEAT_WAVE,      MOVE_AIR_SLASH,      MOVE_SOLAR_BEAM,     MOVE_PROTECT } },
-    { SPECIES_CINDERACE,      CUSTOM_SCOUT_RARITY_R, 1, 2, NATURE_JOLLY,   TYPE_FIRE,     FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_PYRO_BALL,      MOVE_HIGH_JUMP_KICK, MOVE_U_TURN,         MOVE_SUCKER_PUNCH } },
-    { SPECIES_LAPRAS,         CUSTOM_SCOUT_RARITY_R, 1, 0, NATURE_MODEST,  TYPE_WATER,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_HYDRO_PUMP,     MOVE_FREEZE_DRY,     MOVE_THUNDERBOLT,    MOVE_PROTECT } },
-
-    /* ---- Rarity SR (Tier 2): 23 entries (600-BST, Sub-legend, Paradox) ---- */
-    { SPECIES_DRAGONITE,           CUSTOM_SCOUT_RARITY_SR, 2, 2, NATURE_ADAMANT, TYPE_NORMAL,   FALSE, { 32, 32,  0,  0,  0,  2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE,       MOVE_EARTHQUAKE,  MOVE_IRON_HEAD } },
-    { SPECIES_TYRANITAR,           CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_ADAMANT, TYPE_FLYING,   FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_ROCK_SLIDE,    MOVE_KNOCK_OFF,     MOVE_LOW_KICK,    MOVE_IRON_HEAD } },
-    { SPECIES_SALAMENCE,           CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_STEEL,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_DRACO_METEOR,  MOVE_HURRICANE,     MOVE_HEAT_WAVE,   MOVE_TAILWIND } },
-    { SPECIES_METAGROSS,           CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_ADAMANT, TYPE_STEEL,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_METEOR_MASH,   MOVE_BULLET_PUNCH,  MOVE_EARTHQUAKE,  MOVE_PROTECT } },
-    { SPECIES_GARCHOMP,            CUSTOM_SCOUT_RARITY_SR, 2, 2, NATURE_JOLLY,   TYPE_GROUND,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_EARTHQUAKE,    MOVE_DRAGON_CLAW,   MOVE_ROCK_SLIDE,  MOVE_PROTECT } },
-    { SPECIES_BAXCALIBUR,          CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_JOLLY,   TYPE_POISON,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_ICICLE_SPEAR,  MOVE_SCALE_SHOT,    MOVE_GLAIVE_RUSH, MOVE_PROTECT } },
-    { SPECIES_ARCHALUDON,          CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_MODEST,  TYPE_GRASS,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_ELECTRO_SHOT,  MOVE_DRACO_METEOR,  MOVE_FLASH_CANNON,MOVE_BODY_PRESS } },
-    { SPECIES_FLUTTER_MANE,        CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_FAIRY,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_MOONBLAST,     MOVE_SHADOW_BALL,   MOVE_ICY_WIND,    MOVE_PROTECT } },
-    { SPECIES_IRON_BUNDLE,         CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_FREEZE_DRY,    MOVE_HYDRO_PUMP,    MOVE_ICY_WIND,    MOVE_PROTECT } },
-    { SPECIES_IRON_HANDS,          CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_ADAMANT, TYPE_GRASS,    FALSE, { 32, 32,  0,  0,  2,  0 }, { MOVE_FAKE_OUT,      MOVE_DRAIN_PUNCH,   MOVE_WILD_CHARGE, MOVE_HEAVY_SLAM } },
-    { SPECIES_IRON_CROWN,          CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_WATER,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_TACHYON_CUTTER,MOVE_EXPANDING_FORCE,MOVE_FOCUS_BLAST,MOVE_PROTECT } },
-    { SPECIES_RAGING_BOLT,         CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_MODEST,  TYPE_FAIRY,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_THUNDERCLAP,   MOVE_DRACO_METEOR,  MOVE_THUNDERBOLT, MOVE_PROTECT } },
-    { SPECIES_URSHIFU_RAPID_STRIKE,CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_ADAMANT, TYPE_WATER,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_SURGING_STRIKES,MOVE_CLOSE_COMBAT, MOVE_AQUA_JET,    MOVE_U_TURN } },
-    { SPECIES_URSHIFU_SINGLE_STRIKE,CUSTOM_SCOUT_RARITY_SR,2, 0, NATURE_JOLLY,   TYPE_DARK,     FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_WICKED_BLOW,   MOVE_CLOSE_COMBAT,  MOVE_SUCKER_PUNCH,MOVE_PROTECT } },
-    { SPECIES_CHIEN_PAO,           CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_JOLLY,   TYPE_GHOST,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_ICICLE_CRASH,  MOVE_SUCKER_PUNCH,  MOVE_SACRED_SWORD,MOVE_PROTECT } },
-    { SPECIES_CHI_YU,              CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_HEAT_WAVE,     MOVE_DARK_PULSE,    MOVE_OVERHEAT,    MOVE_SNARL } },
-    { SPECIES_OGERPON_TEAL,        CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_JOLLY,   TYPE_GRASS,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_IVY_CUDGEL,    MOVE_HORN_LEECH,    MOVE_FOLLOW_ME,   MOVE_SPIKY_SHIELD } },
-    { SPECIES_LANDORUS_THERIAN,    CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_ADAMANT, TYPE_FLYING,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_EARTHQUAKE,    MOVE_ROCK_SLIDE,    MOVE_U_TURN,      MOVE_EARTH_POWER } },
-    { SPECIES_TORNADUS_INCARNATE,  CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_DARK,     FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_BLEAKWIND_STORM,MOVE_TAILWIND,     MOVE_TAUNT,       MOVE_PROTECT } },
-    { SPECIES_CRESSELIA,           CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_SASSY,   TYPE_FAIRY,    TRUE,  { 32,  0, 18,  0, 16,  0 }, { MOVE_TRICK_ROOM,    MOVE_LUNAR_BLESSING,MOVE_ICE_BEAM,    MOVE_HELPING_HAND } },
-    { SPECIES_HEATRAN,             CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_MODEST,  TYPE_GRASS,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_HEAT_WAVE,     MOVE_EARTH_POWER,   MOVE_FLASH_CANNON,MOVE_PROTECT } },
-    { SPECIES_ZAPDOS,              CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_TIMID,   TYPE_ELECTRIC, FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_THUNDERBOLT,   MOVE_HURRICANE,     MOVE_TAILWIND,    MOVE_ROOST } },
-    { SPECIES_URSALUNA_BLOODMOON,  CUSTOM_SCOUT_RARITY_SR, 2, 0, NATURE_MODEST,  TYPE_NORMAL,   FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_BLOOD_MOON,    MOVE_EARTH_POWER,   MOVE_VACUUM_WAVE, MOVE_PROTECT } },
-
-    /* ---- Rarity UR (Tier 3): 21 entries (Restricted Legendaries & Mythicals) ---- */
-    { SPECIES_KORAIDON,          CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_JOLLY,   TYPE_FIRE,     FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_COLLISION_COURSE,MOVE_FLARE_BLITZ,     MOVE_CLOSE_COMBAT,   MOVE_PROTECT } },
-    { SPECIES_MIRAIDON,          CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_ELECTRIC, FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_ELECTRO_DRIFT,   MOVE_DRACO_METEOR,    MOVE_VOLT_SWITCH,    MOVE_DAZZLING_GLEAM } },
-    { SPECIES_CALYREX_SHADOW,    CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_GHOST,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_ASTRAL_BARRAGE,  MOVE_PSYSHOCK,        MOVE_NASTY_PLOT,     MOVE_PROTECT } },
-    { SPECIES_CALYREX_ICE,       CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_BRAVE,   TYPE_FIRE,     TRUE,  { 32, 32,  0,  0,  2,  0 }, { MOVE_GLACIAL_LANCE,   MOVE_HIGH_HORSEPOWER, MOVE_TRICK_ROOM,     MOVE_PROTECT } },
-    { SPECIES_ZACIAN,            CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_JOLLY,   TYPE_FAIRY,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_IRON_HEAD,       MOVE_PLAY_ROUGH,      MOVE_SACRED_SWORD,   MOVE_PROTECT } },
-    { SPECIES_ZAMAZENTA,         CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_IMPISH,  TYPE_GRASS,    FALSE, { 32,  0, 32,  0,  0,  2 }, { MOVE_BODY_PRESS,      MOVE_HEAVY_SLAM,      MOVE_WIDE_GUARD,     MOVE_PROTECT } },
-    { SPECIES_KYOGRE,            CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_MODEST,  TYPE_GRASS,    FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_WATER_SPOUT,     MOVE_ORIGIN_PULSE,    MOVE_ICE_BEAM,       MOVE_PROTECT } },
-    { SPECIES_GROUDON,           CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_ADAMANT, TYPE_FIRE,     FALSE, { 32, 32,  0,  0,  0,  2 }, { MOVE_PRECIPICE_BLADES,MOVE_HEAT_CRASH,      MOVE_ROCK_SLIDE,     MOVE_PROTECT } },
-    { SPECIES_RAYQUAZA,          CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_JOLLY,   TYPE_NORMAL,   FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_DRAGON_ASCENT,   MOVE_EXTREME_SPEED,   MOVE_V_CREATE,       MOVE_PROTECT } },
-    { SPECIES_NECROZMA_DUSK_MANE,CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_JOLLY,   TYPE_STEEL,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_PHOTON_GEYSER,   MOVE_SUNSTEEL_STRIKE, MOVE_EARTHQUAKE,     MOVE_PROTECT } },
-    { SPECIES_LUNALA,            CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_MODEST,  TYPE_FAIRY,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_MOONGEIST_BEAM,  MOVE_DAZZLING_GLEAM,  MOVE_WIDE_GUARD,     MOVE_TRICK_ROOM } },
-    { SPECIES_TERAPAGOS,         CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_MODEST,  TYPE_STELLAR,  FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_TERA_STARSTORM,  MOVE_EARTH_POWER,     MOVE_CALM_MIND,      MOVE_PROTECT } },
-    { SPECIES_XERNEAS,           CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_MODEST,  TYPE_FAIRY,    FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_GEOMANCY,        MOVE_MOONBLAST,       MOVE_DAZZLING_GLEAM, MOVE_PROTECT } },
-    { SPECIES_YVELTAL,           CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_DARK,     FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_OBLIVION_WING,   MOVE_DARK_PULSE,      MOVE_SNARL,          MOVE_PROTECT } },
-    { SPECIES_MEWTWO,            CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_PSYCHIC,  FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_PSYSTRIKE,       MOVE_ICE_BEAM,        MOVE_AURA_SPHERE,    MOVE_PROTECT } },
-    { SPECIES_LUGIA,             CUSTOM_SCOUT_RARITY_UR, 3, 2, NATURE_BOLD,    TYPE_FAIRY,    FALSE, { 32,  0, 20,  0, 14,  0 }, { MOVE_AEROBLAST,       MOVE_EARTH_POWER,     MOVE_CALM_MIND,      MOVE_RECOVER } },
-    { SPECIES_ETERNATUS,         CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_POISON,   FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_DYNAMAX_CANNON,  MOVE_SLUDGE_BOMB,     MOVE_FLAMETHROWER,   MOVE_PROTECT } },
-    { SPECIES_ARCEUS_NORMAL,     CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_MODEST,  TYPE_NORMAL,   FALSE, { 32,  0,  0, 32,  2,  0 }, { MOVE_JUDGMENT,        MOVE_EARTH_POWER,     MOVE_RECOVER,        MOVE_PROTECT } },
-    { SPECIES_MAGEARNA,          CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_QUIET,   TYPE_FAIRY,    TRUE,  { 32,  0,  2, 32,  0,  0 }, { MOVE_FLEUR_CANNON,    MOVE_FLASH_CANNON,    MOVE_TRICK_ROOM,     MOVE_PROTECT } },
-    { SPECIES_MARSHADOW,         CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_JOLLY,   TYPE_GHOST,    FALSE, {  2, 32,  0,  0,  0, 32 }, { MOVE_SPECTRAL_THIEF,  MOVE_CLOSE_COMBAT,    MOVE_SHADOW_SNEAK,   MOVE_PROTECT } },
-    { SPECIES_DARKRAI,           CUSTOM_SCOUT_RARITY_UR, 3, 0, NATURE_TIMID,   TYPE_DARK,     FALSE, {  2,  0,  0, 32,  0, 32 }, { MOVE_DARK_PULSE,      MOVE_SLUDGE_BOMB,     MOVE_ICY_WIND,       MOVE_PROTECT } },
-};
+#include "data/custom/generated_scout_catalog.h"
 
 static EWRAM_DATA struct CustomScoutSession sScoutSession = {0};
 
@@ -256,10 +159,78 @@ static bool32 IsDexAlreadyPicked(const u16 *pickedDex, u8 pickedCount, u16 dexNu
     return FALSE;
 }
 
-static bool32 PickUnusedFromRarity(
+/*
+ * Internal sub-band selector for tier-balanced Gacha draws.
+ * SUBBAND_ANY disables rank-tier filtering (used for uniform table draws).
+ */
+enum CustomScoutSubBand
+{
+    CUSTOM_SCOUT_SUBBAND_ANY = 0,
+    CUSTOM_SCOUT_SUBBAND_N_LOW,   /* Tiers F / E / D */
+    CUSTOM_SCOUT_SUBBAND_N_CORE,  /* Tier C */
+    CUSTOM_SCOUT_SUBBAND_SR_A,    /* Tier A */
+    CUSTOM_SCOUT_SUBBAND_SR_S,    /* Tier S */
+    CUSTOM_SCOUT_SUBBAND_UR_SS,   /* Tier SS */
+    CUSTOM_SCOUT_SUBBAND_UR_EX,   /* Tier EX */
+};
+
+/*
+ * Reports whether `species` belongs to the requested Gacha sub-band.
+ *
+ * Params:
+ *   species - Species enum to inspect.
+ *   subBand - Target sub-band filter.
+ * Returns:
+ *   TRUE if `species` matches `subBand` (always TRUE for SUBBAND_ANY).
+ */
+static bool32 MatchesRaritySubBand(enum Species species, enum CustomScoutSubBand subBand)
+{
+    enum CustomSpeciesTier tier;
+
+    // Wildcard sub-band accepts every species within the rarity pool.
+    if (subBand == CUSTOM_SCOUT_SUBBAND_ANY)
+        return TRUE;
+
+    tier = CustomSpeciesRank_GetTier(species);
+    switch (subBand)
+    {
+    case CUSTOM_SCOUT_SUBBAND_N_LOW:
+        return (tier <= CUSTOM_SPECIES_TIER_D) ? TRUE : FALSE;
+    case CUSTOM_SCOUT_SUBBAND_N_CORE:
+        return (tier == CUSTOM_SPECIES_TIER_C) ? TRUE : FALSE;
+    case CUSTOM_SCOUT_SUBBAND_SR_A:
+        return (tier == CUSTOM_SPECIES_TIER_A) ? TRUE : FALSE;
+    case CUSTOM_SCOUT_SUBBAND_SR_S:
+        return (tier == CUSTOM_SPECIES_TIER_S) ? TRUE : FALSE;
+    case CUSTOM_SCOUT_SUBBAND_UR_SS:
+        return (tier == CUSTOM_SPECIES_TIER_SS) ? TRUE : FALSE;
+    case CUSTOM_SCOUT_SUBBAND_UR_EX:
+        return (tier == CUSTOM_SPECIES_TIER_EX) ? TRUE : FALSE;
+    default:
+        return TRUE;
+    }
+}
+
+/*
+ * Selects one unused catalog entry uniformly from `targetRarity` and `subBand`
+ * using a two-pass scan (zero stack array overhead on ARM7TDMI).
+ *
+ * Params:
+ *   table           - Candidate catalog array.
+ *   tableCount      - Number of entries in `table`.
+ *   targetRarity    - Required rarity bucket.
+ *   subBand         - Optional rank sub-band filter within `targetRarity`.
+ *   pickedDex       - Already chosen National Dex numbers.
+ *   pickedCount     - Count of entries in `pickedDex`.
+ *   outCatalogIndex - Output index into `table` when TRUE is returned.
+ * Returns:
+ *   TRUE when an eligible unused entry was selected; FALSE when exhausted.
+ */
+static bool32 PickUnusedFromRarityInSubBand(
     const struct CustomScoutEntry *table,
     u16 tableCount,
     u8 targetRarity,
+    enum CustomScoutSubBand subBand,
     const u16 *pickedDex,
     u8 pickedCount,
     u16 *outCatalogIndex)
@@ -269,11 +240,13 @@ static bool32 PickUnusedFromRarity(
     u16 targetOrdinal;
     u16 seen = 0;
 
-    // Two-pass reservoir-equivalent uniform selection with zero stack array overhead.
+    // Pass 1: count distinct-dex entries matching rarity and sub-band.
     for (i = 0; i < tableCount; i++)
     {
         u16 dexNum;
         if (table[i].rarity != targetRarity)
+            continue;
+        if (!MatchesRaritySubBand(table[i].species, subBand))
             continue;
         dexNum = SpeciesToNationalPokedexNum(table[i].species);
         if (IsDexAlreadyPicked(pickedDex, pickedCount, dexNum))
@@ -281,14 +254,18 @@ static bool32 PickUnusedFromRarity(
         eligibleCount++;
     }
 
+    // Guard: signal exhaustion when no matching unused entries remain.
     if (eligibleCount == 0)
         return FALSE;
 
+    // Pass 2: pick one matching entry uniformly at random.
     targetOrdinal = (u16)(Random() % eligibleCount);
     for (i = 0; i < tableCount; i++)
     {
         u16 dexNum;
         if (table[i].rarity != targetRarity)
+            continue;
+        if (!MatchesRaritySubBand(table[i].species, subBand))
             continue;
         dexNum = SpeciesToNationalPokedexNum(table[i].species);
         if (IsDexAlreadyPicked(pickedDex, pickedCount, dexNum))
@@ -302,6 +279,92 @@ static bool32 PickUnusedFromRarity(
     }
 
     return FALSE;
+}
+
+/*
+ * Selects one unused entry from `targetRarity`, applying tier-specific sub-band
+ * odds when `gachaTier < CUSTOM_SCOUT_TIER_COUNT` and falling back to the
+ * alternate sub-band (or full rarity pool) if the preferred sub-band is empty.
+ *
+ * Params:
+ *   table           - Candidate catalog array.
+ *   tableCount      - Number of entries in `table`.
+ *   targetRarity    - Required rarity bucket.
+ *   gachaTier       - Gacha tier [0..3], or 0xFFu for uniform rarity sampling.
+ *   pickedDex       - Already chosen National Dex numbers.
+ *   pickedCount     - Count of entries in `pickedDex`.
+ *   outCatalogIndex - Output index into `table` when TRUE is returned.
+ * Returns:
+ *   TRUE when an eligible unused entry was selected; FALSE when exhausted.
+ */
+static bool32 PickUnusedFromRarityForTier(
+    const struct CustomScoutEntry *table,
+    u16 tableCount,
+    u8 targetRarity,
+    u8 gachaTier,
+    const u16 *pickedDex,
+    u8 pickedCount,
+    u16 *outCatalogIndex)
+{
+    enum CustomScoutSubBand firstBand = CUSTOM_SCOUT_SUBBAND_ANY;
+    enum CustomScoutSubBand fallbackBand = CUSTOM_SCOUT_SUBBAND_ANY;
+
+    // Apply rank-balanced sub-bands only for real tiered Gacha draws (0xFF stays uniform).
+    if (gachaTier < CUSTOM_SCOUT_TIER_COUNT)
+    {
+        if (targetRarity == CUSTOM_SCOUT_RARITY_N)
+        {
+            u32 lowPct = (gachaTier == 0u) ? 15u : ((gachaTier == 1u) ? 5u : 0u);
+            if (lowPct > 0u && (Random() % 100u) < lowPct)
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_N_LOW;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_N_CORE;
+            }
+            else
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_N_CORE;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_N_LOW;
+            }
+        }
+        else if (gachaTier == 3u && targetRarity == CUSTOM_SCOUT_RARITY_SR)
+        {
+            if ((Random() % 100u) < 50u)
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_SR_S;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_SR_A;
+            }
+            else
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_SR_A;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_SR_S;
+            }
+        }
+        else if (gachaTier == 3u && targetRarity == CUSTOM_SCOUT_RARITY_UR)
+        {
+            if ((Random() % 100u) < 35u)
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_UR_EX;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_UR_SS;
+            }
+            else
+            {
+                firstBand = CUSTOM_SCOUT_SUBBAND_UR_SS;
+                fallbackBand = CUSTOM_SCOUT_SUBBAND_UR_EX;
+            }
+        }
+    }
+
+    if (firstBand != CUSTOM_SCOUT_SUBBAND_ANY)
+    {
+        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, firstBand, pickedDex, pickedCount, outCatalogIndex))
+            return TRUE;
+        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, fallbackBand, pickedDex, pickedCount, outCatalogIndex))
+            return TRUE;
+    }
+
+    // Uniform fallback handles gachaTier == 0xFFu, R-tier, SR/UR at tiers < 3, and synthetic pools.
+    return PickUnusedFromRarityInSubBand(
+        table, tableCount, targetRarity, CUSTOM_SCOUT_SUBBAND_ANY, pickedDex, pickedCount, outCatalogIndex);
 }
 
 static enum CustomScoutGrantDest TranslateGiveResult(u32 giveResult, u8 *outBoxId, u8 *outBoxPos)
@@ -463,6 +526,13 @@ const struct CustomScoutEntry *CustomScout_GetCatalogEntry(u16 catalogIndex)
     return &sScoutCatalog[catalogIndex];
 }
 
+const u16 *CustomScout_GetDirectSortOrder(u8 sortMode)
+{
+    // Out-of-range sort modes fall back safely to Tier ascending (0).
+    u8 idx = (sortMode < CUSTOM_MGBA_SCOUT_SORT_COUNT) ? sortMode : 0u;
+    return sScoutDirectSortOrder[idx];
+}
+
 bool32 CustomScout_IsEntryUnlocked(u16 catalogIndex)
 {
     const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catalogIndex);
@@ -600,10 +670,15 @@ void CustomScout_BuildMonFromEntry(struct Pokemon *outMon, const struct CustomSc
     SetMonData(outMon, MON_DATA_HP, &maxHp);
 }
 
-u8 CustomScout_DrawCandidatesFromTable(
+/*
+ * Internal weighted draw driver supporting optional tier-specific sub-band balancing.
+ * Pass `gachaTier = 0xFFu` for uniform sampling within each rarity bucket.
+ */
+static u8 DrawCandidatesInternal(
     const struct CustomScoutEntry *table,
     u16 tableCount,
     const u8 weights[CUSTOM_SCOUT_RARITY_COUNT],
+    u8 gachaTier,
     u8 requestedCount,
     u16 *outCatalogIndices,
     u8 *outRarities)
@@ -628,7 +703,7 @@ u8 CustomScout_DrawCandidatesFromTable(
         // First try rolled rarity, then fall back 1 rarity tier down toward N.
         for (r = (s32)rolledRarity; r >= 0; r--)
         {
-            if (PickUnusedFromRarity(table, tableCount, (u8)r, pickedDex, drawn, &chosenIdx))
+            if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, pickedDex, drawn, &chosenIdx))
             {
                 found = TRUE;
                 break;
@@ -640,7 +715,7 @@ u8 CustomScout_DrawCandidatesFromTable(
         {
             for (r = (s32)rolledRarity + 1; r < (s32)CUSTOM_SCOUT_RARITY_COUNT; r++)
             {
-                if (PickUnusedFromRarity(table, tableCount, (u8)r, pickedDex, drawn, &chosenIdx))
+                if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, pickedDex, drawn, &chosenIdx))
                 {
                     found = TRUE;
                     break;
@@ -658,7 +733,20 @@ u8 CustomScout_DrawCandidatesFromTable(
         drawn++;
     }
 
+    // Return count of unique candidates populated in output buffers.
     return drawn;
+}
+
+u8 CustomScout_DrawCandidatesFromTable(
+    const struct CustomScoutEntry *table,
+    u16 tableCount,
+    const u8 weights[CUSTOM_SCOUT_RARITY_COUNT],
+    u8 requestedCount,
+    u16 *outCatalogIndices,
+    u8 *outRarities)
+{
+    // Public table helper stays strictly uniform within each rarity (0xFFu).
+    return DrawCandidatesInternal(table, tableCount, weights, 0xFFu, requestedCount, outCatalogIndices, outRarities);
 }
 
 /* =========================================================================
@@ -689,10 +777,11 @@ enum CustomScoutResult CustomScout_StartGacha(u8 tier)
 
     // Pre-draw candidates before charging Money so a pool failure never consumes currency.
     activeWeights = CustomScout_HasMasterBonusForTier(tier) ? tierDef->masterWeights : tierDef->weights;
-    drawn = CustomScout_DrawCandidatesFromTable(
+    drawn = DrawCandidatesInternal(
         sScoutCatalog,
         (u16)ARRAY_COUNT(sScoutCatalog),
         activeWeights,
+        tier,
         CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT,
         drawnIndices,
         drawnRarities);
