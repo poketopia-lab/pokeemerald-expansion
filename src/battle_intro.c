@@ -13,6 +13,9 @@
 #include "trig.h"
 #include "constants/battle_partner.h"
 #include "constants/trainers.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum_bg.h"
+#endif
 
 void BattleIntroSlide1(u8);
 void BattleIntroSlide2(u8);
@@ -40,6 +43,12 @@ void HandleIntroSlide(u8 environment)
     {
         taskId = CreateTask(BattleIntroSlide3, 0);
     }
+#if CUSTOM_COLOSSEUM
+    else if (CustomColosseumBg_GetActive() != NULL)
+    {
+        taskId = CreateTask(BattleIntroSlide3, 0);
+    }
+#endif
     else
     {
         if (environment >= NELEMS(gBattleEnvironmentInfo)
