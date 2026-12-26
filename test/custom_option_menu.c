@@ -262,8 +262,8 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     const struct CustomOptionEntry *entry;
 
     ResetOptionTestState();
-    EXPECT_EQ(sizeof(struct SaveBlock3), 404);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 400);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 532);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 528);
 
     /* Confirm the 3 rows sit in CUSTOM category ahead of SAVE & EXIT */
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 4);

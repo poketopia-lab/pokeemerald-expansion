@@ -126,4 +126,13 @@
 #define CUSTOM_BOX_HD_UI TRUE
 #endif
 
+/*
+ * Enable the Poketopia Quest System (SaveBlock3 v6 persistent completion/claim
+ * bitsets, 16 battle/training counters, simultaneous multi-quest auto-evaluation,
+ * HPTF top-right cascade toast queue, and HPTE 720x480 quest board).
+ */
+#ifndef CUSTOM_QUEST
+#define CUSTOM_QUEST TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

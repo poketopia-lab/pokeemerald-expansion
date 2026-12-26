@@ -152,14 +152,14 @@ static void SeedUiBattleMon(enum BattlerId battler, enum BattleTrainer trainer, 
     }
 }
 
-TEST("CustomBattleUi: HPT8 ABI is 464 B and SaveBlock3 remains unchanged at 404 B v5")
+TEST("CustomBattleUi: HPT8 ABI is 464 B and SaveBlock3 matches 532 B v6")
 {
     EXPECT_EQ(sizeof(struct CustomMgbaBattleUiSlot), 20u);
     EXPECT_EQ(sizeof(struct CustomMgbaBattleUiMove), 16u);
     EXPECT_EQ(sizeof(struct CustomMgbaBattleUiPacket), 464u);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 400u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 404u);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 5u);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 528u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 532u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
     EXPECT_EQ(CUSTOM_MGBA_VKEY_SURRENDER, (1u << 4));
 }
 

@@ -54,17 +54,25 @@ static void ResetColosseumPayload(struct CustomColosseumSaveData *colosseum)
     memset(colosseum, 0, sizeof(*colosseum));
 }
 
+static void ResetQuestPayload(struct CustomQuestSaveData *quest)
+{
+    // Zero all completion/claim bits and counters, then mark no pinned quest (0xFF).
+    memset(quest, 0, sizeof(*quest));
+    quest->pinnedQuestId = CUSTOM_QUEST_ID_NONE;
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header, default ON mode, empty teams, and colosseum records.
+    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, and quest state.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
     ResetBattleTeamsPayload(&data->battleTeams);
     ResetColosseumPayload(&data->colosseum);
+    ResetQuestPayload(&data->quest);
 }
 
 void CustomSave_OnLoad(void)
@@ -109,8 +117,14 @@ void CustomSave_OnLoad(void)
         ResetColosseumPayload(&data->colosseum);
         data->version = 5u;
         [[fallthrough]];
+    case 5:
+        // v5 -> v6: preserve customFlags, ownedItemFlags, battleTeams, and colosseum,
+        // while initializing the newly appended Poketopia Quest payload.
+        ResetQuestPayload(&data->quest);
+        data->version = 6u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v5): clamp corrupted cached selectors and BP safely.
+        // Current schema version (v6): clamp corrupted cached selectors and BP safely.
         if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
             data->battleTeams.lastViewedTeam = 0;
         if (data->colosseum.battlePoints > CUSTOM_COLOSSEUM_MAX_BP)
@@ -123,6 +137,12 @@ void CustomSave_OnLoad(void)
             data->colosseum.lastRank = 0;
         if (data->colosseum.lastEntrySource > 2u)
             data->colosseum.lastEntrySource = 0;
+        if (data->quest.lastCategory >= 5u)
+            data->quest.lastCategory = 0;
+        if (data->quest.lastFilter >= 4u)
+            data->quest.lastFilter = 0;
+        if (data->quest.pinnedQuestId >= CUSTOM_QUEST_MAX_COUNT)
+            data->quest.pinnedQuestId = CUSTOM_QUEST_ID_NONE;
         break;
     case 0:
     default:
