@@ -29,6 +29,9 @@
 #include "constants/battle_anim.h"
 #include "constants/battle_partner.h"
 #include "data/battle_environment.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum_bg.h"
+#endif
 
 // .rodata
 
@@ -873,6 +876,18 @@ static u8 GetBattleEnvironmentByMapScene(u8 mapBattleScene)
 // Loads the initial battle environment.
 static void LoadBattleEnvironmentGfx(u16 environment)
 {
+#if CUSTOM_COLOSSEUM
+    {
+        const struct CustomColosseumBattleBg *colosseumBg = CustomColosseumBg_GetActive();
+        if (colosseumBg != NULL)
+        {
+            DecompressDataWithHeaderVram(colosseumBg->tileset, (void *)(BG_CHAR_ADDR(2)));
+            DecompressDataWithHeaderVram(colosseumBg->tilemap, (void *)(BG_SCREEN_ADDR(26)));
+            LoadPalette(colosseumBg->palette, BG_PLTT_ID(2), 3 * PLTT_SIZE_4BPP);
+            return;
+        }
+    }
+#endif
     if (environment >= NELEMS(gBattleEnvironmentInfo))
         environment = BATTLE_ENVIRONMENT_PLAIN;  // If higher than the number of entries in gBattleEnvironmentInfo, use the default.
     // Copy to bg3
@@ -1305,6 +1320,12 @@ void DrawBattleEntryBackground(void)
     {
         LoadBattleEnvironmentEntryGfx(GetBattleEnvironmentOverride());
     }
+#if CUSTOM_COLOSSEUM
+    else if (CustomColosseumBg_GetActive() != NULL)
+    {
+        LoadBattleEnvironmentEntryGfx(BATTLE_ENVIRONMENT_BUILDING);
+    }
+#endif
     else
     {
         if (IsTrainerBattle())
@@ -1338,12 +1359,27 @@ bool8 LoadChosenBattleElement(u8 caseId)
         LoadPalette(gBattleTextboxPalette, BG_PLTT_ID(0), 2 * PLTT_SIZE_4BPP);
         break;
     case 3:
+#if CUSTOM_COLOSSEUM
+        if (CustomColosseumBg_GetActive() != NULL)
+            DecompressDataWithHeaderVram(CustomColosseumBg_GetActive()->tileset, (void *)(BG_CHAR_ADDR(2)));
+        else
+#endif
         DecompressDataWithHeaderVram(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].background.tileset, (void *)(BG_CHAR_ADDR(2)));
         break;
     case 4:
+#if CUSTOM_COLOSSEUM
+        if (CustomColosseumBg_GetActive() != NULL)
+            DecompressDataWithHeaderVram(CustomColosseumBg_GetActive()->tilemap, (void *)(BG_SCREEN_ADDR(26)));
+        else
+#endif
         DecompressDataWithHeaderVram(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].background.tilemap, (void *)(BG_SCREEN_ADDR(26)));
         break;
     case 5:
+#if CUSTOM_COLOSSEUM
+        if (CustomColosseumBg_GetActive() != NULL)
+            LoadPalette(CustomColosseumBg_GetActive()->palette, BG_PLTT_ID(2), 3 * PLTT_SIZE_4BPP);
+        else
+#endif
         LoadPalette(gBattleEnvironmentInfo[GetBattleEnvironmentOverride()].palette, BG_PLTT_ID(2), 3 * PLTT_SIZE_4BPP);
         break;
     case 6:
