@@ -31,7 +31,6 @@ enum CustomOptionId
 {
     CUSTOM_OPT_TEXT_SPEED = 0,
     CUSTOM_OPT_BATTLE_SCENE,
-    CUSTOM_OPT_BATTLE_STYLE,
     CUSTOM_OPT_SOUND,
     CUSTOM_OPT_BUTTON_MODE,
     CUSTOM_OPT_FRAME_TYPE,
@@ -46,6 +45,7 @@ enum CustomOptionId
     CUSTOM_OPT_HOME_FULL_MENU,
     CUSTOM_OPT_BATTLE_BAG,
     CUSTOM_OPT_AFFECTION_ASSIST,
+    CUSTOM_OPT_SHIFT_ASSIST,
     CUSTOM_OPT_SURRENDER_MODE,
     CUSTOM_OPT_SCOUT_FREE,
     CUSTOM_OPT_MOVE_EDIT_FREE,
@@ -64,7 +64,6 @@ struct CustomOptionDraft
 {
     u8 textSpeed;               /* OPTIONS_TEXT_SPEED_SLOW..OPTIONS_TEXT_SPEED_INSTANT (0..3) */
     u8 battleSceneOff;          /* 0 = ON, 1 = OFF */
-    u8 battleStyle;             /* OPTIONS_BATTLE_STYLE_SHIFT / SET (0..1) */
     u8 sound;                   /* OPTIONS_SOUND_MONO / STEREO (0..1) */
     u8 buttonMode;              /* OPTIONS_BUTTON_MODE_NORMAL / LR / L_EQUALS_A (0..2) */
     u8 windowFrameType;         /* 0..WINDOW_FRAMES_COUNT - 1 */
@@ -79,6 +78,7 @@ struct CustomOptionDraft
     bool8 homeFullMenu;         /* TRUE = Unlock all 10 Home Hub items immediately (bit 22 set) */
     bool8 battleBagEnabled;     /* FALSE = Battle Mode (Bag OFF default, bit 12 clear), TRUE = Normal Mode */
     bool8 affectionAssist;      /* FALSE = OFF (default, bit 15 clear), TRUE = ON (assist mode) */
+    bool8 shiftAssist;          /* FALSE = OFF (default SET, bit 23 clear), TRUE = ON (Singles switch prompt assist) */
     u8 surrenderMode;           /* enum CustomSurrenderMode (0=DIALOG, 1=HOLD, 2=HOLD+DIALOG, bits 13..14) */
     bool8 scoutFree;            /* TRUE = Gacha & Direct Scout cost 0 Yen (bit 16) */
     bool8 moveEditFree;         /* TRUE = HPT4 Move Editor changes cost 0 BP (bit 17) */

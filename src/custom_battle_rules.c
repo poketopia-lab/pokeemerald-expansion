@@ -1,5 +1,6 @@
 #include "global.h"
 #include "custom/battle_rules.h"
+#include "custom/save_data.h"
 #include "pokemon.h"
 
 static void InitRuleResult(struct CustomBattleRuleResult *outResult)
@@ -407,4 +408,37 @@ void CustomBattleRules_NormalizeMonLevel(struct Pokemon *mon, u8 targetLevel)
     maxHp = GetMonData(mon, MON_DATA_MAX_HP);
     SetMonData(mon, MON_DATA_HP, &maxHp);
     SetMonData(mon, MON_DATA_STATUS, &status);
+}
+
+bool32 CustomBattleRules_IsShiftAssistEnabled(void)
+{
+    // Fail closed to SET when CustomSaveData is not initialized or has a corrupt header.
+    if (!CustomSave_IsValid())
+        return FALSE;
+
+    // Return TRUE only when the player explicitly enabled Switch Assist (bit 23).
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON);
+}
+
+void CustomBattleRules_SetShiftAssistEnabled(bool32 enabled)
+{
+    // Ensure a valid CustomSaveData header exists before mutating persistent flags.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Update bit 23 directly without modifying legacy SaveBlock2.optionsBattleStyle.
+    if (enabled)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON);
+}
+
+u8 CustomBattleRules_GetEffectiveBattleStyle(void)
+{
+    // Allow the post-KO Singles switch prompt only while Switch Assist is explicitly ON.
+    if (CustomBattleRules_IsShiftAssistEnabled())
+        return OPTIONS_BATTLE_STYLE_SHIFT;
+
+    // Default all battles to Set style (no post-KO switch confirmation).
+    return OPTIONS_BATTLE_STYLE_SET;
 }

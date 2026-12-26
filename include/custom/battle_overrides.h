@@ -108,4 +108,14 @@
 #undef B_FLAG_INVERSE_BATTLE
 #define B_FLAG_INVERSE_BATTLE FLAG_UNUSED_0x8E6
 
+/*
+ * Default all battles (Colosseum, Opening Exhibition, Sparring, and regular
+ * trainers) to Set battle style (no post-KO switch prompt), with an opt-in
+ * default-OFF Switch Assist toggle (CustomSaveData.customFlags bit 23) for
+ * struggling players in Singles battles.
+ */
+#ifndef CUSTOM_SHIFT_ASSIST
+#define CUSTOM_SHIFT_ASSIST TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H
