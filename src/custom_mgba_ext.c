@@ -22,6 +22,8 @@ static EWRAM_DATA struct CustomMgbaScoutPacket sCustomMgbaScoutPacket = {0};
 static EWRAM_DATA struct CustomMgbaAiSelectPacket sCustomMgbaAiSelectPacket = {0};
 static EWRAM_DATA struct CustomMgbaHomePacket sCustomMgbaHomePacket = {0};
 static EWRAM_DATA struct CustomMgbaBoxUiPacket sCustomMgbaBoxUiPacket = {0};
+static EWRAM_DATA struct CustomMgbaQuestUiPacket sCustomMgbaQuestUiPacket = {0};
+static EWRAM_DATA struct CustomMgbaQuestToastPacket sCustomMgbaQuestToastPacket = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -841,6 +843,60 @@ const struct CustomMgbaBoxUiPacket *CustomMgbaExt_GetLastBoxUiPacket(void)
 {
     // Returns static EWRAM HPTD buffer for host inspection and unit tests.
     return &sCustomMgbaBoxUiPacket;
+}
+
+void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy packet into EWRAM transfer buffer and enforce HPTE v1 header invariants.
+    nextSeq = sCustomMgbaQuestUiPacket.sequence + 1u;
+    sCustomMgbaQuestUiPacket = *pkt;
+    sCustomMgbaQuestUiPacket.magic = CUSTOM_MGBA_EXT_QUEST_UI_MAGIC;
+    sCustomMgbaQuestUiPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaQuestUiPacket.screenId = CUSTOM_MGBA_CMD_QUEST_UI_V1;
+    sCustomMgbaQuestUiPacket.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the CTRL doorbell register.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaQuestUiPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_QUEST_UI_V1;
+}
+
+const struct CustomMgbaQuestUiPacket *CustomMgbaExt_GetLastQuestUiPacket(void)
+{
+    // Returns static EWRAM HPTE buffer for host inspection and unit tests.
+    return &sCustomMgbaQuestUiPacket;
+}
+
+void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pkt)
+{
+    // Ignore NULL or empty toast batches without disturbing EWRAM or I/O.
+    if (pkt == NULL || pkt->count == 0)
+        return;
+
+    // Copy 64-byte HPTF toast batch and stamp header invariants (non-modal overlay).
+    sCustomMgbaQuestToastPacket = *pkt;
+    sCustomMgbaQuestToastPacket.magic = CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC;
+    sCustomMgbaQuestToastPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaQuestToastPacket.screenId = CUSTOM_MGBA_CMD_QUEST_TOAST_V1;
+    if (sCustomMgbaQuestToastPacket.count > CUSTOM_MGBA_QUEST_TOAST_MAX)
+        sCustomMgbaQuestToastPacket.count = CUSTOM_MGBA_QUEST_TOAST_MAX;
+
+    // Ring non-modal HPTF doorbell so host appends batch without altering activeScreen.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaQuestToastPacket;
+    *REG_CUSTOM_MGBA_EXT_SEQ = sCustomMgbaQuestToastPacket.batchSeq;
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_QUEST_TOAST_V1;
+}
+
+const struct CustomMgbaQuestToastPacket *CustomMgbaExt_GetLastQuestToastPacket(void)
+{
+    // Returns static EWRAM HPTF buffer for host inspection and unit tests.
+    return &sCustomMgbaQuestToastPacket;
 }
 
 #endif // CUSTOM_MGBA_EXT

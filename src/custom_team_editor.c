@@ -20,6 +20,9 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/songs.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #include "constants/species.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
@@ -857,6 +860,9 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
         }
         sEditorState.pane = CUSTOM_MGBA_EDITOR_PANE_TEAM;
         PlaySE(SE_SELECT);
+#if CUSTOM_QUEST
+        CustomQuest_EvaluateAndNotify();
+#endif
         CustomTeamEditor_Publish();
         return TRUE;
     }

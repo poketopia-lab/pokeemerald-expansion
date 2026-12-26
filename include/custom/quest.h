@@ -295,6 +295,39 @@ bool32 CustomQuest_HasPendingToast(void);
 bool32 CustomQuest_ConsumePendingToast(struct CustomQuestToastBatch *outBatch);
 void CustomQuest_ClearPendingToasts(void);
 
+/*
+ * Flushes all queued toast batches to the Poketopia mGBA host via HPTF
+ * (0x000F) when CustomMgbaExt_Probe() is TRUE. Leaves the queue untouched when
+ * running on stock mGBA / unit tests without host extension unless explicitly
+ * called by CustomQuest_EvaluateAndNotify().
+ *
+ * Returns:
+ *   Number of HPTF batches published to host (0 if queue empty or no HD host).
+ */
+u8 CustomQuest_FlushPendingToasts(void);
+
+/*
+ * Convenience entry point for live game hooks (battle, colosseum, scout,
+ * editor, team, box): runs CustomQuest_EvaluateAll(FALSE, NULL), flushes
+ * newly completed batches over HPTF when Poketopia mGBA is attached, and arms
+ * synchronized cascade completion SE chimes.
+ *
+ * Returns:
+ *   Total count of newly completed quests across all evaluation passes.
+ */
+u8 CustomQuest_EvaluateAndNotify(void);
+
+/*
+ * Advances the lightweight per-frame cascade chime SE timer (64F spacing
+ * matching mGBA HPTF chain slide-in cadence). Safe no-op when idle.
+ */
+void CustomQuest_TickToastSe(void);
+
+/*
+ * Returns remaining deferred cascade SE chimes (0 when idle; used by unit tests).
+ */
+u8 CustomQuest_GetPendingSeCount(void);
+
 /* -------------------------------------------------------------------------
  * Reward claiming
  * ------------------------------------------------------------------------- */

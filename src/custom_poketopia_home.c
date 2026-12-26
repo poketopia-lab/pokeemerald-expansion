@@ -43,6 +43,10 @@
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
 #include "custom/poketopia_home.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#include "custom/quest_ui.h"
+#endif
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -393,6 +397,9 @@ bool32 CustomHome_TryContinueSavedGame(void)
         return FALSE;
 
     CustomColosseum_SyncUnlockedItemPacks();
+#if CUSTOM_QUEST
+    CustomQuest_BackfillFromExistingSave();
+#endif
     PlayTimeCounter_Start();
     EnsurePoketopiaLobbyMapLocation();
     CustomHome_Init();
@@ -481,6 +488,9 @@ void CustomHome_NotifyOpeningComplete(bool32 earnedReward, const char *toastUtf8
         sHomeState.animHintFlags |= CUSTOM_HOME_ANIM_OPENING_REWARD;
     if (toastUtf8 != NULL && toastUtf8[0] != '\0')
         SetStatus(CUSTOM_HOME_STATUS_OK, toastUtf8);
+#if CUSTOM_QUEST
+    CustomQuest_EvaluateAndNotify();
+#endif
 }
 
 u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
@@ -878,6 +888,15 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
         }
         dirty = TRUE;
     }
+    else if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
+    {
+        // Direct HPTE Quest Board shortcut ([ZL]), always available from Stage 1.
+#if CUSTOM_QUEST
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_QUESTS;
+        dirty = TRUE;
+#endif
+    }
     else if (newKeys & SELECT_BUTTON)
     {
         // Direct HPT9 Party Screen shortcut ([SELECT]) while [4] launches HPTD directly.
@@ -1134,6 +1153,21 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
         &outPkt->poketopiaRating,
         &outPkt->poketopiaRankTier);
     outPkt->animHintFlags = sHomeState.animHintFlags;
+#if CUSTOM_QUEST
+    {
+        u8 featuredId = CustomQuest_GetRecommendedQuestId();
+        outPkt->questCompletedCount = (u8)CustomQuest_CountCompleted();
+        outPkt->questActiveTotal = (u8)CustomQuest_GetCount();
+        outPkt->questClaimableCount = (u8)CustomQuest_CountClaimable();
+        outPkt->questCompletionPercent = CustomQuest_GetCompletionPercent();
+        outPkt->questFeaturedId = featuredId;
+        outPkt->questFeaturedState = (featuredId != CUSTOM_QUEST_ID_NONE)
+            ? (u8)CustomQuest_GetState(featuredId)
+            : 0u;
+    }
+#else
+    outPkt->questFeaturedId = 0xFFu;
+#endif
 }
 
 void CustomHome_Publish(void)
@@ -1162,6 +1196,9 @@ static void CB2_PoketopiaHomeMain(void)
     AnimateSprites();
     BuildOamBuffer();
     UpdatePaletteFade();
+#if CUSTOM_QUEST
+    CustomQuest_TickToastSe();
+#endif
 }
 
 static void InitStandaloneHomeHardware(bool32 restartBgm)
@@ -1279,6 +1316,15 @@ static void DispatchPendingAction(u8 taskId, u8 action)
             sHomeState.subOverlayActive = TRUE;
             DestroyTask(taskId);
         }
+        break;
+    case CUSTOM_HOME_ACTION_QUESTS:
+#if CUSTOM_QUEST
+        if (CustomQuestUi_StartFromHome())
+        {
+            sHomeState.subOverlayActive = TRUE;
+            DestroyTask(taskId);
+        }
+#endif
         break;
     case CUSTOM_HOME_ACTION_PARTY_HPT9:
         CustomMgbaExt_HideOverlay();

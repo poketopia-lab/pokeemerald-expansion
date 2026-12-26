@@ -20,6 +20,9 @@
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -2033,6 +2036,10 @@ enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
     if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
         GrantItemPack(shop->targetId);
 
+#if CUSTOM_QUEST
+    CustomQuest_EvaluateAndNotify();
+#endif
+
     return CUSTOM_COLOSSEUM_OK;
 }
 
@@ -2387,12 +2394,28 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     // SaveBlock3 wins, losses, streaks, cup records, BP, or prize money here.
     if (sRunState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
     {
+        u8 specialKind = sRunState.specialBattleKind;
+
         sRunState.lastBattleBpAwarded = 0;
         sRunState.lastBattleMoneyAwarded = 0;
         sRunState.runActive = FALSE;
         sRunState.runCleared = (battleOutcome == B_OUTCOME_WON) ? TRUE : FALSE;
         sRunState.runFailed = (battleOutcome != B_OUTCOME_WON) ? TRUE : FALSE;
         CustomAiTeamSelect_ResetBattlePlan();
+#if CUSTOM_QUEST
+        if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+        {
+            CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_SPARRING_COUNT, 1);
+            if (CustomQuest_BattleFinish(battleOutcome) == 0)
+                CustomQuest_EvaluateAndNotify();
+        }
+        else
+        {
+            CustomQuest_BattleFinish(battleOutcome);
+        }
+#else
+        (void)specialKind;
+#endif
         return CUSTOM_COLOSSEUM_OK;
     }
 
@@ -2411,6 +2434,10 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             save->totalWins++;
         if (save->currentStreak < 0xFFFFu)
             save->currentStreak++;
+#if CUSTOM_QUEST
+        if (sRunState.cauldronLevel >= 1u)
+            CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_WINS, 1);
+#endif
 
         sRunState.battlesWonInRun++;
         baseBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
@@ -2465,6 +2492,27 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             sRunState.runActive = FALSE;
             sRunState.runCleared = TRUE;
             CustomAiTeamSelect_ResetBattlePlan();
+#if CUSTOM_QUEST
+            if (sRunState.cauldronLevel >= 3u)
+                CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_LV3_CLEARS, 1);
+            if (sRunState.cauldronLevel >= 4u)
+                CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_LV4_CLEARS, 1);
+            if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_SURVIVAL
+             && sRunState.survivalHealsLeft == CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS)
+                CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_SURVIVAL_NO_SUPPLY_CLEARS, 1);
+            if (rec->singlesClearRank >= 1u && rec->doublesClearRank >= 1u)
+                CustomQuest_SetChallengeFlag(CUSTOM_QUEST_CHAL_BOTH_FORMATS_CUP);
+            if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
+             && CustomQuest_CheckKantoStarterParty(sRunState.playerRoster, sRunState.playerRosterCount))
+                CustomQuest_SetChallengeFlag(CUSTOM_QUEST_CHAL_KANTO6_GATE_CLEAR);
+            {
+                u32 monoMask = CustomQuest_CheckMonoTypeParty(sRunState.playerRoster, sRunState.playerRosterCount);
+                if (monoMask != 0)
+                    CustomQuest_RecordMonoTypeClear(monoMask);
+            }
+            if (CustomQuest_BattleFinish(B_OUTCOME_WON) == 0)
+                CustomQuest_EvaluateAndNotify();
+#endif
             return CUSTOM_COLOSSEUM_OK;
         }
 
@@ -2492,6 +2540,10 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
         }
 
         sRunState.battleIndex++;
+#if CUSTOM_QUEST
+        if (CustomQuest_BattleFinish(B_OUTCOME_WON) == 0)
+            CustomQuest_EvaluateAndNotify();
+#endif
         return CUSTOM_COLOSSEUM_OK;
     }
 
@@ -2536,6 +2588,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
     CustomAiTeamSelect_ResetBattlePlan();
+#if CUSTOM_QUEST
+    CustomQuest_BattleFinish(battleOutcome);
+#endif
     return CUSTOM_COLOSSEUM_OK;
 }
 
@@ -2970,6 +3025,11 @@ enum CustomColosseumResult CustomColosseum_ExecuteNeonTrade(u8 oppSlot, u8 selfS
 
     if (outClearedDupItem != NULL)
         *outClearedDupItem = willClearDupItem;
+
+#if CUSTOM_QUEST
+    CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_NEON_TRADES, 1);
+    CustomQuest_EvaluateAndNotify();
+#endif
 
     return CUSTOM_COLOSSEUM_OK;
 }

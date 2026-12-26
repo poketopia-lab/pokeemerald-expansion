@@ -2,12 +2,15 @@
 #include "battle.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "sound.h"
 #include "constants/battle.h"
 #include "constants/pokemon.h"
+#include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
+#include "custom/mgba_ext.h"
 #include "custom/quest.h"
 #include "custom/save_data.h"
 
@@ -25,6 +28,11 @@ static EWRAM_DATA u8 sToastHead = 0;
 static EWRAM_DATA u8 sToastTail = 0;
 static EWRAM_DATA u8 sToastCount = 0;
 static EWRAM_DATA u16 sToastBatchSeq = 0;
+static EWRAM_DATA u8 sToastSeRemaining = 0;
+static EWRAM_DATA u8 sToastSeCooldown = 0;
+
+/* Matches mGBA HPTF cascade card cadence: 8F slide-in + 50F chain hold + 6F slide-out. */
+#define CUSTOM_QUEST_TOAST_SE_INTERVAL_FRAMES 64u
 
 /*
  * Provisional 50-quest ROM catalog (single source of truth).
@@ -1390,6 +1398,117 @@ void CustomQuest_ClearPendingToasts(void)
     sToastHead = 0;
     sToastTail = 0;
     sToastCount = 0;
+    sToastSeRemaining = 0;
+    sToastSeCooldown = 0;
+}
+
+static void ArmCascadeToastSe(u8 newlyCompleted)
+{
+    if (newlyCompleted == 0)
+        return;
+
+    // Play first chime immediately when no chain is already ringing; otherwise append to chain.
+    if (sToastSeRemaining == 0 && sToastSeCooldown == 0)
+    {
+        PlaySE(SE_SUCCESS);
+        if (newlyCompleted > 1u)
+        {
+            sToastSeRemaining = (u8)(newlyCompleted - 1u);
+            sToastSeCooldown = CUSTOM_QUEST_TOAST_SE_INTERVAL_FRAMES;
+        }
+    }
+    else
+    {
+        u16 total = (u16)sToastSeRemaining + (u16)newlyCompleted;
+        sToastSeRemaining = (total > 16u) ? 16u : (u8)total;
+        if (sToastSeCooldown == 0)
+            sToastSeCooldown = CUSTOM_QUEST_TOAST_SE_INTERVAL_FRAMES;
+    }
+}
+
+u8 CustomQuest_FlushPendingToasts(void)
+{
+#if CUSTOM_MGBA_EXT
+    struct CustomQuestToastBatch batch;
+    u8 published = 0;
+
+    // On stock mGBA / unit tests without HD host, keep queue untouched for inspection.
+    if (!CustomMgbaExt_Probe())
+        return 0;
+
+    while (CustomQuest_ConsumePendingToast(&batch))
+    {
+        struct CustomMgbaQuestToastPacket pkt;
+        u32 i;
+
+        memset(&pkt, 0, sizeof(pkt));
+        pkt.magic = CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC;
+        pkt.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+        pkt.screenId = CUSTOM_MGBA_CMD_QUEST_TOAST_V1;
+        pkt.batchSeq = batch.batchSeq;
+        pkt.count = (batch.count > CUSTOM_MGBA_QUEST_TOAST_MAX)
+            ? CUSTOM_MGBA_QUEST_TOAST_MAX
+            : batch.count;
+        pkt.totalClaimable = batch.totalClaimable;
+        pkt.completedCount = batch.completedCount;
+        pkt.totalActiveQuests = batch.totalActiveQuests;
+
+        for (i = 0; i < pkt.count; i++)
+        {
+            pkt.questIds[i] = batch.questIds[i];
+            pkt.categories[i] = batch.categories[i];
+            pkt.rewardBp[i] = batch.rewardBp[i];
+            pkt.rewardMoneyHundred[i] = batch.rewardMoneyHundred[i];
+        }
+
+        CustomMgbaExt_PublishQuestToast(&pkt);
+        published++;
+    }
+
+    return published;
+#else
+    return 0;
+#endif
+}
+
+u8 CustomQuest_EvaluateAndNotify(void)
+{
+    u8 newly = CustomQuest_EvaluateAll(FALSE, NULL);
+
+    if (newly > 0)
+    {
+        CustomQuest_FlushPendingToasts();
+        ArmCascadeToastSe(newly);
+    }
+
+    return newly;
+}
+
+void CustomQuest_TickToastSe(void)
+{
+    if (sToastSeRemaining == 0)
+    {
+        sToastSeCooldown = 0;
+        return;
+    }
+
+    if (sToastSeCooldown > 0)
+    {
+        sToastSeCooldown--;
+        if (sToastSeCooldown > 0)
+            return;
+    }
+
+    sToastSeRemaining--;
+    // Play a brighter finishing chime on the final toast of a multi-quest cascade.
+    PlaySE((sToastSeRemaining == 0) ? SE_RG_SHOP : SE_SUCCESS);
+    if (sToastSeRemaining > 0)
+        sToastSeCooldown = CUSTOM_QUEST_TOAST_SE_INTERVAL_FRAMES;
+}
+
+u8 CustomQuest_GetPendingSeCount(void)
+{
+    return sToastSeRemaining;
 }
 
 bool32 CustomQuest_ClaimOne(u8 questId, struct CustomQuestClaimSummary *outSummary)
@@ -1640,7 +1759,7 @@ u8 CustomQuest_BattleFinish(u8 battleOutcome)
     if (sBattleTracker.ohkoKos > 0)
         CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_OHKO_KOS, sBattleTracker.ohkoKos);
 
-    return CustomQuest_EvaluateAll(FALSE, NULL);
+    return CustomQuest_EvaluateAndNotify();
 }
 
 #endif // CUSTOM_QUEST

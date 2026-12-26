@@ -63,6 +63,9 @@
 #include "custom/save_data.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 #endif
 #include "constants/pokemon.h"
 #include "test/battle.h"
@@ -11399,6 +11402,9 @@ void SetValuesOnFaint(enum BattlerId battler)
     if (IsOnPlayerSide(battler))
     {
         gHitMarker |= HITMARKER_PLAYER_FAINTED;
+#if CUSTOM_QUEST
+        CustomQuest_BattleRecordPlayerFaint();
+#endif
         if (gBattleResults.playerFaintCounter < 255)
             gBattleResults.playerFaintCounter++;
         AdjustFriendshipOnBattleFaint(battler);

@@ -10,6 +10,9 @@
 #if CUSTOM_MOVE_EDITOR
 #include "custom/move_editor.h"
 #endif
+#if CUSTOM_QUEST
+#include "custom/quest.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
 
@@ -448,6 +451,13 @@ bool32 CustomEditorSession_TryCommit(u16 *outPaidBp, u16 *outShortfallBp)
     sEditorSession.snapshot = sEditorSession.draft;
     if (outPaidBp != NULL)
         *outPaidBp = (u16)(paidState + paidMove);
+#if CUSTOM_QUEST
+    if (diff.stateDirty)
+        CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_STATE_COMMITS, 1);
+    if (diff.moveDirty)
+        CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_MOVE_COMMITS, 1);
+    CustomQuest_EvaluateAndNotify();
+#endif
     return TRUE;
 }
 
