@@ -43,7 +43,8 @@ struct BoxPokemon;
 #define CUSTOM_MOVE_SRC_TUTOR               (1u << 4)
 #define CUSTOM_MOVE_SRC_SKETCH              (1u << 5)
 #define CUSTOM_MOVE_SRC_SPECIAL             (1u << 6)
-#define CUSTOM_MOVE_SRC_ALL                 0x7Fu
+#define CUSTOM_MOVE_SRC_BONUS               (1u << 7)
+#define CUSTOM_MOVE_SRC_ALL                 0xFFu
 
 /*
  * High-level candidate filter categories shared by core queries and HPT4 UI tabs.
@@ -137,6 +138,20 @@ u8 CustomMoveEditor_GetSpeciesMoveSourceMask(enum Species species, enum Move mov
  *   TRUE when CustomMoveEditor_GetSpeciesMoveSourceMask(species, move) != 0.
  */
 bool32 CustomMoveEditor_CanSpeciesLearnMove(enum Species species, enum Move move);
+
+/*
+ * Reports whether `species` can learn `move` using only vanilla learnset layers
+ * (all-gen historical pool, runtime level-up/teachable/egg, pre-evolutions,
+ * form specials, and Smeargle Sketch), strictly excluding CUSTOM_MOVE_SRC_BONUS
+ * even when BONUS MOVES is ON.
+ *
+ * Params:
+ *   species - Species ID (SPECIES_NONE / >= NUM_SPECIES returns FALSE).
+ *   move    - Move ID (MOVE_NONE / >= MOVES_COUNT returns FALSE).
+ * Returns:
+ *   TRUE when learnable without Balance Mode bonus moves; FALSE otherwise.
+ */
+bool32 CustomMoveEditor_CanSpeciesLearnMoveVanilla(enum Species species, enum Move move);
 
 /*
  * Collects all learnable move candidates for a BoxPokemon matching `sourceFilterMask`

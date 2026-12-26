@@ -61,6 +61,9 @@
 #include "constants/weather.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #if CUSTOM_QUEST
@@ -1449,7 +1452,12 @@ u32 TrySetCantSelectMoveBattleScript(enum BattlerId battler)
         }
     }
 
+#if CUSTOM_BALANCE
+    if (moveEffect == EFFECT_PLACEHOLDER
+     || CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move))
+#else
     if (moveEffect == EFFECT_PLACEHOLDER)
+#endif
     {
         if (HasAnyBattleFlags(BATTLE_TYPE_PALACE))
         {
@@ -1489,7 +1497,13 @@ u32 CheckMoveLimitations(enum BattlerId battler, u8 unusableMoves, u32 check)
         else if (check & MOVE_LIMITATION_PP && gBattleMons[battler].pp[i] == 0)
             unusableMoves |= 1u << i;
         // Placeholder
+#if CUSTOM_BALANCE
+        else if ((check & MOVE_LIMITATION_PLACEHOLDER && moveEffect == EFFECT_PLACEHOLDER)
+              || (check & (MOVE_LIMITATION_PLACEHOLDER | MOVE_LIMITATION_UNUSABLE)
+               && CustomBalance_IsDisallowedBonusMove(gBattleMons[battler].species, move)))
+#else
         else if (check & MOVE_LIMITATION_PLACEHOLDER && moveEffect == EFFECT_PLACEHOLDER)
+#endif
             unusableMoves |= 1u << i;
         // Disable
         else if (check & MOVE_LIMITATION_DISABLED && move == gBattleMons[battler].volatiles.disabledMove)

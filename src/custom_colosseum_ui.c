@@ -127,6 +127,8 @@ static const char *DescribeRuleViolation(enum CustomBattleRuleViolation violatio
         return "単体コスト上限を超えるポケモンが含まれます";
     case CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED:
         return "合計コスト上限を超えています";
+    case CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE:
+        return "無効な追加タマゴ技を覚えたポケモンが含まれます";
     default:
         return "エントリー条件を満たしていません";
     }

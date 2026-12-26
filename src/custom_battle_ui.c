@@ -27,6 +27,9 @@
 #include "custom/colosseum.h"
 #include "custom/gimmick_select.h"
 #include "custom/save_data.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 /* =========================================================================
  * Persistent SaveBlock3 customFlags[] bit accessors (bits 12..14, v5 unchanged)
@@ -1498,8 +1501,14 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
                 }
             }
 
+#if CUSTOM_BALANCE
+            if (mon->pp[i] == 0
+             || CustomBalance_IsDisallowedBonusMove(mon->species, baseMove))
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+#else
             if (mon->pp[i] == 0)
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+#endif
             if (gBattleStruct != NULL && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK;
             if (cat != DAMAGE_CATEGORY_STATUS

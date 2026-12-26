@@ -51,6 +51,8 @@ enum CustomOptionId
     CUSTOM_OPT_MOVE_EDIT_FREE,
     CUSTOM_OPT_STATE_EDIT_FREE,
     CUSTOM_OPT_ITEM_PACK_FREE,
+    CUSTOM_OPT_BALANCE_MODE,
+    CUSTOM_OPT_BONUS_MOVES,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -84,6 +86,8 @@ struct CustomOptionDraft
     bool8 moveEditFree;         /* TRUE = HPT4 Move Editor changes cost 0 BP (bit 17) */
     bool8 stateEditFree;        /* TRUE = HPT3 Status Editor changes cost 0 BP (bit 18) */
     bool8 itemPackFree;         /* TRUE = Colosseum BP Item Packs cost 0 BP (bit 19) */
+    bool8 balanceMode;          /* TRUE = Poketopia stat/ability/item/move balance ON (bits 24..27) */
+    bool8 bonusMoves;           /* TRUE = 4 extra bonus egg moves per species ON (bit 28) */
 };
 
 /*

@@ -1,17 +1,26 @@
 #include <string.h>
 #include "global.h"
 #include "battle.h"
+#include "battle_util.h"
 #include "custom/balance.h"
+#include "custom/battle_rules.h"
+#include "custom/battle_ui.h"
+#include "custom/mgba_ext.h"
+#include "custom/move_editor.h"
 #include "custom/save_data.h"
 #include "item.h"
+#include "malloc.h"
 #include "move.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
+#include "constants/battle.h"
+#include "constants/battle_util.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "test/battle.h"
 #include "test/test.h"
 
 /*
@@ -485,4 +494,227 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, (enum Move)0xFFFFu), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance IsDisallowedBonusMove and CustomBattleRules non-destructive rejection")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon party[2];
+    struct CustomBattleRules rules = { 0 };
+    struct CustomBattleRuleResult res;
+    const u16 moves[MAX_MON_MOVES] = { MOVE_TACKLE, MOVE_VICTORY_DANCE, MOVE_NONE, MOVE_NONE };
+    const u8 pps[MAX_MON_MOVES] = { 35, 10, 0, 0 };
+
+    CustomSave_InitDefaults();
+
+    // Direct API guards: OFF flags bonus move, ON / invalid save / vanilla / out-of-range allow.
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_INCINEROAR, MOVE_PARTING_SHOT), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_NONE, MOVE_VICTORY_DANCE), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove((enum Species)NUM_SPECIES, MOVE_VICTORY_DANCE), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_LEDIAN, MOVE_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_LEDIAN, (enum Move)MOVES_COUNT), FALSE);
+
+    gSaveBlock3Ptr->custom.magic = 0;
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+    CustomSave_InitDefaults();
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // Party validation rejects disallowed bonus move without mutating move IDs or PP.
+    SetupTestPartyMon(&party[0], SPECIES_LEDIAN, 50, moves, pps, 0x00);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 1, NULL, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE);
+    EXPECT_EQ(res.slotA, 0u);
+    EXPECT_EQ(res.dupSpecies, SPECIES_LEDIAN);
+    EXPECT_EQ(res.offendingMove, MOVE_VICTORY_DANCE);
+    EXPECT_EQ(res.offendingMoveSlot, 1u);
+    EXPECT_EQ(GetMonData(&party[0], MON_DATA_MOVE2), MOVE_VICTORY_DANCE);
+    EXPECT_EQ(GetMonData(&party[0], MON_DATA_PP2), 10u);
+
+    // Empty slot at index 0 is skipped cleanly when allowEggs is TRUE.
+    ZeroMonData(&party[0]);
+    SetupTestPartyMon(&party[1], SPECIES_LEDIAN, 50, moves, pps, 0x00);
+    rules.allowEggs = TRUE;
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 2, &rules, &res), FALSE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE);
+    EXPECT_EQ(res.slotA, 1u);
+    EXPECT_EQ(res.dupSpecies, SPECIES_LEDIAN);
+    EXPECT_EQ(res.offendingMove, MOVE_VICTORY_DANCE);
+    EXPECT_EQ(res.offendingMoveSlot, 1u);
+
+    // Turning BONUS MOVES ON admits the exact same party with clean result fields.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(&party[1], 1, NULL, &res), TRUE);
+    EXPECT_EQ(res.violation, CUSTOM_RULE_OK);
+    EXPECT_EQ(res.offendingMove, MOVE_NONE);
+    EXPECT_EQ(res.offendingMoveSlot, CUSTOM_RULE_SLOT_NONE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance locks disallowed bonus moves non-destructively in battle checks and HPT8")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct BattleStruct *savedBattleStruct = gBattleStruct;
+    struct BattleResources *savedBattleResources = gBattleResources;
+    u32 savedBattleTypeFlags = gBattleTypeFlags;
+    u8 savedBattlersCount = gBattlersCount;
+    u8 savedAbsentFlags = gAbsentBattlerFlags;
+    u8 savedPositions[MAX_BATTLERS_COUNT];
+    enum PartySlot savedPartyIndexes[MAX_BATTLERS_COUNT];
+    struct BattlePokemon savedBattleMons[MAX_BATTLERS_COUNT];
+    enum MoveSlot savedMoveCursor[MAX_BATTLERS_COUNT];
+    struct ProtectStruct savedProtect[MAX_BATTLERS_COUNT];
+    const u8 *savedSelScripts[MAX_BATTLERS_COUNT];
+    const u8 *savedPalaceScripts[MAX_BATTLERS_COUNT];
+    struct Pokemon savedPlayerParty[PARTY_SIZE];
+    struct Pokemon savedEnemyParty[PARTY_SIZE];
+    const u16 loneBonusMoves[MAX_MON_MOVES] = { MOVE_VICTORY_DANCE, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    const u8 loneBonusPps[MAX_MON_MOVES] = { 10, 0, 0, 0 };
+    const u16 mixedMoves[MAX_MON_MOVES] = { MOVE_VICTORY_DANCE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE };
+    const u8 mixedPps[MAX_MON_MOVES] = { 10, 35, 0, 0 };
+    struct CustomMgbaBattleUiPacket pkt;
+    enum Move savedLastMove;
+    u32 i;
+
+    // Save/restore global battle state so tests never leak mutations into sibling tests.
+    savedLastMove = gLastMoves[B_BATTLER_0];
+    memcpy(savedPositions, gBattlerPositions, sizeof(savedPositions));
+    memcpy(savedPartyIndexes, gBattlerPartyIndexes, sizeof(savedPartyIndexes));
+    memcpy(savedBattleMons, gBattleMons, sizeof(savedBattleMons));
+    memcpy(savedMoveCursor, gMoveSelectionCursor, sizeof(savedMoveCursor));
+    memcpy(savedProtect, gProtectStructs, sizeof(savedProtect));
+    memcpy(savedSelScripts, gSelectionBattleScripts, sizeof(savedSelScripts));
+    memcpy(savedPalaceScripts, gPalaceSelectionBattleScripts, sizeof(savedPalaceScripts));
+    memcpy(savedPlayerParty, gParties[B_TRAINER_PLAYER], sizeof(savedPlayerParty));
+    memcpy(savedEnemyParty, gParties[B_TRAINER_OPPONENT_A], sizeof(savedEnemyParty));
+
+    // Allocate temporary battle structs from the heap to add 0 B static EWRAM.
+    gBattleStruct = AllocZeroed(sizeof(*gBattleStruct));
+    gBattleResources = AllocZeroed(sizeof(*gBattleResources));
+    EXPECT(gBattleStruct != NULL);
+    EXPECT(gBattleResources != NULL);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    gBattlersCount = 2;
+    gAbsentBattlerFlags = 0;
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
+    gBattlerPartyIndexes[B_BATTLER_0] = 0;
+    gBattlerPartyIndexes[B_BATTLER_1] = 0;
+    memset(gBattleMons, 0, sizeof(gBattleMons));
+    memset(gMoveSelectionCursor, 0, sizeof(gMoveSelectionCursor));
+    memset(gProtectStructs, 0, sizeof(gProtectStructs));
+    memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
+    memset(gParties[B_TRAINER_OPPONENT_A], 0, sizeof(gParties[B_TRAINER_OPPONENT_A]));
+    gBattleResources->bufferB[B_BATTLER_0][2] = 0;
+    gLastMoves[B_BATTLER_0] = MOVE_NONE;
+
+    CustomSave_InitDefaults();
+
+    // Case 1: lone disallowed bonus move while BONUS MOVES == OFF locks everything to Struggle.
+    SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_LEDIAN, 50, loneBonusMoves, loneBonusPps, 0x00);
+    PokemonToBattleMon(&gParties[B_TRAINER_PLAYER][0], &gBattleMons[B_BATTLER_0]);
+    SetupTestPartyMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_WOBBUFFET, 50, mixedMoves, mixedPps, 0x00);
+    PokemonToBattleMon(&gParties[B_TRAINER_OPPONENT_A][0], &gBattleMons[B_BATTLER_1]);
+
+    gBattleResources->bufferB[B_BATTLER_0][2] = 0;
+    gSelectionBattleScripts[B_BATTLER_0] = NULL;
+    gMoveSelectionCursor[B_BATTLER_0] = 0;
+    EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 1u);
+    EXPECT(gSelectionBattleScripts[B_BATTLER_0] != NULL);
+    EXPECT_NE(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER) & 1u, 0u);
+    EXPECT_NE(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATIONS_ALL) & 1u, 0u);
+    EXPECT_EQ(AreAllMovesUnusable(B_BATTLER_0), TRUE);
+
+    // Case 2: mixed moveset locks slot 0 while keeping slot 1 usable and HPT8 marking only slot 0.
+    SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_LEDIAN, 50, mixedMoves, mixedPps, 0x00);
+    PokemonToBattleMon(&gParties[B_TRAINER_PLAYER][0], &gBattleMons[B_BATTLER_0]);
+    gBattleResources->bufferB[B_BATTLER_0][2] = 1;
+    EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 0u);
+    gBattleResources->bufferB[B_BATTLER_0][2] = 0;
+    EXPECT_EQ(AreAllMovesUnusable(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 1u);
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+#endif
+
+    // Verify stored Pokemon and BoxPokemon move IDs and PP were never altered.
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_VICTORY_DANCE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+    EXPECT_EQ(GetBoxMonData(&gParties[B_TRAINER_PLAYER][0].box, MON_DATA_MOVE1), MOVE_VICTORY_DANCE);
+    EXPECT_EQ(GetBoxMonData(&gParties[B_TRAINER_PLAYER][0].box, MON_DATA_PP1), 10u);
+
+    // Turning BONUS MOVES ON unlocks slot 0 immediately across every check.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    gMoveSelectionCursor[B_BATTLER_0] = 0;
+    EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 0u);
+    EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 0u);
+    EXPECT_EQ(AreAllMovesUnusable(B_BATTLER_0), FALSE);
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+#endif
+
+    for (i = 0; i < MAX_BATTLERS_COUNT; i++)
+    {
+        gBattlerPositions[i] = savedPositions[i];
+        gBattlerPartyIndexes[i] = savedPartyIndexes[i];
+        gBattleMons[i] = savedBattleMons[i];
+        gMoveSelectionCursor[i] = savedMoveCursor[i];
+        gProtectStructs[i] = savedProtect[i];
+        gSelectionBattleScripts[i] = savedSelScripts[i];
+        gPalaceSelectionBattleScripts[i] = savedPalaceScripts[i];
+    }
+    gLastMoves[B_BATTLER_0] = savedLastMove;
+    memcpy(gParties[B_TRAINER_PLAYER], savedPlayerParty, sizeof(savedPlayerParty));
+    memcpy(gParties[B_TRAINER_OPPONENT_A], savedEnemyParty, sizeof(savedEnemyParty));
+    Free(gBattleResources);
+    Free(gBattleStruct);
+    gBattleResources = savedBattleResources;
+    gBattleStruct = savedBattleStruct;
+    gBattleTypeFlags = savedBattleTypeFlags;
+    gBattlersCount = savedBattlersCount;
+    gAbsentBattlerFlags = savedAbsentFlags;
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance locks lone disallowed bonus move to Struggle when OFF")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        PLAYER(SPECIES_LEDIAN) { Moves(MOVE_VICTORY_DANCE); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(500); HP(500); }
+    } WHEN {
+        TURN { FORCED_MOVE(player); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_STRUGGLE, player);
+    } THEN {
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_VICTORY_DANCE);
+        EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 0u);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance allows bonus move in battle when ON")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        PLAYER(SPECIES_LEDIAN) { Moves(MOVE_VICTORY_DANCE); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(500); HP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_VICTORY_DANCE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_VICTORY_DANCE, player);
+    } THEN {
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+    }
 }

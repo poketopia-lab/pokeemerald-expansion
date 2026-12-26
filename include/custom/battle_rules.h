@@ -3,6 +3,7 @@
 
 #include "gba/types.h"
 #include "constants/items.h"
+#include "constants/moves.h"
 #include "constants/species.h"
 
 struct Pokemon;
@@ -25,6 +26,7 @@ enum CustomBattleRuleViolation
     CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
     CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED,
     CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED,
+    CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE,
 };
 
 /*
@@ -52,6 +54,8 @@ struct CustomBattleRuleResult
     enum Species dupSpecies; /* Offending species for species/restricted/mythical/species-cost errors; else SPECIES_NONE */
     u16 totalCostQuarter;    /* Sum of valid non-egg party members' costQuarter once cost check runs; 0 if empty/NULL or skipped */
     u8 offendingCostQuarter; /* Offending species' costQuarter on CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED; else 0 */
+    enum Move offendingMove; /* Offending move on CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE; else MOVE_NONE */
+    u8 offendingMoveSlot;    /* Offending move slot [0..3] on CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE; else CUSTOM_RULE_SLOT_NONE */
 };
 
 /*

@@ -271,6 +271,21 @@ u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 ma
 bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move);
 
 /*
+ * Reports whether `move` is a Balance Mode bonus move that is currently
+ * disallowed for `species` because BONUS MOVES is OFF.
+ *
+ * Params:
+ *   species - Species enum to inspect.
+ *   move    - Move enum to inspect.
+ * Returns:
+ *   TRUE only when save is valid, BONUS MOVES is OFF, species/move are in range,
+ *   move appears in the species' ROM bonus move list, and the species cannot
+ *   learn move through vanilla learnset layers. Returns FALSE otherwise
+ *   (including when CUSTOM_BALANCE is compiled out).
+ */
+bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move);
+
+/*
  * Recomputes party stats and clamps stale PP downward after toggling balance flags.
  *
  * Preconditions:

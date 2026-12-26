@@ -6,6 +6,7 @@
 
 #if CUSTOM_BALANCE
 
+#include "custom/move_editor.h"
 #include "data/custom/generated_balance.h"
 
 STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceSpeciesOverrides) == CUSTOM_BALANCE_SPECIES_OVERRIDE_COUNT,
@@ -521,6 +522,28 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     return FALSE;
 }
 
+bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
+{
+    // Never lock moves when save header is invalid or BONUS MOVES is ON.
+    if (!CustomSave_IsValid() || CustomBalance_IsBonusMovesActive())
+        return FALSE;
+
+    // Guard sentinel and out-of-range IDs before ROM and learnset lookups.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || move == MOVE_NONE || (u32)move >= MOVES_COUNT)
+        return FALSE;
+
+    // Fast path: only moves listed in this species' ROM bonus table can be locked.
+    if (!CustomBalance_IsSpeciesBonusMove(species, move))
+        return FALSE;
+
+    // Defense-in-depth: never lock a move reachable via vanilla learnset layers.
+    if (CustomMoveEditor_CanSpeciesLearnMoveVanilla(species, move))
+        return FALSE;
+
+    // Disallowed non-vanilla bonus move while BONUS MOVES is OFF.
+    return TRUE;
+}
+
 void CustomBalance_OnModeChanged(void)
 {
     u32 i;
@@ -679,6 +702,13 @@ u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 ma
 }
 
 bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
+{
+    (void)species;
+    (void)move;
+    return FALSE;
+}
+
+bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
 {
     (void)species;
     (void)move;
