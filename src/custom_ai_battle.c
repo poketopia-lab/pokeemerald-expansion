@@ -21,6 +21,7 @@
 #include "custom/ai_battle.h"
 #include "custom/ai_team_select.h"
 #include "custom/mgba_ext.h"
+#include "custom/team_preview.h"
 
 #define DOUBLES_SWITCH_MAX_FOE_PCT_CAP      200u
 #define DOUBLES_SWITCH_FAST_OHKO_PCT        95u
@@ -156,6 +157,8 @@ static bool32 HasHealthyBenchMon(enum BattlerId battler)
     GetActiveBattlerIds(battler, &battlerIn1, &battlerIn2);
     for (enum PartySlot i = PARTY_SLOT_0; i < lastId && i < PARTY_SIZE; i++)
     {
+        if (party[i].hp == 0 || party[i].maxHP == 0)
+            continue;
         if (!IsMonValidAndAliveForBattle(&party[i]))
             continue;
         if (IsPartyMonOnFieldOrChosenToSwitch(battler, i, battlerIn1, battlerIn2))
@@ -808,36 +811,6 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     return score;
 }
 
-s32 CustomAiBattle_AdjustTacticalMoveScore(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score)
-{
-    enum BattleMoveEffects effect;
-
-    if (IsTargetingPartner(battlerAtk, battlerDef) || !IsBattlerAlive(battlerAtk))
-        return score;
-
-    if (!IsAnyFoePerishTrapped(battlerAtk))
-        return score;
-
-    // Stall only when we survive at least one more turn (perishSongTimer == 0 is lethal).
-    if (gBattleMons[battlerAtk].volatiles.perishSong
-     && gBattleMons[battlerAtk].volatiles.perishSongTimer == 0)
-        return score;
-
-    effect = GetMoveEffect(move);
-    if (effect == EFFECT_PROTECT && gBattleMons[battlerAtk].volatiles.consecutiveMoveUses == 0)
-        return score + GOOD_EFFECT;
-    if (effect == EFFECT_FIRST_TURN_ONLY
-     && IsBattlersFirstTurn(battlerAtk)
-     && IsBattlerAlive(battlerDef)
-     && !IS_BATTLER_OF_TYPE(battlerDef, TYPE_GHOST))
-        return score + GOOD_EFFECT;
-    if ((effect == EFFECT_HIT_ESCAPE || effect == EFFECT_PARTING_SHOT)
-     && HasHealthyBenchMon(battlerAtk))
-        return score + DECENT_EFFECT;
-
-    return score;
-}
-
 /*
  * Computes entry hazard damage (Stealth Rock, Steelsurge, Spikes) for battler's
  * current gBattleMons[battler] / gAiLogicData profile, plus Toxic Spikes exposure.
@@ -1086,6 +1059,13 @@ static u32 EstimateFoeThreatPct(
         {
             struct AiCalcValues calc = {0};
             struct SimulatedDamage dmg;
+
+            if (!IsMoldBreakerTypeAbility(foe, gAiLogicData->abilities[foe], move)
+             && GetFairPlayTypeEffOnDef(GetMoveType(move), defBattler, gAiLogicData->abilities[defBattler]) == UQ_4_12(0.0))
+            {
+                anyBlockedImmune = TRUE;
+                continue;
+            }
 
             calc.move = move;
             calc.gimmickAtk = GIMMICK_NONE;
@@ -1613,8 +1593,7 @@ static void EvaluateLoadedDoublesPosition(
 }
 
 /*
- * Evaluates one bench mon already staged inside FindBestDoublesSwitchIn's
- * save/restore transaction against both alive opposing battlers in Doubles.
+ * Returns TRUE if ability alters or suppresses field weather upon switching in.
  */
 static bool32 IsSwitchinWeatherAbility(enum Ability ability)
 {
@@ -1636,6 +1615,9 @@ static bool32 IsSwitchinWeatherAbility(enum Ability ability)
     }
 }
 
+/*
+ * Returns TRUE if ability sets a field terrain upon switching in.
+ */
 static bool32 IsSwitchinTerrainAbility(enum Ability ability)
 {
     switch (ability)
@@ -1651,6 +1633,10 @@ static bool32 IsSwitchinTerrainAbility(enum Ability ability)
     }
 }
 
+/*
+ * Evaluates one bench mon already staged inside a save/restore transaction
+ * against both alive opposing battlers in Doubles under post-switch weather/terrain.
+ */
 static void EvaluateStagedBenchDoublesCandidate(
     enum BattlerId battler,
     enum PartySlot monIndex,
@@ -1665,26 +1651,45 @@ static void EvaluateStagedBenchDoublesCandidate(
     u32 weather;
     u32 terrain;
 
-    // Minimal fast staging: populate only fields needed for defensive evaluation first
-    // (avoids ~25 encrypted GetMonData calls per candidate when defensive check early-exits).
-    memset(dst, 0, sizeof(*dst));
-    dst->species = GetMonData(mon, MON_DATA_SPECIES);
-    dst->item = GetMonData(mon, MON_DATA_HELD_ITEM);
-    dst->status1 = mon->status;
-    dst->level = mon->level;
-    dst->hp = mon->hp;
-    dst->maxHP = mon->maxHP;
-    dst->attack = mon->attack;
-    dst->defense = mon->defense;
-    dst->speed = mon->speed;
-    dst->spAttack = mon->spAttack;
-    dst->spDefense = mon->spDefense;
-    for (u32 s = 0; s < NUM_BATTLE_STATS; s++)
-        dst->statStages[s] = DEFAULT_STAT_STAGE;
+    // Minimal fast staging: read unencrypted gAiPartyData fields when already populated
+    // (avoids 3-4 encrypted BoxPokemon GetMonData decryptions per bench candidate).
+    {
+        enum BattleTrainer trainer = GetBattlerTrainer(battler);
+        const struct AiPartyMon *rec = &gAiPartyData->mons[trainer][monIndex];
 
-    gBattlerPartyIndexes[battler] = monIndex;
-    gBattleStruct->battlerState[battler].notOnField = FALSE;
-    CopyMonAbilityAndTypesToBattleMon(battler, mon);
+        memset(dst, 0, sizeof(*dst));
+        dst->species = (rec->species != SPECIES_NONE) ? rec->species : GetMonData(mon, MON_DATA_SPECIES);
+        dst->item = (rec->species != SPECIES_NONE) ? rec->item : GetMonData(mon, MON_DATA_HELD_ITEM);
+        dst->status1 = mon->status;
+        dst->level = mon->level;
+        dst->hp = mon->hp;
+        dst->maxHP = mon->maxHP;
+        dst->attack = mon->attack;
+        dst->defense = mon->defense;
+        dst->speed = mon->speed;
+        dst->spAttack = mon->spAttack;
+        dst->spDefense = mon->spDefense;
+        for (u32 s = 0; s < NUM_BATTLE_STATS; s++)
+            dst->statStages[s] = DEFAULT_STAT_STAGE;
+
+        gBattlerPartyIndexes[battler] = monIndex;
+        gBattleStruct->battlerState[battler].notOnField = FALSE;
+        if (rec->species != SPECIES_NONE && rec->ability != ABILITY_NONE)
+        {
+            dst->ability = rec->ability;
+#if TESTING
+            if (gTestRunnerEnabled && TestRunner_Battle_GetForcedAbility(trainer, monIndex))
+                dst->ability = TestRunner_Battle_GetForcedAbility(trainer, monIndex);
+#endif
+            dst->types[0] = GetSpeciesType(dst->species, 0);
+            dst->types[1] = GetSpeciesType(dst->species, 1);
+            dst->types[2] = TYPE_MYSTERY;
+        }
+        else
+        {
+            CopyMonAbilityAndTypesToBattleMon(battler, mon);
+        }
+    }
     ability = dst->ability;
     gAiLogicData->abilities[battler] = ability;
     gAiLogicData->items[battler] = dst->item;
@@ -1743,6 +1748,8 @@ static enum PartySlot FindBestDoublesSwitchIn(
         u32 candStatTotal;
         bool32 isBetter = FALSE;
 
+        if (party[i].hp == 0 || party[i].maxHP == 0)
+            continue;
         if (!IsMonValidAndAliveForBattle(&party[i]))
             continue;
         if (IsPartyMonOnFieldOrChosenToSwitch(battler, i, battlerIn1, battlerIn2))
@@ -1954,6 +1961,8 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
 
     if (!IsDoubleBattle())
         return FALSE;
+    if (gAiLogicData->aiPredictionInProgress)
+        return FALSE;
     if (!(gAiThinkingStruct->aiFlags[battler] & AI_FLAG_SMART_SWITCHING))
         return FALSE;
     if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX)
@@ -2093,6 +2102,2309 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
     return trigger;
 }
 
+/*
+ * Returns TRUE if ability blocks opposing priority moves targeting the side
+ * without disabling the user's own side's priority moves.
+ */
+static bool32 IsPriorityBlockingAbility(enum Ability ability)
+{
+    return (ability == ABILITY_ARMOR_TAIL
+         || ability == ABILITY_DAZZLING
+         || ability == ABILITY_QUEENLY_MAJESTY);
+}
+
+/*
+ * Maps switch-in weather abilities to their primary B_WEATHER_* bit, or
+ * B_WEATHER_NONE for non-weather abilities.
+ */
+static u32 GetAbilityWeatherBit(enum Ability ability)
+{
+    switch (ability)
+    {
+    case ABILITY_DRIZZLE:
+    case ABILITY_PRIMORDIAL_SEA:
+        return B_WEATHER_RAIN;
+    case ABILITY_DROUGHT:
+    case ABILITY_DESOLATE_LAND:
+    case ABILITY_ORICHALCUM_PULSE:
+        return B_WEATHER_SUN;
+    case ABILITY_SAND_STREAM:
+        return B_WEATHER_SANDSTORM;
+    case ABILITY_SNOW_WARNING:
+        return B_WEATHER_SNOW;
+    default:
+        return B_WEATHER_NONE;
+    }
+}
+
+/*
+ * Maps switch-in terrain abilities to their B_TERRAIN_* identifier, or
+ * B_TERRAIN_NONE for non-terrain abilities.
+ */
+static u32 GetAbilityTerrainId(enum Ability ability)
+{
+    switch (ability)
+    {
+    case ABILITY_PSYCHIC_SURGE:
+        return B_TERRAIN_PSYCHIC;
+    case ABILITY_GRASSY_SURGE:
+        return B_TERRAIN_GRASSY;
+    case ABILITY_ELECTRIC_SURGE:
+    case ABILITY_HADRON_ENGINE:
+        return B_TERRAIN_ELECTRIC;
+    case ABILITY_MISTY_SURGE:
+        return B_TERRAIN_MISTY;
+    default:
+        return B_TERRAIN_NONE;
+    }
+}
+
+/*
+ * Computes effective move priority for battlerAtk under current terrain/HP/ability
+ * without running full turn-order simulation.
+ */
+static s32 GetEffectiveMovePriorityFast(enum BattlerId battlerAtk, enum Move move, u32 terrain)
+{
+    s32 prio;
+    enum Ability ability;
+
+    if (move == MOVE_NONE)
+        return 0;
+
+    prio = GetMovePriority(move);
+    ability = gAiLogicData->abilities[battlerAtk];
+
+    if (ability == ABILITY_PRANKSTER && IsBattleMoveStatus(move))
+        prio += 1;
+    else if (ability == ABILITY_GALE_WINGS
+          && GetMoveType(move) == TYPE_FLYING
+          && gBattleMons[battlerAtk].hp == gBattleMons[battlerAtk].maxHP)
+        prio += 1;
+    else if (ability == ABILITY_TRIAGE && IsHealingMove(move))
+        prio += 3;
+
+    if (move == MOVE_GRASSY_GLIDE && terrain == B_TERRAIN_GRASSY && AI_IsBattlerGrounded(battlerAtk))
+        prio += 1;
+
+    return prio;
+}
+
+/*
+ * Returns TRUE if battler's side already blocks opposing priority moves against
+ * battler (via Psychic Terrain when grounded, or an active priority-blocking ally).
+ */
+static bool32 IsSideProtectedFromPriority(enum BattlerId battler, u32 terrain)
+{
+    if (terrain == B_TERRAIN_PSYCHIC && AI_IsBattlerGrounded(battler))
+        return TRUE;
+
+    for (enum BattlerId ally = 0; ally < gBattlersCount; ally++)
+    {
+        if (!IsBattlerAlly(ally, battler) || !IsBattlerAlive(ally))
+            continue;
+        if (IsPriorityBlockingAbility(gAiLogicData->abilities[ally]))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Returns TRUE if battler can currently be flinched by an opposing Fake Out
+ * under the active terrain and side abilities.
+ */
+static bool32 IsBattlerVulnerableToFakeOut(enum BattlerId battler, u32 terrain)
+{
+    enum Ability ab;
+    enum HoldEffect hold;
+
+    if (!IsBattlerAlive(battler))
+        return FALSE;
+    if (IS_BATTLER_OF_TYPE(battler, TYPE_GHOST))
+        return FALSE;
+    if (gBattleMons[battler].volatiles.substitute)
+        return FALSE;
+
+    ab = gAiLogicData->abilities[battler];
+    hold = gAiLogicData->holdEffects[battler];
+    if (ab == ABILITY_INNER_FOCUS || ab == ABILITY_SHIELD_DUST)
+        return FALSE;
+    if (hold == HOLD_EFFECT_COVERT_CLOAK
+     && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
+     && ab != ABILITY_KLUTZ)
+        return FALSE;
+    if (IsSideProtectedFromPriority(battler, terrain))
+        return FALSE;
+
+    return TRUE;
+}
+
+/*
+ * Returns TRUE if a status move represents high-impact Doubles setup or speed/board
+ * control (Trick Room, Tailwind, Redirection, Sleep, Screens, or Stat Setup).
+ */
+static bool32 IsHighImpactStatusMove(enum Move move)
+{
+    enum BattleMoveEffects eff;
+
+    if (move == MOVE_NONE || !IsBattleMoveStatus(move))
+        return FALSE;
+
+    eff = GetMoveEffect(move);
+    if (eff == EFFECT_TRICK_ROOM
+     || eff == EFFECT_TAILWIND
+     || eff == EFFECT_FOLLOW_ME
+     || eff == EFFECT_AURORA_VEIL
+     || eff == EFFECT_REFLECT
+     || eff == EFFECT_LIGHT_SCREEN
+     || eff == EFFECT_YAWN
+     || eff == EFFECT_BELLY_DRUM
+     || eff == EFFECT_GEOMANCY
+     || eff == EFFECT_NO_RETREAT
+     || eff == EFFECT_CLANGOROUS_SOUL
+     || eff == EFFECT_TIDY_UP
+     || eff == EFFECT_GROWTH)
+        return TRUE;
+
+    if (GetMoveNonVolatileStatus(move) == MOVE_EFFECT_SLEEP)
+        return TRUE;
+
+    if (IsStatRaisingMove(move))
+        return TRUE;
+
+    return FALSE;
+}
+
+/*
+ * Returns TRUE if battler visibly benefits from the active weather (speed/power
+ * ability or weather-boosted STAB/move using fair-play GetMovesArray).
+ */
+static bool32 DoesBattlerBenefitFromWeather(enum BattlerId battler, u32 weather)
+{
+    enum Ability ab;
+    enum Move *moves;
+    u32 limitations;
+
+    if (weather == B_WEATHER_NONE || !IsBattlerAlive(battler))
+        return FALSE;
+
+    ab = gAiLogicData->abilities[battler];
+    if (weather & B_WEATHER_RAIN)
+    {
+        if (ab == ABILITY_SWIFT_SWIM || ab == ABILITY_RAIN_DISH || ab == ABILITY_DRY_SKIN || ab == ABILITY_HYDRATION)
+            return TRUE;
+    }
+    else if (weather & B_WEATHER_SUN)
+    {
+        if (ab == ABILITY_CHLOROPHYLL || ab == ABILITY_SOLAR_POWER || ab == ABILITY_ORICHALCUM_PULSE
+         || ab == ABILITY_PROTOSYNTHESIS || ab == ABILITY_FLOWER_GIFT)
+            return TRUE;
+    }
+    else if (weather & B_WEATHER_SANDSTORM)
+    {
+        if (ab == ABILITY_SAND_RUSH || ab == ABILITY_SAND_FORCE || ab == ABILITY_SAND_VEIL)
+            return TRUE;
+    }
+    else if (weather & B_WEATHER_ICY_ANY)
+    {
+        if (ab == ABILITY_SLUSH_RUSH || ab == ABILITY_ICE_BODY || ab == ABILITY_SNOW_CLOAK)
+            return TRUE;
+    }
+
+    moves = GetMovesArray(battler);
+    limitations = gAiLogicData->moveLimitations[battler];
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        enum Move mv = moves[m];
+        enum Type mvType;
+
+        if (mv == MOVE_NONE || mv == MOVE_UNAVAILABLE || IsMoveUnusable(m, mv, limitations))
+            continue;
+        mvType = GetMoveType(mv);
+        if ((weather & B_WEATHER_RAIN) && !IsBattleMoveStatus(mv)
+         && (mvType == TYPE_WATER || mv == MOVE_HURRICANE || mv == MOVE_THUNDER)
+         && GetMovePower(mv) >= 75u)
+            return TRUE;
+        if ((weather & B_WEATHER_SUN) && !IsBattleMoveStatus(mv)
+         && ((mvType == TYPE_FIRE && GetMovePower(mv) >= 75u) || GetMoveEffect(mv) == EFFECT_SOLAR_BEAM))
+            return TRUE;
+        if ((weather & B_WEATHER_ICY_ANY)
+         && (GetMoveEffect(mv) == EFFECT_AURORA_VEIL || mv == MOVE_BLIZZARD))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Returns TRUE if battler visibly benefits from the active terrain.
+ */
+static bool32 DoesBattlerBenefitFromTerrain(enum BattlerId battler, u32 terrain)
+{
+    enum Ability ab;
+    enum Move *moves;
+    u32 limitations;
+
+    if (terrain == B_TERRAIN_NONE || !IsBattlerAlive(battler))
+        return FALSE;
+
+    ab = gAiLogicData->abilities[battler];
+    if (terrain == B_TERRAIN_ELECTRIC && (ab == ABILITY_QUARK_DRIVE || ab == ABILITY_HADRON_ENGINE || ab == ABILITY_SURGE_SURFER))
+        return TRUE;
+
+    if (!AI_IsBattlerGrounded(battler))
+        return FALSE;
+
+    moves = GetMovesArray(battler);
+    limitations = gAiLogicData->moveLimitations[battler];
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        enum Move mv = moves[m];
+        enum Type mvType;
+
+        if (mv == MOVE_NONE || mv == MOVE_UNAVAILABLE || IsMoveUnusable(m, mv, limitations))
+            continue;
+        if (IsBattleMoveStatus(mv))
+            continue;
+        mvType = GetMoveType(mv);
+        if (terrain == B_TERRAIN_PSYCHIC && (mv == MOVE_EXPANDING_FORCE || (mvType == TYPE_PSYCHIC && GetMovePower(mv) >= 75u)))
+            return TRUE;
+        if (terrain == B_TERRAIN_GRASSY && (mv == MOVE_GRASSY_GLIDE || (mvType == TYPE_GRASS && GetMovePower(mv) >= 75u)))
+            return TRUE;
+        if (terrain == B_TERRAIN_ELECTRIC && (mv == MOVE_RISING_VOLTAGE || (mvType == TYPE_ELECTRIC && GetMovePower(mv) >= 75u)))
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Finds the moveset slot index (0..3) of move on battler, or MAX_MON_MOVES if absent.
+ */
+static u32 FindBattlerMoveSlot(enum BattlerId battler, enum Move move)
+{
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        if (gBattleMons[battler].moves[m] == move)
+            return m;
+    }
+    return MAX_MON_MOVES;
+}
+
+/*
+ * Evaluates a single specific bench party slot for battler in Doubles with full
+ * save/restore isolation (avoids scanning the entire bench for targeted disruption switches).
+ */
+static bool32 EvaluateSingleBenchDoublesSlot(
+    enum BattlerId battler,
+    enum PartySlot slot,
+    enum SwitchType switchType,
+    struct DoublesSlotEval *outEval)
+{
+    struct Pokemon *party = GetBattlerParty(battler);
+    enum BattlerId battlerIn1 = 0, battlerIn2 = 0;
+    enum PartySlot savedPartyIndex;
+    u32 savedNotOnField;
+    u32 savedAiCalc;
+    u32 savedSwitchInCalc;
+    enum Ability savedAbility;
+    enum Item savedItem;
+    enum HoldEffect savedHoldEffect;
+    u32 savedMoveLimits;
+    u32 savedSpeed;
+    u32 baseWeather;
+    u32 baseTerrain;
+
+    if (slot == PARTY_SLOT_NONE || slot >= PARTY_SIZE || outEval == NULL)
+        return FALSE;
+    if (!IsMonValidAndAliveForBattle(&party[slot]))
+        return FALSE;
+
+    GetActiveBattlerIds(battler, &battlerIn1, &battlerIn2);
+    if (IsPartyMonOnFieldOrChosenToSwitch(battler, slot, battlerIn1, battlerIn2))
+        return FALSE;
+    if (IsPartyMonPlannedToBeSwitchedInByPartner(slot, battler))
+        return FALSE;
+    if (switchType == SWITCH_MID_BATTLE_OPTIONAL && IsAceMon(battler, slot))
+        return FALSE;
+
+    savedPartyIndex = gBattlerPartyIndexes[battler];
+    savedNotOnField = gBattleStruct->battlerState[battler].notOnField;
+    savedAiCalc = gAiLogicData->aiCalcInProgress;
+    savedSwitchInCalc = gAiLogicData->switchInCalc;
+    savedAbility = gAiLogicData->abilities[battler];
+    savedItem = gAiLogicData->items[battler];
+    savedHoldEffect = gAiLogicData->holdEffects[battler];
+    savedMoveLimits = gAiLogicData->moveLimitations[battler];
+    savedSpeed = gAiLogicData->speedStats[battler];
+    baseWeather = AI_GetWeather();
+    baseTerrain = gFieldTimers.terrain;
+
+    sSavedSwitchMon = gBattleMons[battler];
+    EvaluateStagedBenchDoublesCandidate(battler, slot, &party[slot], switchType, baseWeather, baseTerrain, outEval);
+
+    gBattleMons[battler] = sSavedSwitchMon;
+    gBattlerPartyIndexes[battler] = savedPartyIndex;
+    gBattleStruct->battlerState[battler].notOnField = savedNotOnField;
+    gAiLogicData->abilities[battler] = savedAbility;
+    gAiLogicData->items[battler] = savedItem;
+    gAiLogicData->holdEffects[battler] = savedHoldEffect;
+    gAiLogicData->moveLimitations[battler] = savedMoveLimits;
+    gAiLogicData->speedStats[battler] = savedSpeed;
+    gAiLogicData->switchInCalc = savedSwitchInCalc;
+    gAiLogicData->aiCalcInProgress = savedAiCalc;
+
+    return TRUE;
+}
+
+/*
+ * Lightweight, fair-play 2v2 board & bench tactical summary shared across
+ * Phase A (team shields, redirection, protect), Phase B (disruption switches &
+ * cycle-reload pivots), and Phase C (public opponent bench awareness, lock combos,
+ * and anti-overkill/anti-Protect middle-ground targeting).
+ * Never inspects the player's queued turn choice.
+ */
+struct DoublesBoardContext
+{
+    bool8 foeCanFakeOut[MAX_BATTLERS_COUNT];
+    bool8 foeHasSpreadAtk[MAX_BATTLERS_COUNT];
+    bool8 foeHasPriorityThreat[MAX_BATTLERS_COUNT];
+    bool8 foeHasProtect[MAX_BATTLERS_COUNT];
+    bool8 foeHasWideGuard[MAX_BATTLERS_COUNT];
+    bool8 foeHasHighImpactStatus[MAX_BATTLERS_COUNT];
+    bool8 foeHasTrickRoom[MAX_BATTLERS_COUNT];
+    bool8 foeHasSleepOrRedirect[MAX_BATTLERS_COUNT];
+    bool8 foeWeatherBenefit[MAX_BATTLERS_COUNT];
+    bool8 foeTerrainBenefit[MAX_BATTLERS_COUNT];
+    u16 foeMaxSpreadDmgOnSelf[MAX_BATTLERS_COUNT];
+    u16 foeMaxSpreadDmgOnPartner[MAX_BATTLERS_COUNT];
+    u16 foeMaxPrioDmgOnSelf[MAX_BATTLERS_COUNT];
+    u16 foeMaxPrioDmgOnPartner[MAX_BATTLERS_COUNT];
+    u16 foeMaxSingleDmgOnPartner[MAX_BATTLERS_COUNT];
+    u16 foeWaterDmgOnPartner[MAX_BATTLERS_COUNT];
+    u16 foeElectricDmgOnPartner[MAX_BATTLERS_COUNT];
+    u8 spreadThreatFoeCount;
+    bool8 anyFoeCanFakeOut:1;
+    bool8 anyFoeHasPriorityThreat:1;
+    bool8 anyFoeWeatherBenefit:1;
+    bool8 anyFoeTerrainBenefit:1;
+    bool8 anyFoeWaterThreatOnPartner:1;
+    bool8 anyFoeElectricThreatOnPartner:1;
+    bool8 partnerFacesNonWaterFastOhko:1;
+    bool8 partnerFacesNonElecFastOhko:1;
+    bool8 hasSelfFastKillOnField:1;
+    bool8 ownBenchScanned:1;
+    bool8 oppBenchScanned:1;
+    bool8 partnerRoleScanned:1;
+
+    enum BattlerId partner;
+    bool8 partnerAlive:1;
+    bool8 partnerAlreadyChose:1;
+    bool8 partnerIsSwitching:1;
+    bool8 partnerAlreadyProtecting:1;
+    bool8 partnerUsingWideGuard:1;
+    bool8 partnerUsingQuickGuard:1;
+    bool8 partnerHighValueTurn:1;
+    bool8 partnerSettingFieldOrSetup:1;
+    bool8 partnerReliesOnPriority:1;
+    bool8 partnerVulnerableToFakeOut:1;
+    enum Move partnerChosenMove;
+    enum BattlerId partnerChosenTarget;
+
+    enum PartySlot selfPriorityBlockSlot;
+    enum PartySlot selfPsychicSurgeSlot;
+    enum PartySlot selfWeatherCounterSlot;
+    enum PartySlot selfTerrainCounterSlot;
+    enum PartySlot selfStormDrainSlot;
+    enum PartySlot selfLightningRodSlot;
+    enum PartySlot selfGhostSlot;
+
+    u32 oppBenchWeatherMask;
+    u8 oppBenchTerrainMask;
+    bool8 oppBenchHasPriorityBlock:1;
+    bool8 oppBenchHasWaterAbsorb:1;
+    bool8 oppBenchHasElectricAbsorb:1;
+    bool8 oppBenchHasTrueElecAbsorb:1;
+    bool8 oppBenchHasFireAbsorb:1;
+    bool8 oppBenchHasGroundImmune:1;
+    bool8 oppBenchHasGhost:1;
+    bool8 oppBenchHasFairy:1;
+    enum Move lastPartnerMove;
+    enum BattlerId lastPartnerTarget;
+    u8 lastPartnerAlreadyChose;
+};
+
+/*
+ * Classifies public ability/type tags of an opposing bench mon into ctx.
+ * Only inspects revealed abilities (gAiPartyData / omniscient) or public species types;
+ * never peeks hidden abilities or moves of unseen non-omniscient opponent mons.
+ */
+static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Species species, enum Ability publicAbility)
+{
+    enum Type t0, t1;
+    u32 wBit;
+    u32 tId;
+
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return;
+
+    t0 = gSpeciesInfo[species].types[0];
+    t1 = gSpeciesInfo[species].types[1];
+
+    if (t0 == TYPE_GHOST || t1 == TYPE_GHOST)
+        ctx->oppBenchHasGhost = TRUE;
+    if (t0 == TYPE_FAIRY || t1 == TYPE_FAIRY)
+        ctx->oppBenchHasFairy = TRUE;
+    if (t0 == TYPE_GROUND || t1 == TYPE_GROUND)
+        ctx->oppBenchHasElectricAbsorb = TRUE;
+    if (t0 == TYPE_FLYING || t1 == TYPE_FLYING)
+        ctx->oppBenchHasGroundImmune = TRUE;
+
+    // If ability is unrevealed (e.g. unseen Team Preview mon in non-omniscient mode),
+    // only use a species' unique innate ability when it has no alternate abilities.
+    if (publicAbility == ABILITY_NONE)
+    {
+        enum Ability a0 = gSpeciesInfo[species].abilities[0];
+        enum Ability a1 = gSpeciesInfo[species].abilities[1];
+        enum Ability a2 = gSpeciesInfo[species].abilities[2];
+
+        if (a0 != ABILITY_NONE
+         && (a1 == ABILITY_NONE || a1 == a0)
+         && (a2 == ABILITY_NONE || a2 == a0))
+            publicAbility = a0;
+    }
+
+    if (publicAbility == ABILITY_NONE)
+        return;
+
+    wBit = GetAbilityWeatherBit(publicAbility);
+    if (wBit != B_WEATHER_NONE)
+        ctx->oppBenchWeatherMask |= wBit;
+
+    tId = GetAbilityTerrainId(publicAbility);
+    if (tId != B_TERRAIN_NONE)
+        ctx->oppBenchTerrainMask |= (u8)(1u << tId);
+
+    if (IsPriorityBlockingAbility(publicAbility) || publicAbility == ABILITY_PSYCHIC_SURGE)
+        ctx->oppBenchHasPriorityBlock = TRUE;
+
+    switch (publicAbility)
+    {
+    case ABILITY_STORM_DRAIN:
+    case ABILITY_WATER_ABSORB:
+    case ABILITY_DRY_SKIN:
+        ctx->oppBenchHasWaterAbsorb = TRUE;
+        break;
+    case ABILITY_LIGHTNING_ROD:
+    case ABILITY_VOLT_ABSORB:
+    case ABILITY_MOTOR_DRIVE:
+        ctx->oppBenchHasElectricAbsorb = TRUE;
+        ctx->oppBenchHasTrueElecAbsorb = TRUE;
+        break;
+    case ABILITY_FLASH_FIRE:
+    case ABILITY_WELL_BAKED_BODY:
+        ctx->oppBenchHasFireAbsorb = TRUE;
+        break;
+    case ABILITY_LEVITATE:
+    case ABILITY_EARTH_EATER:
+        ctx->oppBenchHasGroundImmune = TRUE;
+        break;
+    default:
+        break;
+    }
+}
+
+/*
+ * Per-battler EWRAM cache for DoublesBoardContext so repeated move-score hooks
+ * within the same turn/state pay O(1) instead of rescanning parties/moves.
+ */
+struct DoublesBoardCacheKey
+{
+    u16 turn;
+    u16 weather;
+    u8 terrain;
+    u8 partnerSwitch;
+    u16 activeHpSum;
+    u16 speciesHash;
+    u32 selfMoveLimits;
+};
+
+static EWRAM_DATA struct DoublesBoardContext sBoardCtxCache[MAX_BATTLERS_COUNT];
+static EWRAM_DATA struct DoublesBoardCacheKey sBoardCtxKey[MAX_BATTLERS_COUNT];
+static EWRAM_DATA u8 sBoardCtxValidMask;
+
+/*
+ * Updates only the cheap O(1) partner-decision fields of a cached DoublesBoardContext
+ * when turn/field/HP/species are unchanged between ShouldSwitch and ChooseMoveOrAction.
+ */
+static void RefreshPartnerDecisionInContext(enum BattlerId battler, struct DoublesBoardContext *ctx)
+{
+    enum BattlerId partner = ctx->partner;
+    u32 terrain = gFieldTimers.terrain;
+    bool32 alreadyChose;
+    enum Move pMove;
+    enum BattlerId pTgt;
+
+    if (!ctx->partnerAlive)
+        return;
+
+    alreadyChose = (!IsThinkingBeforePartner(battler, partner) && !gAiLogicData->partnerMoveSimulation);
+    pMove = gAiLogicData->partnerMove;
+    pTgt = alreadyChose ? gAiBattleData->chosenTarget[partner] : MAX_BATTLERS_COUNT;
+    if (ctx->lastPartnerMove == pMove
+     && ctx->lastPartnerTarget == pTgt
+     && ctx->lastPartnerAlreadyChose == (u8)alreadyChose)
+        return;
+
+    ctx->lastPartnerMove = pMove;
+    ctx->lastPartnerTarget = pTgt;
+    ctx->lastPartnerAlreadyChose = (u8)alreadyChose;
+
+    ctx->partnerAlreadyProtecting = FALSE;
+    ctx->partnerUsingWideGuard = FALSE;
+    ctx->partnerUsingQuickGuard = FALSE;
+    ctx->partnerChosenMove = MOVE_NONE;
+    ctx->partnerChosenTarget = MAX_BATTLERS_COUNT;
+    ctx->partnerAlreadyChose = alreadyChose;
+    ctx->partnerIsSwitching = ((gAiLogicData->shouldSwitch & (1u << partner)) != 0);
+    ctx->partnerChosenMove = ctx->partnerIsSwitching ? MOVE_NONE : pMove;
+    if (ctx->partnerAlreadyChose && !ctx->partnerIsSwitching)
+        ctx->partnerChosenTarget = pTgt;
+
+    if (ctx->partnerChosenMove != MOVE_NONE)
+    {
+        enum BattleMoveEffects pEff = GetMoveEffect(ctx->partnerChosenMove);
+        if (pEff == EFFECT_PROTECT)
+        {
+            enum ProtectMethod pm = GetMoveProtectMethod(ctx->partnerChosenMove);
+            if (pm == PROTECT_WIDE_GUARD)
+                ctx->partnerUsingWideGuard = TRUE;
+            else if (pm == PROTECT_QUICK_GUARD)
+                ctx->partnerUsingQuickGuard = TRUE;
+            else if (pm != PROTECT_CRAFTY_SHIELD && pm != PROTECT_MAT_BLOCK)
+                ctx->partnerAlreadyProtecting = TRUE;
+        }
+        if (IsHighImpactStatusMove(ctx->partnerChosenMove))
+        {
+            ctx->partnerHighValueTurn = TRUE;
+            ctx->partnerSettingFieldOrSetup = TRUE;
+        }
+        if (GetEffectiveMovePriorityFast(partner, ctx->partnerChosenMove, terrain) > 0
+         && pEff != EFFECT_PROTECT
+         && pEff != EFFECT_FOLLOW_ME
+         && pEff != EFFECT_HELPING_HAND)
+        {
+            ctx->partnerReliesOnPriority = TRUE;
+        }
+    }
+}
+
+/*
+ * Scans own bench slots lazily for Phase B tactical disruption counters.
+ * Called only when an active-field disruption trigger is already present.
+ */
+static void ScanOwnBenchForContext(enum BattlerId battler, struct DoublesBoardContext *ctx)
+{
+    struct Pokemon *party;
+    s32 lastId;
+    enum BattlerId in1 = 0, in2 = 0;
+    u32 weather = AI_GetWeather();
+    u32 terrain = gFieldTimers.terrain;
+
+    if (ctx->ownBenchScanned)
+        return;
+    ctx->ownBenchScanned = TRUE;
+
+    party = GetBattlerParty(battler);
+    lastId = GetAILastPartyIndex(battler);
+    GetActiveBattlerIds(battler, &in1, &in2);
+
+    for (enum PartySlot i = PARTY_SLOT_0; i < lastId && i < PARTY_SIZE; i++)
+    {
+        enum Ability ab;
+        enum Species sp;
+        u32 wBit;
+        u32 tId;
+
+        if (party[i].hp == 0 || party[i].maxHP == 0)
+            continue;
+        if (!IsMonValidAndAliveForBattle(&party[i]))
+            continue;
+        if (IsPartyMonOnFieldOrChosenToSwitch(battler, i, in1, in2))
+            continue;
+        if (IsPartyMonPlannedToBeSwitchedInByPartner(i, battler))
+            continue;
+        if (IsAceMon(battler, i))
+            continue;
+        if (party[i].maxHP == 0 || (party[i].hp * 100u) / party[i].maxHP < 45u)
+            continue;
+
+        ab = GetMonAbility(&party[i]);
+        sp = GetMonData(&party[i], MON_DATA_SPECIES);
+
+        if (ctx->selfPriorityBlockSlot == PARTY_SLOT_NONE && IsPriorityBlockingAbility(ab))
+            ctx->selfPriorityBlockSlot = i;
+        if (ctx->selfPsychicSurgeSlot == PARTY_SLOT_NONE && ab == ABILITY_PSYCHIC_SURGE)
+            ctx->selfPsychicSurgeSlot = i;
+
+        wBit = GetAbilityWeatherBit(ab);
+        if (ctx->selfWeatherCounterSlot == PARTY_SLOT_NONE
+         && wBit != B_WEATHER_NONE
+         && weather != B_WEATHER_NONE
+         && (wBit & weather) == 0)
+            ctx->selfWeatherCounterSlot = i;
+
+        tId = GetAbilityTerrainId(ab);
+        if (ctx->selfTerrainCounterSlot == PARTY_SLOT_NONE
+         && tId != B_TERRAIN_NONE
+         && terrain != B_TERRAIN_NONE
+         && tId != terrain)
+            ctx->selfTerrainCounterSlot = i;
+
+        if (ctx->selfStormDrainSlot == PARTY_SLOT_NONE && ab == ABILITY_STORM_DRAIN)
+            ctx->selfStormDrainSlot = i;
+        if (ctx->selfLightningRodSlot == PARTY_SLOT_NONE && ab == ABILITY_LIGHTNING_ROD)
+            ctx->selfLightningRodSlot = i;
+
+        if (ctx->selfGhostSlot == PARTY_SLOT_NONE
+         && sp != SPECIES_NONE && sp < NUM_SPECIES
+         && (gSpeciesInfo[sp].types[0] == TYPE_GHOST || gSpeciesInfo[sp].types[1] == TYPE_GHOST))
+            ctx->selfGhostSlot = i;
+    }
+}
+
+/*
+ * Scans public opponent bench slots lazily for Phase C bench-threat awareness.
+ * Strictly fair-play: uses gAiPartyData revealed/omniscient entries first to
+ * avoid encrypted GetMonData calls and never peeks unseen non-omniscient abilities.
+ */
+static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardContext *ctx)
+{
+    enum BattlerId sampleFoe = MAX_BATTLERS_COUNT;
+    struct Pokemon *oppParty;
+    enum BattleTrainer oppTrainer;
+    enum BattlerId oppIn1 = 0, oppIn2 = 0;
+    bool32 isOmniscient;
+    bool32 isAbilityOmni;
+    bool32 previewPublic;
+
+    if (ctx->oppBenchScanned)
+        return;
+    ctx->oppBenchScanned = TRUE;
+
+    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    {
+        if (!IsBattlerAlly(foe, battler) && IsBattlerAlive(foe))
+        {
+            sampleFoe = foe;
+            break;
+        }
+    }
+    if (sampleFoe >= gBattlersCount)
+        return;
+
+    isOmniscient = ((gAiThinkingStruct->aiFlags[battler] & AI_FLAG_OMNISCIENT) != 0);
+    isAbilityOmni = (isOmniscient || (gAiThinkingStruct->aiFlags[battler] & AI_FLAG_ABILITY_OMNISCIENCE) != 0);
+    previewPublic = CustomTeamPreview_IsBattleSessionActive();
+    oppParty = GetBattlerParty(sampleFoe);
+    oppTrainer = GetBattlerTrainer(sampleFoe);
+    GetActiveBattlerIds(sampleFoe, &oppIn1, &oppIn2);
+
+    for (enum PartySlot i = PARTY_SLOT_0; i < PARTY_SIZE; i++)
+    {
+        struct AiPartyMon *rec;
+        enum Species sp = SPECIES_NONE;
+        enum Ability pubAb = ABILITY_NONE;
+
+        if (oppParty[i].hp == 0 || oppParty[i].maxHP == 0)
+            continue;
+        if (i == gBattlerPartyIndexes[oppIn1] && IsBattlerAlive(oppIn1))
+            continue;
+        if (IsDoubleBattle() && i == gBattlerPartyIndexes[oppIn2] && IsBattlerAlive(oppIn2))
+            continue;
+
+        rec = &gAiPartyData->mons[oppTrainer][i];
+        if (rec->wasSentInBattle)
+        {
+            sp = rec->species;
+            pubAb = rec->ability;
+        }
+        else if (isOmniscient || isAbilityOmni)
+        {
+            sp = rec->species;
+            pubAb = rec->ability;
+            if (sp == SPECIES_NONE)
+            {
+                sp = GetMonData(&oppParty[i], MON_DATA_SPECIES);
+                pubAb = GetMonAbility(&oppParty[i]);
+            }
+        }
+        else if (previewPublic || rec->species != SPECIES_NONE)
+        {
+            sp = (rec->species != SPECIES_NONE) ? rec->species : GetMonData(&oppParty[i], MON_DATA_SPECIES);
+            pubAb = ABILITY_NONE;
+        }
+
+        if (sp != SPECIES_NONE)
+            RecordPublicOppBenchMon(ctx, sp, pubAb);
+    }
+}
+
+/*
+ * Returns TRUE if two DoublesBoardCacheKey snapshots match (field-by-field
+ * comparison avoids comparing compiler padding bytes).
+ */
+static inline bool32 BoardCacheKeysEqual(const struct DoublesBoardCacheKey *a, const struct DoublesBoardCacheKey *b)
+{
+    return (a->turn == b->turn
+         && a->weather == b->weather
+         && a->terrain == b->terrain
+         && a->partnerSwitch == b->partnerSwitch
+         && a->activeHpSum == b->activeHpSum
+         && a->speciesHash == b->speciesHash
+         && a->selfMoveLimits == b->selfMoveLimits);
+}
+
+/*
+ * Lazily infers partner's turn value and priority reliance from its moveset
+ * when needed by Phase A (Wide Guard / Quick Guard / Follow Me) or Phase B (B1).
+ */
+static void ScanPartnerRoleForContext(enum BattlerId battler, struct DoublesBoardContext *ctx)
+{
+    enum BattlerId partner = ctx->partner;
+    u32 weather = AI_GetWeather();
+    u32 terrain = gFieldTimers.terrain;
+    u32 pLim;
+    u32 prioAtkCount = 0;
+    u32 totalAtkCount = 0;
+
+    if (ctx->partnerRoleScanned)
+        return;
+    ctx->partnerRoleScanned = TRUE;
+
+    if (!ctx->partnerAlive || ctx->partnerIsSwitching || ctx->partnerAlreadyProtecting)
+        return;
+
+    pLim = gAiLogicData->moveLimitations[partner];
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        enum Move mv = gBattleMons[partner].moves[m];
+        enum BattleMoveEffects eff;
+
+        if (mv == MOVE_NONE || gBattleMons[partner].pp[m] == 0 || IsMoveUnusable(m, mv, pLim))
+            continue;
+        eff = GetMoveEffect(mv);
+        if ((eff == EFFECT_TRICK_ROOM && gFieldTimers.trickRoomTimer == 0)
+         || (eff == EFFECT_TAILWIND && gSideTimers[GetBattlerSide(partner)].tailwindTimer == 0)
+         || (eff == EFFECT_AURORA_VEIL && (weather & B_WEATHER_ICY_ANY) && gSideTimers[GetBattlerSide(partner)].auroraVeilTimer == 0)
+         || GetMoveNonVolatileStatus(mv) == MOVE_EFFECT_SLEEP
+         || IsStatRaisingMove(mv))
+        {
+            ctx->partnerHighValueTurn = TRUE;
+            ctx->partnerSettingFieldOrSetup = TRUE;
+        }
+        if (!IsBattleMoveStatus(mv))
+        {
+            totalAtkCount++;
+            if (GetEffectiveMovePriorityFast(partner, mv, terrain) > 0)
+                prioAtkCount++;
+            for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+            {
+                u32 foeHp;
+                if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+                    continue;
+                foeHp = gBattleMons[foe].hp;
+                if (foeHp > 0 && gAiLogicData->simulatedDmg[partner][foe][m].median * 5u >= foeHp * 3u)
+                    ctx->partnerHighValueTurn = TRUE;
+            }
+        }
+    }
+    if (ctx->partnerChosenMove == MOVE_NONE && totalAtkCount > 0 && prioAtkCount * 2u >= totalAtkCount)
+        ctx->partnerReliesOnPriority = TRUE;
+}
+
+/*
+ * Returns a cached fair-play DoublesBoardContext for battler (recomputing only
+ * when turn, field, active mons, or partner switch changed; partner move updates
+ * are applied in O(1); zero AI_CalcDamage calls).
+ */
+static struct DoublesBoardContext *GetDoublesBoardContext(
+    enum BattlerId battler,
+    bool32 needOwnBench,
+    bool32 needOppBench)
+{
+    struct DoublesBoardCacheKey key = {0};
+    struct DoublesBoardContext *ctx;
+    u32 weather = AI_GetWeather();
+    u32 terrain = gFieldTimers.terrain;
+    enum BattlerId partner = GetPartnerBattler(battler);
+    bool32 partnerCanBeHit;
+    u16 hpSum = 0;
+    u16 spHash = 0;
+
+    for (enum BattlerId b = 0; b < gBattlersCount; b++)
+    {
+        hpSum += gBattleMons[b].hp;
+        spHash ^= (u16)(gBattleMons[b].species << (b * 3u));
+    }
+
+    key.turn = gBattleTurnCounter;
+    key.weather = (u16)weather;
+    key.terrain = (u8)terrain;
+    key.partnerSwitch = (u8)((gAiLogicData->shouldSwitch & (1u << partner)) != 0);
+    key.activeHpSum = hpSum;
+    key.speciesHash = spHash;
+    key.selfMoveLimits = gAiLogicData->moveLimitations[battler];
+
+    if (gBattleTurnCounter == 0 && (sBoardCtxValidMask & (1u << battler)) && sBoardCtxKey[battler].turn != 0)
+        sBoardCtxValidMask = 0;
+
+    ctx = &sBoardCtxCache[battler];
+    if ((sBoardCtxValidMask & (1u << battler))
+     && sBoardCtxKey[battler].speciesHash != 0
+     && BoardCacheKeysEqual(&sBoardCtxKey[battler], &key))
+    {
+        RefreshPartnerDecisionInContext(battler, ctx);
+        if (needOwnBench && !ctx->ownBenchScanned)
+            ScanOwnBenchForContext(battler, ctx);
+        if (needOppBench && !ctx->oppBenchScanned)
+            ScanOppBenchForContext(battler, ctx);
+        return ctx;
+    }
+
+    memset(ctx, 0, sizeof(*ctx));
+    ctx->partner = partner;
+    ctx->partnerChosenTarget = MAX_BATTLERS_COUNT;
+    ctx->lastPartnerMove = MOVE_NONE;
+    ctx->lastPartnerTarget = MAX_BATTLERS_COUNT;
+    ctx->lastPartnerAlreadyChose = 0xFFu;
+    ctx->selfPriorityBlockSlot = PARTY_SLOT_NONE;
+    ctx->selfPsychicSurgeSlot = PARTY_SLOT_NONE;
+    ctx->selfWeatherCounterSlot = PARTY_SLOT_NONE;
+    ctx->selfTerrainCounterSlot = PARTY_SLOT_NONE;
+    ctx->selfStormDrainSlot = PARTY_SLOT_NONE;
+    ctx->selfLightningRodSlot = PARTY_SLOT_NONE;
+    ctx->selfGhostSlot = PARTY_SLOT_NONE;
+
+    if (!IsDoubleBattle() || !IsBattlerAlive(battler))
+        return ctx;
+
+    // 0. Check once whether battler itself has a guaranteed fast KO on either foe (zero divisions).
+    {
+        u32 lim = gAiLogicData->moveLimitations[battler];
+        for (u32 m = 0; m < MAX_MON_MOVES && !ctx->hasSelfFastKillOnField; m++)
+        {
+            enum Move mv = gBattleMons[battler].moves[m];
+            if (mv == MOVE_NONE || gBattleMons[battler].pp[m] == 0 || IsMoveUnusable(m, mv, lim) || IsBattleMoveStatus(mv))
+                continue;
+            for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+            {
+                u32 foeHp;
+                if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+                    continue;
+                foeHp = gBattleMons[foe].hp;
+                if (foeHp > 0
+                 && gAiLogicData->simulatedDmg[battler][foe][m].median >= foeHp
+                 && IsDoublesMoveFaster(battler, foe, mv))
+                {
+                    ctx->hasSelfFastKillOnField = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+
+    // 1. Partner status, chosen move, and vulnerability (full moveset role scan is lazy).
+    ctx->partnerAlive = IsBattlerAlive(partner);
+    if (ctx->partnerAlive)
+    {
+        ctx->partnerVulnerableToFakeOut = IsBattlerVulnerableToFakeOut(partner, terrain);
+        RefreshPartnerDecisionInContext(battler, ctx);
+    }
+
+    partnerCanBeHit = (ctx->partnerAlive && !ctx->partnerAlreadyProtecting && !ctx->partnerIsSwitching);
+
+    // 2. Active opposing foes' threats (zero AI_CalcDamage calls).
+    for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+    {
+        enum Move *foeMoves;
+        u32 foeLim;
+        enum Ability foeAb;
+        bool32 foeIncap;
+        bool32 foeHasRedirectBypass;
+
+        if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+            continue;
+
+        foeAb = gAiLogicData->abilities[foe];
+        foeIncap = IsBattlerIncapacitated(foe, foeAb);
+        foeHasRedirectBypass = (foeAb == ABILITY_STALWART || foeAb == ABILITY_PROPELLER_TAIL);
+
+        if (weather != B_WEATHER_NONE && DoesBattlerBenefitFromWeather(foe, weather))
+        {
+            ctx->foeWeatherBenefit[foe] = TRUE;
+            ctx->anyFoeWeatherBenefit = TRUE;
+        }
+        if (terrain != B_TERRAIN_NONE && DoesBattlerBenefitFromTerrain(foe, terrain))
+        {
+            ctx->foeTerrainBenefit[foe] = TRUE;
+            ctx->anyFoeTerrainBenefit = TRUE;
+        }
+
+        if (foeIncap)
+            continue;
+
+        foeMoves = GetMovesArray(foe);
+        foeLim = gAiLogicData->moveLimitations[foe];
+
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+        {
+            enum Move mv = foeMoves[m];
+            enum BattleMoveEffects eff;
+            enum MoveTarget tgt;
+            s32 prio;
+
+            if (mv == MOVE_NONE || mv == MOVE_UNAVAILABLE || IsMoveUnusable(m, mv, foeLim))
+                continue;
+
+            eff = GetMoveEffect(mv);
+
+            if (IsBattleMoveStatus(mv))
+            {
+                // Fresh Protect / Wide Guard availability on foe.
+                if (eff == EFFECT_PROTECT)
+                {
+                    enum ProtectMethod pm = GetMoveProtectMethod(mv);
+                    if (pm == PROTECT_WIDE_GUARD)
+                        ctx->foeHasWideGuard[foe] = TRUE;
+                    else if (pm != PROTECT_QUICK_GUARD
+                          && pm != PROTECT_CRAFTY_SHIELD
+                          && pm != PROTECT_MAT_BLOCK
+                          && gBattleMons[foe].volatiles.consecutiveMoveUses == 0)
+                        ctx->foeHasProtect[foe] = TRUE;
+                }
+                else if (IsHighImpactStatusMove(mv))
+                {
+                    if (eff == EFFECT_TRICK_ROOM)
+                    {
+                        if (gFieldTimers.trickRoomTimer == 0)
+                        {
+                            ctx->foeHasTrickRoom[foe] = TRUE;
+                            ctx->foeHasHighImpactStatus[foe] = TRUE;
+                        }
+                    }
+                    else if (eff == EFFECT_TAILWIND)
+                    {
+                        if (gSideTimers[GetBattlerSide(foe)].tailwindTimer == 0)
+                            ctx->foeHasHighImpactStatus[foe] = TRUE;
+                    }
+                    else
+                    {
+                        ctx->foeHasHighImpactStatus[foe] = TRUE;
+                        if (eff == EFFECT_FOLLOW_ME || GetMoveNonVolatileStatus(mv) == MOVE_EFFECT_SLEEP)
+                            ctx->foeHasSleepOrRedirect[foe] = TRUE;
+                    }
+                }
+
+                if (foeAb == ABILITY_PRANKSTER)
+                {
+                    tgt = GetMoveTarget(mv);
+                    if (tgt != TARGET_USER && tgt != TARGET_USER_AND_ALLY && tgt != TARGET_ALLY)
+                    {
+                        ctx->foeHasPriorityThreat[foe] = TRUE;
+                        ctx->anyFoeHasPriorityThreat = TRUE;
+                    }
+                }
+                continue;
+            }
+
+            // Turn-1 Fake Out detection (strictly visible board + standard move knowledge).
+            if (eff == EFFECT_FIRST_TURN_ONLY && IsBattlersFirstTurn(foe))
+            {
+                ctx->foeCanFakeOut[foe] = TRUE;
+                ctx->anyFoeCanFakeOut = TRUE;
+            }
+
+            tgt = (mv == MOVE_EXPANDING_FORCE && terrain == B_TERRAIN_PSYCHIC && AI_IsBattlerGrounded(foe))
+                ? TARGET_BOTH : GetMoveTarget(mv);
+            prio = GetEffectiveMovePriorityFast(foe, mv, terrain);
+
+            // Damaging move threat analysis using precomputed simulatedDmg (zero ARM7TDMI divisions).
+            {
+                u16 dmgSelf = gAiLogicData->simulatedDmg[foe][battler][m].median;
+                u16 dmgPartner = partnerCanBeHit ? gAiLogicData->simulatedDmg[foe][partner][m].median : 0;
+                u32 selfHp = gBattleMons[battler].hp;
+                u32 partnerHp = partnerCanBeHit ? gBattleMons[partner].hp : 0;
+                enum Type mvType = GetMoveType(mv);
+
+                if (partnerCanBeHit && partnerHp > 0
+                 && (u32)dmgPartner * 100u >= partnerHp * DOUBLES_SWITCH_FAST_OHKO_PCT
+                 && IsDoublesMoveFaster(foe, partner, mv))
+                {
+                    if (mvType != TYPE_WATER || IsSpreadMove(tgt) || foeHasRedirectBypass || mv == MOVE_SNIPE_SHOT)
+                        ctx->partnerFacesNonWaterFastOhko = TRUE;
+                    if (mvType != TYPE_ELECTRIC || IsSpreadMove(tgt) || foeHasRedirectBypass || mv == MOVE_SNIPE_SHOT)
+                        ctx->partnerFacesNonElecFastOhko = TRUE;
+                }
+
+                if (IsSpreadMove(tgt) && (tgt == TARGET_BOTH || tgt == TARGET_FOES_AND_ALLY))
+                {
+                    if (dmgSelf > ctx->foeMaxSpreadDmgOnSelf[foe])
+                        ctx->foeMaxSpreadDmgOnSelf[foe] = dmgSelf;
+                    if (dmgPartner > ctx->foeMaxSpreadDmgOnPartner[foe])
+                        ctx->foeMaxSpreadDmgOnPartner[foe] = dmgPartner;
+                    if ((selfHp > 0 && (u32)dmgSelf * 10u >= selfHp * 3u)
+                     || (partnerHp > 0 && (u32)dmgPartner * 10u >= partnerHp * 3u))
+                        ctx->foeHasSpreadAtk[foe] = TRUE;
+                }
+                else if (partnerCanBeHit && !foeHasRedirectBypass && mv != MOVE_SNIPE_SHOT)
+                {
+                    if (dmgPartner > ctx->foeMaxSingleDmgOnPartner[foe])
+                        ctx->foeMaxSingleDmgOnPartner[foe] = dmgPartner;
+
+                    if (mvType == TYPE_WATER && dmgPartner > ctx->foeWaterDmgOnPartner[foe])
+                        ctx->foeWaterDmgOnPartner[foe] = dmgPartner;
+                    if (mvType == TYPE_ELECTRIC && dmgPartner > ctx->foeElectricDmgOnPartner[foe])
+                        ctx->foeElectricDmgOnPartner[foe] = dmgPartner;
+                }
+
+                if (prio > 0
+                 && ((selfHp > 0 && (u32)dmgSelf * 2u >= selfHp)
+                  || (partnerHp > 0 && (u32)dmgPartner * 2u >= partnerHp)))
+                {
+                    ctx->foeHasPriorityThreat[foe] = TRUE;
+                    ctx->anyFoeHasPriorityThreat = TRUE;
+                    if (dmgSelf > ctx->foeMaxPrioDmgOnSelf[foe])
+                        ctx->foeMaxPrioDmgOnSelf[foe] = dmgSelf;
+                    if (dmgPartner > ctx->foeMaxPrioDmgOnPartner[foe])
+                        ctx->foeMaxPrioDmgOnPartner[foe] = dmgPartner;
+                }
+            }
+        }
+
+        if (ctx->foeHasSpreadAtk[foe])
+            ctx->spreadThreatFoeCount++;
+        if (partnerCanBeHit && gBattleMons[partner].hp > 0)
+        {
+            u32 pHp = gBattleMons[partner].hp;
+            if ((u32)ctx->foeWaterDmgOnPartner[foe] * 20u >= pHp * 13u)
+                ctx->anyFoeWaterThreatOnPartner = TRUE;
+            if ((u32)ctx->foeElectricDmgOnPartner[foe] * 20u >= pHp * 13u)
+                ctx->anyFoeElectricThreatOnPartner = TRUE;
+        }
+    }
+
+    sBoardCtxKey[battler] = key;
+    sBoardCtxValidMask |= (u8)(1u << battler);
+
+    if (needOwnBench)
+        ScanOwnBenchForContext(battler, ctx);
+    if (needOppBench)
+        ScanOppBenchForContext(battler, ctx);
+
+    return ctx;
+}
+
+/*
+ * Returns TRUE if battler can outspeed and flinch an active Fake Out foe itself
+ * (so staying in to apply faster Fake Out pressure beats switching out).
+ */
+static bool32 HasFasterFakeOutPressure(enum BattlerId battler, const struct DoublesBoardContext *ctx)
+{
+    u32 limitations = gAiLogicData->moveLimitations[battler];
+
+    if (!IsBattlersFirstTurn(battler))
+        return FALSE;
+    if (!CanFakeOutImpactAnyFoe(battler, gFieldTimers.terrain))
+        return FALSE;
+
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        enum Move mv = gBattleMons[battler].moves[m];
+        if (mv == MOVE_NONE || gBattleMons[battler].pp[m] == 0 || IsMoveUnusable(m, mv, limitations))
+            continue;
+        if (GetMoveEffect(mv) != EFFECT_FIRST_TURN_ONLY)
+            continue;
+        for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+        {
+            if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe) || !ctx->foeCanFakeOut[foe])
+                continue;
+            if (IsDoublesMoveFaster(battler, foe, mv))
+                return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*
+ * Returns TRUE if battler currently holds a usable Quick Guard move.
+ */
+static bool32 HasUsableQuickGuard(enum BattlerId battler)
+{
+    u32 limitations = gAiLogicData->moveLimitations[battler];
+
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        enum Move mv = gBattleMons[battler].moves[m];
+        if (mv == MOVE_NONE || gBattleMons[battler].pp[m] == 0 || IsMoveUnusable(m, mv, limitations))
+            continue;
+        if (GetMoveEffect(mv) == EFFECT_PROTECT && GetMoveProtectMethod(mv) == PROTECT_QUICK_GUARD)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Returns TRUE if battler has high back-line reload value when pivoting out
+ * (Intimidate, Regenerator, Weather/Terrain setter, Priority Blocker, or spent Fake Out).
+ */
+static bool32 HasBacklineReloadValue(enum BattlerId battler)
+{
+    enum Ability ab = gAiLogicData->abilities[battler];
+    u32 maxHp = gBattleMons[battler].maxHP;
+
+    if (ab == ABILITY_INTIMIDATE
+     || IsSwitchinWeatherAbility(ab)
+     || IsSwitchinTerrainAbility(ab)
+     || IsPriorityBlockingAbility(ab))
+        return TRUE;
+
+    if (ab == ABILITY_REGENERATOR && maxHp > 0 && gBattleMons[battler].hp * 4u <= maxHp * 3u)
+        return TRUE;
+
+    // A mon that already spent its Turn-1 Fake Out reloads Fake Out by pivoting out.
+    if (!IsBattlersFirstTurn(battler))
+    {
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+        {
+            enum Move mv = gBattleMons[battler].moves[m];
+            if (mv != MOVE_NONE && gBattleMons[battler].pp[m] > 0 && GetMoveEffect(mv) == EFFECT_FIRST_TURN_ONLY)
+                return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/*
+ * Phase B: Evaluates proactive back-line invalidation switches in Doubles:
+ *   B1: Priority-blocker (Armor Tail / Queenly Majesty / Dazzling) or Psychic Surge
+ *       switch-in to blank opposing Fake Out / lethal priority while partner acts.
+ *   B2: Weather-war re-take switch-in (e.g. Drought into Rain, Drizzle into Sun).
+ *   B3: Terrain-war re-take switch-in (e.g. Grassy Surge into Psychic Expanding Force).
+ *   B4: Storm Drain / Lightning Rod switch-in redirecting lethal Water/Electric off partner.
+ *   B5: Conservative Ghost switch-in dodging Fake Out + heavy second-foe pressure.
+ * Gated strictly behind AI_FLAG_SMART_SWITCHING, anti-ping-pong cooldown, no double-switch,
+ * and strict 2-foe entry survival checks on the targeted candidate slot only.
+ */
+static __attribute__((noinline)) bool32 ShouldSwitchForDoublesDisruption(enum BattlerId battler)
+{
+    struct DoublesBoardContext *ctx;
+    struct DoublesSlotEval curEval;
+    struct DoublesSlotEval candEval;
+    enum PartySlot chosenSlot = PARTY_SLOT_NONE;
+    enum BattlerId partner;
+    u32 curHp = gBattleMons[battler].hp;
+    u32 maxHp = gBattleMons[battler].maxHP;
+    u32 curWeather = AI_GetWeather();
+    u32 curTerrain = gFieldTimers.terrain;
+    bool32 partnerUsesWeather;
+    bool32 needB1;
+    bool32 needB2;
+    bool32 needB3;
+    bool32 needB4Water;
+    bool32 needB4Elec;
+    bool32 needB5;
+
+    if (!IsDoubleBattle())
+        return FALSE;
+    if (gAiLogicData->aiPredictionInProgress)
+        return FALSE;
+    if (!(gAiThinkingStruct->aiFlags[battler] & AI_FLAG_SMART_SWITCHING))
+        return FALSE;
+    if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX)
+        return FALSE;
+    if (maxHp == 0 || curHp < maxHp / 3u)
+        return FALSE;
+    if (AnyUsefulStatIsRaised(battler))
+        return FALSE;
+
+    // Never double-switch both active slots on the same turn.
+    partner = GetPartnerBattler(battler);
+    if (BattlersShareParty(battler, partner) && (gAiLogicData->shouldSwitch & (1u << partner)))
+        return FALSE;
+
+    // Anti-ping-pong cooldown shared with ShouldSwitchForDoublesBadPosition.
+    if (gBattleTurnCounter > 0
+     && sLastDoublesVolSwitchTurn[battler] != DOUBLES_SWITCH_TURN_NONE
+     && gBattleTurnCounter + 1u <= sLastDoublesVolSwitchTurn[battler] + 1u)
+        return FALSE;
+
+    // Avoid yanking a freshly switched-in mon on its very first mid-battle turn.
+    if (gBattleTurnCounter > 0 && IsBattlersFirstTurn(battler))
+        return FALSE;
+
+    // Cheap pre-check before building DoublesBoardContext: if there is no active weather,
+    // no active terrain, and no opposing mon can Fake Out / priority / Water / Electric,
+    // no Phase B disruption trigger can fire.
+    if (curWeather == B_WEATHER_NONE && curTerrain == B_TERRAIN_NONE)
+    {
+        bool32 anyPotentialTrigger = FALSE;
+        for (enum BattlerId foe = 0; foe < gBattlersCount && !anyPotentialTrigger; foe++)
+        {
+            enum Move *foeMoves;
+            u32 foeLim;
+            if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
+                continue;
+            if (gAiLogicData->abilities[foe] == ABILITY_PRANKSTER)
+            {
+                anyPotentialTrigger = TRUE;
+                break;
+            }
+            foeMoves = GetMovesArray(foe);
+            foeLim = gAiLogicData->moveLimitations[foe];
+            for (u32 m = 0; m < MAX_MON_MOVES; m++)
+            {
+                enum Move mv = foeMoves[m];
+                enum Type mvType;
+                if (mv == MOVE_NONE || mv == MOVE_UNAVAILABLE || IsMoveUnusable(m, mv, foeLim))
+                    continue;
+                if (GetMoveEffect(mv) == EFFECT_FIRST_TURN_ONLY && IsBattlersFirstTurn(foe))
+                {
+                    anyPotentialTrigger = TRUE;
+                    break;
+                }
+                if (!IsBattleMoveStatus(mv))
+                {
+                    mvType = GetMoveType(mv);
+                    if (mvType == TYPE_WATER || mvType == TYPE_ELECTRIC || GetMovePriority(mv) > 0)
+                    {
+                        anyPotentialTrigger = TRUE;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!anyPotentialTrigger)
+            return FALSE;
+    }
+
+    // First inspect active-field threats ONLY (0 bench decryptions if no trigger exists).
+    ctx = GetDoublesBoardContext(battler, FALSE, FALSE);
+    if (ctx->hasSelfFastKillOnField)
+        return FALSE;
+    if (!ctx->anyFoeCanFakeOut
+     && !ctx->anyFoeHasPriorityThreat
+     && !ctx->anyFoeWeatherBenefit
+     && !ctx->anyFoeTerrainBenefit
+     && !ctx->anyFoeWaterThreatOnPartner
+     && !ctx->anyFoeElectricThreatOnPartner)
+        return FALSE;
+
+    // Only scan own bench and partner role when an active disruption trigger is actually present.
+    ctx = GetDoublesBoardContext(battler, TRUE, FALSE);
+    if (ctx->anyFoeCanFakeOut || ctx->anyFoeHasPriorityThreat || ctx->anyFoeTerrainBenefit)
+        ScanPartnerRoleForContext(battler, ctx);
+
+    // Quick gate: exit immediately with zero bench staging if no matching counter exists.
+    needB1 = ((ctx->anyFoeCanFakeOut || ctx->anyFoeHasPriorityThreat)
+        && !IsSideProtectedFromPriority(battler, curTerrain)
+        && ctx->partnerAlive
+        && !ctx->partnerIsSwitching
+        && !ctx->partnerAlreadyProtecting
+        && ctx->partnerHighValueTurn
+        && (ctx->partnerVulnerableToFakeOut || ctx->anyFoeHasPriorityThreat)
+        && (ctx->selfPriorityBlockSlot != PARTY_SLOT_NONE
+         || (ctx->selfPsychicSurgeSlot != PARTY_SLOT_NONE && !ctx->partnerReliesOnPriority))
+        && !HasFasterFakeOutPressure(battler, ctx)
+        && !HasUsableQuickGuard(battler));
+
+    partnerUsesWeather = (DoesBattlerBenefitFromWeather(battler, curWeather)
+        || (ctx->partnerAlive && DoesBattlerBenefitFromWeather(partner, curWeather)));
+    needB2 = (ctx->anyFoeWeatherBenefit
+        && !partnerUsesWeather
+        && ctx->selfWeatherCounterSlot != PARTY_SLOT_NONE);
+
+    needB3 = (ctx->anyFoeTerrainBenefit
+        && !DoesBattlerBenefitFromTerrain(battler, curTerrain)
+        && !(ctx->partnerAlive && DoesBattlerBenefitFromTerrain(partner, curTerrain))
+        && ctx->selfTerrainCounterSlot != PARTY_SLOT_NONE);
+
+    // Only trigger Storm Drain / Lightning Rod partner-save when partner is not also
+    // fast-OHKO'd by an unredirectable move (e.g. Urshifu Close Combat).
+    needB4Water = (ctx->anyFoeWaterThreatOnPartner
+        && !ctx->partnerFacesNonWaterFastOhko
+        && ctx->selfStormDrainSlot != PARTY_SLOT_NONE);
+    needB4Elec = (ctx->anyFoeElectricThreatOnPartner
+        && !ctx->partnerFacesNonElecFastOhko
+        && ctx->selfLightningRodSlot != PARTY_SLOT_NONE);
+
+    needB5 = (ctx->anyFoeCanFakeOut
+        && IsBattlerVulnerableToFakeOut(battler, curTerrain)
+        && ctx->selfGhostSlot != PARTY_SLOT_NONE
+        && !HasFasterFakeOutPressure(battler, ctx)
+        && !HasUsableQuickGuard(battler));
+
+    if (!needB1 && !needB2 && !needB3 && !needB4Water && !needB4Elec && !needB5)
+        return FALSE;
+
+    // Evaluate active mon once (O(1) precomputed simulatedDmg): never give up a fast OHKO,
+    // a fresh Protect+partner-KO stay-in, or an active utility/setter turn.
+    EvaluateLoadedDoublesPosition(battler, FALSE, SWITCH_MID_BATTLE_OPTIONAL, NULL, curWeather, curTerrain, &curEval);
+    if (curEval.selfFastOhko)
+        return FALSE;
+    if (ShouldStayInForDoublesUtilityOrProtect(battler, &curEval))
+        return FALSE;
+    {
+        u32 ownHazard = ComputeSwitchHazardDamage(battler, NULL);
+        if (ownHazard >= curHp)
+            return FALSE;
+    }
+
+    // Do not switch out a mon that is itself our active Trick Room / Tailwind setter.
+    {
+        u32 lim = gAiLogicData->moveLimitations[battler];
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+        {
+            enum Move mv = gBattleMons[battler].moves[m];
+            enum BattleMoveEffects eff;
+            if (mv == MOVE_NONE || gBattleMons[battler].pp[m] == 0 || IsMoveUnusable(m, mv, lim))
+                continue;
+            eff = GetMoveEffect(mv);
+            if ((eff == EFFECT_TRICK_ROOM && gFieldTimers.trickRoomTimer == 0)
+             || (eff == EFFECT_TAILWIND && gSideTimers[GetBattlerSide(battler)].tailwindTimer == 0))
+                return FALSE;
+        }
+    }
+
+    // B1: Priority-blocker / Psychic Surge switch-in to protect partner's turn.
+    if (needB1)
+    {
+        // Prefer Armor Tail / Queenly Majesty / Dazzling (never interferes with ally priority).
+        if (ctx->selfPriorityBlockSlot != PARTY_SLOT_NONE
+         && EvaluateSingleBenchDoublesSlot(battler, ctx->selfPriorityBlockSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 45u && candEval.maxFoePct <= 60u && candEval.sumFoePct <= 95u)
+        {
+            chosenSlot = ctx->selfPriorityBlockSlot;
+        }
+        else if (ctx->selfPsychicSurgeSlot != PARTY_SLOT_NONE
+              && !ctx->partnerReliesOnPriority
+              && EvaluateSingleBenchDoublesSlot(battler, ctx->selfPsychicSurgeSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+              && candEval.canSurviveEntry && !candEval.foeFastOhko
+              && candEval.hpPct >= 45u && candEval.maxFoePct <= 60u && candEval.sumFoePct <= 95u)
+        {
+            chosenSlot = ctx->selfPsychicSurgeSlot;
+        }
+    }
+
+    // B2: Weather-war re-take switch-in (evaluated under the new post-switch weather).
+    if (chosenSlot == PARTY_SLOT_NONE && needB2)
+    {
+        struct Pokemon *party = GetBattlerParty(battler);
+        enum Ability candAb = GetMonAbility(&party[ctx->selfWeatherCounterSlot]);
+        u32 newWeather = GetAbilityWeatherBit(candAb);
+        bool32 hurtsPartner = FALSE;
+        bool32 keepSelfForNewWeather = FALSE;
+
+        // Do not cripple partner's own main Water/Fire offense with opposing weather.
+        if (ctx->partnerAlive && !ctx->partnerIsSwitching)
+        {
+            if ((newWeather & B_WEATHER_SUN) && HasDamagingMoveOfType(partner, TYPE_WATER))
+                hurtsPartner = TRUE;
+            if ((newWeather & B_WEATHER_RAIN) && HasDamagingMoveOfType(partner, TYPE_FIRE))
+                hurtsPartner = TRUE;
+
+            // Keep a mon that abuses the incoming weather (e.g. Chlorophyll) on field so its
+            // non-abusing partner switches in the setter instead.
+            if (IsThinkingBeforePartner(battler, partner)
+             && DoesBattlerBenefitFromWeather(battler, newWeather)
+             && !DoesBattlerBenefitFromWeather(partner, newWeather)
+             && !AnyUsefulStatIsRaised(partner)
+             && gBattleMons[partner].maxHP > 0
+             && gBattleMons[partner].hp >= gBattleMons[partner].maxHP / 3u)
+                keepSelfForNewWeather = TRUE;
+        }
+
+        if (!hurtsPartner
+         && !keepSelfForNewWeather
+         && EvaluateSingleBenchDoublesSlot(battler, ctx->selfWeatherCounterSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 45u && candEval.maxFoePct <= 55u && candEval.sumFoePct <= 90u)
+        {
+            chosenSlot = ctx->selfWeatherCounterSlot;
+        }
+    }
+
+    // B3: Terrain-war re-take switch-in (evaluated under the new post-switch terrain).
+    if (chosenSlot == PARTY_SLOT_NONE && needB3)
+    {
+        struct Pokemon *party = GetBattlerParty(battler);
+        enum Ability candAb = GetMonAbility(&party[ctx->selfTerrainCounterSlot]);
+        u32 newTerrain = GetAbilityTerrainId(candAb);
+        bool32 psychicConflict = (candAb == ABILITY_PSYCHIC_SURGE && ctx->partnerReliesOnPriority);
+        bool32 keepSelfForTerrain = FALSE;
+
+        // Keep Psychic-immune Dark mons or abusers of the incoming terrain on field so
+        // the partner switches in the terrain setter instead.
+        if (ctx->partnerAlive
+         && !ctx->partnerIsSwitching
+         && IsThinkingBeforePartner(battler, partner)
+         && !AnyUsefulStatIsRaised(partner)
+         && gBattleMons[partner].maxHP > 0
+         && gBattleMons[partner].hp >= gBattleMons[partner].maxHP / 3u)
+        {
+            if ((curTerrain == B_TERRAIN_PSYCHIC
+              && IS_BATTLER_OF_TYPE(battler, TYPE_DARK)
+              && !IS_BATTLER_OF_TYPE(partner, TYPE_DARK))
+             || (DoesBattlerBenefitFromTerrain(battler, newTerrain)
+              && !DoesBattlerBenefitFromTerrain(partner, newTerrain)))
+                keepSelfForTerrain = TRUE;
+        }
+
+        if (!psychicConflict
+         && !keepSelfForTerrain
+         && EvaluateSingleBenchDoublesSlot(battler, ctx->selfTerrainCounterSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 45u && candEval.maxFoePct <= 55u && candEval.sumFoePct <= 90u)
+        {
+            chosenSlot = ctx->selfTerrainCounterSlot;
+        }
+    }
+
+    // B4: Storm Drain / Lightning Rod redirect switch-in saving partner from heavy Water/Electric.
+    if (chosenSlot == PARTY_SLOT_NONE && needB4Water)
+    {
+        if (EvaluateSingleBenchDoublesSlot(battler, ctx->selfStormDrainSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 45u && candEval.maxFoePct <= 55u && candEval.sumFoePct <= 90u)
+        {
+            chosenSlot = ctx->selfStormDrainSlot;
+        }
+    }
+    if (chosenSlot == PARTY_SLOT_NONE && needB4Elec)
+    {
+        if (EvaluateSingleBenchDoublesSlot(battler, ctx->selfLightningRodSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 45u && candEval.maxFoePct <= 55u && candEval.sumFoePct <= 90u)
+        {
+            chosenSlot = ctx->selfLightningRodSlot;
+        }
+    }
+
+    // B5: Conservative Ghost dodge when active mon faces Fake Out + heavy 2nd-foe pressure.
+    if (chosenSlot == PARTY_SLOT_NONE && needB5 && curEval.sumFoePct >= 75u && curEval.bestSelfPct < 55u)
+    {
+        if (EvaluateSingleBenchDoublesSlot(battler, ctx->selfGhostSlot, SWITCH_MID_BATTLE_OPTIONAL, &candEval)
+         && candEval.canSurviveEntry && !candEval.foeFastOhko
+         && candEval.hpPct >= 50u && candEval.maxFoePct <= 45u && candEval.sumFoePct <= 75u
+         && (candEval.bestSelfPct >= 45u || candEval.hasEntryUtility))
+        {
+            chosenSlot = ctx->selfGhostSlot;
+        }
+    }
+
+    if (chosenSlot != PARTY_SLOT_NONE)
+    {
+        gAiLogicData->mostSuitableMonId[battler] = chosenSlot;
+        if (!gAiLogicData->aiPredictionInProgress)
+            sLastDoublesVolSwitchTurn[battler] = gBattleTurnCounter + 1u;
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Slow path of CustomAiBattle_AdjustTacticalMoveScore for Doubles moves that
+ * require full DoublesBoardContext evaluation (shields, Follow Me, pivots, Feint,
+ * Taunt, Encore, Weather/Solar Beam). Kept noinline so plain moves pay minimal
+ * prologue/stack overhead.
+ */
+static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
+    enum BattlerId battlerAtk,
+    enum BattlerId battlerDef,
+    enum Move move,
+    enum BattleMoveEffects effect,
+    bool32 isStatusMove,
+    u32 moveSlot,
+    u32 selfMedDmg,
+    u32 defCurHp,
+    bool32 selfMoveIsKo,
+    s32 score)
+{
+    struct DoublesBoardContext *ctx;
+    u32 terrain = gFieldTimers.terrain;
+    bool32 hasSelfFastKillOnField;
+
+    ctx = GetDoublesBoardContext(battlerAtk, FALSE, FALSE);
+    hasSelfFastKillOnField = ctx->hasSelfFastKillOnField;
+
+    // =========================================================================
+    // Phase A: Team Shields (Wide Guard / Quick Guard), Redirection & Protect
+    // =========================================================================
+    if (effect == EFFECT_PROTECT)
+    {
+        enum ProtectMethod pm = GetMoveProtectMethod(move);
+
+        if (pm == PROTECT_WIDE_GUARD)
+        {
+            u32 maxSpreadSelf = 0;
+            u32 maxSpreadPartner = 0;
+            u32 selfHp = gBattleMons[battlerAtk].hp;
+            u32 partnerHp = ctx->partnerAlive ? gBattleMons[ctx->partner].hp : 0;
+
+            if (ctx->partnerUsingWideGuard)
+                return score - 10;
+
+            for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+            {
+                if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
+                    continue;
+                if (selfHp > 0 && ctx->foeMaxSpreadDmgOnSelf[foe] > 0)
+                {
+                    u32 pct = ((u32)ctx->foeMaxSpreadDmgOnSelf[foe] * 100u) / selfHp;
+                    if (pct > maxSpreadSelf)
+                        maxSpreadSelf = pct;
+                }
+                if (partnerHp > 0 && ctx->foeMaxSpreadDmgOnPartner[foe] > 0)
+                {
+                    u32 pct = ((u32)ctx->foeMaxSpreadDmgOnPartner[foe] * 100u) / partnerHp;
+                    if (pct > maxSpreadPartner)
+                        maxSpreadPartner = pct;
+                }
+            }
+
+            if (ctx->spreadThreatFoeCount >= 2u && !hasSelfFastKillOnField)
+            {
+                // Restore upstream's single-foe -10 penalty when both foes threaten spread moves.
+                s32 base = (score <= AI_SCORE_DEFAULT - 8 && score >= AI_SCORE_DEFAULT - 15) ? AI_SCORE_DEFAULT : score;
+                return max(score, base + GOOD_EFFECT + DECENT_EFFECT);
+            }
+            if (ctx->spreadThreatFoeCount >= 1u
+             && !hasSelfFastKillOnField
+             && !ctx->partnerAlreadyProtecting
+             && (maxSpreadSelf >= 65u || maxSpreadPartner >= 65u || (maxSpreadSelf + maxSpreadPartner) >= 110u))
+            {
+                s32 base = (score <= AI_SCORE_DEFAULT - 8 && score >= AI_SCORE_DEFAULT - 15) ? AI_SCORE_DEFAULT : score;
+                s32 bonus;
+                ScanPartnerRoleForContext(battlerAtk, ctx);
+                bonus = (maxSpreadPartner >= 95u || ctx->partnerSettingFieldOrSetup) ? BEST_EFFECT : GOOD_EFFECT;
+                return max(score, base + bonus);
+            }
+            return score;
+        }
+
+        if (pm == PROTECT_QUICK_GUARD)
+        {
+            bool32 heavyPrioThreat = FALSE;
+            bool32 blocksRelevantFakeOut;
+            u32 selfHp = gBattleMons[battlerAtk].hp;
+            u32 partnerHp = ctx->partnerAlive ? gBattleMons[ctx->partner].hp : 0;
+
+            if (ctx->partnerUsingQuickGuard)
+                return score - 10;
+
+            for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+            {
+                if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
+                    continue;
+                if ((selfHp > 0 && (u32)ctx->foeMaxPrioDmgOnSelf[foe] * 2u >= selfHp)
+                 || (partnerHp > 0 && (u32)ctx->foeMaxPrioDmgOnPartner[foe] * 2u >= partnerHp))
+                    heavyPrioThreat = TRUE;
+            }
+
+            blocksRelevantFakeOut = (ctx->anyFoeCanFakeOut
+                && ((ctx->partnerAlive && !ctx->partnerIsSwitching && !ctx->partnerAlreadyProtecting && ctx->partnerVulnerableToFakeOut)
+                 || IsBattlerVulnerableToFakeOut(battlerAtk, terrain)));
+
+            if (!hasSelfFastKillOnField && (blocksRelevantFakeOut || (heavyPrioThreat && !IsSideProtectedFromPriority(battlerAtk, terrain))))
+            {
+                s32 base = (score <= AI_SCORE_DEFAULT - 8 && score >= AI_SCORE_DEFAULT - 15) ? AI_SCORE_DEFAULT : score;
+                s32 bonus;
+                ScanPartnerRoleForContext(battlerAtk, ctx);
+                bonus = (blocksRelevantFakeOut && ctx->partnerSettingFieldOrSetup)
+                    ? (GOOD_EFFECT + DECENT_EFFECT)
+                    : (GOOD_EFFECT + WEAK_EFFECT);
+                return max(score, base + bonus);
+            }
+            return score;
+        }
+
+        // Standard single-target Protect / Detect / King's Shield / Spiky Shield / etc.
+        if (pm != PROTECT_CRAFTY_SHIELD && pm != PROTECT_MAT_BLOCK)
+        {
+            // Prevent accidental Double Protect (hands opponent free setup/Tailwind/Trick Room).
+            if (ctx->partnerAlreadyProtecting)
+                return score - GOOD_EFFECT - DECENT_EFFECT;
+
+            if (gBattleMons[battlerAtk].volatiles.consecutiveMoveUses == 0 && !hasSelfFastKillOnField)
+            {
+                // Synergy with PR #53 stay-in guard: if active mon stayed in facing a fast OHKO
+                // while partner threatens a KO on that threat foe, strongly prefer Protect.
+                bool32 fastOhkoWithPartnerKo = FALSE;
+                bool32 heavySecondFoeThreat = FALSE;
+                u32 selfHp = gBattleMons[battlerAtk].hp;
+
+                for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+                {
+                    u32 foeHp;
+                    u32 maxDmg = 0;
+                    bool32 foeFaster = FALSE;
+
+                    if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
+                        continue;
+
+                    {
+                        enum Move *foeMoves = GetMovesArray(foe);
+                        u32 foeLim = gAiLogicData->moveLimitations[foe];
+                        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+                        {
+                            enum Move mv = foeMoves[m];
+                            u32 dmg;
+                            if (mv == MOVE_NONE || mv == MOVE_UNAVAILABLE || IsMoveUnusable(m, mv, foeLim) || IsBattleMoveStatus(mv))
+                                continue;
+                            dmg = gAiLogicData->simulatedDmg[foe][battlerAtk][m].median;
+                            if (dmg > maxDmg)
+                                maxDmg = dmg;
+                            if (selfHp > 0 && dmg * 100u >= selfHp * DOUBLES_SWITCH_FAST_OHKO_PCT && IsDoublesMoveFaster(foe, battlerAtk, mv))
+                                foeFaster = TRUE;
+                        }
+                    }
+
+                    if (selfHp > 0 && maxDmg * 4u >= selfHp * 3u)
+                        heavySecondFoeThreat = TRUE;
+
+                    foeHp = gBattleMons[foe].hp;
+                    if (foeFaster && ctx->partnerAlive && !ctx->partnerIsSwitching && !ctx->partnerAlreadyProtecting
+                     && !IsBattlerIncapacitated(ctx->partner, gAiLogicData->abilities[ctx->partner])
+                     && foeHp > 0 && GetBestDmgFromBattler(ctx->partner, foe, AI_ATTACKING) * 100u >= foeHp * 90u
+                     && (gAiLogicData->speedStats[ctx->partner] > gAiLogicData->speedStats[foe]
+                      || (ctx->partnerAlreadyChose && ctx->partnerChosenTarget == foe)))
+                    {
+                        fastOhkoWithPartnerKo = TRUE;
+                    }
+                }
+
+                if (fastOhkoWithPartnerKo)
+                    return score + GOOD_EFFECT;
+
+                // Anti-Fake-Out single Protect only when opposing board also threatens heavy damage (>=75%).
+                if (ctx->anyFoeCanFakeOut
+                 && heavySecondFoeThreat
+                 && IsBattlerVulnerableToFakeOut(battlerAtk, terrain)
+                 && !HasFasterFakeOutPressure(battlerAtk, ctx)
+                 && ctx->partnerAlive && !ctx->partnerIsSwitching && !ctx->partnerAlreadyProtecting)
+                {
+                    return score + DECENT_EFFECT;
+                }
+            }
+        }
+        return score;
+    }
+
+    // Turn-1-capable Follow Me / Rage Powder partner protection.
+    if (effect == EFFECT_FOLLOW_ME)
+    {
+        u32 maxSingleDmgOnPartner = 0;
+        u32 partnerHp;
+        bool32 anyFoeAffectedByPowder = FALSE;
+        bool32 selfHasStrongAtk = FALSE;
+
+        if (!ctx->partnerAlive || ctx->partnerIsSwitching || ctx->partnerAlreadyProtecting)
+            return score;
+        partnerHp = gBattleMons[ctx->partner].hp;
+        if (partnerHp == 0)
+            return score;
+
+        for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+        {
+            u32 foeHp;
+            if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
+                continue;
+            if (!IsPowderMove(move)
+             || IsAffectedByPowderMove(foe, gAiLogicData->abilities[foe], gAiLogicData->holdEffects[foe]))
+                anyFoeAffectedByPowder = TRUE;
+            if (ctx->foeMaxSingleDmgOnPartner[foe] > maxSingleDmgOnPartner)
+                maxSingleDmgOnPartner = ctx->foeMaxSingleDmgOnPartner[foe];
+            foeHp = gBattleMons[foe].hp;
+            if (foeHp > 0 && GetBestDmgFromBattler(battlerAtk, foe, AI_ATTACKING) * 20u >= foeHp * 13u)
+                selfHasStrongAtk = TRUE;
+        }
+
+        if (IsPowderMove(move) && !anyFoeAffectedByPowder)
+            return score - 10;
+
+        // Penalize Follow Me when opposing threats are purely spread moves (cannot be redirected).
+        if (maxSingleDmgOnPartner * 4u < partnerHp
+         && !(ctx->anyFoeCanFakeOut && ctx->partnerVulnerableToFakeOut)
+         && ctx->spreadThreatFoeCount > 0)
+            return score - GOOD_EFFECT;
+
+        if (!hasSelfFastKillOnField)
+            ScanPartnerRoleForContext(battlerAtk, ctx);
+
+        if (!hasSelfFastKillOnField)
+        {
+            if (ctx->partnerSettingFieldOrSetup
+             && (maxSingleDmgOnPartner * 20u >= partnerHp * 9u
+              || (ctx->anyFoeCanFakeOut && ctx->partnerVulnerableToFakeOut)))
+            {
+                return max(score, AI_SCORE_DEFAULT + BEST_EFFECT);
+            }
+            if (ctx->partnerHighValueTurn
+             && maxSingleDmgOnPartner * 5u >= partnerHp * 4u
+             && (!selfHasStrongAtk || maxSingleDmgOnPartner >= partnerHp))
+            {
+                return max(score, AI_SCORE_DEFAULT + GOOD_EFFECT);
+            }
+        }
+        return score;
+    }
+
+    // =========================================================================
+    // Phase B: Back-line Reload Pivoting (U-turn / Volt Switch / Parting Shot)
+    // =========================================================================
+    if ((effect == EFFECT_HIT_ESCAPE || effect == EFFECT_PARTING_SHOT || effect == EFFECT_WEATHER_AND_SWITCH)
+     && (gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_SMART_SWITCHING)
+     && (gBattleTurnCounter == 0 || !IsBattlersFirstTurn(battlerAtk))
+     && HasHealthyBenchMon(battlerAtk)
+     && !AnyUsefulStatIsRaised(battlerAtk)
+     && !ctx->partnerIsSwitching
+     && !hasSelfFastKillOnField
+     && HasBacklineReloadValue(battlerAtk))
+    {
+        bool32 safeTarget = TRUE;
+        bool32 hasStrongDirectAtk = FALSE;
+        u32 lim = gAiLogicData->moveLimitations[battlerAtk];
+
+        // Do not give up a strong direct attack (>=45% HP) just to reload-pivot.
+        for (u32 m = 0; m < MAX_MON_MOVES && !hasStrongDirectAtk; m++)
+        {
+            enum Move mv = gBattleMons[battlerAtk].moves[m];
+            enum BattleMoveEffects mvEff;
+            if (mv == MOVE_NONE || gBattleMons[battlerAtk].pp[m] == 0 || IsMoveUnusable(m, mv, lim) || IsBattleMoveStatus(mv))
+                continue;
+            mvEff = GetMoveEffect(mv);
+            if (mvEff == EFFECT_HIT_ESCAPE || mvEff == EFFECT_WEATHER_AND_SWITCH)
+                continue;
+            for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+            {
+                u32 foeHp;
+                if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
+                    continue;
+                foeHp = gBattleMons[foe].hp;
+                if (foeHp > 0 && (u32)gAiLogicData->simulatedDmg[battlerAtk][foe][m].median * 20u >= foeHp * 9u)
+                {
+                    hasStrongDirectAtk = TRUE;
+                    break;
+                }
+            }
+        }
+        if (hasStrongDirectAtk)
+            safeTarget = FALSE;
+
+        if (effect == EFFECT_PARTING_SHOT)
+        {
+            enum Ability defAb = gAiLogicData->abilities[battlerDef];
+            enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
+            if (defAb == ABILITY_DEFIANT || defAb == ABILITY_COMPETITIVE || defAb == ABILITY_CONTRARY
+             || defAb == ABILITY_MIRROR_ARMOR || defAb == ABILITY_GOOD_AS_GOLD
+             || defAb == ABILITY_CLEAR_BODY || defAb == ABILITY_WHITE_SMOKE || defAb == ABILITY_FULL_METAL_BODY
+             || defHold == HOLD_EFFECT_CLEAR_AMULET
+             || gBattleMons[battlerDef].volatiles.substitute)
+                safeTarget = FALSE;
+        }
+        else if (effect == EFFECT_HIT_ESCAPE)
+        {
+            if (moveSlot >= MAX_MON_MOVES || gAiLogicData->effectiveness[battlerAtk][battlerDef][moveSlot] == UQ_4_12(0.0))
+                safeTarget = FALSE;
+        }
+
+        if (safeTarget)
+        {
+            bool32 isSlowPivot = !IsDoublesMoveFaster(battlerAtk, battlerDef, move);
+            score += isSlowPivot ? GOOD_EFFECT : DECENT_EFFECT;
+        }
+    }
+
+    // =========================================================================
+    // Phase C: Proactive Lock Combos, Opponent Bench Awareness & Middle-Ground
+    // =========================================================================
+
+    // C1. Feint + Partner KO / Wide Guard break coordination.
+    if (MoveHasAdditionalEffect(move, MOVE_EFFECT_FEINT)
+     && (ctx->foeHasProtect[battlerDef] || ctx->foeHasWideGuard[battlerDef])
+     && ctx->partnerAlive && !ctx->partnerIsSwitching && !ctx->partnerAlreadyProtecting
+     && !hasSelfFastKillOnField)
+    {
+        u32 foeHp = gBattleMons[battlerDef].hp;
+        bool32 partnerUsesSpreadIntoWideGuard = (ctx->foeHasWideGuard[battlerDef]
+            && ctx->partnerChosenMove != MOVE_NONE
+            && !IsBattleMoveStatus(ctx->partnerChosenMove)
+            && IsSpreadMove(AI_GetBattlerMoveTargetType(ctx->partner, ctx->partnerChosenMove)));
+        bool32 partnerBypassesProtect = (ctx->partnerChosenMove != MOVE_NONE
+            && (AI_CanContactBypassProtect(ctx->partner, battlerDef, ctx->partnerChosenMove)
+             || MoveHasAdditionalEffect(ctx->partnerChosenMove, MOVE_EFFECT_FEINT)));
+        bool32 partnerTargetsOther = (ctx->partnerAlreadyChose
+            && ctx->partnerChosenTarget < gBattlersCount
+            && ctx->partnerChosenTarget != battlerDef);
+        bool32 partnerThreatensBig = (!partnerBypassesProtect
+            && !partnerTargetsOther
+            && foeHp > 0
+            && GetBestDmgFromBattler(ctx->partner, battlerDef, AI_ATTACKING) * 100u >= foeHp * 65u);
+
+        if (partnerThreatensBig || partnerUsesSpreadIntoWideGuard)
+        {
+            // Restore upstream ShouldAvoidRedundantTarget WORST_EFFECT (-10) penalty on Feint
+            // when partner's KO attack would otherwise be blocked by Protect.
+            s32 base = (score <= AI_SCORE_DEFAULT - 8 && score >= AI_SCORE_DEFAULT - 15) ? AI_SCORE_DEFAULT : score;
+            return max(score, base + GOOD_EFFECT + DECENT_EFFECT);
+        }
+    }
+
+    // C2. Fast Taunt against high-impact status / Trick Room / Sleep / Redirect setters.
+    if (effect == EFFECT_TAUNT
+     && gBattleMons[battlerDef].volatiles.tauntTimer == 0
+     && ctx->foeHasHighImpactStatus[battlerDef]
+     && !hasSelfFastKillOnField
+     && IsDoublesMoveFaster(battlerAtk, battlerDef, move))
+    {
+        enum Ability defAb = gAiLogicData->abilities[battlerDef];
+        enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
+        bool32 blocked = (defAb == ABILITY_OBLIVIOUS || defAb == ABILITY_AROMA_VEIL || defAb == ABILITY_GOOD_AS_GOLD
+            || defHold == HOLD_EFFECT_MENTAL_HERB
+            || (gAiLogicData->abilities[battlerAtk] == ABILITY_PRANKSTER && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
+        bool32 preferOwnTailwind = FALSE;
+
+        // Do not delay setting our own Tailwind just to Taunt a non-Trick-Room status move.
+        if (!blocked && !ctx->foeHasTrickRoom[battlerDef]
+         && gSideTimers[GetBattlerSide(battlerAtk)].tailwindTimer == 0)
+        {
+            u32 lim = gAiLogicData->moveLimitations[battlerAtk];
+            for (u32 m = 0; m < MAX_MON_MOVES; m++)
+            {
+                enum Move mv = gBattleMons[battlerAtk].moves[m];
+                if (mv != MOVE_NONE && gBattleMons[battlerAtk].pp[m] > 0
+                 && !IsMoveUnusable(m, mv, lim) && GetMoveEffect(mv) == EFFECT_TAILWIND)
+                {
+                    preferOwnTailwind = TRUE;
+                    break;
+                }
+            }
+        }
+
+        if (!blocked && !preferOwnTailwind)
+        {
+            s32 bonus = (ctx->foeHasTrickRoom[battlerDef] || ctx->foeHasSleepOrRedirect[battlerDef])
+                ? GOOD_EFFECT : DECENT_EFFECT;
+            score += bonus;
+        }
+    }
+
+    // C3. Fast Encore locking foe into Protect or spent Fake Out (forces switch).
+    if (effect == EFFECT_ENCORE
+     && gBattleMons[battlerDef].volatiles.encoreTimer == 0
+     && GetActiveGimmick(battlerDef) != GIMMICK_DYNAMAX
+     && !hasSelfFastKillOnField
+     && IsDoublesMoveFaster(battlerAtk, battlerDef, move))
+    {
+        enum Move lastMv = gAiLogicData->lastUsedMove[battlerDef];
+        enum BattleMoveEffects lastEff = (lastMv != MOVE_NONE) ? GetMoveEffect(lastMv) : EFFECT_HIT;
+        enum Ability defAb = gAiLogicData->abilities[battlerDef];
+        enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
+        bool32 blocked = (defAb == ABILITY_AROMA_VEIL || defAb == ABILITY_GOOD_AS_GOLD
+            || defHold == HOLD_EFFECT_MENTAL_HERB
+            || (gAiLogicData->abilities[battlerAtk] == ABILITY_PRANKSTER && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
+        bool32 preferOwnTailwind = FALSE;
+
+        if (!blocked && gSideTimers[GetBattlerSide(battlerAtk)].tailwindTimer == 0)
+        {
+            u32 lim = gAiLogicData->moveLimitations[battlerAtk];
+            for (u32 m = 0; m < MAX_MON_MOVES; m++)
+            {
+                enum Move mv = gBattleMons[battlerAtk].moves[m];
+                if (mv != MOVE_NONE && gBattleMons[battlerAtk].pp[m] > 0
+                 && !IsMoveUnusable(m, mv, lim) && GetMoveEffect(mv) == EFFECT_TAILWIND)
+                {
+                    preferOwnTailwind = TRUE;
+                    break;
+                }
+            }
+        }
+
+        if (!blocked && !preferOwnTailwind && (lastEff == EFFECT_PROTECT || lastEff == EFFECT_FIRST_TURN_ONLY))
+            score += DECENT_EFFECT;
+    }
+
+    // C4. Public opponent bench awareness (non-KO moves only: never sabotage a real KO).
+    if (!selfMoveIsKo && !gAiLogicData->partnerMoveSimulation)
+    {
+        bool32 isSingleDmg = (!isStatusMove
+            && !IsSpreadMove(GetMoveTarget(move))
+            && !MoveHasAdditionalEffect(move, MOVE_EFFECT_FEINT));
+        enum Type mvType = isSingleDmg ? GetMoveType(move) : TYPE_NONE;
+        bool32 typeHasBenchCounter = (mvType == TYPE_WATER || mvType == TYPE_ELECTRIC
+            || mvType == TYPE_FIRE || mvType == TYPE_GROUND
+            || mvType == TYPE_NORMAL || mvType == TYPE_FIGHTING || mvType == TYPE_DRAGON);
+        bool32 lowDmgPrio = (isSingleDmg
+            && effect != EFFECT_FIRST_TURN_ONLY
+            && GetEffectiveMovePriorityFast(battlerAtk, move, terrain) > 0
+            && defCurHp > 0 && selfMedDmg * 20u < defCurHp * 9u);
+        bool32 needsOppBench = (typeHasBenchCounter
+            || lowDmgPrio
+            || effect == EFFECT_WEATHER
+            || (effect == EFFECT_SOLAR_BEAM && gAiLogicData->holdEffects[battlerAtk] != HOLD_EFFECT_POWER_HERB));
+
+        if (needsOppBench)
+            ctx = GetDoublesBoardContext(battlerAtk, FALSE, TRUE);
+
+        if (typeHasBenchCounter)
+        {
+            bool32 isChoice = HasChoiceEffect(battlerAtk);
+            bool32 oppBenchTrueAbsorb = ((mvType == TYPE_WATER && ctx->oppBenchHasWaterAbsorb)
+                || (mvType == TYPE_ELECTRIC && ctx->oppBenchHasTrueElecAbsorb)
+                || (mvType == TYPE_FIRE && ctx->oppBenchHasFireAbsorb));
+            bool32 oppBenchChoiceBlock = (oppBenchTrueAbsorb
+                || (mvType == TYPE_ELECTRIC && ctx->oppBenchHasElectricAbsorb)
+                || (mvType == TYPE_GROUND && ctx->oppBenchHasGroundImmune)
+                || ((mvType == TYPE_NORMAL || mvType == TYPE_FIGHTING) && ctx->oppBenchHasGhost)
+                || (mvType == TYPE_DRAGON && ctx->oppBenchHasFairy));
+
+            if (isChoice && oppBenchChoiceBlock)
+                score -= DECENT_EFFECT;
+            else if (!isChoice && oppBenchTrueAbsorb)
+                score -= WEAK_EFFECT;
+        }
+
+        // Gentle discount for low-damage priority pokes when opponent shows a back-line priority blocker.
+        if (lowDmgPrio && ctx->oppBenchHasPriorityBlock)
+            score -= WEAK_EFFECT;
+
+        // Discount manual weather / un-herbed Solar Beam only when opponent shows a genuinely
+        // opposing weather setter in the back (e.g. Rain/Sand/Snow vs Solar Beam, not Sun vs Sun).
+        if (needsOppBench && ctx->oppBenchWeatherMask != B_WEATHER_NONE)
+        {
+            if (effect == EFFECT_WEATHER)
+            {
+                enum BattleWeather bw = GetMoveWeatherType(move);
+                u32 moveWeatherBit = B_WEATHER_NONE;
+                if (bw == BATTLE_WEATHER_RAIN || bw == BATTLE_WEATHER_RAIN_PRIMAL || bw == BATTLE_WEATHER_RAIN_DOWNPOUR)
+                    moveWeatherBit = B_WEATHER_RAIN;
+                else if (bw == BATTLE_WEATHER_SUN || bw == BATTLE_WEATHER_SUN_PRIMAL)
+                    moveWeatherBit = B_WEATHER_SUN;
+                else if (bw == BATTLE_WEATHER_SANDSTORM)
+                    moveWeatherBit = B_WEATHER_SANDSTORM;
+                else if (bw == BATTLE_WEATHER_HAIL || bw == BATTLE_WEATHER_SNOW)
+                    moveWeatherBit = B_WEATHER_SNOW;
+
+                if (moveWeatherBit == B_WEATHER_NONE || (ctx->oppBenchWeatherMask & ~moveWeatherBit) != 0)
+                    score -= WEAK_EFFECT;
+            }
+            else if (effect == EFFECT_SOLAR_BEAM
+                  && gAiLogicData->holdEffects[battlerAtk] != HOLD_EFFECT_POWER_HERB
+                  && (ctx->oppBenchWeatherMask & ~B_WEATHER_SUN) != 0)
+            {
+                score -= WEAK_EFFECT;
+            }
+        }
+    }
+
+    // C5. Middle-ground targeting: avoid piling a 2nd single-target attack onto a foe
+    // that partner already KOs (overkill) or heavily pressures while foe has fresh Protect,
+    // whenever the second opposing foe is alive and meaningfully hittable.
+    if (GetConfig(AI_DOUBLE_TARGET_COORDINATION)
+     && ctx->partnerAlreadyChose
+     && !ctx->partnerIsSwitching
+     && !IsBattlerIncapacitated(ctx->partner, gAiLogicData->abilities[ctx->partner])
+     && ctx->partnerChosenTarget == battlerDef
+     && ctx->partnerChosenMove != MOVE_NONE
+     && !IsBattleMoveStatus(ctx->partnerChosenMove)
+     && !IsSpreadMove(AI_GetBattlerMoveTargetType(ctx->partner, ctx->partnerChosenMove))
+     && !IsBattleMoveStatus(move)
+     && !IsSpreadMove(AI_GetBattlerMoveTargetType(battlerAtk, move))
+     && !MoveHasAdditionalEffect(move, MOVE_EFFECT_FEINT))
+    {
+        enum BattlerId otherFoe = GetPartnerBattler(battlerDef);
+        if (IsBattlerAlive(otherFoe) && !IsBattlerAlly(otherFoe, battlerAtk))
+        {
+            u32 pSlot = FindBattlerMoveSlot(ctx->partner, ctx->partnerChosenMove);
+            u32 defHp = gBattleMons[battlerDef].hp;
+            u32 partnerDmgOnDef = (pSlot < MAX_MON_MOVES) ? gAiLogicData->simulatedDmg[ctx->partner][battlerDef][pSlot].median : 0;
+            u32 otherHp = gBattleMons[otherFoe].hp;
+            u32 bestOtherDmg = (otherHp > 0) ? GetBestDmgFromBattler(battlerAtk, otherFoe, AI_ATTACKING) : 0;
+
+            if (otherHp > 0 && defHp > 0)
+            {
+                bool32 partnerMovesFirstOrSurvives = (IsDoublesMoveFaster(ctx->partner, battlerDef, ctx->partnerChosenMove)
+                    || (gBattleMons[ctx->partner].hp > 0
+                     && GetBestDmgFromBattler(battlerDef, ctx->partner, AI_DEFENDING) < gBattleMons[ctx->partner].hp));
+
+                if (partnerMovesFirstOrSurvives
+                 && bestOtherDmg * 10u >= otherHp * 3u
+                 && partnerDmgOnDef * 20u >= defHp * 19u)
+                    score -= GOOD_EFFECT;
+                else if (ctx->foeHasProtect[battlerDef]
+                      && bestOtherDmg * 20u >= otherHp * 9u
+                      && partnerDmgOnDef * 5u >= defHp * 3u)
+                    score -= WEAK_EFFECT;
+            }
+        }
+    }
+
+    return score;
+}
+
+/*
+ * Fast-path C4/C5 adjustment for plain single-target damaging moves (kept noinline
+ * so CustomAiBattle_AdjustTacticalMoveScore stays tiny on the common path).
+ */
+static __attribute__((noinline)) s32 AdjustDoublesPlainDamageScore(
+    enum BattlerId battlerAtk,
+    enum BattlerId battlerDef,
+    enum Move move,
+    enum BattleMoveEffects effect,
+    u32 selfMedDmg,
+    u32 defCurHp,
+    bool32 selfMoveIsKo,
+    s32 score)
+{
+    enum BattlerId partner = GetPartnerBattler(battlerAtk);
+    enum Type mvType = GetMoveType(move);
+    u32 terrain = gFieldTimers.terrain;
+    bool32 isChoice = HasChoiceEffect(battlerAtk);
+    bool32 typeHasBenchCounter = isChoice
+        ? (mvType == TYPE_WATER || mvType == TYPE_ELECTRIC
+           || mvType == TYPE_FIRE || mvType == TYPE_GROUND
+           || mvType == TYPE_NORMAL || mvType == TYPE_FIGHTING || mvType == TYPE_DRAGON)
+        : (mvType == TYPE_WATER || mvType == TYPE_ELECTRIC || mvType == TYPE_FIRE);
+    bool32 lowDmgPrio = (effect != EFFECT_FIRST_TURN_ONLY
+        && (GetMovePriority(move) > 0 || (move == MOVE_GRASSY_GLIDE && terrain == B_TERRAIN_GRASSY))
+        && defCurHp > 0 && selfMedDmg * 20u < defCurHp * 9u);
+
+    if (!selfMoveIsKo && (typeHasBenchCounter || lowDmgPrio))
+    {
+        struct DoublesBoardContext *ctx = &sBoardCtxCache[battlerAtk];
+        if (gBattleTurnCounter == 0 && (sBoardCtxValidMask & (1u << battlerAtk)) && sBoardCtxKey[battlerAtk].turn != 0)
+            sBoardCtxValidMask = 0;
+
+        if (!(sBoardCtxValidMask & (1u << battlerAtk))
+         || sBoardCtxKey[battlerAtk].turn != gBattleTurnCounter
+         || !ctx->oppBenchScanned)
+        {
+            ctx->oppBenchWeatherMask = 0;
+            ctx->oppBenchTerrainMask = 0;
+            ctx->oppBenchHasPriorityBlock = FALSE;
+            ctx->oppBenchHasWaterAbsorb = FALSE;
+            ctx->oppBenchHasElectricAbsorb = FALSE;
+            ctx->oppBenchHasTrueElecAbsorb = FALSE;
+            ctx->oppBenchHasFireAbsorb = FALSE;
+            ctx->oppBenchHasGroundImmune = FALSE;
+            ctx->oppBenchHasGhost = FALSE;
+            ctx->oppBenchHasFairy = FALSE;
+            ctx->oppBenchScanned = FALSE;
+            ScanOppBenchForContext(battlerAtk, ctx);
+            sBoardCtxKey[battlerAtk].turn = gBattleTurnCounter;
+            sBoardCtxValidMask |= (u8)(1u << battlerAtk);
+            sBoardCtxKey[battlerAtk].speciesHash = 0;
+        }
+
+        if (typeHasBenchCounter)
+        {
+            bool32 oppBenchTrueAbsorb = ((mvType == TYPE_WATER && ctx->oppBenchHasWaterAbsorb)
+                || (mvType == TYPE_ELECTRIC && ctx->oppBenchHasTrueElecAbsorb)
+                || (mvType == TYPE_FIRE && ctx->oppBenchHasFireAbsorb));
+            if (isChoice)
+            {
+                bool32 oppBenchChoiceBlock = (oppBenchTrueAbsorb
+                    || (mvType == TYPE_ELECTRIC && ctx->oppBenchHasElectricAbsorb)
+                    || (mvType == TYPE_GROUND && ctx->oppBenchHasGroundImmune)
+                    || ((mvType == TYPE_NORMAL || mvType == TYPE_FIGHTING) && ctx->oppBenchHasGhost)
+                    || (mvType == TYPE_DRAGON && ctx->oppBenchHasFairy));
+                if (oppBenchChoiceBlock)
+                    score -= DECENT_EFFECT;
+            }
+            else if (oppBenchTrueAbsorb)
+            {
+                score -= WEAK_EFFECT;
+            }
+        }
+        if (lowDmgPrio && ctx->oppBenchHasPriorityBlock)
+            score -= WEAK_EFFECT;
+    }
+
+    if (GetConfig(AI_DOUBLE_TARGET_COORDINATION)
+     && !IsThinkingBeforePartner(battlerAtk, partner)
+     && IsBattlerAlive(partner)
+     && !(gAiLogicData->shouldSwitch & (1u << partner))
+     && !IsBattlerIncapacitated(partner, gAiLogicData->abilities[partner])
+     && gAiBattleData->chosenTarget[partner] == battlerDef
+     && gAiLogicData->partnerMove != MOVE_NONE
+     && !IsBattleMoveStatus(gAiLogicData->partnerMove)
+     && !IsSpreadMove(GetMoveTarget(gAiLogicData->partnerMove)))
+    {
+        enum BattlerId otherFoe = GetPartnerBattler(battlerDef);
+        if (IsBattlerAlive(otherFoe) && !IsBattlerAlly(otherFoe, battlerAtk) && defCurHp > 0)
+        {
+            u32 pSlot = FindBattlerMoveSlot(partner, gAiLogicData->partnerMove);
+            u32 partnerDmgOnDef = (pSlot < MAX_MON_MOVES) ? gAiLogicData->simulatedDmg[partner][battlerDef][pSlot].median : 0;
+            u32 otherHp = gBattleMons[otherFoe].hp;
+            u32 bestOtherDmg = 0;
+
+            if (otherHp > 0 && partnerDmgOnDef * 5u >= defCurHp * 3u)
+            {
+                u32 lim = gAiLogicData->moveLimitations[battlerAtk];
+                for (u32 m = 0; m < MAX_MON_MOVES; m++)
+                {
+                    enum Move mv = gBattleMons[battlerAtk].moves[m];
+                    u32 dmg;
+                    if (mv == MOVE_NONE || gBattleMons[battlerAtk].pp[m] == 0 || IsMoveUnusable(m, mv, lim))
+                        continue;
+                    dmg = gAiLogicData->simulatedDmg[battlerAtk][otherFoe][m].median;
+                    if (dmg > bestOtherDmg)
+                        bestOtherDmg = dmg;
+                }
+            }
+
+            if (otherHp > 0 && bestOtherDmg > 0)
+            {
+                if (bestOtherDmg * 10u >= otherHp * 3u
+                 && partnerDmgOnDef * 20u >= defCurHp * 19u
+                 && (IsDoublesMoveFaster(partner, battlerDef, gAiLogicData->partnerMove)
+                  || (gBattleMons[partner].hp > 0
+                   && GetBestDmgFromBattler(battlerDef, partner, AI_DEFENDING) < gBattleMons[partner].hp)))
+                {
+                    score -= GOOD_EFFECT;
+                }
+                else if (bestOtherDmg * 20u >= otherHp * 9u
+                      && partnerDmgOnDef * 5u >= defCurHp * 3u
+                      && gBattleMons[battlerDef].volatiles.consecutiveMoveUses == 0)
+                {
+                    enum Move *defMoves = GetMovesArray(battlerDef);
+                    u32 defLim = gAiLogicData->moveLimitations[battlerDef];
+                    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+                    {
+                        enum Move dmv = defMoves[m];
+                        if (dmv != MOVE_NONE && dmv != MOVE_UNAVAILABLE && !IsMoveUnusable(m, dmv, defLim)
+                         && GetMoveEffect(dmv) == EFFECT_PROTECT)
+                        {
+                            enum ProtectMethod pm = GetMoveProtectMethod(dmv);
+                            if (pm != PROTECT_WIDE_GUARD && pm != PROTECT_QUICK_GUARD
+                             && pm != PROTECT_CRAFTY_SHIELD && pm != PROTECT_MAT_BLOCK)
+                            {
+                                score -= WEAK_EFFECT;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return score;
+}
+
+/*
+ * Adjusts tactical move scores against foes/self (Perish Trap stall + Phase A/B/C
+ * Doubles tactics). Fast entry wrapper delegates to noinline helpers so unrelated
+ * moves pay minimal stack/register overhead.
+ */
+s32 CustomAiBattle_AdjustTacticalMoveScore(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, s32 score)
+{
+    enum BattleMoveEffects effect;
+    bool32 isStatusMove;
+    u32 moveSlot;
+    u32 selfMedDmg = 0;
+    u32 defCurHp = 0;
+    bool32 selfMoveIsKo = FALSE;
+
+    if (IsTargetingPartner(battlerAtk, battlerDef) || !IsBattlerAlive(battlerAtk))
+        return score;
+
+    effect = GetMoveEffect(move);
+
+    // 0. Perish Trap stall turns (applies in both Singles and Doubles).
+    if ((effect == EFFECT_PROTECT
+      || effect == EFFECT_FIRST_TURN_ONLY
+      || effect == EFFECT_HIT_ESCAPE
+      || effect == EFFECT_PARTING_SHOT)
+     && IsAnyFoePerishTrapped(battlerAtk)
+     && !(gBattleMons[battlerAtk].volatiles.perishSong && gBattleMons[battlerAtk].volatiles.perishSongTimer == 0))
+    {
+        if (effect == EFFECT_PROTECT && gBattleMons[battlerAtk].volatiles.consecutiveMoveUses == 0)
+            return score + GOOD_EFFECT;
+        if (effect == EFFECT_FIRST_TURN_ONLY
+         && IsBattlersFirstTurn(battlerAtk)
+         && IsBattlerAlive(battlerDef)
+         && !IS_BATTLER_OF_TYPE(battlerDef, TYPE_GHOST))
+            return score + GOOD_EFFECT;
+        if ((effect == EFFECT_HIT_ESCAPE || effect == EFFECT_PARTING_SHOT)
+         && HasHealthyBenchMon(battlerAtk))
+            return score + DECENT_EFFECT;
+    }
+
+    if (!IsDoubleBattle() || gAiLogicData->aiPredictionInProgress)
+        return score;
+    if (!(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_CHECK_VIABILITY))
+        return score;
+
+    isStatusMove = IsBattleMoveStatus(move);
+    if (isStatusMove)
+    {
+        if (effect != EFFECT_PROTECT
+         && effect != EFFECT_FOLLOW_ME
+         && effect != EFFECT_PARTING_SHOT
+         && effect != EFFECT_WEATHER_AND_SWITCH
+         && effect != EFFECT_TAUNT
+         && effect != EFFECT_ENCORE
+         && effect != EFFECT_WEATHER)
+            return score;
+        if (gAiLogicData->partnerMoveSimulation
+         && effect != EFFECT_PROTECT
+         && effect != EFFECT_FOLLOW_ME)
+            return score;
+        return AdjustDoublesTacticalMoveScoreSlow(battlerAtk, battlerDef, move, effect, TRUE, MAX_MON_MOVES, 0, 0, FALSE, score);
+    }
+
+    if (gAiLogicData->partnerMoveSimulation)
+        return score;
+
+    moveSlot = FindBattlerMoveSlot(battlerAtk, move);
+    if (moveSlot < MAX_MON_MOVES)
+    {
+        defCurHp = gBattleMons[battlerDef].hp;
+        selfMedDmg = gAiLogicData->simulatedDmg[battlerAtk][battlerDef][moveSlot].median;
+        selfMoveIsKo = (defCurHp > 0 && selfMedDmg >= defCurHp);
+    }
+
+    if (effect != EFFECT_HIT_ESCAPE
+     && effect != EFFECT_WEATHER_AND_SWITCH
+     && effect != EFFECT_SOLAR_BEAM
+     && !(move == MOVE_FEINT || move == MOVE_HYPERSPACE_FURY || move == MOVE_HYPERSPACE_HOLE))
+    {
+        enum BattlerId partner;
+        enum Type mvType;
+        if (IsSpreadMove(GetMoveTarget(move)))
+            return score;
+        partner = GetPartnerBattler(battlerAtk);
+        mvType = GetMoveType(move);
+        if ((selfMoveIsKo
+          || (!HasChoiceEffect(battlerAtk)
+           && mvType != TYPE_WATER && mvType != TYPE_ELECTRIC && mvType != TYPE_FIRE
+           && GetMovePriority(move) <= 0
+           && move != MOVE_GRASSY_GLIDE))
+         && (IsThinkingBeforePartner(battlerAtk, partner)
+          || gAiBattleData->chosenTarget[partner] != battlerDef))
+            return score;
+        return AdjustDoublesPlainDamageScore(battlerAtk, battlerDef, move, effect, selfMedDmg, defCurHp, selfMoveIsKo, score);
+    }
+
+    return AdjustDoublesTacticalMoveScoreSlow(battlerAtk, battlerDef, move, effect, FALSE, moveSlot, selfMedDmg, defCurHp, selfMoveIsKo, score);
+}
+
 bool32 CustomAiBattle_ShouldSwitchForTactics(enum BattlerId battler)
 {
     if (!IsBattlerAlive(battler))
@@ -2110,6 +4422,9 @@ bool32 CustomAiBattle_ShouldSwitchForTactics(enum BattlerId battler)
     }
 
     if (ShouldSwitchForDoublesBadPosition(battler))
+        return TRUE;
+
+    if (ShouldSwitchForDoublesDisruption(battler))
         return TRUE;
 
     return FALSE;
