@@ -135,4 +135,12 @@
 #define CUSTOM_QUEST TRUE
 #endif
 
+/*
+ * Enable the ROM species rank lookup tables, tier classification, Scout
+ * eligibility flags, and pure-integer cost formatting core API.
+ */
+#ifndef CUSTOM_SPECIES_RANK
+#define CUSTOM_SPECIES_RANK TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
