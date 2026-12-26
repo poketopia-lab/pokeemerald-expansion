@@ -70,6 +70,8 @@
 #define CUSTOM_SAVE_FLAG_ONBOARDING_DONE          21u
 /* Bit 22 (byte 2): 1 when all 10 Home Hub items are unlocked immediately (veteran toggle). */
 #define CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED        22u
+/* Bit 23 (byte 2): Default-OFF Singles post-KO switch prompt assist (0 = SET default, 1 = SHIFT assist). */
+#define CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON          23u
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

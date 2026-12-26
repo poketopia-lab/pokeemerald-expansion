@@ -183,4 +183,38 @@ u8 CustomBattleRules_CountMythical(const struct Pokemon *party, u8 count);
  */
 void CustomBattleRules_NormalizeMonLevel(struct Pokemon *mon, u8 targetLevel);
 
+/*
+ * Reports whether the default-OFF Singles post-KO Switch Assist handicap is enabled.
+ *
+ * Preconditions:
+ *   SaveBlock3 is mapped.
+ * Returns:
+ *   TRUE only when CustomSave_IsValid() is TRUE and CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON
+ *   (bit 23) is set; FALSE (fail-closed) when uninitialized, corrupt, or clear.
+ */
+bool32 CustomBattleRules_IsShiftAssistEnabled(void);
+
+/*
+ * Enables or disables the persistent Singles post-KO Switch Assist handicap toggle.
+ *
+ * Params:
+ *   enabled - TRUE sets CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON (bit 23); FALSE clears it.
+ * Postconditions:
+ *   Initializes CustomSaveData defaults first if the save header was not yet valid,
+ *   then updates bit 23 without touching SaveBlock2.optionsBattleStyle.
+ */
+void CustomBattleRules_SetShiftAssistEnabled(bool32 enabled);
+
+/*
+ * Resolves the effective battle style applied at battle start under CUSTOM_SHIFT_ASSIST.
+ *
+ * Preconditions:
+ *   Called from ClearSetBScriptingStruct() at battle initialization.
+ * Returns:
+ *   OPTIONS_BATTLE_STYLE_SHIFT when CustomBattleRules_IsShiftAssistEnabled() is TRUE;
+ *   OPTIONS_BATTLE_STYLE_SET in all other cases (including legacy .sav files where
+ *   SaveBlock2.optionsBattleStyle is SHIFT).
+ */
+u8 CustomBattleRules_GetEffectiveBattleStyle(void);
+
 #endif // GUARD_CUSTOM_BATTLE_RULES_H

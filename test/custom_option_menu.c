@@ -1,5 +1,6 @@
 #include "global.h"
 #include "config/general.h"
+#include "custom/battle_rules.h"
 #include "custom/battle_ui.h"
 #include "custom/economy.h"
 #include "custom/field_qol.h"
@@ -34,8 +35,8 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
 
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
-    EXPECT_EQ(gameCount, 7);   /* 6 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 17); /* 16 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
+    EXPECT_EQ(gameCount, 6);    /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 18); /* 17 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -118,7 +119,7 @@ TEST("CustomOptionMenu StepChoice wraps across binary, 4-way, and 20-way options
     EXPECT_EQ(CustomOptionMenu_StepChoice(0, 0, 1), 0);
 }
 
-TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text speed and CustomSave flags")
+TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text speed and CustomSave flags")
 {
     struct CustomOptionDraft draft;
     struct CustomOptionDraft reloaded;
@@ -129,7 +130,6 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     /* Verify initial defaults */
     EXPECT_EQ(draft.textSpeed, OPTIONS_TEXT_SPEED_MID);
     EXPECT_EQ(draft.battleSceneOff, 0);
-    EXPECT_EQ(draft.battleStyle, OPTIONS_BATTLE_STYLE_SHIFT);
     EXPECT_EQ(draft.sound, OPTIONS_SOUND_MONO);
     EXPECT_EQ(draft.buttonMode, OPTIONS_BUTTON_MODE_NORMAL);
     EXPECT_EQ(draft.windowFrameType, 0);
@@ -144,6 +144,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(draft.homeFullMenu, FALSE);
     EXPECT_EQ(draft.battleBagEnabled, FALSE);
     EXPECT_EQ(draft.affectionAssist, FALSE);
+    EXPECT_EQ(draft.shiftAssist, FALSE);
     EXPECT_EQ(draft.surrenderMode, CUSTOM_SURRENDER_MODE_DIALOG);
     EXPECT_EQ(draft.scoutFree, FALSE);
     EXPECT_EQ(draft.moveEditFree, FALSE);
@@ -160,6 +161,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SHIFT_ASSIST), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE), CUSTOM_SURRENDER_MODE_DIALOG);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE), 1);
@@ -169,7 +171,6 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_SCENE, 1); /* OFF */
-    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_STYLE, OPTIONS_BATTLE_STYLE_SET);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SOUND, OPTIONS_SOUND_STEREO);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BUTTON_MODE, OPTIONS_BUTTON_MODE_LR);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_FRAME_TYPE, 7);
@@ -184,6 +185,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0);   /* ON (bit 22) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_BAG, 0);       /* ON (Normal Mode) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST, 0); /* ON (assist mode, bit 15) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SHIFT_ASSIST, 0);     /* ON (switch assist, bit 23) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SURRENDER_MODE, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SCOUT_FREE, 0);       /* ON (bit 16) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE, 0);   /* ON (bit 17) */
@@ -195,7 +197,7 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     /* Confirm backing SaveBlock2, SaveBlock1 flags, and SaveBlock3 CustomSaveData */
     EXPECT_EQ(GetPlayerTextSpeed(), OPTIONS_TEXT_SPEED_INSTANT);
     EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleSceneOff, 1);
-    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleStyle, OPTIONS_BATTLE_STYLE_SET);
+    EXPECT_EQ((u32)gSaveBlock2Ptr->optionsBattleStyle, OPTIONS_BATTLE_STYLE_SHIFT);
     EXPECT_EQ((u32)gSaveBlock2Ptr->optionsSound, OPTIONS_SOUND_STEREO);
     EXPECT_EQ((u32)gSaveBlock2Ptr->optionsButtonMode, OPTIONS_BUTTON_MODE_LR);
     EXPECT_EQ((u32)gSaveBlock2Ptr->optionsWindowFrameType, 7);
@@ -212,6 +214,8 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON), TRUE);
+    EXPECT_EQ(CustomBattleRules_IsShiftAssistEnabled(), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_STATE_EDIT_FREE), TRUE);
@@ -224,7 +228,6 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     CustomOptionMenu_LoadDraft(&reloaded);
     EXPECT_EQ(reloaded.textSpeed, OPTIONS_TEXT_SPEED_INSTANT);
     EXPECT_EQ(reloaded.battleSceneOff, 1);
-    EXPECT_EQ(reloaded.battleStyle, OPTIONS_BATTLE_STYLE_SET);
     EXPECT_EQ(reloaded.sound, OPTIONS_SOUND_STEREO);
     EXPECT_EQ(reloaded.buttonMode, OPTIONS_BUTTON_MODE_LR);
     EXPECT_EQ(reloaded.windowFrameType, 7);
@@ -239,15 +242,21 @@ TEST("CustomOptionMenu loads and commits all 21 options including INSTANT text s
     EXPECT_EQ(reloaded.homeFullMenu, TRUE);
     EXPECT_EQ(reloaded.battleBagEnabled, TRUE);
     EXPECT_EQ(reloaded.affectionAssist, TRUE);
+    EXPECT_EQ(reloaded.shiftAssist, TRUE);
     EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
-    /* Round-trip AFFECTION back to OFF (bit 15 clear) */
+    /* Round-trip AFFECTION and SWITCH ASSIST back to OFF (bits 15 and 23 clear) */
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_AFFECTION_ASSIST, 1);
+    CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_SHIFT_ASSIST, 1);
     CustomOptionMenu_CommitDraft(&reloaded);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON), FALSE);
+    EXPECT_EQ(CustomBattleRules_IsShiftAssistEnabled(), FALSE);
     CustomOptionMenu_LoadDraft(&draft);
     EXPECT_EQ(draft.affectionAssist, FALSE);
+    EXPECT_EQ(draft.shiftAssist, FALSE);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SHIFT_ASSIST), 1);
     EXPECT_EQ(reloaded.scoutFree, TRUE);
     EXPECT_EQ(reloaded.moveEditFree, TRUE);
     EXPECT_EQ(reloaded.stateEditFree, TRUE);
@@ -284,6 +293,9 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 10);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 11);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_SHIFT_ASSIST);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);

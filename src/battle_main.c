@@ -74,6 +74,9 @@
 #if CUSTOM_QUEST
 #include "custom/quest.h"
 #endif
+#if CUSTOM_SHIFT_ASSIST
+#include "custom/battle_rules.h"
+#endif
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -2792,10 +2795,14 @@ static void ClearSetBScriptingStruct(void)
     memset(&gBattleScripting, 0, sizeof(gBattleScripting));
 
     gBattleScripting.windowsType = temp;
+#if CUSTOM_SHIFT_ASSIST
+    gBattleScripting.battleStyle = CustomBattleRules_GetEffectiveBattleStyle();
+#else
     gBattleScripting.battleStyle = gSaveBlock2Ptr->optionsBattleStyle;
     #if TESTING
     gBattleScripting.battleStyle = OPTIONS_BATTLE_STYLE_SET;
     #endif
+#endif
     gBattleScripting.expOnCatch = (GetConfig(B_EXP_CATCH) >= GEN_6);
     gBattleScripting.specialTrainerBattleType = specialBattleType;
 }

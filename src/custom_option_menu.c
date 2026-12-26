@@ -16,6 +16,7 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "gba/m4a_internal.h"
+#include "custom/battle_rules.h"
 #include "custom/battle_ui.h"
 #include "custom/economy.h"
 #include "custom/field_qol.h"
@@ -228,12 +229,6 @@ static const u8 *const sOnOffChoices[2] =
     [1] = COMPOUND_STRING("OFF"),
 };
 
-static const u8 *const sBattleStyleChoices[2] =
-{
-    [OPTIONS_BATTLE_STYLE_SHIFT] = COMPOUND_STRING("SHIFT"),
-    [OPTIONS_BATTLE_STYLE_SET]   = COMPOUND_STRING("SET"),
-};
-
 static const u8 *const sSoundChoices[2] =
 {
     [OPTIONS_SOUND_MONO]   = COMPOUND_STRING("MONO"),
@@ -287,13 +282,6 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .category = CUSTOM_OPTION_CAT_GAME,
         .label = COMPOUND_STRING("BATTLE SCENE"),
         .description = COMPOUND_STRING("Toggle move animations during battles."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BATTLE_STYLE,
-        .category = CUSTOM_OPTION_CAT_GAME,
-        .label = COMPOUND_STRING("BATTLE STYLE"),
-        .description = COMPOUND_STRING("Ask to switch on KO, or stay Set."),
         .choiceCount = 2,
     },
     {
@@ -392,6 +380,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .category = CUSTOM_OPTION_CAT_CUSTOM,
         .label = COMPOUND_STRING("AFFECTION"),
         .description = COMPOUND_STRING("Enable affection battle bonuses (assist mode)."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_SHIFT_ASSIST,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("SWITCH ASSIST"),
+        .description = COMPOUND_STRING("Ask to switch on foe KO (Singles assist)."),
         .choiceCount = 2,
     },
     {
@@ -594,9 +589,6 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
         ? gSaveBlock2Ptr->optionsTextSpeed
         : OPTIONS_TEXT_SPEED_FAST;
     draft->battleSceneOff = (gSaveBlock2Ptr->optionsBattleSceneOff != 0) ? 1u : 0u;
-    draft->battleStyle = (gSaveBlock2Ptr->optionsBattleStyle != 0)
-        ? OPTIONS_BATTLE_STYLE_SET
-        : OPTIONS_BATTLE_STYLE_SHIFT;
     draft->sound = (gSaveBlock2Ptr->optionsSound != 0)
         ? OPTIONS_SOUND_STEREO
         : OPTIONS_SOUND_MONO;
@@ -623,6 +615,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->homeFullMenu = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED) ? TRUE : FALSE;
     draft->battleBagEnabled = CustomBattleUi_IsBattleBagEnabled() ? TRUE : FALSE;
     draft->affectionAssist = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON) ? TRUE : FALSE;
+    draft->shiftAssist = CustomBattleRules_IsShiftAssistEnabled() ? TRUE : FALSE;
     draft->surrenderMode = (u8)CustomBattleUi_GetSurrenderMode();
     draft->scoutFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT) ? TRUE : FALSE;
     draft->moveEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT) ? TRUE : FALSE;
@@ -658,9 +651,6 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
 
     gSaveBlock2Ptr->optionsTextSpeed = textSpeed;
     gSaveBlock2Ptr->optionsBattleSceneOff = (draft->battleSceneOff != 0) ? 1u : 0u;
-    gSaveBlock2Ptr->optionsBattleStyle = (draft->battleStyle != 0)
-        ? OPTIONS_BATTLE_STYLE_SET
-        : OPTIONS_BATTLE_STYLE_SHIFT;
     gSaveBlock2Ptr->optionsSound = sound;
     gSaveBlock2Ptr->optionsButtonMode = buttonMode;
     gSaveBlock2Ptr->optionsWindowFrameType = frameType;
@@ -693,6 +683,7 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
     else
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON);
+    CustomBattleRules_SetShiftAssistEnabled(draft->shiftAssist != FALSE);
     CustomBattleUi_SetSurrenderMode((enum CustomSurrenderMode)draft->surrenderMode);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT, draft->scoutFree != FALSE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT, draft->moveEditFree != FALSE);
@@ -711,8 +702,6 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->textSpeed;
     case CUSTOM_OPT_BATTLE_SCENE:
         return draft->battleSceneOff; /* 0 = ON, 1 = OFF */
-    case CUSTOM_OPT_BATTLE_STYLE:
-        return draft->battleStyle;
     case CUSTOM_OPT_SOUND:
         return draft->sound;
     case CUSTOM_OPT_BUTTON_MODE:
@@ -741,6 +730,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->battleBagEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_AFFECTION_ASSIST:
         return draft->affectionAssist ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_SHIFT_ASSIST:
+        return draft->shiftAssist ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_SURRENDER_MODE:
         return (draft->surrenderMode < CUSTOM_SURRENDER_MODE_COUNT)
             ? draft->surrenderMode
@@ -771,9 +762,6 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_BATTLE_SCENE:
         draft->battleSceneOff = (choice != 0) ? 1u : 0u;
-        break;
-    case CUSTOM_OPT_BATTLE_STYLE:
-        draft->battleStyle = (choice != 0) ? OPTIONS_BATTLE_STYLE_SET : OPTIONS_BATTLE_STYLE_SHIFT;
         break;
     case CUSTOM_OPT_SOUND:
         draft->sound = (choice != 0) ? OPTIONS_SOUND_STEREO : OPTIONS_SOUND_MONO;
@@ -816,6 +804,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_AFFECTION_ASSIST:
         draft->affectionAssist = (choice == 0);
+        break;
+    case CUSTOM_OPT_SHIFT_ASSIST:
+        draft->shiftAssist = (choice == 0);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:
         draft->surrenderMode = (choice < CUSTOM_SURRENDER_MODE_COUNT)
@@ -1006,6 +997,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_HOME_FULL_MENU:
     case CUSTOM_OPT_BATTLE_BAG:
     case CUSTOM_OPT_AFFECTION_ASSIST:
+    case CUSTOM_OPT_SHIFT_ASSIST:
     case CUSTOM_OPT_SCOUT_FREE:
     case CUSTOM_OPT_MOVE_EDIT_FREE:
     case CUSTOM_OPT_STATE_EDIT_FREE:
@@ -1017,9 +1009,6 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
         break;
     case CUSTOM_OPT_EV_MODE:
         DrawCarouselChoice(y, sEvModeChoices[choice]);
-        break;
-    case CUSTOM_OPT_BATTLE_STYLE:
-        DrawBinaryChoices(y, sBattleStyleChoices[0], sBattleStyleChoices[1], choice);
         break;
     case CUSTOM_OPT_SOUND:
         DrawBinaryChoices(y, sSoundChoices[0], sSoundChoices[1], choice);
