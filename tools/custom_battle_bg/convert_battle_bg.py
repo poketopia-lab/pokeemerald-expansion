@@ -333,8 +333,69 @@ def write_jasc_pal48(pal_banks_16: list[list[tuple[int, int, int]]], out_path: s
         for r, g, bv in bank:
             sr, sg, sb = snap_rgb555(r, g, bv)
             lines.append(f"{sr} {sg} {sb}")
-    with open(out_path, "w", newline="\n") as f:
+    with open(out_path, "w", newline="\r\n") as f:
         f.write("\n".join(lines) + "\n")
+
+
+def _smoothstep(edge0: float, edge1: float, x: float) -> float:
+    """C1-smooth interpolation from 0 to 1 between edge0 and edge1."""
+    if edge1 <= edge0:
+        return 1.0 if x >= edge1 else 0.0
+    t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _grade_rgb_smooth(
+    r: int,
+    g: int,
+    b: int,
+    shadow_mult: tuple[float, float, float],
+    mid_mult: tuple[float, float, float],
+    high_mult: tuple[float, float, float],
+    gamma: float = 1.0,
+    sat_scale: float = 1.0,
+    shadow_lift: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> tuple[int, int, int]:
+    """
+    Apply a continuous, cliff-free 3-way lighting grade (shadows/midtones/highlights)
+    so smooth pixel-art tonal ramps never tear or produce speckled dithering.
+    """
+    rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
+    lum = 0.299 * rf + 0.587 * gf + 0.114 * bf
+
+    # Smooth monotonic weights across shadows, midtones, and highlights
+    w_high = _smoothstep(0.45, 0.92, lum)
+    w_shad = 1.0 - _smoothstep(0.08, 0.55, lum)
+    w_mid = max(0.0, 1.0 - w_high - w_shad)
+    w_sum = w_shad + w_mid + w_high
+    w_shad /= w_sum
+    w_mid /= w_sum
+    w_high /= w_sum
+
+    # Apply gamma curve, then smooth 3-way multiplicative tint and subtle shadow lift
+    rg = pow(max(0.0, rf), gamma)
+    gg = pow(max(0.0, gf), gamma)
+    bg = pow(max(0.0, bf), gamma)
+
+    mr = w_shad * shadow_mult[0] + w_mid * mid_mult[0] + w_high * high_mult[0]
+    mg = w_shad * shadow_mult[1] + w_mid * mid_mult[1] + w_high * high_mult[1]
+    mb = w_shad * shadow_mult[2] + w_mid * mid_mult[2] + w_high * high_mult[2]
+
+    nr = rg * mr + w_shad * shadow_lift[0]
+    ng = gg * mg + w_shad * shadow_lift[1]
+    nb = bg * mb + w_shad * shadow_lift[2]
+
+    # Smooth global saturation adjustment around luminance
+    if sat_scale != 1.0:
+        nl = 0.299 * nr + 0.587 * ng + 0.114 * nb
+        nr = nl + (nr - nl) * sat_scale
+        ng = nl + (ng - nl) * sat_scale
+        nb = nl + (nb - nl) * sat_scale
+
+    nr = max(0.0, min(1.0, nr))
+    ng = max(0.0, min(1.0, ng))
+    nb = max(0.0, min(1.0, nb))
+    return snap_rgb555(nr * 255.0, ng * 255.0, nb * 255.0)
 
 
 def transform_leader_palette(
@@ -343,119 +404,109 @@ def transform_leader_palette(
     """
     Derive a mood-shifted Battle 7 Leader 48-color palette sharing the exact same
     tiles.png and map.bin (0 additional tiles, 96 bytes compiled .gbapal).
+
+    All active Colosseum presets use smooth continuous color grading across both
+    palette banks so tile gradients and sprite contrast stay clean without banding.
     """
     out_banks = []
     for b_idx, bank in enumerate(pal_banks_16):
         new_bank = [(0, 0, 0)]
         for ci in range(1, 16):
             r, g, b = bank[ci]
-            h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
 
             if preset == "gate_night":
-                # Daytime cerulean stadium -> dramatic night championship under floodlights
-                if 0.48 <= h <= 0.68 and s > 0.28:
-                    # Bright daytime sky -> deep cobalt-indigo night sky
-                    h2 = min(0.68, h + 0.06)
-                    s2 = min(1.0, s * 1.18 + 0.08)
-                    v2 = max(0.14, v * 0.44)
-                elif 0.22 <= h <= 0.47 and s > 0.20:
-                    # Manicured green turf / emerald banners -> rich stadium-lit emerald night turf
-                    h2 = h + 0.03
-                    s2 = min(1.0, s * 1.08 + 0.05)
-                    v2 = max(0.16, v * 0.66)
-                elif v > 0.84 and s < 0.22:
-                    # Floodlights & clouds -> crisp warm-white stadium glow
-                    h2 = 0.13
-                    s2 = 0.14
-                    v2 = min(1.0, v * 0.94)
+                # Daytime purple-white stadium -> sleek floodlit evening championship
+                # Smoothly cools sky/stands into deep twilight indigo while keeping pads & purple court crisp
+                h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+                sky_w = _smoothstep(0.50, 0.56, h) * (1.0 - _smoothstep(0.64, 0.70, h)) * _smoothstep(0.18, 0.42, s)
+                gr, gg, gb = _grade_rgb_smooth(
+                    r, g, b,
+                    shadow_mult=(0.74, 0.70, 0.92),
+                    mid_mult=(0.82, 0.79, 0.96),
+                    high_mult=(0.94, 0.93, 1.00),
+                    gamma=1.24,
+                    sat_scale=1.08,
+                    shadow_lift=(0.01, 0.01, 0.04),
+                )
+                # Smoothly deepen daytime cyan-blue sky toward night-stadium royal indigo
+                if sky_w > 0.0:
+                    nr = gr * (1.0 - 0.42 * sky_w)
+                    ng = gg * (1.0 - 0.48 * sky_w)
+                    nb = gb * (1.0 - 0.16 * sky_w)
+                    new_bank.append(snap_rgb555(nr, ng, nb))
                 else:
-                    # Stands, stone pads, concrete -> cool moonlit slate-ivory
-                    h2 = 0.60 if s < 0.14 else (h + 0.04) % 1.0
-                    s2 = min(0.55, s * 0.85 + 0.12)
-                    v2 = max(0.14, v * 0.70)
+                    new_bank.append((gr, gg, gb))
+                continue
 
             elif preset == "sunset_twilight":
-                # Golden-amber sunset -> fiery crimson-violet twilight boss lighting
-                if v > 0.78 and 0.04 <= h <= 0.17:
-                    h2 = max(0.0, h - 0.045)
-                    s2 = min(1.0, s * 1.25 + 0.08)
-                    v2 = min(1.0, v * 0.96)
-                elif b_idx == 0:
-                    h2 = (h - 0.12) % 1.0 if h < 0.22 else (h + 0.04) % 1.0
-                    s2 = min(1.0, s * 1.15 + 0.12)
-                    v2 = max(0.10, v * 0.72)
-                else:
-                    h2 = (h - 0.09) % 1.0
-                    s2 = min(1.0, s * 0.90 + 0.08)
-                    v2 = max(0.14, v * 0.76)
+                # Natural late-golden-hour deepening: warm burnt-amber dusk without
+                # overcooked neon crimson or unnatural purple-blue shadows.
+                new_bank.append(
+                    _grade_rgb_smooth(
+                        r, g, b,
+                        shadow_mult=(0.82, 0.68, 0.70),
+                        mid_mult=(0.94, 0.78, 0.67),
+                        high_mult=(1.02, 0.89, 0.76),
+                        gamma=1.18,
+                        sat_scale=1.08,
+                        shadow_lift=(0.02, 0.00, 0.02),
+                    )
+                )
+                continue
 
             elif preset == "factory_overdrive":
-                # Cool steel & cyan factory -> high-alert crimson/molten-amber overdrive
-                if 0.42 <= h <= 0.57 and v > 0.46 and s > 0.16:
-                    # Glowing cyan strips & pad energy rings -> bright molten amber-crimson glow
-                    h2 = 0.055
-                    s2 = min(1.0, s * 1.55 + 0.35)
-                    v2 = min(1.0, v * 1.16 + 0.06)
-                elif 0.05 <= h <= 0.16 and s > 0.18:
-                    # Bronze clockwork gears -> incandescent molten gold-copper
-                    h2 = 0.075
-                    s2 = min(1.0, s * 1.35 + 0.12)
-                    v2 = min(1.0, v * 1.06)
-                else:
-                    # Steel plates & girders -> deep furnace-lit charcoal steel
-                    h2 = 0.96 if b_idx == 0 else 0.02
-                    s2 = min(0.42, s * 0.90 + 0.14)
-                    v2 = max(0.10, v * 0.74)
+                # Cohesive deep midnight-steel high-tension lighting: preserves the
+                # clean steel hall identity and smooth floor spread with zero orange mud.
+                new_bank.append(
+                    _grade_rgb_smooth(
+                        r, g, b,
+                        shadow_mult=(0.74, 0.78, 0.94),
+                        mid_mult=(0.79, 0.84, 0.98),
+                        high_mult=(0.93, 0.98, 1.05),
+                        gamma=1.24,
+                        sat_scale=1.14,
+                        shadow_lift=(0.00, 0.01, 0.04),
+                    )
+                )
+                continue
 
             elif preset == "castle_royal":
-                # Bright ivory palace -> nocturnal imperial violet & blazing gold-crimson hall
-                # Use smooth weighting to avoid harsh color cliffs around lit sconces.
-                if 0.50 <= h <= 0.68 and s > 0.14:
-                    # Tall gothic blue windows -> deep moonlit royal indigo-violet
-                    h2 = 0.68
-                    s2 = min(1.0, s * 1.22 + 0.12)
-                    v2 = max(0.18, v * 0.58)
-                elif (h <= 0.04 or h >= 0.90) and s > 0.25:
-                    # Royal crimson banners -> vivid imperial scarlet
-                    h2 = 0.98
-                    s2 = min(1.0, s * 1.18 + 0.08)
-                    v2 = min(1.0, v * 0.94)
-                elif 0.05 <= h <= 0.17 and s > 0.42 and v > 0.52:
-                    # Strong gold inlays & torch flames only (high-saturation warm tones)
-                    h2 = 0.10
-                    s2 = min(1.0, s * 1.12 + 0.06)
-                    v2 = min(1.0, v * 0.98)
-                else:
-                    # Marble floor & vaulted stone -> smooth royal twilight amethyst-slate
-                    # Slightly warmer if near torchlight (moderate saturation warm stone)
-                    warm_w = max(0.0, min(1.0, (s - 0.18) / 0.24)) if (0.04 <= h <= 0.17) else 0.0
-                    h2 = 0.74 * (1.0 - warm_w * 0.45) + 0.95 * (warm_w * 0.45)
-                    s2 = min(0.46, s * 0.65 + 0.16 + warm_w * 0.08)
-                    v2 = max(0.12, v * (0.68 + warm_w * 0.12))
+                # Smooth evening royal palace lighting: deepens marble and gothic arches
+                # monotonically into stately twilight lavender-slate with zero color cliffs.
+                new_bank.append(
+                    _grade_rgb_smooth(
+                        r, g, b,
+                        shadow_mult=(0.74, 0.69, 0.88),
+                        mid_mult=(0.82, 0.78, 0.92),
+                        high_mult=(0.95, 0.92, 0.96),
+                        gamma=1.26,
+                        sat_scale=1.05,
+                        shadow_lift=(0.02, 0.01, 0.04),
+                    )
+                )
+                continue
 
             elif preset == "starview_aurora":
+                h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
                 # Midnight indigo & cyan nebula -> astral emerald-magenta aurora climax
                 if 0.44 <= h <= 0.58 and s > 0.22 and v > 0.30:
-                    # Cyan nebula core -> brilliant cosmic emerald-teal aurora
                     h2 = 0.42
                     s2 = min(1.0, s * 1.28 + 0.10)
                     v2 = min(1.0, v * 1.12)
                 elif 0.58 < h <= 0.80 and s > 0.25:
-                    # Indigo/violet sky & sapphire stone -> deeper astral violet-magenta cosmos
                     h2 = min(0.84, h + 0.09)
                     s2 = min(1.0, s * 1.18 + 0.08)
                     v2 = max(0.10, v * 0.86)
                 elif 0.08 <= h <= 0.18 and s > 0.22:
-                    # Starlight gold lines & astrolabes -> radiant supernova gold
                     h2 = 0.125
                     s2 = min(1.0, s * 1.25 + 0.08)
                     v2 = min(1.0, v * 1.08)
                 else:
-                    # Silver arches & crystal rings -> pale astral rose-silver
                     h2 = 0.82
                     s2 = min(0.45, s * 0.95 + 0.10)
                     v2 = max(0.12, v * 0.90)
             else:
+                h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
                 h2, s2, v2 = h, min(1.0, s * 1.15), max(0.12, v * 0.78)
 
             nr, ng, nb = colorsys.hsv_to_rgb(h2, s2, v2)
