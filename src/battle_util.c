@@ -89,6 +89,7 @@ const u8 *AbsorbedByFlashFire(struct DamageContext *ctx);
 static bool32 IsCriticalHit(struct DamageContext *ctx);
 static bool32 IsAbilityOnFieldWithCtx(enum Ability ability, const struct DamageContext *ctx, enum BattlerId *battler);
 static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enum BattlerId battler, enum Ability ability);
+static bool32 BlocksPranksterInternal(enum Move move, enum BattlerId battlerPrankster, enum BattlerId battlerDef, bool32 checkTarget, bool32 pranksterElevated);
 
 ARM_FUNC NOINLINE static uq4_12_t PercentToUQ4_12(u32 percent);
 ARM_FUNC NOINLINE static uq4_12_t PercentToUQ4_12_Floored(u32 percent);
@@ -2245,12 +2246,20 @@ bool32 CanPsychicTerrainProtectTarget(struct DamageContext *ctx, s32 movePriorit
 
 bool32 CanTargetBlockPranksterMove(struct DamageContext *ctx, s32 movePriority)
 {
-    if (movePriority <= 0
-     || !IsBattleMoveStatus(ctx->move)
-     || !BlocksPrankster(ctx->move, ctx->battlerAtk, ctx->battlerDef, TRUE)
-     || (IsBattleMoveStatus(ctx->move)
-      && (CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_MAGIC_BOUNCE)
-       || gProtectStructs[ctx->battlerDef].bounceMove)))
+    bool32 pranksterElevated;
+
+    if (movePriority <= 0 || !IsBattleMoveStatus(ctx->move))
+        return FALSE;
+
+    // Evaluate Prankster elevation without reading/mutating gProtectStructs on AI calcs.
+    pranksterElevated = ctx->aiCalc
+        ? (GetActiveGimmick(ctx->battlerAtk) != GIMMICK_DYNAMAX
+           && CustomPassive_HasCalcAbility(ctx, ctx->battlerAtk, ABILITY_PRANKSTER))
+        : gProtectStructs[ctx->battlerAtk].pranksterElevated;
+
+    if (!BlocksPranksterInternal(ctx->move, ctx->battlerAtk, ctx->battlerDef, TRUE, pranksterElevated)
+     || CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_MAGIC_BOUNCE)
+     || gProtectStructs[ctx->battlerDef].bounceMove)
         return FALSE;
 
     if (ctx->runScript)
@@ -5062,15 +5071,31 @@ bool32 IsNeutralizingGasOnField(void)
     return FALSE;
 }
 
-bool32 IsMoldBreakerTypeAbility(enum BattlerId battler, enum Ability ability, enum Move move)
+/*
+ * Side-effect-free Mold Breaker family predicate matching
+ * IsMoldBreakerTypeAbility() without calling RecordAbilityBattle().
+ *
+ * Params:
+ *   battler - Attacking battler checked for Gastro Acid suppression.
+ *   ability - Normal or passive ability to inspect.
+ *   move    - Move being evaluated (checked for Mycelium Might status moves).
+ * Returns:
+ *   TRUE when ability ignores breakable target abilities for move; FALSE otherwise.
+ */
+bool32 IsMoldBreakerTypeAbilityNoRecord(enum BattlerId battler, enum Ability ability, enum Move move)
 {
     if (gBattleMons[battler].volatiles.gastroAcid)
         return FALSE;
 
-    if (ability == ABILITY_MOLD_BREAKER
-     || ability == ABILITY_TERAVOLT
-     || ability == ABILITY_TURBOBLAZE
-     || (ability == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move)))
+    return ability == ABILITY_MOLD_BREAKER
+        || ability == ABILITY_TERAVOLT
+        || ability == ABILITY_TURBOBLAZE
+        || (ability == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move));
+}
+
+bool32 IsMoldBreakerTypeAbility(enum BattlerId battler, enum Ability ability, enum Move move)
+{
+    if (IsMoldBreakerTypeAbilityNoRecord(battler, ability, move))
     {
         RecordAbilityBattle(battler, ability);
         return TRUE;
@@ -5747,7 +5772,9 @@ bool32 IsSafeguardProtectedInternal(enum BattlerId battlerAtk, enum BattlerId ba
     if (IsBattlerAlly(battlerAtk, battlerDef))
         return TRUE;
     if (abilityAtk == ABILITY_INFILTRATOR
-     || (checkPassive != PASSIVE_QUERY_NONE && abilityAtk != ABILITY_NONE && CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_INFILTRATOR, checkPassive)))
+     || (checkPassive != PASSIVE_QUERY_NONE
+      && (checkPassive == PASSIVE_QUERY_AI || abilityAtk != ABILITY_NONE)
+      && CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_INFILTRATOR, checkPassive)))
         return FALSE;
     return TRUE;
 }
@@ -5774,17 +5801,132 @@ static bool32 IsNormalGeneralStatusImmune(enum BattlerId battlerDef, enum Abilit
     return FALSE;
 }
 
+/*
+ * Determines whether `battlerAtk` ignores breakable target/side status
+ * immunities during PASSIVE_QUERY_AI status checks (checking pre-sanitized
+ * origAbilityDef and normal/passive Mold Breaker without recording).
+ *
+ * Params:
+ *   battlerAtk     - Attacking battler applying the status effect.
+ *   battlerDef     - Defending battler targeted by the status effect.
+ *   abilityAtk     - Caller-provided attacker ability (may be ABILITY_NONE).
+ *   origAbilityDef - Caller-provided defender ability (may already be sanitized).
+ * Returns:
+ *   TRUE when attacker breaks breakable status-immunity abilities; FALSE otherwise.
+ */
+static NOINLINE bool32 CanSetNonVolatileStatusAiIgnoresAbilities(enum BattlerId battlerAtk,
+                                                                enum BattlerId battlerDef,
+                                                                enum Ability abilityAtk,
+                                                                enum Ability origAbilityDef)
+{
+    enum Ability atkNormal;
+
+    if (battlerAtk == battlerDef || (u32)battlerAtk >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    if (gAiThinkingStruct != NULL && (gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_NEGATE_UNAWARE))
+        return FALSE;
+
+    // Detect callers that already stripped a breakable defender ability via Mold Breaker / Mycelium Might.
+    if (gAiLogicData != NULL
+     && origAbilityDef == ABILITY_NONE
+     && (u32)battlerDef < MAX_BATTLERS_COUNT)
+    {
+        enum Ability knownDef = gAiLogicData->abilities[battlerDef];
+        if (knownDef != ABILITY_NONE
+         && gAiLogicData->holdEffects[battlerDef] != HOLD_EFFECT_ABILITY_SHIELD
+         && gAbilitiesInfo[knownDef].breakable)
+            return TRUE;
+    }
+
+    atkNormal = (abilityAtk != ABILITY_NONE)
+        ? abilityAtk
+        : ((gAiLogicData != NULL) ? gAiLogicData->abilities[battlerAtk] : ABILITY_NONE);
+    if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, atkNormal, MOVE_NONE))
+        return TRUE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    {
+        enum Ability atkPassive = CustomPassive_AiGetPassive(battlerAtk);
+        if (atkPassive != ABILITY_NONE && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, atkPassive, MOVE_NONE))
+            return TRUE;
+    }
+#endif
+
+    return FALSE;
+}
+
+/*
+ * Checks whether `battlerDef`'s side has an unsanitized `targetAbility`
+ * (Pastel Veil, Sweet Veil, or Flower Veil) during PASSIVE_QUERY_AI checks,
+ * honoring per-holder Mold Breaker breaking and Ability Shield protection.
+ *
+ * Params:
+ *   battlerDef         - Defending battler whose side is inspected.
+ *   targetAbility      - Side-protective ability to search for.
+ *   aiIgnoresAbilities - TRUE when attacker ignores breakable abilities.
+ * Returns:
+ *   TRUE when battlerDef or its alive partner provides an unbroken targetAbility.
+ */
+static NOINLINE bool32 IsAiStatusSideAbilityActive(enum BattlerId battlerDef,
+                                                   enum Ability targetAbility,
+                                                   bool32 aiIgnoresAbilities)
+{
+    enum BattlerId holders[2] = { battlerDef, GetPartnerBattler(battlerDef) };
+    u32 count = (holders[1] != battlerDef) ? 2u : 1u;
+
+    for (u32 i = 0; i < count; i++)
+    {
+        enum BattlerId holder = holders[i];
+        enum HoldEffect holderHoldEffect;
+        bool32 hasAbility;
+
+        if (!IsBattlerAlive(holder))
+            continue;
+
+        holderHoldEffect = (gAiLogicData != NULL)
+            ? gAiLogicData->holdEffects[holder]
+            : HOLD_EFFECT_NONE;
+        if (aiIgnoresAbilities
+         && holderHoldEffect != HOLD_EFFECT_ABILITY_SHIELD
+         && gAbilitiesInfo[targetAbility].breakable)
+            continue;
+
+        hasAbility = (gAiLogicData != NULL)
+            ? CustomPassive_AiHasAbility(holder, gAiLogicData->abilities[holder], targetAbility)
+            : CustomPassive_HasQueryAbility(holder, GetBattlerAbility(holder), targetAbility, PASSIVE_QUERY_AI);
+        if (hasAbility)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
 bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect effect, enum ResultOption option, u32 checkPassive)
 {
     const u8 *battleScript = NULL;
     u32 sideBattler = 0;
     bool32 abilityAffected = FALSE;
+    bool32 isLive = (checkPassive == PASSIVE_QUERY_LIVE);
+    bool32 aiIgnoresAbilities = FALSE;
     enum Ability origAbilityDef = abilityDef;
     enum Ability passiveDef = CustomPassive_GetQueryPassive(battlerDef, origAbilityDef, checkPassive);
     enum HoldEffect holdEffectDef = CustomPassive_GetQueryHoldEffect(battlerDef, origAbilityDef, checkPassive);
-    enum ResultOption effectiveOption = (checkPassive == PASSIVE_QUERY_AI) ? AI_CHECK : option;
+    enum ResultOption effectiveOption = isLive ? option : AI_CHECK;
 
-    if (checkPassive != PASSIVE_QUERY_AI)
+    if (checkPassive == PASSIVE_QUERY_AI)
+    {
+        aiIgnoresAbilities = CanSetNonVolatileStatusAiIgnoresAbilities(battlerAtk, battlerDef, abilityAtk, origAbilityDef);
+        if (aiIgnoresAbilities && holdEffectDef != HOLD_EFFECT_ABILITY_SHIELD)
+        {
+            if (origAbilityDef != ABILITY_NONE && gAbilitiesInfo[origAbilityDef].breakable)
+                origAbilityDef = abilityDef = ABILITY_NONE;
+            if (passiveDef != ABILITY_NONE && gAbilitiesInfo[passiveDef].breakable)
+                passiveDef = ABILITY_NONE;
+        }
+    }
+
+    if (isLive)
         gBattlerAbility = battlerDef;
 
     // Move specific checks
@@ -5797,15 +5939,33 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             battleScript = BattleScript_AlreadyPoisoned;
         }
         else if (!(abilityAtk == ABILITY_CORROSION
-                 || (checkPassive != PASSIVE_QUERY_NONE && abilityAtk != ABILITY_NONE && CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_CORROSION, checkPassive)))
+                 || (checkPassive != PASSIVE_QUERY_NONE
+                  && (checkPassive == PASSIVE_QUERY_AI || abilityAtk != ABILITY_NONE)
+                  && CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_CORROSION, checkPassive)))
               && IS_BATTLER_ANY_TYPE(battlerDef, TYPE_POISON, TYPE_STEEL))
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (checkPassive != PASSIVE_QUERY_AI && (sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, PASSIVE_QUERY_NONE)))
+        else if (checkPassive == PASSIVE_QUERY_AI)
+        {
+            if (IsAiStatusSideAbilityActive(battlerDef, ABILITY_PASTEL_VEIL, aiIgnoresAbilities))
+            {
+                abilityAffected = TRUE;
+                abilityDef = ABILITY_PASTEL_VEIL;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+            else if (origAbilityDef == ABILITY_IMMUNITY || passiveDef == ABILITY_IMMUNITY)
+            {
+                abilityAffected = TRUE;
+                abilityDef = ABILITY_IMMUNITY;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+        }
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, PASSIVE_QUERY_NONE)))
         {
             abilityAffected = TRUE;
-            gBattlerAbility = sideBattler - 1;
+            if (isLive)
+                gBattlerAbility = sideBattler - 1;
             abilityDef = ABILITY_PASTEL_VEIL;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
@@ -5814,14 +5974,12 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (checkPassive != PASSIVE_QUERY_NONE
-              && (checkPassive == PASSIVE_QUERY_AI || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
+        else if (isLive && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
-            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, checkPassive)))
+            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, PASSIVE_QUERY_LIVE)))
             {
                 abilityAffected = TRUE;
-                if (checkPassive != PASSIVE_QUERY_AI)
-                    gBattlerAbility = sideBattler - 1;
+                gBattlerAbility = sideBattler - 1;
                 abilityDef = ABILITY_PASTEL_VEIL;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
@@ -5848,7 +6006,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             battleScript = BattleScript_AbilityProtectedTarget;
         }
         else if (passiveDef == ABILITY_LIMBER
-              && (checkPassive == PASSIVE_QUERY_AI || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
+              && (!isLive || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
         {
             abilityAffected = TRUE;
             abilityDef = ABILITY_LIMBER;
@@ -5875,7 +6033,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             battleScript = BattleScript_AbilityProtectedTarget;
         }
         else if ((passiveDef == ABILITY_WATER_VEIL || passiveDef == ABILITY_WATER_BUBBLE || passiveDef == ABILITY_THERMAL_EXCHANGE)
-              && (checkPassive == PASSIVE_QUERY_AI || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
+              && (!isLive || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
         {
             abilityAffected = TRUE;
             abilityDef = passiveDef;
@@ -5899,10 +6057,31 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_ElectricTerrainPrevents;
         }
-        else if (checkPassive != PASSIVE_QUERY_AI && (sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, PASSIVE_QUERY_NONE)))
+        else if (checkPassive == PASSIVE_QUERY_AI)
+        {
+            if (IsAiStatusSideAbilityActive(battlerDef, ABILITY_SWEET_VEIL, aiIgnoresAbilities))
+            {
+                abilityAffected = TRUE;
+                abilityDef = ABILITY_SWEET_VEIL;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+            else if (origAbilityDef == ABILITY_VITAL_SPIRIT || origAbilityDef == ABILITY_INSOMNIA)
+            {
+                abilityAffected = TRUE;
+                battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
+            }
+            else if (passiveDef == ABILITY_VITAL_SPIRIT || passiveDef == ABILITY_INSOMNIA)
+            {
+                abilityAffected = TRUE;
+                abilityDef = passiveDef;
+                battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
+            }
+        }
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, PASSIVE_QUERY_NONE)))
         {
             abilityAffected = TRUE;
-            gBattlerAbility = sideBattler - 1;
+            if (isLive)
+                gBattlerAbility = sideBattler - 1;
             abilityDef = ABILITY_SWEET_VEIL;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
@@ -5911,14 +6090,12 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             abilityAffected = TRUE;
             battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
         }
-        else if (checkPassive != PASSIVE_QUERY_NONE
-              && (checkPassive == PASSIVE_QUERY_AI || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
+        else if (isLive && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
-            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, checkPassive)))
+            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, PASSIVE_QUERY_LIVE)))
             {
                 abilityAffected = TRUE;
-                if (checkPassive != PASSIVE_QUERY_AI)
-                    gBattlerAbility = sideBattler - 1;
+                gBattlerAbility = sideBattler - 1;
                 abilityDef = ABILITY_SWEET_VEIL;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
@@ -5946,7 +6123,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             battleScript = BattleScript_DoesntAffectScripting;
         }
         else if (passiveDef == ABILITY_MAGMA_ARMOR
-              && (checkPassive == PASSIVE_QUERY_AI || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
+              && (!isLive || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
         {
             abilityAffected = TRUE;
             abilityDef = ABILITY_MAGMA_ARMOR;
@@ -5983,7 +6160,8 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
     else if (checkPassive != PASSIVE_QUERY_AI && !gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, PASSIVE_QUERY_NONE)))
     {
         abilityAffected = TRUE;
-        gBattlerAbility = sideBattler - 1;
+        if (isLive)
+            gBattlerAbility = sideBattler - 1;
         abilityDef = ABILITY_FLOWER_VEIL;
         battleScript = BattleScript_FlowerVeilProtects;
     }
@@ -6005,11 +6183,19 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         abilityDef = ABILITY_SHIELDS_DOWN;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (checkPassive != PASSIVE_QUERY_NONE && !gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, checkPassive)))
+    else if (checkPassive == PASSIVE_QUERY_AI
+          && !gBattleStruct->ignoreOrbFailure
+          && IS_BATTLER_OF_TYPE(battlerDef, TYPE_GRASS)
+          && IsAiStatusSideAbilityActive(battlerDef, ABILITY_FLOWER_VEIL, aiIgnoresAbilities))
     {
         abilityAffected = TRUE;
-        if (checkPassive != PASSIVE_QUERY_AI)
-            gBattlerAbility = sideBattler - 1;
+        abilityDef = ABILITY_FLOWER_VEIL;
+        battleScript = BattleScript_FlowerVeilProtects;
+    }
+    else if (isLive && !gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, PASSIVE_QUERY_LIVE)))
+    {
+        abilityAffected = TRUE;
+        gBattlerAbility = sideBattler - 1;
         abilityDef = ABILITY_FLOWER_VEIL;
         battleScript = BattleScript_FlowerVeilProtects;
     }
@@ -6397,6 +6583,30 @@ bool32 CanBattlerAvoidContactEffects(enum BattlerId battlerAtk, enum BattlerId b
     return !IsMoveMakingContact(battlerAtk, battlerDef, abilityAtk, holdEffectAtk, move);
 }
 
+/*
+ * Resolves `battler`'s fair-play hold effect for PASSIVE_QUERY_AI callers.
+ * Reads gAiLogicData->holdEffects[battler] directly without mutating
+ * gPotentialItemEffectBattler; falls back to GetBattlerHoldEffectInternal()
+ * only when gAiLogicData is NULL.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   normalAbility - Fallback normal ability when gAiLogicData is NULL.
+ * Returns:
+ *   AI-known HoldEffect honoring fair-play visibility and Klutz.
+ */
+enum HoldEffect CustomPassive_GetAiQueryHoldEffect(enum BattlerId battler, enum Ability normalAbility)
+{
+    if (gAiLogicData != NULL && (u32)battler < MAX_BATTLERS_COUNT)
+        return gAiLogicData->holdEffects[battler];
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (normalAbility != ABILITY_KLUTZ && CustomPassive_AiGetPassive(battler) == ABILITY_KLUTZ)
+        normalAbility = ABILITY_KLUTZ;
+#endif
+    return GetBattlerHoldEffectInternal(battler, normalAbility);
+}
+
 bool32 IsMoveMakingContactInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum HoldEffect holdEffectAtk, enum Move move, u32 checkPassive)
 {
     if (!(MoveMakesContact(move) || (GetMoveEffect(move) == EFFECT_SHELL_SIDE_ARM
@@ -6406,13 +6616,13 @@ bool32 IsMoveMakingContactInternal(enum BattlerId battlerAtk, enum BattlerId bat
     }
     else if (holdEffectAtk == HOLD_EFFECT_PUNCHING_GLOVE && IsPunchingMove(move))
     {
-        if (checkPassive != PASSIVE_QUERY_AI)
+        if (checkPassive == PASSIVE_QUERY_LIVE)
             RecordItemEffectBattle(battlerAtk, HOLD_EFFECT_PUNCHING_GLOVE);
         return FALSE;
     }
     else if (CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_LONG_REACH, checkPassive))
     {
-        if (checkPassive != PASSIVE_QUERY_AI)
+        if (checkPassive == PASSIVE_QUERY_LIVE)
             RecordAbilityBattle(battlerAtk, ABILITY_LONG_REACH);
         return FALSE;
     }
@@ -10358,11 +10568,25 @@ bool32 IsSheerForceAffected(enum Move move, enum Ability ability)
     return ability == ABILITY_SHEER_FORCE && MoveIsAffectedBySheerForce(move);
 }
 
-bool32 BlocksPrankster(enum Move move, enum BattlerId battlerPrankster, enum BattlerId battlerDef, bool32 checkTarget)
+/*
+ * Evaluates Gen 7+ Dark-type immunity to Prankster-elevated moves using an
+ * explicit `pranksterElevated` flag so AI queries avoid reading or mutating
+ * gProtectStructs[].pranksterElevated.
+ *
+ * Params:
+ *   move              - Move being checked.
+ *   battlerPrankster  - Attacking battler.
+ *   battlerDef        - Defending battler.
+ *   checkTarget       - TRUE to exclude TARGET_DEPENDS / TARGET_OPPONENTS_FIELD.
+ *   pranksterElevated - Whether the move received Prankster priority elevation.
+ * Returns:
+ *   TRUE when battlerDef blocks the Prankster-elevated move; FALSE otherwise.
+ */
+static bool32 BlocksPranksterInternal(enum Move move, enum BattlerId battlerPrankster, enum BattlerId battlerDef, bool32 checkTarget, bool32 pranksterElevated)
 {
     if (GetConfig(B_PRANKSTER_DARK_TYPES) < GEN_7)
         return FALSE;
-    if (!gProtectStructs[battlerPrankster].pranksterElevated)
+    if (!pranksterElevated)
         return FALSE;
     if (IsBattlerAlly(battlerPrankster, battlerDef))
         return FALSE;
@@ -10376,6 +10600,11 @@ bool32 BlocksPrankster(enum Move move, enum BattlerId battlerPrankster, enum Bat
         return FALSE;
 
     return TRUE;
+}
+
+bool32 BlocksPrankster(enum Move move, enum BattlerId battlerPrankster, enum BattlerId battlerDef, bool32 checkTarget)
+{
+    return BlocksPranksterInternal(move, battlerPrankster, battlerDef, checkTarget, gProtectStructs[battlerPrankster].pranksterElevated);
 }
 
 // Not enum BattlerId to allow using it with RandomUniformExcept
@@ -11031,7 +11260,7 @@ bool32 IsMoveEffectBlockedByTargetInternal(enum BattlerId battlerDef, enum Abili
 {
     if (abilityDef == ABILITY_SHIELD_DUST)
     {
-        if (checkPassive != PASSIVE_QUERY_AI)
+        if (checkPassive == PASSIVE_QUERY_LIVE)
             RecordAbilityBattle(battlerDef, abilityDef);
         return TRUE;
     }
@@ -11045,7 +11274,7 @@ bool32 IsMoveEffectBlockedByTargetInternal(enum BattlerId battlerDef, enum Abili
 #endif
     else if (CustomPassive_GetQueryHoldEffect(battlerDef, abilityDef, checkPassive) == HOLD_EFFECT_COVERT_CLOAK)
     {
-        if (checkPassive != PASSIVE_QUERY_AI)
+        if (checkPassive == PASSIVE_QUERY_LIVE)
             RecordItemEffectBattle(battlerDef, HOLD_EFFECT_COVERT_CLOAK);
         return TRUE;
     }
@@ -11534,6 +11763,16 @@ bool32 CanMoveSkipAccuracyCalc(struct BattleCalcValues *cv, u32 weather, enum Re
 }
 
 #if CUSTOM_PASSIVE_ABILITY
+/*
+ * Out-of-line defender passive resolver for GetTotalAccuracyInternal(),
+ * sanitizing breakable passives under Mold Breaker / Mycelium Might in AI mode.
+ *
+ * Params:
+ *   cv           - Accuracy calc context (attacker, defender, move, abilities, holdEffects).
+ *   checkPassive - PASSIVE_QUERY_LIVE or PASSIVE_QUERY_AI.
+ * Returns:
+ *   Distinct defender passive enum Ability, or ABILITY_NONE if disabled or broken.
+ */
 static NOINLINE enum Ability GetTotalAccuracyDefPassive(const struct BattleCalcValues *cv, u32 checkPassive)
 {
     enum BattlerId battlerAtk = cv->battlerAtk;

@@ -29,6 +29,20 @@ static u32 GetAIEffectGroup(enum BattleMoveEffects effect);
 static u32 GetAIEffectGroupFromMove(enum BattlerId battler, enum Move move);
 
 #if CUSTOM_PASSIVE_ABILITY
+/*
+ * Out-of-line active-passive path for AI_GetMoldBreakerSanitizedAbility(),
+ * checking both normal and AI-cached passive Mold Breaker family abilities
+ * without recording into gBattleHistory.
+ *
+ * Params:
+ *   battlerAtk    - Attacking battler.
+ *   abilityAtk    - AI-known normal ability of battlerAtk.
+ *   abilityDef    - Defender ability candidate to sanitize.
+ *   holdEffectDef - AI-known hold effect of defender (checked for Ability Shield).
+ *   move          - Move being evaluated.
+ * Returns:
+ *   ABILITY_NONE if broken/ignored; otherwise abilityDef.
+ */
 static NOINLINE enum Ability AI_GetMoldBreakerSanitizedAbilityWithPassives(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Ability abilityDef, enum HoldEffect holdEffectDef, enum Move move)
 {
     if (MoveIgnoresTargetAbility(move))
@@ -38,19 +52,33 @@ static NOINLINE enum Ability AI_GetMoldBreakerSanitizedAbilityWithPassives(enum 
     {
         enum Ability passiveAtk;
 
-        if (IsMoldBreakerTypeAbility(battlerAtk, abilityAtk, move))
+        if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
             return ABILITY_NONE;
 
         passiveAtk = CustomPassive_AiGetPassive(battlerAtk);
         if (passiveAtk != ABILITY_NONE
          && gAbilitiesInfo[abilityDef].breakable
-         && IsMoldBreakerTypeAbility(battlerAtk, passiveAtk, move))
+         && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, passiveAtk, move))
             return ABILITY_NONE;
     }
 
     return abilityDef;
 }
 
+/*
+ * Out-of-line active-passive path for Ai_IsPriorityBlocked(), evaluating
+ * priority elevation, Mold Breaker family bypasses (without recording),
+ * Ability Shield protection, and Dazzling/Queenly Majesty/Armor Tail across
+ * both normal and AI-cached passive slots.
+ *
+ * Params:
+ *   battlerAtk - Attacking battler.
+ *   battlerDef - Target battler.
+ *   move       - Move being evaluated.
+ *   aiData     - Active per-turn AiLogicData table.
+ * Returns:
+ *   TRUE when target or target's ally blocks the priority move; FALSE otherwise.
+ */
 static NOINLINE bool32 Ai_IsPriorityBlockedWithPassives(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, struct AiLogicData *aiData)
 {
     s32 atkPriority = GetBattleMovePriorityInternal(battlerAtk, aiData->abilities[battlerAtk], move, PASSIVE_QUERY_AI);
@@ -59,12 +87,12 @@ static NOINLINE bool32 Ai_IsPriorityBlockedWithPassives(enum BattlerId battlerAt
     if (atkPriority <= 0 || IsBattlerAlly(battlerAtk, battlerDef))
         return FALSE;
 
-    atkIgnoresAbilities = IsMoldBreakerTypeAbility(battlerAtk, aiData->abilities[battlerAtk], move)
+    atkIgnoresAbilities = IsMoldBreakerTypeAbilityNoRecord(battlerAtk, aiData->abilities[battlerAtk], move)
         || MoveIgnoresTargetAbility(move);
     if (!atkIgnoresAbilities)
     {
         enum Ability passiveAtk = CustomPassive_AiGetPassive(battlerAtk);
-        if (passiveAtk != ABILITY_NONE && IsMoldBreakerTypeAbility(battlerAtk, passiveAtk, move))
+        if (passiveAtk != ABILITY_NONE && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, passiveAtk, move))
             atkIgnoresAbilities = TRUE;
     }
 
@@ -88,6 +116,17 @@ static NOINLINE bool32 Ai_IsPriorityBlockedWithPassives(enum BattlerId battlerAt
     return FALSE;
 }
 
+/*
+ * Out-of-line passive-slot check for DoesBattlerIgnoreAbilityChecks() without
+ * recording into gBattleHistory.
+ *
+ * Params:
+ *   battlerAtk - Attacking battler.
+ *   atkAbility - AI-known normal ability of battlerAtk for duplicate filtering.
+ *   move       - Move being evaluated.
+ * Returns:
+ *   TRUE when battlerAtk's cached passive ignores target abilities for move.
+ */
 static NOINLINE bool32 AI_DoesPassiveIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move)
 {
     enum Ability atkPassive = CustomPassive_AiGetPassive(battlerAtk);
@@ -96,9 +135,22 @@ static NOINLINE bool32 AI_DoesPassiveIgnoreAbilityChecks(enum BattlerId battlerA
         return FALSE;
     if (atkPassive == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move))
         return TRUE;
-    return IsMoldBreakerTypeAbility(battlerAtk, atkPassive, move);
+    return IsMoldBreakerTypeAbilityNoRecord(battlerAtk, atkPassive, move);
 }
 
+/*
+ * Out-of-line active-passive path for AI_WhoStrikesFirst(), incorporating
+ * passive priority (PASSIVE_QUERY_AI) and passive Stall ordering.
+ *
+ * Params:
+ *   battlerAI            - AI battler being evaluated.
+ *   battler              - Opposing/compared battler.
+ *   aiMoveConsidered     - Move considered for battlerAI.
+ *   playerMoveConsidered - Move considered for battler.
+ *   considerPriority     - CONSIDER_PRIORITY or IGNORE_PRIORITY.
+ * Returns:
+ *   AI_IS_FASTER or AI_IS_SLOWER.
+ */
 static NOINLINE s32 AI_WhoStrikesFirstWithPassives(enum BattlerId battlerAI, enum BattlerId battler, enum Move aiMoveConsidered, enum Move playerMoveConsidered, enum ConsiderPriority considerPriority)
 {
     u32 speedBattlerAI, speedBattler;
@@ -154,6 +206,13 @@ static NOINLINE s32 AI_WhoStrikesFirstWithPassives(enum BattlerId battlerAI, enu
     }
 }
 
+/*
+ * Out-of-line scan for AI-known passive Cloud Nine / Air Lock on alive field
+ * battlers used by AI_WeatherHasEffect().
+ *
+ * Returns:
+ *   TRUE when any alive battler has cached passive Cloud Nine or Air Lock.
+ */
 static NOINLINE bool32 AI_HasPassiveWeatherSuppressor(void)
 {
     for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
@@ -183,7 +242,7 @@ enum Ability AI_GetMoldBreakerSanitizedAbility(enum BattlerId battlerAtk, enum A
     if (MoveIgnoresTargetAbility(move))
         return ABILITY_NONE;
 
-    if (holdEffectDef != HOLD_EFFECT_ABILITY_SHIELD && IsMoldBreakerTypeAbility(battlerAtk, abilityAtk, move))
+    if (holdEffectDef != HOLD_EFFECT_ABILITY_SHIELD && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
         return ABILITY_NONE;
 
     return abilityDef;
@@ -416,7 +475,8 @@ void SaveBattlerData(enum BattlerId battlerId)
     // Save and restore types even for AI controlled battlers in case it gets changed during move evaluation process.
     gAiThinkingStruct->saved[battlerId].types[0] = gBattleMons[battlerId].types[0];
     gAiThinkingStruct->saved[battlerId].types[1] = gBattleMons[battlerId].types[1];
-    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    // Preserve outer snapshot during nested simulated switch-in helper calls.
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON() && !CustomPassive_AiIsSimulatedMode(battlerId))
         CustomPassive_AiSaveBattler(battlerId);
 }
 
@@ -533,7 +593,10 @@ void SetBattlerData(enum BattlerId battlerId)
                 gBattleMons[battlerId].types[1] = GetSpeciesType(illusionSpecies, 1);
             }
             species = illusionSpecies;
-            if (CustomPassive_AiHasActivePassives() && !IsAiBattlerAware(battlerId) && !IsAiFlagPresent(AI_FLAG_ABILITY_OMNISCIENCE))
+            if (CustomPassive_AiHasActivePassives()
+             && !CustomPassive_AiIsSimulatedMode(battlerId)
+             && !IsAiBattlerAware(battlerId)
+             && !IsAiFlagPresent(AI_FLAG_ABILITY_OMNISCIENCE))
                 CustomPassive_AiSetBattlerPassive(battlerId, ABILITY_NONE);
         }
 
@@ -582,7 +645,8 @@ void RestoreBattlerData(enum BattlerId battlerId)
     gBattleMons[battlerId].types[0] = gAiThinkingStruct->saved[battlerId].types[0];
     gBattleMons[battlerId].types[1] = gAiThinkingStruct->saved[battlerId].types[1];
 #if CUSTOM_PASSIVE_ABILITY
-    if (__builtin_expect(gCustomPassiveAi.flags != 0u, 0))
+    // Preserve simulated passive and outer snapshot during nested helper restores.
+    if (__builtin_expect(gCustomPassiveAi.flags != 0u, 0) && !CustomPassive_AiIsSimulatedMode(battlerId))
         CustomPassive_AiRestoreBattler(battlerId);
 #endif
 }
@@ -675,7 +739,7 @@ bool32 Ai_IsPriorityBlocked(enum BattlerId battlerAtk, enum BattlerId battlerDef
     if (atkPriority <= 0 || IsBattlerAlly(battlerAtk, battlerDef))
         return FALSE;
 
-    if (IsMoldBreakerTypeAbility(battlerAtk, aiData->abilities[battlerAtk], move)
+    if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, aiData->abilities[battlerAtk], move)
      || MoveIgnoresTargetAbility(move))
         return FALSE;
 
@@ -849,7 +913,7 @@ bool32 IsAdditionalEffectBlocked(enum BattlerId battlerAtk, enum Ability ability
     if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK)
         return TRUE;
 
-    if (abilityDef == ABILITY_SHIELD_DUST && !IsMoldBreakerTypeAbility(battlerAtk, abilityAtk, move))
+    if (abilityDef == ABILITY_SHIELD_DUST && !IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
         return TRUE;
 
     return FALSE;
@@ -1135,13 +1199,13 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
     // Hoist attacker-invariant Mold Breaker / ability-ignore checks out of the per-battler loop.
     bool32 moveIgnoresAbility = MoveIgnoresTargetAbility(move);
     bool32 atkMoldBreaker = !moveIgnoresAbility
-        && IsMoldBreakerTypeAbility(battlerAtk, aiData->abilities[battlerAtk], move);
+        && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, aiData->abilities[battlerAtk], move);
     bool32 hasActivePassives = CustomPassive_AiHasActivePassives();
     bool32 atkPassiveMoldBreaker = FALSE;
     if (__builtin_expect(hasActivePassives && !moveIgnoresAbility && !atkMoldBreaker, 0))
     {
         enum Ability passiveAtk = CustomPassive_AiGetPassive(battlerAtk);
-        if (passiveAtk != ABILITY_NONE && IsMoldBreakerTypeAbility(battlerAtk, passiveAtk, move))
+        if (passiveAtk != ABILITY_NONE && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, passiveAtk, move))
             atkPassiveMoldBreaker = TRUE;
     }
 
@@ -2068,12 +2132,19 @@ enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability
     if (!CUSTOM_PASSIVE_IS_MAYBE_ON() || (u32)battlerId >= MAX_BATTLERS_COUNT)
         return ABILITY_NONE;
 
-    // Simulated switch-in evaluation resolves candidate passive directly from species/item.
+    // Simulated switch-in evaluation resolves candidate passive purely from species/item without globals.
     if (CustomPassive_AiIsSimulatedMode(battlerId))
     {
-        enum HoldEffect holdEffect = (gBattleStruct != NULL)
-            ? GetBattlerHoldEffectIgnoreAbility(battlerId)
-            : GetItemHoldEffect(gBattleMons[battlerId].item);
+        enum Item item = gBattleMons[battlerId].item;
+        enum HoldEffect holdEffect = HOLD_EFFECT_NONE;
+
+        if (!(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM))
+        {
+            if (item == ITEM_ENIGMA_BERRY_E_READER)
+                holdEffect = gEnigmaBerries[battlerId].holdEffect;
+            else
+                holdEffect = GetItemHoldEffect(item);
+        }
         return CustomPassive_AiResolveSimulatedPassive(battlerId, gBattleMons[battlerId].species, knownNormalAbility, holdEffect);
     }
 
@@ -2164,7 +2235,7 @@ bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability at
     if (atkAbility == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move))
         return TRUE;
 
-    if (IsMoldBreakerTypeAbility(battlerAtk, atkAbility, move) || MoveIgnoresTargetAbility(move))
+    if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, atkAbility, move) || MoveIgnoresTargetAbility(move))
         return TRUE;
 
 #if CUSTOM_PASSIVE_ABILITY
@@ -4185,7 +4256,7 @@ bool32 AI_CanBeInfatuated(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
 bool32 ShouldTryToFlinch(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability atkAbility, enum Ability defAbility, enum Move move)
 {
     enum Move predictedMove = GetPredictedMove(battlerAtk, battlerDef, gAiLogicData);
-    if (((!IsMoldBreakerTypeAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], move) && (defAbility == ABILITY_SHIELD_DUST || defAbility == ABILITY_INNER_FOCUS))
+    if (((!IsMoldBreakerTypeAbilityNoRecord(battlerAtk, gAiLogicData->abilities[battlerAtk], move) && (defAbility == ABILITY_SHIELD_DUST || defAbility == ABILITY_INNER_FOCUS))
       || gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || AI_IsSlower(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY))) // Opponent goes first
@@ -4258,7 +4329,7 @@ bool32 IsFlinchGuaranteed(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
         {
             if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
             || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
-            || (!IsMoldBreakerTypeAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], move)
+            || (!IsMoldBreakerTypeAbilityNoRecord(battlerAtk, gAiLogicData->abilities[battlerAtk], move)
             && (gAiLogicData->abilities[battlerDef] == ABILITY_SHIELD_DUST || gAiLogicData->abilities[battlerDef] == ABILITY_INNER_FOCUS)))
                 return FALSE;
             else
@@ -5287,12 +5358,12 @@ bool32 HasHPForDamagingSetup(enum BattlerId battlerAtk, enum BattlerId battlerDe
     if (bestMoveIsPhysical
      && gAiLogicData->abilities[battlerAtk] == ABILITY_ICE_FACE
      && gBattleMons[battlerAtk].species == SPECIES_EISCUE_ICE
-     && !IsMoldBreakerTypeAbility(battlerDef, gAiLogicData->abilities[battlerDef], MOVE_NONE)) // ice face will absorb the hit, safe to use setup
+     && !IsMoldBreakerTypeAbilityNoRecord(battlerDef, gAiLogicData->abilities[battlerDef], MOVE_NONE)) // ice face will absorb the hit, safe to use setup
         return TRUE;
 
     if (gAiLogicData->abilities[battlerAtk] == ABILITY_DISGUISE
      && IsMimikyuDisguised(battlerAtk)
-     && !IsMoldBreakerTypeAbility(battlerDef, gAiLogicData->abilities[battlerDef], MOVE_NONE)) // disguise will absorb the hit, safe to use setup
+     && !IsMoldBreakerTypeAbilityNoRecord(battlerDef, gAiLogicData->abilities[battlerDef], MOVE_NONE)) // disguise will absorb the hit, safe to use setup
         return TRUE;
 
     return FALSE;

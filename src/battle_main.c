@@ -4621,8 +4621,10 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
         else if (IsBattleMoveStatus(move) && ability == ABILITY_PRANKSTER)
         {
             if (checkPassive == PASSIVE_QUERY_LIVE)
+            {
                 RecordAbilityBattle(battler, ABILITY_PRANKSTER);
-            gProtectStructs[battler].pranksterElevated = 1;
+                gProtectStructs[battler].pranksterElevated = 1;
+            }
             priority++;
         }
         else if (GetMoveEffect(move) == EFFECT_GRASSY_GLIDE
@@ -4649,7 +4651,8 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
              ? IsAbilityAndRecord(battler, ability, ABILITY_PRANKSTER)
              : CustomPassive_HasQueryAbility(battler, ability, ABILITY_PRANKSTER, checkPassive)))
         {
-            gProtectStructs[battler].pranksterElevated = 1;
+            if (checkPassive == PASSIVE_QUERY_LIVE)
+                gProtectStructs[battler].pranksterElevated = 1;
             priority++;
         }
         if (GetMoveEffect(move) == EFFECT_GRASSY_GLIDE

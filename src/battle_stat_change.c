@@ -641,7 +641,7 @@ static bool32 IsMistProtected(struct BattleCalcValues *cv, struct StatChange *st
      && CustomPassive_HasQueryAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_INFILTRATOR, checkPassive))
         return FALSE;
 
-    if (!st->onlyChecking && checkPassive != PASSIVE_QUERY_AI)
+    if (!st->onlyChecking && checkPassive == PASSIVE_QUERY_LIVE)
     {
         MarkStatsAsDone(st, NUM_BATTLE_STATS);
         gBattleScripting.battler = cv->battlerDef;
@@ -695,7 +695,7 @@ static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange
     if (flowerVeilBattler == MAX_BATTLERS_COUNT)
         return FALSE;
 
-    if (!st->onlyChecking && checkPassive != PASSIVE_QUERY_AI)
+    if (!st->onlyChecking && checkPassive == PASSIVE_QUERY_LIVE)
     {
         st->script = BattleScript_FlowerVeilProtects;
         gBattleScripting.battler = cv->battlerDef;
@@ -720,7 +720,7 @@ static bool32 IsClearAmuletBlocked(struct BattleCalcValues *cv, struct StatChang
     if (cv->holdEffects[cv->battlerDef] != HOLD_EFFECT_CLEAR_AMULET)
         return FALSE;
 
-    if (!st->onlyChecking && checkPassive != PASSIVE_QUERY_AI)
+    if (!st->onlyChecking && checkPassive == PASSIVE_QUERY_LIVE)
     {
         st->script = BattleScript_ItemNoStatLoss;
         gBattleScripting.battler = cv->battlerDef;
@@ -735,7 +735,7 @@ static bool32 IsClearAmuletBlocked(struct BattleCalcValues *cv, struct StatChang
 static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly, u32 checkPassive)
 {
     enum Ability curAb = ABILITY_NONE;
-    bool32 noSideEffects = st->onlyChecking || (checkPassive == PASSIVE_QUERY_AI);
+    bool32 noSideEffects = st->onlyChecking || (checkPassive != PASSIVE_QUERY_LIVE);
 
     if (!st->intimidate)
         return FALSE;
@@ -836,7 +836,7 @@ static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *s
     if (triggeredAb == ABILITY_NONE)
         return FALSE;
 
-    if (!st->onlyChecking && checkPassive != PASSIVE_QUERY_AI)
+    if (!st->onlyChecking && checkPassive == PASSIVE_QUERY_LIVE)
     {
         if (preventsAll)
         {
@@ -865,7 +865,7 @@ static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *s
 static bool32 IsMirrorArmorReflected(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly, u32 checkPassive)
 {
     bool32 hasMirrorArmor = FALSE;
-    bool32 noSideEffects = st->onlyChecking || (checkPassive == PASSIVE_QUERY_AI);
+    bool32 noSideEffects = st->onlyChecking || (checkPassive != PASSIVE_QUERY_LIVE);
 
     if (!passiveOnly)
     {

@@ -656,6 +656,10 @@ void CustomPassive_AiRestoreBattler(enum BattlerId battler)
     CustomPassive_AiSetBattlerPassive(battler, gCustomPassiveAi.savedPassives[battler]);
 }
 
+/*
+ * Out-of-line slow path for CustomPassive_GetQueryPassive() when queryMode is
+ * PASSIVE_QUERY_AI or PASSIVE_QUERY_LIVE.
+ */
 NOINLINE enum Ability CustomPassive_GetQueryPassiveSlow(enum BattlerId battler,
                                                         enum Ability normalAbility,
                                                         u32 queryMode)
@@ -675,6 +679,10 @@ NOINLINE enum Ability CustomPassive_GetQueryPassiveSlow(enum BattlerId battler,
     return CustomPassive_GetSecondAbility(battler, normalAbility);
 }
 
+/*
+ * Out-of-line slow path for CustomPassive_GetQueryPassiveIgnoreMoldBreaker()
+ * when queryMode is PASSIVE_QUERY_AI or PASSIVE_QUERY_LIVE.
+ */
 NOINLINE enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreakerSlow(enum BattlerId battler,
                                                                          enum Ability normalAbility,
                                                                          u32 queryMode)
@@ -695,6 +703,10 @@ NOINLINE enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreakerSlow(enum Ba
     return (passive != normalAbility) ? passive : ABILITY_NONE;
 }
 
+/*
+ * Out-of-line slow path for CustomPassive_HasQueryAbility() after normal
+ * ability and PASSIVE_QUERY_NONE fast-exit checks miss.
+ */
 NOINLINE bool32 CustomPassive_HasQueryAbilitySlow(enum BattlerId battler,
                                                   enum Ability normalAbility,
                                                   enum Ability targetAbility,

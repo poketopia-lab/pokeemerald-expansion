@@ -4693,7 +4693,7 @@ bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, u3
         if (!(gBattleMons[i].volatiles.uproarTurns) || hasSoundproof)
             continue;
 
-        if (checkPassive != PASSIVE_QUERY_AI)
+        if (checkPassive == PASSIVE_QUERY_LIVE)
         {
             gBattleScripting.battler = i;
 

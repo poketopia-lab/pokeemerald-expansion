@@ -296,6 +296,7 @@ bool32 TryFieldEffects(enum FieldEffectCases caseId);
 u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum Ability ability, enum Move move, bool32 shouldAbilityTrigger);
 bool32 TryPrimalReversion(enum BattlerId battler);
 bool32 IsNeutralizingGasOnField(void);
+bool32 IsMoldBreakerTypeAbilityNoRecord(enum BattlerId battler, enum Ability ability, enum Move move);
 bool32 IsMoldBreakerTypeAbility(enum BattlerId battler, enum Ability ability, enum Move move);
 enum Ability GetBattlerAbilityIgnoreMoldBreaker(enum BattlerId battler);
 enum Ability GetBattlerAbilityNoAbilityShield(enum BattlerId battler);
@@ -340,27 +341,26 @@ enum HoldEffect GetBattlerHoldEffect(enum BattlerId battler);
 enum HoldEffect GetBattlerHoldEffectIgnoreAbility(enum BattlerId battler);
 enum HoldEffect GetBattlerHoldEffectIgnoreNegation(enum BattlerId battler);
 enum HoldEffect GetBattlerHoldEffectInternal(enum BattlerId battler, enum Ability ability);
+enum HoldEffect CustomPassive_GetAiQueryHoldEffect(enum BattlerId battler, enum Ability normalAbility);
 /*
  * Resolves `battler`'s hold effect under 3-state `queryMode` without calling
- * live GetBattlerHoldEffect() (which inspects raw live passive Klutz) on AI paths.
+ * live GetBattlerHoldEffect() on AI paths. In PASSIVE_QUERY_AI mode, reads
+ * gAiLogicData->holdEffects[battler] directly (fair-play, zero mutation of
+ * gPotentialItemEffectBattler) and only falls back when gAiLogicData is NULL.
  *
  * Params:
  *   battler       - Battler slot to query.
  *   normalAbility - Caller's already-resolved normal ability for battler.
  *   queryMode     - PASSIVE_QUERY_NONE (0), PASSIVE_QUERY_LIVE (1), or PASSIVE_QUERY_AI (2).
  * Returns:
- *   Active HoldEffect honoring normal and query-mode passive Klutz.
+ *   Active HoldEffect honoring fair-play visibility and Klutz.
  */
 static inline enum HoldEffect CustomPassive_GetQueryHoldEffect(enum BattlerId battler, enum Ability normalAbility, u32 queryMode)
 {
     if (queryMode == PASSIVE_QUERY_LIVE)
         return GetBattlerHoldEffect(battler);
-#if CUSTOM_PASSIVE_ABILITY
-    if (queryMode == PASSIVE_QUERY_AI
-     && normalAbility != ABILITY_KLUTZ
-     && CustomPassive_AiGetPassive(battler) == ABILITY_KLUTZ)
-        normalAbility = ABILITY_KLUTZ;
-#endif
+    if (queryMode == PASSIVE_QUERY_AI)
+        return CustomPassive_GetAiQueryHoldEffect(battler, normalAbility);
     return GetBattlerHoldEffectInternal(battler, normalAbility);
 }
 u32 GetBattlerHoldEffectParam(enum BattlerId battler);
