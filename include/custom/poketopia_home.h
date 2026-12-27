@@ -169,6 +169,15 @@ void CustomHome_EnterPokeStorageDirect(void);
 void CustomHome_LaunchBoxForColosseumRetry(void);
 
 /*
+ * Opens HPT2 Battle Team Editor on `teamId` from HPT7/HPTJ Party Picker inside
+ * Home Hub; exiting HPT2 returns directly to HPT7 Setup tab with refreshed state.
+ *
+ * Params:
+ *   teamId - Zero-based Battle Team slot [0..CUSTOM_BATTLE_TEAM_COUNT-1].
+ */
+void CustomHome_LaunchTeamEditorForColosseumSetup(u8 teamId);
+
+/*
  * Restores standalone Home Hub CB2 and re-opens HPTD on its preserved Box and
  * cursor immediately after a zero-stakes Sparring test battle completes.
  */

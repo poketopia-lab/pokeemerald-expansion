@@ -120,9 +120,11 @@ TEST("CustomOmniRing respects Colosseum facility gimmick rules when active")
     EXPECT(AddBagItem(ITEM_OMNI_RING, 1));
     CustomColosseum_SetSandboxUnlocked(TRUE);
 
-    // Sunset Colosseum (no gimmicks) must still block all gimmicks even with Omni Ring in bag.
+    // Sunset Colosseum (no gimmicks, own-party) must still block all gimmicks even with Omni Ring in bag.
+    CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_NONE, gParties[B_TRAINER_PLAYER]);
+    CalculatePlayerPartyCount();
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_TERA), FALSE);

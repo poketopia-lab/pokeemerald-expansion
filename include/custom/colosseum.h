@@ -139,6 +139,7 @@ enum CustomColosseumResult
     CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE,
     CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP,
     CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED,
+    CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED,
 };
 
 /*
@@ -736,5 +737,16 @@ u16 CustomColosseum_GetVictoryBgm(bool32 isLeaderBattle);
  *   Respects sound.c global music mute state via PlayBGM().
  */
 void CustomColosseum_PlayBgmIfChanged(u16 songNum, bool32 forceRestart);
+
+/*
+ * Returns the gimmick bitmask matched to a Factory Rental Team's rule tier
+ * (All-Gimmicks for Unrestricted rentals, Tera-only for Standard and GS rentals).
+ *
+ * Params:
+ *   rentalId - Rental index in [0, CUSTOM_COLOSSEUM_RENTAL_COUNT).
+ * Returns:
+ *   CUSTOM_COLOSSEUM_GIMMICKS_ALL or CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY.
+ */
+u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId);
 
 #endif // GUARD_CUSTOM_COLOSSEUM_H

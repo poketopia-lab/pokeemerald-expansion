@@ -49,27 +49,40 @@ TEST("CustomColosseumUi HPT7 packet ABI is 464 bytes and serializes Lobby state 
     ResetColosseumUiTestEnv();
 }
 
+static void SeedUiValidParty(void)
+{
+    CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]);
+    CalculatePlayerPartyCount();
+}
+
 TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and exits via B")
 {
     struct CustomMgbaColosseumPacket pkt;
 
     ResetColosseumUiTestEnv();
     CustomColosseum_AddBp(60);
+    SeedUiValidParty();
     CustomColosseumUi_Init();
 
-    /* Select Rental source via Tab 1 (Setup) and cycle Rental index */
+    /* Entering Setup for the very first time auto-opens the mandatory Party/Facility FAQ popup */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqFirstTime, TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
-
-    /* Move to Source row (2) and switch to Rental (2) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4 (Cauldron) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 (Index) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 (Source) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* 0 -> 2 (Rental) */
-    EXPECT_EQ(CustomColosseumUi_GetState()->entrySource, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
+    EXPECT_EQ(CustomColosseumUi_GetState()->entrySource, CUSTOM_COLOSSEUM_ENTRY_PARTY);
     EXPECT_EQ(CustomColosseumUi_GetState()->entryValid, 1);
     EXPECT_EQ(CustomColosseumUi_GetState()->previewCount, PARTY_SIZE);
+
+    /* Dismiss FAQ with [A] -> sets persistent PARTY_GUIDE_SEEN flag; [SELECT] reopens on demand */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqFirstTime, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, FALSE);
 
     /* R -> Tab 2 (BP Shop), purchase Choice Pack (item 0, 15 BP) and Castle Pass (item 7, 25 BP) */
     EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
@@ -109,14 +122,13 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
     u32 round;
 
     ResetColosseumUiTestEnv();
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
 
-    /* Enter Setup, pick Rental 0, press START to launch Gate Colosseum 7-battle run */
+    /* Enter Setup (lands on Row 4 Start with valid own hand party), press START to launch */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4 (Cauldron) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 (Index) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 (Source) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Entry = Rental */
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
 
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
@@ -260,6 +272,8 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
 
     ResetColosseumUiTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
 
     /* 1. Verify extraCups[0..2] serialize cups[5..7] unlocked state cleanly. */
@@ -268,18 +282,13 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     EXPECT_EQ(pkt.extraCups[1].unlocked, 1u);
     EXPECT_EQ(pkt.extraCups[2].unlocked, 1u);
 
-    /* 2. Navigate to Setup Row 4 (Cauldron), bump to Lv.4, start Gate run, win 1, voluntary retire keeps 2.5x! */
+    /* 2. Enter Setup (lands on Row 4 Start), move up to Row 3 (Cauldron), bump to Lv.4 */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 4: Cauldron */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3: Cauldron */
     EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* wrap 0 -> 4 */
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 4u);
-
-    /* Switch source to Rental 0 and launch run. */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 3 */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* row 2 */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
@@ -307,16 +316,14 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     /* 3. Survival Colosseum [6]: [Y] opens Supply picker, A applies HP_HALF and decrements healsLeft. */
     ResetColosseumUiTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
     /* Select Survival (cup 6: 2x DPAD_UP from 0 -> 7 -> 6). */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_SURVIVAL);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
 
     /* Damage slot 0 via survival sync, win Round 1, then press [Y] -> [A] to heal +50%. */
@@ -340,14 +347,12 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     /* 4. Neon Colosseum [7]: win Round 1, press [Y] -> oppPreview shows defeated roster -> pick opp -> pick self -> swap! */
     ResetColosseumUiTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* cup 7 = Neon */
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* Rental */
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
 

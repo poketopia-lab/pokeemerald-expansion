@@ -150,12 +150,14 @@ TEST("CustomAiTeamSelect HPTB v1.1 sets allowedGimmickMask and self gimmickFlags
     EXPECT_EQ(pkt.oppParty[0].typeDisplayPolicy, TYPE_DISPLAY_HIDDEN);
 
     // During Colosseum Team Preview, runActive is TRUE while battleContextActive is FALSE;
-    // allowedGimmickMask must still obey the cup's restriction (Gate = Tera only).
+    // allowedGimmickMask must still obey the cup's restriction (Gate = Tera only, own party).
+    CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]);
+    CalculatePlayerPartyCount();
     EXPECT_EQ(CustomColosseum_StartRun(
                   CUSTOM_COLOSSEUM_GATE,
                   CUSTOM_COLOSSEUM_FORMAT_SINGLES,
                   CUSTOM_COLOSSEUM_RANK_STANDARD,
-                  CUSTOM_COLOSSEUM_ENTRY_RENTAL,
+                  CUSTOM_COLOSSEUM_ENTRY_PARTY,
                   0,
                   NULL),
               CUSTOM_COLOSSEUM_OK);

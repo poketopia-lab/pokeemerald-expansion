@@ -30,8 +30,12 @@
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#include "custom/party_picker_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
+#if CUSTOM_SUMMARY_HD_UI
+#include "custom/summary_ui.h"
+#endif
 #include "custom/team_preview.h"
 
 extern void CustomHome_SetSparringLastOutcome(u8 outcome);
@@ -45,8 +49,21 @@ struct ColosseumPartyBackup
     struct Pokemon savedParty[PARTY_SIZE];
 };
 
+struct ColosseumReturnSelection
+{
+    bool8 active;
+    u8 cupId;
+    u8 format;
+    u8 rank;
+    u8 entrySource;
+    u8 entryIndex;
+    u8 cauldronLevel;
+};
+
 static EWRAM_DATA struct CustomColosseumUiState sUiState = {0};
 static EWRAM_DATA struct ColosseumPartyBackup sPartyBackup = {0};
+static EWRAM_DATA struct Pokemon sInspectMons[PARTY_SIZE] = {0};
+static EWRAM_DATA struct ColosseumReturnSelection sReturnSelection = {0};
 
 static const u8 sColosseumDefeatText[] = _("What a battle! Well played!");
 
@@ -146,6 +163,8 @@ static const char *DescribeColosseumError(enum CustomColosseumResult err, const 
         return "このレンタル構築はBP交換で解放できます";
     case CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED:
         return "ファクトリーコロシアムはレンタル構築限定です";
+    case CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED:
+        return "この施設は手持ち・バトルチーム限定です";
     case CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION:
         if (ruleResult != NULL)
             return DescribeRuleViolation(ruleResult->violation);
@@ -192,9 +211,8 @@ static void FillPreviewSlotsFromSpecs(struct CustomMgbaColosseumMonSlot *dst, u8
 static void RefreshLobbyPreviewAndEligibility(void)
 {
     const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
-    const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDefForRank(
-        (enum CustomColosseumId)sUiState.selectedCup,
-        (enum CustomColosseumRank)sUiState.selectedRank);
+    const struct CustomColosseumOpponentDef *leader;
+    enum CustomColosseumId previewLeaderCup = (enum CustomColosseumId)sUiState.selectedCup;
     struct CustomBattleRules rules;
     struct CustomBattleRuleResult ruleResult;
     struct Pokemon tempParty[PARTY_SIZE];
@@ -204,9 +222,56 @@ static void RefreshLobbyPreviewAndEligibility(void)
     if (cup == NULL)
         return;
 
-    // Auto-select Rental entry when inspecting rental-only cups like Factory.
-    if (cup->rentalOnly && sUiState.entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-        sUiState.entrySource = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+    // Enforce strict facility entry split while preserving separate own-party and rental picks.
+    if (cup->rentalOnly)
+    {
+        if (sUiState.entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        {
+            sUiState.ownEntrySource = sUiState.entrySource;
+            sUiState.ownEntryIndex = sUiState.entryIndex;
+            sUiState.entrySource = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+            sUiState.entryIndex = sUiState.rentalEntryIndex;
+        }
+        else
+        {
+            sUiState.rentalEntryIndex = sUiState.entryIndex;
+        }
+    }
+    else
+    {
+        if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        {
+            sUiState.rentalEntryIndex = sUiState.entryIndex;
+            sUiState.entrySource = (sUiState.ownEntrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+                ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
+                : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+            sUiState.entryIndex = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+                ? sUiState.ownEntryIndex
+                : 0u;
+        }
+        else
+        {
+            sUiState.ownEntrySource = sUiState.entrySource;
+            sUiState.ownEntryIndex = sUiState.entryIndex;
+        }
+    }
+
+    // Match Factory Leader preview to the selected Rental's rule tier.
+    if (cup->rentalOnly && sUiState.entryIndex < CUSTOM_COLOSSEUM_RENTAL_COUNT)
+    {
+        const struct CustomColosseumRentalDef *rental = CustomColosseum_GetRentalDef(sUiState.entryIndex);
+        if (rental != NULL)
+        {
+            if (rental->restrictedPolicy == CUSTOM_RESTRICTED_UNLIMITED)
+                previewLeaderCup = CUSTOM_COLOSSEUM_STARVIEW;
+            else if (rental->restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
+                previewLeaderCup = CUSTOM_COLOSSEUM_CASTLE;
+        }
+    }
+
+    leader = CustomColosseum_GetLeaderOpponentDefForRank(
+        previewLeaderCup,
+        (enum CustomColosseumRank)sUiState.selectedRank);
 
     // Populate Leader preview strip for Lobby overview.
     if (leader != NULL)
@@ -256,8 +321,9 @@ static void RefreshLobbyPreviewAndEligibility(void)
         rental = CustomColosseum_GetRentalDef(sUiState.entryIndex);
         if (rental != NULL)
         {
+            u8 rentalGimmickMask = CustomColosseum_GetRentalEffectiveGimmickMask(sUiState.entryIndex);
             CopyUtf8(sUiState.teamLabelUtf8, rental->nameUtf8, sizeof(sUiState.teamLabelUtf8));
-            count = CustomColosseum_BuildRentalTeam(sUiState.entryIndex, cup->allowedGimmickMask, tempParty);
+            count = CustomColosseum_BuildRentalTeam(sUiState.entryIndex, rentalGimmickMask, tempParty);
             FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, tempParty, count);
             if (!CustomColosseum_IsRentalUnlocked(sUiState.entryIndex))
             {
@@ -266,6 +332,7 @@ static void RefreshLobbyPreviewAndEligibility(void)
             }
             else
             {
+                rules.restrictedPolicy = rental->restrictedPolicy;
                 valid = CustomBattleRules_ValidateParty(tempParty, count, &rules, &ruleResult);
             }
         }
@@ -398,6 +465,199 @@ static u8 FindFirstEligibleRental(enum CustomColosseumId cupId)
     return 0;
 }
 
+/*
+ * Cycles sUiState.entrySource / entryIndex across only the entries that pass
+ * rule validation for the currently selected cup and format, eliminating dead
+ * rows and locked/ineligible rental stops during Setup quick-cycling.
+ *
+ * Params:
+ *   delta - +1 to step forward, -1 to step backward.
+ * Preconditions:
+ *   sUiState.selectedCup and sUiState.selectedFormat are valid.
+ * Postconditions:
+ *   Updates sUiState.entrySource / entryIndex when at least one eligible entry
+ *   exists; leaves them unchanged if no candidate is eligible.
+ */
+static bool32 CycleEligibleEntryForCurrentCup(s8 delta)
+{
+    struct CandidateEntry
+    {
+        u8 source;
+        u8 index;
+    };
+    const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
+    struct CustomBattleRules rules;
+    struct Pokemon tempParty[PARTY_SIZE];
+    struct CandidateEntry cands[1u + CUSTOM_BATTLE_TEAM_COUNT + CUSTOM_COLOSSEUM_RENTAL_COUNT];
+    u8 candCount = 0;
+    s32 curPos = -1;
+    s32 nextPos;
+    u32 i;
+
+    // Guard against invalid cup definition.
+    if (cup == NULL)
+        return FALSE;
+
+    CustomColosseum_BuildBattleRules((enum CustomColosseumId)sUiState.selectedCup,
+                                     (enum CustomColosseumFormat)sUiState.selectedFormat,
+                                     &rules);
+
+    // Collect eligible Party and Battle Team entries unless cup is rental-only.
+    if (!cup->rentalOnly)
+    {
+        u8 cnt = CustomPartyPickerUi_MaterializeEntry(
+            (enum CustomColosseumId)sUiState.selectedCup,
+            (enum CustomColosseumFormat)sUiState.selectedFormat,
+            CUSTOM_COLOSSEUM_ENTRY_PARTY,
+            0,
+            tempParty,
+            PARTY_SIZE);
+        if (cnt > 0 && CustomBattleRules_ValidateParty(tempParty, cnt, &rules, NULL))
+        {
+            cands[candCount].source = CUSTOM_COLOSSEUM_ENTRY_PARTY;
+            cands[candCount].index = 0;
+            candCount++;
+        }
+
+        for (i = 0; i < CUSTOM_BATTLE_TEAM_COUNT; i++)
+        {
+            cnt = CustomBattleTeams_BuildParty((u8)i, tempParty, PARTY_SIZE, &rules);
+            if (cnt > 0 && CustomBattleRules_ValidateParty(tempParty, cnt, &rules, NULL))
+            {
+                cands[candCount].source = CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM;
+                cands[candCount].index = (u8)i;
+                candCount++;
+            }
+        }
+    }
+
+    // Collect only unlocked Rental teams on rental-only cups (Factory).
+    if (cup->rentalOnly)
+    {
+        for (i = 0; i < CUSTOM_COLOSSEUM_RENTAL_COUNT; i++)
+        {
+            if (CustomColosseum_IsRentalUnlocked((u8)i)
+             && CustomColosseum_IsRentalEligibleForCup((u8)i, (enum CustomColosseumId)sUiState.selectedCup))
+            {
+                cands[candCount].source = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+                cands[candCount].index = (u8)i;
+                candCount++;
+            }
+        }
+    }
+
+    // Bail out safely if no candidate passes rules.
+    if (candCount == 0)
+        return FALSE;
+
+    // Locate current selection inside the eligible ring.
+    for (i = 0; i < candCount; i++)
+    {
+        if (cands[i].source == sUiState.entrySource
+         && (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_PARTY || cands[i].index == sUiState.entryIndex))
+        {
+            curPos = (s32)i;
+            break;
+        }
+    }
+
+    if (curPos < 0)
+        nextPos = (delta >= 0) ? 0 : (s32)(candCount - 1u);
+    else
+        nextPos = (curPos + (s32)candCount + (s32)delta) % (s32)candCount;
+
+    sUiState.entrySource = cands[nextPos].source;
+    sUiState.entryIndex = cands[nextPos].index;
+    if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+    {
+        sUiState.rentalEntryIndex = sUiState.entryIndex;
+    }
+    else
+    {
+        sUiState.ownEntrySource = sUiState.entrySource;
+        sUiState.ownEntryIndex = sUiState.entryIndex;
+    }
+    // Returns TRUE once sUiState has been updated to a valid entry.
+    return TRUE;
+}
+
+static void SaveReturnSelectionForEditJump(u8 source, u8 index)
+{
+    sReturnSelection.active = TRUE;
+    sReturnSelection.cupId = sUiState.selectedCup;
+    sReturnSelection.format = sUiState.selectedFormat;
+    sReturnSelection.rank = sUiState.selectedRank;
+    sReturnSelection.entrySource = source;
+    sReturnSelection.entryIndex = index;
+    sReturnSelection.cauldronLevel = sUiState.cauldronLevel;
+}
+
+static void OpenPartyPickerOverlay(void)
+{
+    CustomPartyPickerUi_Init(
+        (enum CustomColosseumId)sUiState.selectedCup,
+        (enum CustomColosseumFormat)sUiState.selectedFormat,
+        (enum CustomColosseumEntrySource)sUiState.entrySource,
+        sUiState.entryIndex,
+        sUiState.fromHomeHub);
+    sUiState.inPartyPicker = TRUE;
+    sUiState.dirty = FALSE;
+    CustomPartyPickerUi_Publish();
+    PlaySE(SE_SELECT);
+}
+
+static bool32 OpenInlineSummaryInspect(bool32 returnToPicker)
+{
+#if CUSTOM_SUMMARY_HD_UI
+    u8 count = 0;
+    struct CustomMgbaSummaryPacket sumPkt;
+
+    memset(sInspectMons, 0, sizeof(sInspectMons));
+    if (returnToPicker)
+    {
+        count = CustomPartyPickerUi_MaterializeFocusedParty(sInspectMons, PARTY_SIZE);
+    }
+    else if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION)
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        u32 i;
+        count = (run->playerRosterCount <= PARTY_SIZE) ? run->playerRosterCount : PARTY_SIZE;
+        for (i = 0; i < count; i++)
+            sInspectMons[i] = run->playerRoster[i];
+    }
+    else
+    {
+        count = CustomPartyPickerUi_MaterializeEntry(
+            (enum CustomColosseumId)sUiState.selectedCup,
+            (enum CustomColosseumFormat)sUiState.selectedFormat,
+            (enum CustomColosseumEntrySource)sUiState.entrySource,
+            sUiState.entryIndex,
+            sInspectMons,
+            PARTY_SIZE);
+    }
+
+    // Refuse inspection cleanly when the target party has no valid mons.
+    if (count == 0)
+        return FALSE;
+
+    // Launch HPTI in read-only move-lock mode without switching MainCallback2.
+    if (!CustomSummaryUi_InitState(SUMMARY_MODE_LOCK_MOVES, sInspectMons, 0, (u8)(count - 1u), NULL))
+        return FALSE;
+
+    sUiState.inSummaryInspect = TRUE;
+    sUiState.summaryReturnToPicker = returnToPicker ? TRUE : FALSE;
+    sUiState.dirty = FALSE;
+    CustomSummaryUi_BuildPacket(&sumPkt);
+    CustomMgbaExt_PublishSummaryUi(&sumPkt);
+    PlaySE(SE_SELECT);
+    // Inline HPTI overlay is active; [B] returns directly to HPTJ or HPT7.
+    return TRUE;
+#else
+    (void)returnToPicker;
+    return FALSE;
+#endif
+}
+
 /* =========================================================================
  * Pure state machine API (unit-testable without GPU / tasks)
  * ========================================================================= */
@@ -413,31 +673,101 @@ void CustomColosseumUi_Init(void)
     sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
     sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
 
-    // Restore last Lobby selectors cleanly from SaveBlock3 v5.
-    sUiState.selectedCup = (save->lastColosseumId < CUSTOM_COLOSSEUM_COUNT) ? save->lastColosseumId : 0u;
-    sUiState.selectedFormat = (save->lastFormat < CUSTOM_COLOSSEUM_FORMAT_COUNT) ? save->lastFormat : CUSTOM_COLOSSEUM_FORMAT_DOUBLES;
-    sUiState.selectedRank = (save->lastRank < CUSTOM_COLOSSEUM_RANK_COUNT) ? save->lastRank : CUSTOM_COLOSSEUM_RANK_STANDARD;
+    if (sReturnSelection.active)
+    {
+        // Restore exact cup/format/entry preserved before jumping to HPTD or HPT2.
+        sUiState.selectedCup = (sReturnSelection.cupId < CUSTOM_COLOSSEUM_COUNT) ? sReturnSelection.cupId : 0u;
+        sUiState.selectedFormat = (sReturnSelection.format < CUSTOM_COLOSSEUM_FORMAT_COUNT) ? sReturnSelection.format : CUSTOM_COLOSSEUM_FORMAT_DOUBLES;
+        sUiState.selectedRank = (sReturnSelection.rank < CUSTOM_COLOSSEUM_RANK_COUNT) ? sReturnSelection.rank : CUSTOM_COLOSSEUM_RANK_STANDARD;
+        sUiState.entrySource = (sReturnSelection.entrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT) ? sReturnSelection.entrySource : CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+        sUiState.entryIndex = sReturnSelection.entryIndex;
+        sUiState.cauldronLevel = (sReturnSelection.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX) ? sReturnSelection.cauldronLevel : 0u;
+        sReturnSelection.active = FALSE;
+    }
+    else
+    {
+        // Restore last Lobby selectors cleanly from SaveBlock3.
+        sUiState.selectedCup = (save->lastColosseumId < CUSTOM_COLOSSEUM_COUNT) ? save->lastColosseumId : 0u;
+        sUiState.selectedFormat = (save->lastFormat < CUSTOM_COLOSSEUM_FORMAT_COUNT) ? save->lastFormat : CUSTOM_COLOSSEUM_FORMAT_DOUBLES;
+        sUiState.selectedRank = (save->lastRank < CUSTOM_COLOSSEUM_RANK_COUNT) ? save->lastRank : CUSTOM_COLOSSEUM_RANK_STANDARD;
+
+        sUiState.entrySource = (save->lastEntrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT)
+            ? save->lastEntrySource
+            : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+        if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+            sUiState.entryIndex = FindFirstEligibleRental(CUSTOM_COLOSSEUM_FACTORY);
+        else if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+            sUiState.entryIndex = CustomBattleTeams_GetLastViewedTeam();
+    }
+
+    sUiState.ownEntrySource = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+        ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
+        : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+    sUiState.ownEntryIndex = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+        ? sUiState.entryIndex
+        : CustomBattleTeams_GetLastViewedTeam();
+    sUiState.rentalEntryIndex = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        ? sUiState.entryIndex
+        : FindFirstEligibleRental(CUSTOM_COLOSSEUM_FACTORY);
+
     if (!CustomColosseum_IsRankUnlocked((enum CustomColosseumId)sUiState.selectedCup, (enum CustomColosseumRank)sUiState.selectedRank))
         sUiState.selectedRank = CUSTOM_COLOSSEUM_RANK_STANDARD;
-
-    sUiState.entrySource = (save->lastEntrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT)
-        ? save->lastEntrySource
-        : CUSTOM_COLOSSEUM_ENTRY_RENTAL;
-    if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-        sUiState.entryIndex = FindFirstEligibleRental((enum CustomColosseumId)sUiState.selectedCup);
-    else if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-        sUiState.entryIndex = CustomBattleTeams_GetLastViewedTeam();
 
     RefreshLobbyPreviewAndEligibility();
     SetStatusText("挑戦するコロシアムを選んでください");
 }
 
-static bool32 StepLobbyInput(u16 gbaNewKeys)
+static void MaybeAutoOpenPartyFaqOnFirstSetup(void)
 {
+    // Show the concise Party/Facility FAQ popup automatically on the player's
+    // very first visit to Setup; subsequent views are on-demand via [SELECT].
+    if (sUiState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        return;
+    if (!CustomSave_IsValid() || CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN))
+        return;
+
+    sUiState.faqOpen = TRUE;
+    sUiState.faqFirstTime = TRUE;
+}
+
+static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
+{
+    // Handle active Party/Facility FAQ modal exclusively so background cursors stay frozen.
+    if (sUiState.faqOpen)
+    {
+        if (gbaNewKeys & (A_BUTTON | B_BUTTON | SELECT_BUTTON))
+        {
+            sUiState.faqOpen = FALSE;
+            sUiState.faqFirstTime = FALSE;
+            if (CustomSave_IsValid())
+                CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+            PlaySE((gbaNewKeys & A_BUTTON) ? SE_SELECT : SE_PC_OFF);
+            sUiState.dirty = TRUE;
+        }
+        return TRUE;
+    }
+
+    // [SELECT] opens the on-demand Party/Facility FAQ popup on Cups or Setup tabs.
+    if ((gbaNewKeys & SELECT_BUTTON)
+     && (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_CUPS
+      || sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP))
+    {
+        sUiState.faqOpen = TRUE;
+        sUiState.faqFirstTime = FALSE;
+        PlaySE(SE_SELECT);
+        sUiState.dirty = TRUE;
+        return TRUE;
+    }
+
     // L / R switch between Lobby tabs (Cups / Setup / BP Shop / Records).
     if (gbaNewKeys & L_BUTTON)
     {
         sUiState.activeTab = (u8)((sUiState.activeTab + CUSTOM_MGBA_COLOSSEUM_TAB_COUNT - 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
+        if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+        {
+            sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+            MaybeAutoOpenPartyFaqOnFirstSetup();
+        }
         SetStatusText("");
         PlaySE(SE_SELECT);
         sUiState.dirty = TRUE;
@@ -446,6 +776,11 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
     if (gbaNewKeys & R_BUTTON)
     {
         sUiState.activeTab = (u8)((sUiState.activeTab + 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
+        if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+        {
+            sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+            MaybeAutoOpenPartyFaqOnFirstSetup();
+        }
         SetStatusText("");
         PlaySE(SE_SELECT);
         sUiState.dirty = TRUE;
@@ -455,6 +790,21 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
     switch (sUiState.activeTab)
     {
     case CUSTOM_MGBA_COLOSSEUM_TAB_CUPS:
+        if (newVkeys & CUSTOM_MGBA_VKEY_Y)
+        {
+            OpenPartyPickerOverlay();
+            return TRUE;
+        }
+        if (newVkeys & CUSTOM_MGBA_VKEY_X)
+        {
+            if (!OpenInlineSummaryInspect(FALSE))
+            {
+                SetStatusText("詳細を確認できるポケモンがいません");
+                PlaySE(SE_FAILURE);
+                sUiState.dirty = TRUE;
+            }
+            return TRUE;
+        }
         if (gbaNewKeys & DPAD_UP)
         {
             sUiState.selectedCup = (u8)((sUiState.selectedCup + CUSTOM_COLOSSEUM_COUNT - 1u) % CUSTOM_COLOSSEUM_COUNT);
@@ -498,9 +848,14 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
             else
             {
                 sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SETUP;
-                sUiState.setupCursor = CUSTOM_COLOSSEUM_SETUP_ROW_START;
                 RefreshLobbyPreviewAndEligibility();
-                SetStatusText("ルール・エントリーを確認して挑戦開始");
+                sUiState.setupCursor = sUiState.entryValid
+                    ? CUSTOM_COLOSSEUM_SETUP_ROW_START
+                    : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+                MaybeAutoOpenPartyFaqOnFirstSetup();
+                SetStatusText(sUiState.entryValid
+                    ? "ルール・パーティを確認して挑戦開始（Yで一覧 / Xで詳細）"
+                    : "参加パーティを選んでください（Aで一覧・詳細確認）");
                 PlaySE(SE_SELECT);
             }
             sUiState.dirty = TRUE;
@@ -519,6 +874,21 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
         break;
 
     case CUSTOM_MGBA_COLOSSEUM_TAB_SETUP:
+        if (newVkeys & CUSTOM_MGBA_VKEY_Y)
+        {
+            OpenPartyPickerOverlay();
+            return TRUE;
+        }
+        if (newVkeys & CUSTOM_MGBA_VKEY_X)
+        {
+            if (!OpenInlineSummaryInspect(FALSE))
+            {
+                SetStatusText("詳細を確認できるポケモンがいません");
+                PlaySE(SE_FAILURE);
+                sUiState.dirty = TRUE;
+            }
+            return TRUE;
+        }
         if (gbaNewKeys & DPAD_UP)
         {
             sUiState.setupCursor = (u8)((sUiState.setupCursor + CUSTOM_COLOSSEUM_SETUP_ROW_COUNT - 1u) % CUSTOM_COLOSSEUM_SETUP_ROW_COUNT);
@@ -534,7 +904,6 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
         else if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT))
         {
             s8 delta = (gbaNewKeys & DPAD_RIGHT) ? 1 : -1;
-            const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
 
             switch (sUiState.setupCursor)
             {
@@ -552,35 +921,16 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
                     SetStatusText("");
                 PlaySE(SE_SELECT);
                 break;
-            case CUSTOM_COLOSSEUM_SETUP_ROW_SOURCE:
-                if (cup != NULL && cup->rentalOnly)
+            case CUSTOM_COLOSSEUM_SETUP_ROW_PARTY:
+                if (CycleEligibleEntryForCurrentCup(delta))
                 {
-                    SetStatusText(DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED, NULL));
-                    PlaySE(SE_FAILURE);
+                    SetStatusText("出撃可能なパーティを切り替えました（Aで一覧比較・Xで詳細）");
+                    PlaySE(SE_SELECT);
                 }
                 else
                 {
-                    sUiState.entrySource = (u8)((sUiState.entrySource + CUSTOM_COLOSSEUM_ENTRY_COUNT + delta) % CUSTOM_COLOSSEUM_ENTRY_COUNT);
-                    if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-                        sUiState.entryIndex = FindFirstEligibleRental((enum CustomColosseumId)sUiState.selectedCup);
-                    else if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-                        sUiState.entryIndex = CustomBattleTeams_GetLastViewedTeam();
-                    SetStatusText("");
-                    PlaySE(SE_SELECT);
-                }
-                break;
-            case CUSTOM_COLOSSEUM_SETUP_ROW_INDEX:
-                if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-                {
-                    sUiState.entryIndex = (u8)((sUiState.entryIndex + CUSTOM_BATTLE_TEAM_COUNT + delta) % CUSTOM_BATTLE_TEAM_COUNT);
-                    SetStatusText("");
-                    PlaySE(SE_SELECT);
-                }
-                else if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-                {
-                    sUiState.entryIndex = (u8)((sUiState.entryIndex + CUSTOM_COLOSSEUM_RENTAL_COUNT + delta) % CUSTOM_COLOSSEUM_RENTAL_COUNT);
-                    SetStatusText("");
-                    PlaySE(SE_SELECT);
+                    SetStatusText("切り替え可能なパーティがありません");
+                    PlaySE(SE_FAILURE);
                 }
                 break;
             case CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON:
@@ -612,10 +962,40 @@ static bool32 StepLobbyInput(u16 gbaNewKeys)
         }
         else if (gbaNewKeys & A_BUTTON)
         {
-            // Pressing A on a config row steps directly to the Start button for quick flow.
-            sUiState.setupCursor = CUSTOM_COLOSSEUM_SETUP_ROW_START;
-            PlaySE(SE_SELECT);
-            sUiState.dirty = TRUE;
+            // Apply contextual [A] action on each config row instead of jumping to Start.
+            switch (sUiState.setupCursor)
+            {
+            case CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT:
+                sUiState.selectedFormat ^= 1u;
+                SetStatusText("");
+                PlaySE(SE_SELECT);
+                RefreshLobbyPreviewAndEligibility();
+                sUiState.dirty = TRUE;
+                break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_RANK:
+                sUiState.selectedRank ^= 1u;
+                if (sUiState.selectedRank == CUSTOM_COLOSSEUM_RANK_MASTER
+                 && !CustomColosseum_IsRankUnlocked((enum CustomColosseumId)sUiState.selectedCup, CUSTOM_COLOSSEUM_RANK_MASTER))
+                    SetStatusText(DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_RANK, NULL));
+                else
+                    SetStatusText("");
+                PlaySE(SE_SELECT);
+                RefreshLobbyPreviewAndEligibility();
+                sUiState.dirty = TRUE;
+                break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_PARTY:
+                OpenPartyPickerOverlay();
+                return TRUE;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON:
+                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + 1u) % (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
+                SetStatusText("");
+                PlaySE(SE_SELECT);
+                RefreshLobbyPreviewAndEligibility();
+                sUiState.dirty = TRUE;
+                break;
+            default:
+                break;
+            }
         }
         else if (gbaNewKeys & B_BUTTON)
         {
@@ -921,6 +1301,18 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
         return TRUE;
     }
 
+    // [X] shortcut in Intermission: inspect active run roster via inline HPTI Summary.
+    if (newVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        if (!OpenInlineSummaryInspect(FALSE))
+        {
+            SetStatusText("詳細を確認できるポケモンがいません");
+            PlaySE(SE_FAILURE);
+            sUiState.dirty = TRUE;
+        }
+        return TRUE;
+    }
+
     // [Y] shortcut in Intermission: Survival Supply or Neon 1-for-1 Trade.
     if (newVkeys & CUSTOM_MGBA_VKEY_Y)
     {
@@ -1187,10 +1579,98 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     if (!sUiState.active)
         return FALSE;
 
+#if CUSTOM_SUMMARY_HD_UI
+    // Inline HPTI Summary sub-mode: zero-fade 6-mon inspection returning to HPTJ or HPT7.
+    if (sUiState.inSummaryInspect)
+    {
+        if (gbaNewKeys == 0)
+            return TRUE;
+
+        if (!CustomSummaryUi_StepInput(gbaNewKeys))
+        {
+            sUiState.inSummaryInspect = FALSE;
+            if (sUiState.summaryReturnToPicker && sUiState.inPartyPicker)
+                CustomPartyPickerUi_Publish();
+            else
+                CustomColosseumUi_Publish();
+            sUiState.summaryReturnToPicker = FALSE;
+            sUiState.dirty = FALSE;
+        }
+        else
+        {
+            struct CustomMgbaSummaryPacket sumPkt;
+            CustomSummaryUi_BuildPacket(&sumPkt);
+            CustomMgbaExt_PublishSummaryUi(&sumPkt);
+        }
+        return TRUE;
+    }
+#endif
+
+    // HPTJ Party Picker sub-mode: 3-category comparison, inspect, and edit/shop jump.
+    if (sUiState.inPartyPicker)
+    {
+        enum CustomPartyPickerAction act = CustomPartyPickerUi_StepInput(gbaNewKeys, newVkeys);
+        u8 pickedSrc = 0;
+        u8 pickedIdx = 0;
+        u8 shopIdx = CUSTOM_PARTY_PICKER_SHOP_NONE;
+
+        CustomPartyPickerUi_GetSelection(&pickedSrc, &pickedIdx, &shopIdx);
+        switch (act)
+        {
+        case CUSTOM_PARTY_PICKER_ACTION_STAY:
+            if (CustomPartyPickerUi_GetState()->dirty)
+                CustomPartyPickerUi_Publish();
+            return TRUE;
+        case CUSTOM_PARTY_PICKER_ACTION_INSPECT:
+            if (!OpenInlineSummaryInspect(TRUE))
+                CustomPartyPickerUi_Publish();
+            return TRUE;
+        case CUSTOM_PARTY_PICKER_ACTION_CONFIRM:
+            sUiState.inPartyPicker = FALSE;
+            sUiState.entrySource = pickedSrc;
+            sUiState.entryIndex = pickedIdx;
+            RefreshLobbyPreviewAndEligibility();
+            if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+                sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+            SetStatusText("参加パーティを更新しました");
+            CustomColosseumUi_Publish();
+            sUiState.dirty = FALSE;
+            return TRUE;
+        case CUSTOM_PARTY_PICKER_ACTION_CANCEL:
+            sUiState.inPartyPicker = FALSE;
+            CustomColosseumUi_Publish();
+            sUiState.dirty = FALSE;
+            return TRUE;
+        case CUSTOM_PARTY_PICKER_ACTION_JUMP_BOX:
+            sUiState.inPartyPicker = FALSE;
+            SaveReturnSelectionForEditJump(CUSTOM_COLOSSEUM_ENTRY_PARTY, 0);
+            sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_TO_BOX_SETUP;
+            sUiState.active = FALSE;
+            return FALSE;
+        case CUSTOM_PARTY_PICKER_ACTION_JUMP_TEAM_EDITOR:
+            sUiState.inPartyPicker = FALSE;
+            SaveReturnSelectionForEditJump(CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM, pickedIdx);
+            sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_TO_TEAM_EDITOR;
+            sUiState.exitTeamId = pickedIdx;
+            sUiState.active = FALSE;
+            return FALSE;
+        case CUSTOM_PARTY_PICKER_ACTION_JUMP_SHOP:
+            sUiState.inPartyPicker = FALSE;
+            sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SHOP;
+            if (shopIdx < CUSTOM_COLOSSEUM_SHOP_COUNT)
+                sUiState.shopCursor = shopIdx;
+            SetStatusText("BP交換でこのレンタル構築を解放できます");
+            CustomColosseumUi_Publish();
+            sUiState.dirty = FALSE;
+            return TRUE;
+        }
+        return TRUE;
+    }
+
     switch (sUiState.screenMode)
     {
     case CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY:
-        keepRunning = StepLobbyInput(gbaNewKeys);
+        keepRunning = StepLobbyInput(gbaNewKeys, newVkeys);
         break;
     case CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION:
         keepRunning = StepIntermissionInput(gbaNewKeys, newVkeys);
@@ -1201,7 +1681,7 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         break;
     }
 
-    if (keepRunning && sUiState.dirty)
+    if (keepRunning && sUiState.dirty && !sUiState.inPartyPicker && !sUiState.inSummaryInspect)
     {
         CustomColosseumUi_Publish();
         sUiState.dirty = FALSE;
@@ -1467,6 +1947,12 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
             outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_INVERSE_ACTIVE;
         if (sUiState.lastRunClawedBackCauldron)
             outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK;
+        if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY && sUiState.faqOpen)
+        {
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_OPEN;
+            if (sUiState.faqFirstTime)
+                outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_FIRST_TIME;
+        }
     }
 }
 
@@ -1864,28 +2350,37 @@ static void Task_CustomColosseumUi(u8 taskId)
         return;
     }
 
-    if (!CustomColosseumUi_StepInput(gMain.newKeys, vkeys))
     {
-        bool8 fromHome = sUiState.fromHomeHub;
-        u8 exitAct = sUiState.exitAction;
-
-        sUiState.fromHomeHub = FALSE;
-        sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_NORMAL;
-        DestroyTask(taskId);
-        if (fromHome)
+        u16 stepKeys = gMain.newKeys;
+        if (sUiState.inSummaryInspect && (gMain.newAndRepeatedKeys & (DPAD_UP | DPAD_DOWN)))
+            stepKeys |= (gMain.newAndRepeatedKeys & (DPAD_UP | DPAD_DOWN));
+        if (!CustomColosseumUi_StepInput(stepKeys, vkeys))
         {
-            if (exitAct == CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY)
-                CustomHome_LaunchBoxForColosseumRetry();
-            else
-                CustomHome_OnSubOverlayClosed();
+            bool8 fromHome = sUiState.fromHomeHub;
+            u8 exitAct = sUiState.exitAction;
+            u8 exitTeamId = sUiState.exitTeamId;
+
+            sUiState.fromHomeHub = FALSE;
+            sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_NORMAL;
+            sUiState.exitTeamId = 0;
+            DestroyTask(taskId);
+            if (fromHome)
+            {
+                if (exitAct == CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY || exitAct == CUSTOM_COLOSSEUM_EXIT_TO_BOX_SETUP)
+                    CustomHome_LaunchBoxForColosseumRetry();
+                else if (exitAct == CUSTOM_COLOSSEUM_EXIT_TO_TEAM_EDITOR)
+                    CustomHome_LaunchTeamEditorForColosseumSetup(exitTeamId);
+                else
+                    CustomHome_OnSubOverlayClosed();
+                return;
+            }
+            CustomColosseum_PlayBgmIfChanged(CustomColosseum_GetHomeBgm(), FALSE);
+            gSpecialVar_Result = TRUE;
+            UnfreezeObjectEvents();
+            UnlockPlayerFieldControls();
+            ScriptContext_Enable();
             return;
         }
-        CustomColosseum_PlayBgmIfChanged(CustomColosseum_GetHomeBgm(), FALSE);
-        gSpecialVar_Result = TRUE;
-        UnfreezeObjectEvents();
-        UnlockPlayerFieldControls();
-        ScriptContext_Enable();
-        return;
     }
 
     if (sUiState.pendingDirectBattle)
@@ -1938,7 +2433,13 @@ void CustomColosseumUi_InitOnTab(u8 initialTab)
     switch (sUiState.activeTab)
     {
     case CUSTOM_MGBA_COLOSSEUM_TAB_SETUP:
-        SetStatusText("対戦形式・ランク・使用チームを選んでください");
+        sUiState.setupCursor = sUiState.entryValid
+            ? CUSTOM_COLOSSEUM_SETUP_ROW_START
+            : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+        MaybeAutoOpenPartyFaqOnFirstSetup();
+        SetStatusText(sUiState.entryValid
+            ? "ルール・パーティを確認して挑戦開始（Aで変更 / Xで個体詳細）"
+            : "参加パーティを選んでください（Aで一覧比較・詳細確認）");
         break;
     case CUSTOM_MGBA_COLOSSEUM_TAB_SHOP:
         SetStatusText("交換する景品を選んでください");

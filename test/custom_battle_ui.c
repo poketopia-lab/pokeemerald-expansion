@@ -818,9 +818,12 @@ TEST("CustomBattleUi: HPT8 emits Phase C Reverse/Survival/Neon and Cauldron bann
     SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_CHARIZARD, 153, 153, ABILITY_BLAZE, ITEM_NONE, TYPE_FIRE, sMoves);
     SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_BLASTOISE, 154, 154, ABILITY_TORRENT, ITEM_NONE, TYPE_WATER, sMoves);
 
+    CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]);
+    CalculatePlayerPartyCount();
+
     /* Reverse Colosseum + Cauldron Lv.3 emits REVERSE | CAULDRON and cauldronLevel == 3. */
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 3, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
@@ -831,7 +834,7 @@ TEST("CustomBattleUi: HPT8 emits Phase C Reverse/Survival/Neon and Cauldron bann
 
     /* Survival Colosseum (Lv.0) emits SURVIVAL without CAULDRON. */
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
@@ -842,7 +845,7 @@ TEST("CustomBattleUi: HPT8 emits Phase C Reverse/Survival/Neon and Cauldron bann
 
     /* Neon Colosseum + Cauldron Lv.4 emits NEON | CAULDRON and cauldronLevel == 4. */
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);

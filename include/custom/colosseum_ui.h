@@ -9,11 +9,10 @@ struct ScriptContext;
 
 #define CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT   0u
 #define CUSTOM_COLOSSEUM_SETUP_ROW_RANK     1u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_SOURCE   2u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_INDEX    3u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON 4u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_START    5u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT    6u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_PARTY    2u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON 3u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_START    4u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT    5u
 
 /*
  * Interactive EWRAM state driving the 720x480 HD Poketopia Colosseum UI (HPT7)
@@ -27,6 +26,8 @@ enum CustomColosseumUiExitAction
 {
     CUSTOM_COLOSSEUM_EXIT_NORMAL = 0,
     CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY,
+    CUSTOM_COLOSSEUM_EXIT_TO_BOX_SETUP,
+    CUSTOM_COLOSSEUM_EXIT_TO_TEAM_EDITOR,
 };
 
 struct CustomColosseumUiState
@@ -37,6 +38,11 @@ struct CustomColosseumUiState
     bool8 pendingBattlePreview;
     bool8 pendingDirectBattle;
     bool8 inTeamPreview;
+    bool8 inPartyPicker;
+    bool8 inSummaryInspect;
+    bool8 summaryReturnToPicker;
+    bool8 faqOpen;
+    bool8 faqFirstTime;
     bool8 retireConfirm;
     bool8 hadMasterBeforeRun;
     bool8 hadCastleBeforeRun;
@@ -52,8 +58,11 @@ struct CustomColosseumUiState
     u8 selectedRank;         /* enum CustomColosseumRank (0..1) */
     u8 entrySource;          /* enum CustomColosseumEntrySource (0..2) */
     u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..7] */
+    u8 ownEntrySource;       /* Remembered Party/BT source across Factory switches */
+    u8 ownEntryIndex;        /* Remembered BT index [0..5] across Factory switches */
+    u8 rentalEntryIndex;     /* Remembered Factory Rental index [0..7] */
     u8 cauldronLevel;        /* Fiend's Cauldron level [0..4] */
-    u8 setupCursor;          /* 0..5 */
+    u8 setupCursor;          /* 0..4 */
     u8 shopCursor;           /* 0..8 */
     u8 intermissionSubMode;  /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
     u8 intermissionSubCursor;/* Supply [0..2] or Neon Trade slot [0..5] */
@@ -64,6 +73,7 @@ struct CustomColosseumUiState
     u8 resultActionCount;    /* 0=standard OK, 2=Opening loss, 4=Cup defeat retry */
     u8 resultFlags;          /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
     u8 exitAction;           /* enum CustomColosseumUiExitAction */
+    u8 exitTeamId;           /* Target Battle Team ID when EXIT_TO_TEAM_EDITOR */
     u8 newlyUnlockedMask;    /* CUSTOM_MGBA_COLOSSEUM_NEW_* */
     u8 entryValid;           /* 1 = current entry passes cup rules */
     u8 entryViolation;       /* enum CustomBattleRuleViolation or 0xFF */

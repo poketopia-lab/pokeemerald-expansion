@@ -37,6 +37,7 @@ union CustomMgbaModalTransferBuf
     struct CustomMgbaQuestUiPacket questUi;
     struct CustomMgbaOptionPacket optionMenu;
     struct CustomMgbaSummaryPacket summaryUi;
+    struct CustomMgbaPartyPickerPacket partyPicker;
 };
 
 static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
@@ -998,6 +999,51 @@ const struct CustomMgbaSummaryPacket *CustomMgbaExt_GetLastSummaryPacket(void)
 {
     // Returns static EWRAM HPTI buffer for host inspection and unit tests.
     return &sCustomMgbaModalBuf.summaryUi;
+}
+
+/*
+ * Copies a populated 464-byte HPTJ Party Picker packet into the shared modal
+ * EWRAM union and commits it to the Poketopia mGBA host.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ * Preconditions:
+ *   None (safe to call on stock mGBA; I/O writes are ignored when unprobed).
+ * Postconditions:
+ *   sCustomMgbaModalBuf.partyPicker holds the stamped packet with incremented sequence.
+ */
+void CustomMgbaExt_PublishPartyPicker(const struct CustomMgbaPartyPickerPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy 464-byte HPTJ packet into shared modal EWRAM union and stamp header invariants.
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.partyPicker = *pkt;
+    sCustomMgbaModalBuf.partyPicker.magic = CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC;
+    sCustomMgbaModalBuf.partyPicker.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.partyPicker.screenId = CUSTOM_MGBA_CMD_PARTY_PICKER_V1;
+    sCustomMgbaModalBuf.partyPicker.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the HPTJ CTRL doorbell.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.partyPicker;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_PARTY_PICKER_V1;
+}
+
+/*
+ * Returns a read-only pointer to the most recently published HPTJ packet.
+ *
+ * Postconditions:
+ *   Returned pointer aliases static EWRAM modal buffer (valid until next modal publish).
+ */
+const struct CustomMgbaPartyPickerPacket *CustomMgbaExt_GetLastPartyPickerPacket(void)
+{
+    // Returns static EWRAM HPTJ buffer for host inspection and unit tests.
+    return &sCustomMgbaModalBuf.partyPicker;
 }
 
 #endif // CUSTOM_MGBA_EXT

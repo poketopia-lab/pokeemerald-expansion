@@ -79,6 +79,7 @@
 #define CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON         27u /* Move power/acc/PP/type/priority overrides */
 #define CUSTOM_SAVE_FLAG_BONUS_MOVES_ON           28u /* 4 per-species bonus egg moves unlock */
 #define CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON       29u /* Reserved for Phase C-1: 2nd passive ability */
+#define CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN         30u /* 1 once Colosseum Party Guide FAQ intro has been acknowledged */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
