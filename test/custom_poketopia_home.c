@@ -73,7 +73,9 @@ TEST("CustomHome InitNewGameData seeds Gen 1 Kanto 6-mon party, 12000 yen, 15 BP
     CustomHome_BuildPacket(&pkt);
     EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_HOME_MAGIC);
     EXPECT_EQ(pkt.screenId, CUSTOM_MGBA_CMD_HOME_V1);
-    EXPECT_EQ(pkt.cursor, CUSTOM_HOME_ITEM_COLOSSEUM);
+    EXPECT_EQ(pkt.cursor, CUSTOM_HOME_TOP_COLOSSEUM);
+    EXPECT_EQ(pkt.pageMode, CUSTOM_HOME_PAGE_TOP);
+    EXPECT_EQ(pkt.subCursor, 0u);
     EXPECT_EQ(pkt.playerMoney, 12000u);
     EXPECT_EQ(pkt.playerBp, 15u);
     EXPECT_EQ(pkt.omniRingOwned, 1u);
@@ -100,20 +102,34 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     CustomHome_Init();
     st = CustomHome_GetState();
 
-    /* Initial cursor starts on Hero Colosseum [0]. */
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_COLOSSEUM);
+    /* Initial cursor starts on Hero Colosseum [0] on the 4-slot TOP page. */
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_TOP);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_COLOSSEUM);
 
-    /* Right grid navigation: 0 -> 1 (Scout) -> 2 (Training) -> 4 (Organize) -> 6 (Records) -> 9 (Field). */
+    /* TOP 4-slot navigation: Colosseum [0] -> Prep [1] -> Quest [2] -> Other [3] -> back left to [0]. */
     CustomHome_StepInput(DPAD_RIGHT, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_SCOUT);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_PREP);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_QUEST);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_QUESTS);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_OTHER);
+    CustomHome_StepInput(DPAD_LEFT, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_COLOSSEUM);
+
+    /* Enter OTHER 2x2 sub-page and navigate Records [0] -> Options [1] -> Field [3]. */
     CustomHome_StepInput(DPAD_RIGHT, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_TRAINING);
     CustomHome_StepInput(DPAD_DOWN, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_ORGANIZE);
     CustomHome_StepInput(DPAD_DOWN, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_RECORDS);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_OTHER);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_OTHER);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_OTHER_RECORDS);
+    CustomHome_StepInput(DPAD_RIGHT, 0);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_OTHER_OPTIONS);
     CustomHome_StepInput(DPAD_DOWN, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_FIELD);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_OTHER_FIELD);
 
     /* Field confirmation modal defaults to safe NO (0); pressing A without moving cancels cleanly. */
     CustomHome_StepInput(A_BUTTON, 0);
@@ -129,6 +145,11 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     EXPECT_EQ(st->modalCursor, 1u);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_ENTER_FIELD);
+
+    /* [B] returns from OTHER to TOP with cursor preserved on OTHER [3]. */
+    CustomHome_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_TOP);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_OTHER);
 
     /* [X] shortcut opens Save Confirm defaulting to YES (0). */
     CustomHome_StepInput(0, CUSTOM_MGBA_VKEY_X);
@@ -160,26 +181,41 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     CustomHome_StepInput(START_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_OPTIONS);
 
-    /* Organize [4] launches HPTD directly in 1 press; [SELECT] jumps to HPT9 Party Screen. */
+    /* Enter PREP 5-row sub-page: Scout [0] -> Training [1] -> Teams [2] -> Organize [3] -> BP Shop [4]. */
     CustomHome_Init();
     CustomHome_StepInput(DPAD_RIGHT, 0);
-    CustomHome_StepInput(DPAD_RIGHT, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_PREP);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_PREP);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_SCOUT);
     CustomHome_StepInput(DPAD_DOWN, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_ORGANIZE);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_ORGANIZE);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_NONE);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_BOX_HPTD);
+    /* Launching a sub-overlay keeps PREP pageMode and subCursor for seamless return. */
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_PREP);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_ORGANIZE);
+
+    /* [B] returns from PREP to TOP with cursor preserved on PREP [1]. */
+    CustomHome_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_TOP);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_PREP);
 
     CustomHome_StepInput(SELECT_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_PARTY_HPT9);
 
-    /* Empty-party guard blocks Training and Party HPT9 safely without crashing. */
+    /* Empty-party guard blocks Training (inside PREP) and Party HPT9 safely without crashing. */
     ZeroPlayerPartyMons();
     CalculatePlayerPartyCount();
     CustomHome_Init();
     CustomHome_StepInput(DPAD_RIGHT, 0);
-    CustomHome_StepInput(DPAD_RIGHT, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_TRAINING);
+    CustomHome_StepInput(A_BUTTON, 0);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_PREP);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_TRAINING);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
     EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
@@ -218,10 +254,24 @@ TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and ve
     EXPECT_EQ(pkt.nextGoalId, 0u); /* Goal 0 = Opening Exhibition */
     EXPECT_EQ(pkt.poketopiaRankTier, 0u);
 
-    /* Trying to open locked Battle Teams in Stage 1 returns a friendly unlock hint instead of launching. */
+    /* Trying to open locked Battle Teams inside PREP in Stage 1 returns a friendly unlock hint. */
     CustomHome_StepInput(DPAD_RIGHT, 0);
+    CustomHome_StepInput(A_BUTTON, 0);
     CustomHome_StepInput(DPAD_DOWN, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_TEAMS);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_PREP);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_TEAMS);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
+    EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
+
+    /* Trying to open locked Records inside OTHER in Stage 1 also returns a friendly unlock hint. */
+    CustomHome_StepInput(B_BUTTON, 0);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_OTHER);
+    EXPECT_EQ(st->subCursor, CUSTOM_HOME_OTHER_RECORDS);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
     EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);

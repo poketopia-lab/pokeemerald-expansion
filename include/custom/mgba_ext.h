@@ -1841,6 +1841,56 @@ enum CustomMgbaHomeItem
 };
 
 /*
+ * 2-tier Home Hub page identifier serialized at offset 0x0D3 of HPTC v1.
+ * TOP presents 4 primary tiles; PREP and OTHER present focused sub-menus.
+ */
+enum CustomMgbaHomePageMode
+{
+    CUSTOM_HOME_PAGE_TOP   = 0,
+    CUSTOM_HOME_PAGE_PREP  = 1,
+    CUSTOM_HOME_PAGE_OTHER = 2,
+    CUSTOM_HOME_PAGE_COUNT = 3,
+};
+
+/*
+ * Cursor indices for the 4-slot Home Hub TOP page (stored in cursor).
+ * Slot 0 matches CUSTOM_HOME_ITEM_COLOSSEUM so A-mash always enters Colosseum.
+ */
+enum CustomMgbaHomeTopSlot
+{
+    CUSTOM_HOME_TOP_COLOSSEUM = 0,
+    CUSTOM_HOME_TOP_PREP      = 1,
+    CUSTOM_HOME_TOP_QUEST     = 2,
+    CUSTOM_HOME_TOP_OTHER     = 3,
+    CUSTOM_HOME_TOP_COUNT     = 4,
+};
+
+/*
+ * Cursor indices for the 5-row PREP sub-page (stored in subCursor).
+ */
+enum CustomMgbaHomePrepSlot
+{
+    CUSTOM_HOME_PREP_SCOUT    = 0,
+    CUSTOM_HOME_PREP_TRAINING = 1,
+    CUSTOM_HOME_PREP_TEAMS    = 2,
+    CUSTOM_HOME_PREP_ORGANIZE = 3,
+    CUSTOM_HOME_PREP_SHOP     = 4,
+    CUSTOM_HOME_PREP_COUNT    = 5,
+};
+
+/*
+ * Cursor indices for the 2x2 OTHER sub-page (stored in subCursor).
+ */
+enum CustomMgbaHomeOtherSlot
+{
+    CUSTOM_HOME_OTHER_RECORDS = 0,
+    CUSTOM_HOME_OTHER_OPTIONS = 1,
+    CUSTOM_HOME_OTHER_SAVE    = 2,
+    CUSTOM_HOME_OTHER_FIELD   = 3,
+    CUSTOM_HOME_OTHER_COUNT   = 4,
+};
+
+/*
  * Active modal overlay state inside HPTC v1.
  */
 enum CustomMgbaHomeModal
@@ -1911,7 +1961,7 @@ struct CustomMgbaHomePacket
     /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_HOME_V1 (0x000C) */
     /*0x008*/ u32 sequence;               /* Monotonic update counter */
 
-    /*0x00C*/ u8 cursor;                  /* enum CustomMgbaHomeItem (0..9) */
+    /*0x00C*/ u8 cursor;                  /* enum CustomMgbaHomeTopSlot (0..3) */
     /*0x00D*/ u8 modalKind;               /* enum CustomMgbaHomeModal (0..3) */
     /*0x00E*/ u8 modalCursor;             /* 0 or 1 inside active modal */
     /*0x00F*/ u8 previewSource;           /* 0 = Party, 1..6 = Battle Team 1..6 */
@@ -1952,11 +2002,15 @@ struct CustomMgbaHomePacket
     /*0x0D0*/ u8 questCompletionPercent;  /* Overall quest completion percentage [0..100] */
     /*0x0D1*/ u8 questFeaturedId;         /* Pinned or recommended quest ID [0..49] or 0xFF */
     /*0x0D2*/ u8 questFeaturedState;      /* enum CustomQuestState of questFeaturedId */
-    /*0x0D3*/ u8 reserved[253];           /* Explicit zero-filled padding to exact 464 B */
+    /*0x0D3*/ u8 pageMode;                /* enum CustomMgbaHomePageMode (0=TOP, 1=PREP, 2=OTHER) */
+    /*0x0D4*/ u8 subCursor;               /* Cursor index inside PREP [0..4] or OTHER [0..3] */
+    /*0x0D5*/ u8 reserved[251];           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaHomePacket) == 464, CustomMgbaHomePacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaHomePacket, pageMode) == 0x0D3, CustomMgbaHomePageModeOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaHomePacket, subCursor) == 0x0D4, CustomMgbaHomeSubCursorOffset);
 
 /*
  * Copies a populated 464-byte HPTC Poketopia Home Hub packet into EWRAM,
