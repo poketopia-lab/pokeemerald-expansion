@@ -51,6 +51,9 @@
 #include "constants/region_map_sections.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_SUMMARY_HD_UI
+#include "custom/summary_ui.h"
+#endif
 #include "bxpy.h"
 
 // Screen titles (upper left)
@@ -1198,6 +1201,10 @@ u32 GetAdjustedIvData(struct Pokemon *mon, u32 stat)
 
 void ShowPokemonSummaryScreen(u8 mode, void *mons, u8 monIndex, u8 maxMonIndex, void (*callback)(void))
 {
+#if CUSTOM_MGBA_EXT && CUSTOM_SUMMARY_HD_UI
+    if (CustomSummaryUi_TryStart(mode, mons, monIndex, maxMonIndex, callback))
+        return;
+#endif
     sMonSummaryScreen = AllocZeroed(sizeof(*sMonSummaryScreen));
     sMonSummaryScreen->mode = mode;
     if (monIndex == PC_MON_CHOSEN)

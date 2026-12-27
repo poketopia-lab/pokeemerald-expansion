@@ -35,6 +35,8 @@ union CustomMgbaModalTransferBuf
     struct CustomMgbaHomePacket home;
     struct CustomMgbaBoxUiPacket boxUi;
     struct CustomMgbaQuestUiPacket questUi;
+    struct CustomMgbaOptionPacket optionMenu;
+    struct CustomMgbaSummaryPacket summaryUi;
 };
 
 static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
@@ -940,6 +942,62 @@ const struct CustomMgbaBattleMsgPacket *CustomMgbaExt_GetLastBattleMsgPacket(voi
 {
     // Returns static EWRAM HPTG buffer for host inspection and unit tests.
     return &sCustomMgbaBattleMsgPacket;
+}
+
+void CustomMgbaExt_PublishOptionMenu(const struct CustomMgbaOptionPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy 464-byte HPTH packet into shared modal EWRAM union and stamp header invariants.
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.optionMenu = *pkt;
+    sCustomMgbaModalBuf.optionMenu.magic = CUSTOM_MGBA_EXT_OPTION_MAGIC;
+    sCustomMgbaModalBuf.optionMenu.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.optionMenu.screenId = CUSTOM_MGBA_CMD_OPTION_MENU_V1;
+    sCustomMgbaModalBuf.optionMenu.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the HPTH CTRL doorbell.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.optionMenu;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_OPTION_MENU_V1;
+}
+
+const struct CustomMgbaOptionPacket *CustomMgbaExt_GetLastOptionPacket(void)
+{
+    // Returns static EWRAM HPTH buffer for host inspection and unit tests.
+    return &sCustomMgbaModalBuf.optionMenu;
+}
+
+void CustomMgbaExt_PublishSummaryUi(const struct CustomMgbaSummaryPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy 464-byte HPTI packet into shared modal EWRAM union and stamp header invariants.
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.summaryUi = *pkt;
+    sCustomMgbaModalBuf.summaryUi.magic = CUSTOM_MGBA_EXT_SUMMARY_MAGIC;
+    sCustomMgbaModalBuf.summaryUi.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.summaryUi.screenId = CUSTOM_MGBA_CMD_SUMMARY_UI_V1;
+    sCustomMgbaModalBuf.summaryUi.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the HPTI CTRL doorbell.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.summaryUi;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_SUMMARY_UI_V1;
+}
+
+const struct CustomMgbaSummaryPacket *CustomMgbaExt_GetLastSummaryPacket(void)
+{
+    // Returns static EWRAM HPTI buffer for host inspection and unit tests.
+    return &sCustomMgbaModalBuf.summaryUi;
 }
 
 #endif // CUSTOM_MGBA_EXT

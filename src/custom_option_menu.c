@@ -100,6 +100,8 @@ struct CustomOptionMenuState
     s16 cursor;
     s16 scrollOffset;
     u8 itemCount;
+    bool8 hdMode;
+    bool8 dirty;
 };
 
 static EWRAM_DATA struct CustomOptionMenuState sMenuState = {0};
@@ -1165,6 +1167,95 @@ static void RedrawAllWindows(void)
     RedrawDescription();
 }
 
+#if CUSTOM_MGBA_EXT
+void CustomOptionMenu_BuildHdPacket(struct CustomMgbaOptionPacket *outPkt,
+                                    enum CustomOptionCategory category,
+                                    s16 cursor,
+                                    s16 scrollOffset,
+                                    const struct CustomOptionDraft *draft,
+                                    bool32 dirty)
+{
+    u8 itemCount;
+    u8 maxScroll;
+    u8 i;
+
+    if (outPkt == NULL || draft == NULL)
+        return;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    if (category >= CUSTOM_OPTION_CAT_COUNT)
+        category = CUSTOM_OPTION_CAT_ALL;
+
+    itemCount = CustomOptionMenu_GetVisibleCount(category);
+    if (itemCount > CUSTOM_MGBA_OPTION_MAX_ITEMS)
+        itemCount = CUSTOM_MGBA_OPTION_MAX_ITEMS;
+
+    if (itemCount == 0)
+    {
+        cursor = 0;
+        scrollOffset = 0;
+    }
+    else
+    {
+        if (cursor < 0)
+            cursor = 0;
+        else if (cursor >= itemCount)
+            cursor = (s16)(itemCount - 1u);
+
+        maxScroll = (itemCount > CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS)
+            ? (u8)(itemCount - CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS)
+            : 0u;
+        if (scrollOffset < 0)
+            scrollOffset = 0;
+        else if (scrollOffset > maxScroll)
+            scrollOffset = maxScroll;
+    }
+
+    outPkt->magic = CUSTOM_MGBA_EXT_OPTION_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->screenId = CUSTOM_MGBA_CMD_OPTION_MENU_V1;
+    outPkt->category = (u8)category;
+    outPkt->cursor = (u8)cursor;
+    outPkt->scrollOffset = (u8)scrollOffset;
+    outPkt->itemCount = itemCount;
+    outPkt->visibleRows = CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS;
+    outPkt->windowFrameType = draft->windowFrameType;
+    outPkt->flags = dirty ? CUSTOM_MGBA_OPTION_FLAG_DIRTY : 0u;
+
+    for (i = 0; i < itemCount; i++)
+    {
+        const struct CustomOptionEntry *entry = CustomOptionMenu_GetEntryAt(category, i);
+        if (entry == NULL)
+            continue;
+        outPkt->entryIds[i] = (u8)entry->id;
+        outPkt->choices[i] = CustomOptionMenu_GetDraftChoice(draft, entry->id);
+        outPkt->choiceCounts[i] = entry->choiceCount;
+        outPkt->categories[i] = (u8)entry->category;
+    }
+}
+
+static void PublishHdOptionIfActive(void)
+{
+    struct CustomMgbaOptionPacket pkt;
+
+    if (!sMenuState.hdMode)
+        return;
+
+    CustomOptionMenu_BuildHdPacket(&pkt, sMenuState.category, sMenuState.cursor,
+        sMenuState.scrollOffset, &sMenuState.draft, sMenuState.dirty);
+    CustomMgbaExt_PublishOptionMenu(&pkt);
+}
+#endif
+
+static u8 GetActiveViewportRows(void)
+{
+#if CUSTOM_MGBA_EXT
+    if (sMenuState.hdMode)
+        return CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS;
+#endif
+    return CUSTOM_OPTION_VISIBLE_ROWS;
+}
+
 static void ApplyLivePreview(enum CustomOptionId id)
 {
     switch (id)
@@ -1173,7 +1264,10 @@ static void ApplyLivePreview(enum CustomOptionId id)
         SetPokemonCryStereo(sMenuState.draft.sound);
         break;
     case CUSTOM_OPT_FRAME_TYPE:
-        LoadWindowFrameAssets(sMenuState.draft.windowFrameType);
+#if CUSTOM_MGBA_EXT
+        if (!sMenuState.hdMode)
+#endif
+            LoadWindowFrameAssets(sMenuState.draft.windowFrameType);
         break;
     default:
         break;
@@ -1195,6 +1289,13 @@ static void SwitchCategoryTab(s8 delta)
     sMenuState.scrollOffset = 0;
 
     PlaySE(SE_SELECT);
+#if CUSTOM_MGBA_EXT
+    if (sMenuState.hdMode)
+    {
+        PublishHdOptionIfActive();
+        return;
+    }
+#endif
     RedrawAllWindows();
 }
 
@@ -1213,8 +1314,16 @@ static void StepFocusedOption(s8 delta)
         return;
 
     CustomOptionMenu_SetDraftChoice(&sMenuState.draft, entry->id, nextChoice);
+    sMenuState.dirty = TRUE;
     ApplyLivePreview(entry->id);
     PlaySE(SE_SELECT);
+#if CUSTOM_MGBA_EXT
+    if (sMenuState.hdMode)
+    {
+        PublishHdOptionIfActive();
+        return;
+    }
+#endif
     RedrawOptionsWindow();
 }
 
@@ -1262,6 +1371,9 @@ void CustomOptionMenu_Init(void)
         ResetTasks();
         ResetSpriteData();
         memset(&sMenuState, 0, sizeof(sMenuState));
+#if CUSTOM_MGBA_EXT
+        sMenuState.hdMode = CustomMgbaExt_Probe();
+#endif
         CustomOptionMenu_LoadDraft(&sMenuState.draft);
         sMenuState.category = CUSTOM_OPTION_CAT_ALL;
         sMenuState.itemCount = CustomOptionMenu_GetVisibleCount(sMenuState.category);
@@ -1270,6 +1382,13 @@ void CustomOptionMenu_Init(void)
         gMain.state++;
         break;
     case 3:
+#if CUSTOM_MGBA_EXT
+        if (sMenuState.hdMode)
+        {
+            gMain.state++;
+            break;
+        }
+#endif
         LoadWindowFrameAssets(sMenuState.draft.windowFrameType);
         LoadPalette(sCustomOptionBg_Pal, BG_PLTT_ID(0), sizeof(sCustomOptionBg_Pal));
         LoadPalette(sCustomOptionText_Pal, BG_PLTT_ID(1), sizeof(sCustomOptionText_Pal));
@@ -1277,6 +1396,14 @@ void CustomOptionMenu_Init(void)
         gMain.state++;
         break;
     case 4:
+#if CUSTOM_MGBA_EXT
+        if (sMenuState.hdMode)
+        {
+            PublishHdOptionIfActive();
+            gMain.state++;
+            break;
+        }
+#endif
         PutWindowTilemap(WIN_HEADER);
         PutWindowTilemap(WIN_OPTIONS);
         PutWindowTilemap(WIN_DESC);
@@ -1288,6 +1415,15 @@ void CustomOptionMenu_Init(void)
         gMain.state++;
         break;
     case 5:
+#if CUSTOM_MGBA_EXT
+        if (sMenuState.hdMode)
+        {
+            CreateTask(Task_CustomOptionProcessInput, 0);
+            SetVBlankCallback(VBlankCB);
+            SetMainCallback2(MainCB2);
+            return;
+        }
+#endif
         CreateTask(Task_CustomOptionFadeIn, 0);
         BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
         SetVBlankCallback(VBlankCB);
@@ -1342,18 +1478,28 @@ static void Task_CustomOptionProcessInput(u8 taskId)
     if (JOY_REPEAT(DPAD_UP))
     {
         CustomOptionMenu_MoveCursor(&sMenuState.cursor, &sMenuState.scrollOffset,
-            sMenuState.itemCount, CUSTOM_OPTION_VISIBLE_ROWS, -1);
+            sMenuState.itemCount, GetActiveViewportRows(), -1);
         PlaySE(SE_SELECT);
-        RedrawAllWindows();
+#if CUSTOM_MGBA_EXT
+        if (sMenuState.hdMode)
+            PublishHdOptionIfActive();
+        else
+#endif
+            RedrawAllWindows();
         return;
     }
 
     if (JOY_REPEAT(DPAD_DOWN))
     {
         CustomOptionMenu_MoveCursor(&sMenuState.cursor, &sMenuState.scrollOffset,
-            sMenuState.itemCount, CUSTOM_OPTION_VISIBLE_ROWS, 1);
+            sMenuState.itemCount, GetActiveViewportRows(), 1);
         PlaySE(SE_SELECT);
-        RedrawAllWindows();
+#if CUSTOM_MGBA_EXT
+        if (sMenuState.hdMode)
+            PublishHdOptionIfActive();
+        else
+#endif
+            RedrawAllWindows();
         return;
     }
 
@@ -1373,6 +1519,16 @@ static void Task_CustomOptionProcessInput(u8 taskId)
 static void Task_CustomOptionSaveAndExit(u8 taskId)
 {
     CustomOptionMenu_CommitDraft(&sMenuState.draft);
+#if CUSTOM_MGBA_EXT
+    if (sMenuState.hdMode)
+    {
+        CustomMgbaExt_HideOverlay();
+        DestroyTask(taskId);
+        FreeAllWindowBuffers();
+        SetMainCallback2(gMain.savedCallback);
+        return;
+    }
+#endif
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
     gTasks[taskId].func = Task_CustomOptionFadeOut;
 }

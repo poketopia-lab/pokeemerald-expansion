@@ -1308,3 +1308,75 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
         ResetColosseumTestEnv();
     }
 }
+
+TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then regular pool")
+{
+    struct Pokemon oppRoster[PARTY_SIZE];
+    u8 oppCount = 0;
+    const struct CustomColosseumOpponentDef *r0;
+    const struct CustomColosseumOpponentDef *r1;
+    const struct CustomColosseumOpponentDef *r2;
+    u32 i;
+    u32 r0Items = 0;
+
+    ResetColosseumTestEnv();
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 1 (index 0): approachable itemless warmup challenger (not in regular competitive pool). */
+    r0 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT(r0 != NULL);
+    EXPECT_EQ(oppCount, PARTY_SIZE);
+    EXPECT_EQ(r0->isLeader, FALSE);
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (GetMonData(&oppRoster[i], MON_DATA_HELD_ITEM) != ITEM_NONE)
+            r0Items++;
+    }
+    EXPECT_EQ(r0Items, 0u);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
+        EXPECT(r0 != CustomColosseum_GetRegularOpponentDef(0, i));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 2 (index 1): second distinct intermediate warmup challenger. */
+    r1 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT(r1 != NULL);
+    EXPECT(r1 != r0);
+    EXPECT_EQ(r1->isLeader, FALSE);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
+        EXPECT(r1 != CustomColosseum_GetRegularOpponentDef(0, i));
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 3 (index 2): transitions cleanly into regular competitive pool. */
+    r2 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT(r2 != NULL);
+    EXPECT(r2 != r0);
+    EXPECT(r2 != r1);
+    {
+        bool32 inRegular = FALSE;
+        for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
+        {
+            if (r2 == CustomColosseum_GetRegularOpponentDef(0, i))
+                inRegular = TRUE;
+        }
+        EXPECT_EQ(inRegular, TRUE);
+    }
+
+    /* Master Rank or Cauldron Lv.1+ bypasses warmup and draws directly from competitive pool on Round 1. */
+    CustomColosseum_AbortRun();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    r0 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    {
+        bool32 inRegular = FALSE;
+        for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
+        {
+            if (r0 == CustomColosseum_GetRegularOpponentDef(0, i))
+                inRegular = TRUE;
+        }
+        EXPECT_EQ(inRegular, TRUE);
+    }
+
+    ResetColosseumTestEnv();
+}

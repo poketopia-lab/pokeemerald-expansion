@@ -1388,6 +1388,148 @@ static const struct CustomColosseumOpponentDef sOpeningChallengerDef =
     },
 };
 
+/*
+ * Two approachable warmup challengers for Gate Colosseum Standard (Cauldron Lv.0)
+ * Rounds 1 and 2 so first-time players transition smoothly from the Opening
+ * Exhibition into competitive Colosseum opponents (Rounds 3..6 + Leader Green).
+ * Master Rank, Cauldron Lv.1+, and all other facilities bypass this warmup.
+ */
+static const struct CustomColosseumOpponentDef sGateWarmupOpponents[2] =
+{
+    [0] = {
+        .nameUtf8 = "ルリ",
+        .archetypeUtf8 = "入門バランス（もちものなし）",
+        .gbaName = COMPOUND_STRING("RURI"),
+        .trainerClass = TRAINER_CLASS_LASS_FRLG,
+        .trainerPic = TRAINER_PIC_LASS_FRLG,
+        .isLeader = FALSE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
+        .doublesCoreCount = 1,
+        .members = {
+            {
+                .species = SPECIES_PIKACHU,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_TIMID,
+                .teraType = TYPE_ELECTRIC,
+                .points = { 0, 0, 0, 24, 0, 24 },
+                .moves = { MOVE_THUNDERBOLT, MOVE_GRASS_KNOT, MOVE_QUICK_ATTACK, MOVE_THUNDER_WAVE },
+            },
+            {
+                .species = SPECIES_ARCANINE,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_FIRE,
+                .points = { 16, 20, 0, 0, 0, 12 },
+                .moves = { MOVE_FLARE_BLITZ, MOVE_EXTREME_SPEED, MOVE_CRUNCH, MOVE_SNARL },
+            },
+            {
+                .species = SPECIES_VAPOREON,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_MODEST,
+                .teraType = TYPE_WATER,
+                .points = { 20, 0, 8, 20, 0, 0 },
+                .moves = { MOVE_SURF, MOVE_ICE_BEAM, MOVE_SHADOW_BALL, MOVE_HELPING_HAND },
+            },
+            {
+                .species = SPECIES_EXEGGUTOR,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_MODEST,
+                .teraType = TYPE_GRASS,
+                .points = { 16, 0, 8, 24, 0, 0 },
+                .moves = { MOVE_GIGA_DRAIN, MOVE_PSYCHIC, MOVE_FLAMETHROWER, MOVE_REFLECT },
+            },
+            {
+                .species = SPECIES_GENGAR,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_TIMID,
+                .teraType = TYPE_GHOST,
+                .points = { 0, 0, 0, 24, 0, 24 },
+                .moves = { MOVE_SHADOW_BALL, MOVE_SLUDGE_BOMB, MOVE_DAZZLING_GLEAM, MOVE_ICY_WIND },
+            },
+            {
+                .species = SPECIES_MACHAMP,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 1,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_FIGHTING,
+                .points = { 20, 24, 4, 0, 0, 0 },
+                .moves = { MOVE_DYNAMIC_PUNCH, MOVE_ROCK_SLIDE, MOVE_BULLET_PUNCH, MOVE_KNOCK_OFF },
+            },
+        },
+    },
+    [1] = {
+        .nameUtf8 = "ゲンジロウ",
+        .archetypeUtf8 = "中級・パワー＆タフネス",
+        .gbaName = COMPOUND_STRING("GENJIRO"),
+        .trainerClass = TRAINER_CLASS_HIKER_FRLG,
+        .trainerPic = TRAINER_PIC_HIKER_FRLG,
+        .isLeader = FALSE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
+        .doublesCoreCount = 1,
+        .members = {
+            {
+                .species = SPECIES_GYARADOS,
+                .heldItem = ITEM_SITRUS_BERRY,
+                .abilitySlot = 0,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_WATER,
+                .points = { 16, 24, 0, 0, 0, 16 },
+                .moves = { MOVE_WATERFALL, MOVE_ICE_FANG, MOVE_CRUNCH, MOVE_THUNDER_WAVE },
+            },
+            {
+                .species = SPECIES_SCIZOR,
+                .heldItem = ITEM_LUM_BERRY,
+                .abilitySlot = 1,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_STEEL,
+                .points = { 24, 24, 0, 0, 8, 0 },
+                .moves = { MOVE_BULLET_PUNCH, MOVE_X_SCISSOR, MOVE_CLOSE_COMBAT, MOVE_SWORDS_DANCE },
+            },
+            {
+                .species = SPECIES_RHYDON,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_GROUND,
+                .points = { 24, 24, 8, 0, 0, 0 },
+                .moves = { MOVE_HIGH_HORSEPOWER, MOVE_ROCK_SLIDE, MOVE_MEGAHORN, MOVE_HAMMER_ARM },
+            },
+            {
+                .species = SPECIES_LUCARIO,
+                .heldItem = ITEM_NONE,
+                .abilitySlot = 0,
+                .nature = NATURE_TIMID,
+                .teraType = TYPE_FIGHTING,
+                .points = { 0, 0, 0, 28, 0, 28 },
+                .moves = { MOVE_AURA_SPHERE, MOVE_FLASH_CANNON, MOVE_DARK_PULSE, MOVE_VACUUM_WAVE },
+            },
+            {
+                .species = SPECIES_SKARMORY,
+                .heldItem = ITEM_LEFTOVERS,
+                .abilitySlot = 1,
+                .nature = NATURE_IMPISH,
+                .teraType = TYPE_FLYING,
+                .points = { 24, 0, 24, 0, 8, 0 },
+                .moves = { MOVE_BODY_PRESS, MOVE_BRAVE_BIRD, MOVE_IRON_DEFENSE, MOVE_TAILWIND },
+            },
+            {
+                .species = SPECIES_TYRANITAR,
+                .heldItem = ITEM_CHOPLE_BERRY,
+                .abilitySlot = 0,
+                .nature = NATURE_ADAMANT,
+                .teraType = TYPE_ROCK,
+                .points = { 24, 24, 0, 0, 8, 0 },
+                .moves = { MOVE_ROCK_SLIDE, MOVE_CRUNCH, MOVE_LOW_KICK, MOVE_ICE_PUNCH },
+            },
+        },
+    },
+};
+
 static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
 {
     u8 baseTier;
@@ -1406,6 +1548,17 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
     cauldron = sRunState.cauldronLevel;
     if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
         cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    // Gate Colosseum Standard (Cauldron Lv.0) opens with 2 warmup rounds before
+    // entering the full competitive opponent pool on Rounds 3..6.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+     && sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
+     && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
+     && cauldron == 0u
+     && sRunState.battleIndex < ARRAY_COUNT(sGateWarmupOpponents))
+    {
+        return &sGateWarmupOpponents[sRunState.battleIndex];
+    }
 
     // Battle 7 (index 6) faces the Colosseum's Leader (upgraded to Master at Cauldron Lv.3+).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
@@ -2271,11 +2424,23 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
         }
         sRunState.activeGimmickMask = cup->allowedGimmickMask;
-        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
-            (enum CustomColosseumFormat)sRunState.format,
-            aiRank,
-            aiRound,
-            (enum CustomColosseumAiStyle)opp->aiStyle);
+        if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
+         && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
+         && sRunState.cauldronLevel == 0u
+         && sRunState.battleIndex == 0u)
+        {
+            sRunState.activeAiFlags = AI_FLAG_BASIC_TRAINER | AI_FLAG_TRY_TO_2HKO | AI_FLAG_HP_AWARE;
+            if (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+                sRunState.activeAiFlags |= AI_FLAG_DOUBLE_BATTLE;
+        }
+        else
+        {
+            sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
+                (enum CustomColosseumFormat)sRunState.format,
+                aiRank,
+                aiRound,
+                (enum CustomColosseumAiStyle)opp->aiStyle);
+        }
     }
 
     // Materialize opponent's 6-Pokemon roster respecting active EV mode and gimmick mask.

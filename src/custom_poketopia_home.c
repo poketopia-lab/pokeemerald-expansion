@@ -553,17 +553,20 @@ u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
     else
         stage = 1u;
 
-    // Build bitmask of unlocked dashboard cards for the current stage.
+    // Build bitmask of unlocked dashboard cards for the current stage:
+    // Stage 1 opens the full core gameplay loop (Colosseum / Scout / Training /
+    // Organize / BP Shop / Options / Save) immediately after the Opening battle;
+    // Records unlocks after 1 win, and Battle Teams / Field unlock at Stage 3.
     unlockedMask = (u16)((1u << CUSTOM_HOME_ITEM_COLOSSEUM)
+                       | (1u << CUSTOM_HOME_ITEM_SCOUT)
+                       | (1u << CUSTOM_HOME_ITEM_TRAINING)
                        | (1u << CUSTOM_HOME_ITEM_ORGANIZE)
+                       | (1u << CUSTOM_HOME_ITEM_SHOP)
                        | (1u << CUSTOM_HOME_ITEM_OPTIONS)
                        | (1u << CUSTOM_HOME_ITEM_SAVE));
     if (stage >= 2u)
     {
-        unlockedMask |= (u16)((1u << CUSTOM_HOME_ITEM_SCOUT)
-                            | (1u << CUSTOM_HOME_ITEM_TRAINING)
-                            | (1u << CUSTOM_HOME_ITEM_SHOP)
-                            | (1u << CUSTOM_HOME_ITEM_RECORDS));
+        unlockedMask |= (u16)(1u << CUSTOM_HOME_ITEM_RECORDS);
     }
     if (stage >= 3u)
     {
@@ -794,7 +797,7 @@ static bool32 StepModalInput(u16 newKeys)
                 if (CalculatePlayerPartyCount() == 0)
                 {
                     PlaySE(SE_BOO);
-                    SetStatus(CUSTOM_HOME_STATUS_ERR, "手持ちポケモンがいません（PCまたはスカウトで準備してください）");
+                    SetStatus(CUSTOM_HOME_STATUS_ERR, "手持ちがいません（スカウトか整理で準備）");
                 }
                 else
                 {
@@ -928,9 +931,9 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
         {
             PlaySE(SE_BOO);
             if (sHomeState.cursor == CUSTOM_HOME_ITEM_TEAMS || sHomeState.cursor == CUSTOM_HOME_ITEM_FIELD)
-                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム3勝/初制覇で解放（[START]設定で即全開放可）");
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム3勝/初制覇で解放（設定で即開放）");
             else
-                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム1勝で解放（[START]設定で即全開放可）");
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム1勝で解放（設定で即開放可）");
             dirty = TRUE;
         }
         else
@@ -949,7 +952,7 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
                 if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
                 {
                     PlaySE(SE_BOO);
-                    SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで入手してください）");
+                    SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで獲得）");
                 }
                 else
                 {

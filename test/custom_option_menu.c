@@ -409,3 +409,53 @@ TEST("CustomOptionMenu CommitDraft recalculates gParties[B_TRAINER_PLAYER][0] st
     gParties[B_TRAINER_PLAYER][0] = savedMon0;
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+#if CUSTOM_MGBA_EXT
+TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categories and choices")
+{
+    struct CustomOptionDraft draft;
+    struct CustomMgbaOptionPacket pkt;
+    const struct CustomMgbaOptionPacket *published;
+
+    ResetOptionTestState();
+    CustomOptionMenu_LoadDraft(&draft);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0); /* ON */
+
+    /* ALL tab serializes all 25 entries with HD 8-row viewport and dirty flag. */
+    CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_ALL, 13, 6, &draft, TRUE);
+    EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_OPTION_MAGIC);
+    EXPECT_EQ(pkt.version, CUSTOM_MGBA_EXT_ABI_VERSION);
+    EXPECT_EQ(pkt.screenId, CUSTOM_MGBA_CMD_OPTION_MENU_V1);
+    EXPECT_EQ(pkt.category, CUSTOM_OPTION_CAT_ALL);
+    EXPECT_EQ(pkt.itemCount, CUSTOM_OPT_COUNT);
+    EXPECT_EQ(pkt.visibleRows, CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS);
+    EXPECT_EQ(pkt.cursor, 13u);
+    EXPECT_EQ(pkt.scrollOffset, 6u);
+    EXPECT_EQ(pkt.flags, CUSTOM_MGBA_OPTION_FLAG_DIRTY);
+    EXPECT_EQ(pkt.entryIds[0], CUSTOM_OPT_TEXT_SPEED);
+    EXPECT_EQ(pkt.choices[0], OPTIONS_TEXT_SPEED_INSTANT);
+    EXPECT_EQ(pkt.choiceCounts[0], 4u);
+    EXPECT_EQ(pkt.entryIds[13], CUSTOM_OPT_HOME_FULL_MENU);
+    EXPECT_EQ(pkt.choices[13], 0u);
+    EXPECT_EQ(pkt.entryIds[CUSTOM_OPT_COUNT - 1], CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(pkt.choiceCounts[CUSTOM_OPT_COUNT - 1], 0u);
+
+    /* GAME tab filters down to 6 entries and clamps out-of-range cursor/scroll cleanly. */
+    CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_GAME, 99, 50, &draft, FALSE);
+    EXPECT_EQ(pkt.category, CUSTOM_OPTION_CAT_GAME);
+    EXPECT_EQ(pkt.itemCount, 6u);
+    EXPECT_EQ(pkt.cursor, 5u);
+    EXPECT_EQ(pkt.scrollOffset, 0u);
+    EXPECT_EQ(pkt.flags, 0u);
+
+    /* PublishOptionMenu stamps sequence and writes into shared modal EWRAM buffer cleanly. */
+    CustomMgbaExt_PublishOptionMenu(&pkt);
+    published = CustomMgbaExt_GetLastOptionPacket();
+    EXPECT_EQ(published->magic, CUSTOM_MGBA_EXT_OPTION_MAGIC);
+    EXPECT_EQ(published->screenId, CUSTOM_MGBA_CMD_OPTION_MENU_V1);
+    EXPECT_EQ(published->itemCount, 6u);
+
+    ResetOptionTestState();
+}
+#endif

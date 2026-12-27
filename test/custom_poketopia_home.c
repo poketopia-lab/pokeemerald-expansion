@@ -199,22 +199,29 @@ TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and ve
     CustomHome_Init();
     st = CustomHome_GetState();
 
-    /* Brand-new save needs Opening Exhibition and starts at Stage 1 (Colosseum/Organize/Options/Save). */
+    /* Brand-new save needs Opening Exhibition and starts at Stage 1 with core loop immediately open
+     * (Colosseum / Scout / Training / Organize / BP Shop / Options / Save), while Records (Stage 2)
+     * and Battle Teams / Field (Stage 3) unlock as players progress. */
     EXPECT_EQ(CustomHome_ShouldStartOpeningExhibition(), TRUE);
     CustomHome_BuildPacket(&pkt);
     EXPECT_EQ(pkt.homeStage, 1u);
     EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_COLOSSEUM), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SCOUT), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_TRAINING), 0u);
     EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_ORGANIZE), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SHOP), 0u);
     EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_OPTIONS), 0u);
     EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SAVE), 0u);
-    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SCOUT), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_RECORDS), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_TEAMS), 0u);
     EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_FIELD), 0u);
     EXPECT_EQ(pkt.nextGoalId, 0u); /* Goal 0 = Opening Exhibition */
     EXPECT_EQ(pkt.poketopiaRankTier, 0u);
 
-    /* Trying to open locked Scout in Stage 1 returns a friendly unlock hint instead of launching. */
+    /* Trying to open locked Battle Teams in Stage 1 returns a friendly unlock hint instead of launching. */
     CustomHome_StepInput(DPAD_RIGHT, 0);
-    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_SCOUT);
+    CustomHome_StepInput(DPAD_DOWN, 0);
+    EXPECT_EQ(st->cursor, CUSTOM_HOME_ITEM_TEAMS);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
     EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
@@ -226,12 +233,12 @@ TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and ve
     EXPECT_NE(pkt.goalCompletedMask & CUSTOM_HOME_GOAL_OPENING, 0u);
     EXPECT_EQ(pkt.nextGoalId, 1u);
 
-    /* 1 Colosseum win promotes Stage 1 -> Stage 2 (Scout/Training/Shop/Records unlocked, Field still Stage 3). */
+    /* 1 Colosseum win promotes Stage 1 -> Stage 2 (Records unlocked; Battle Teams & Field remain Stage 3). */
     gSaveBlock3Ptr->custom.colosseum.totalWins = 1u;
     CustomHome_BuildPacket(&pkt);
     EXPECT_EQ(pkt.homeStage, 2u);
-    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_SCOUT), 0u);
-    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_TRAINING), 0u);
+    EXPECT_NE(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_RECORDS), 0u);
+    EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_TEAMS), 0u);
     EXPECT_EQ(pkt.unlockedItemsMask & (1u << CUSTOM_HOME_ITEM_FIELD), 0u);
     EXPECT_NE(pkt.goalCompletedMask & CUSTOM_HOME_GOAL_FIRST_WIN, 0u);
     ratingBefore = pkt.poketopiaRating;

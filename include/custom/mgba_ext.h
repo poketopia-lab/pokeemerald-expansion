@@ -35,6 +35,8 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_QUEST_UI_MAGIC    0x45545048u /* "HPTE" */
 #define CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC 0x46545048u /* "HPTF" */
 #define CUSTOM_MGBA_EXT_BATTLE_MSG_MAGIC  0x47545048u /* "HPTG" */
+#define CUSTOM_MGBA_EXT_OPTION_MAGIC      0x48545048u /* "HPTH" */
+#define CUSTOM_MGBA_EXT_SUMMARY_MAGIC     0x49545048u /* "HPTI" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -54,6 +56,8 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_QUEST_UI_V1       0x000Eu
 #define CUSTOM_MGBA_CMD_QUEST_TOAST_V1    0x000Fu
 #define CUSTOM_MGBA_CMD_BATTLE_MSG_V1     0x0010u
+#define CUSTOM_MGBA_CMD_OPTION_MENU_V1    0x0011u
+#define CUSTOM_MGBA_CMD_SUMMARY_UI_V1     0x0012u
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -2426,6 +2430,166 @@ void CustomMgbaExt_PublishBattleMsg(const struct CustomMgbaBattleMsgPacket *pkt)
  * Returns a read-only pointer to the most recently published HPTG message buffer.
  */
 const struct CustomMgbaBattleMsgPacket *CustomMgbaExt_GetLastBattleMsgPacket(void);
+
+/* =========================================================================
+ * HPTH v1 (0x0011) — 720x480 Japanese HD Option Menu Packet (464 B)
+ * ========================================================================= */
+
+#define CUSTOM_MGBA_OPTION_MAX_ITEMS        32u
+#define CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS  8u
+#define CUSTOM_MGBA_OPTION_FLAG_DIRTY       (1u << 0)
+
+/*
+ * 464-byte HPTH v1 modal Option Menu packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaOptionPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_OPTION_MAGIC ("HPTH") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_OPTION_MENU_V1 (0x0011) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 category;                /* enum CustomOptionCategory (0=ALL, 1=GAME, 2=CUSTOM) */
+    /*0x00D*/ u8 cursor;                  /* Active row index [0..itemCount-1] */
+    /*0x00E*/ u8 scrollOffset;            /* Top visible row index */
+    /*0x00F*/ u8 itemCount;               /* Total entries in active category (<= 32) */
+    /*0x010*/ u8 visibleRows;             /* Viewport row count (8 in HD) */
+    /*0x011*/ u8 windowFrameType;         /* Live GBA frame preview index [0..19] */
+    /*0x012*/ u8 flags;                   /* CUSTOM_MGBA_OPTION_FLAG_* */
+    /*0x013*/ u8 pad0;
+
+    /*0x014*/ u8 entryIds[CUSTOM_MGBA_OPTION_MAX_ITEMS];     /* enum CustomOptionId per row */
+    /*0x034*/ u8 choices[CUSTOM_MGBA_OPTION_MAX_ITEMS];      /* Current choice index per row */
+    /*0x054*/ u8 choiceCounts[CUSTOM_MGBA_OPTION_MAX_ITEMS]; /* Choice count (0 = SAVE & EXIT) */
+    /*0x074*/ u8 categories[CUSTOM_MGBA_OPTION_MAX_ITEMS];   /* Entry category per row */
+
+    /*0x094*/ u8 reserved[316];           /* Zero padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaOptionPacket) == 464, CustomMgbaOptionPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTH packet into the shared modal EWRAM union,
+ * stamps header invariants, increments sequence, and rings
+ * CUSTOM_MGBA_CMD_OPTION_MENU_V1. No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishOptionMenu(const struct CustomMgbaOptionPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTH buffer.
+ */
+const struct CustomMgbaOptionPacket *CustomMgbaExt_GetLastOptionPacket(void);
+
+/* =========================================================================
+ * HPTI v1 (0x0012) — 720x480 Japanese HD Pokemon Summary Packet (464 B)
+ * ========================================================================= */
+
+enum CustomMgbaSummaryPage
+{
+    CUSTOM_MGBA_SUMMARY_PAGE_INFO  = 0,
+    CUSTOM_MGBA_SUMMARY_PAGE_MOVES = 1,
+    CUSTOM_MGBA_SUMMARY_PAGE_COUNT = 2,
+};
+
+#define CUSTOM_MGBA_SUMMARY_FLAG_IS_BOX_MON   (1u << 0)
+#define CUSTOM_MGBA_SUMMARY_FLAG_IS_EGG       (1u << 1)
+#define CUSTOM_MGBA_SUMMARY_FLAG_IS_SHINY     (1u << 2)
+#define CUSTOM_MGBA_SUMMARY_FLAG_CAN_REORDER  (1u << 3)
+#define CUSTOM_MGBA_SUMMARY_FLAG_CHAMPIONS_EV (1u << 4)
+#define CUSTOM_MGBA_SUMMARY_FLAG_IV_LOCKED    (1u << 5)
+#define CUSTOM_MGBA_SUMMARY_FLAG_LV_LOCKED    (1u << 6)
+#define CUSTOM_MGBA_SUMMARY_FLAG_GMAX_FACTOR  (1u << 7)
+
+struct CustomMgbaSummaryMove
+{
+    /*0x00*/ u16 moveId;
+    /*0x02*/ u8 pp;
+    /*0x03*/ u8 maxPp;
+    /*0x04*/ u8 moveType;
+    /*0x05*/ u8 category;        /* 0=Phys, 1=Spec, 2=Status */
+    /*0x06*/ u8 power;
+    /*0x07*/ u8 accuracy;
+};
+
+/*
+ * 464-byte HPTI v1 modal Pokemon Summary packet mirrored symmetrically by
+ * mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaSummaryPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_SUMMARY_MAGIC ("HPTI") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_SUMMARY_UI_V1 (0x0012) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 mode;                    /* enum PokemonSummaryScreenMode */
+    /*0x00D*/ u8 page;                    /* enum CustomMgbaSummaryPage (0..1) */
+    /*0x00E*/ u8 monIndex;                /* Active 0-based slot index in mon list */
+    /*0x00F*/ u8 monCount;                /* Number of non-empty mons in list */
+    /*0x010*/ u8 monOrdinal;              /* 1-based ordinal among non-empty mons */
+    /*0x011*/ u8 moveCursor;              /* 0..3 selected move on Page 1 */
+    /*0x012*/ u8 swapSrcSlot;             /* 0..3 swap source, or 0xFF when idle */
+    /*0x013*/ u8 flags;                   /* CUSTOM_MGBA_SUMMARY_FLAG_* */
+
+    /*0x014*/ u16 species;                /* Species ID */
+    /*0x016*/ u16 heldItem;               /* Held Item ID */
+    /*0x018*/ u16 abilityId;              /* Active enum Ability ID */
+    /*0x01A*/ u16 hp;                     /* Current HP */
+    /*0x01C*/ u16 maxHp;                  /* Max HP */
+    /*0x01E*/ u16 dexNum;                 /* National Pokedex number */
+
+    /*0x020*/ u32 personality;            /* PID */
+    /*0x024*/ u32 otId;                   /* Full OT ID */
+    /*0x028*/ u32 experience;             /* Total EXP */
+    /*0x02C*/ u32 expToNextLevel;         /* Remaining EXP to next level */
+
+    /*0x030*/ u8 level;                   /* 1..100 */
+    /*0x031*/ u8 gender;                  /* 0=Genderless, 1=Male, 2=Female */
+    /*0x032*/ u8 pokeball;                /* enum PokeBall */
+    /*0x033*/ u8 type1;                   /* enum Type */
+    /*0x034*/ u8 type2;                   /* enum Type */
+    /*0x035*/ u8 teraType;                /* enum Type */
+    /*0x036*/ u8 effectiveNature;         /* Mint-applied effective nature (0..24) */
+    /*0x037*/ u8 birthNature;             /* Personality birth nature (0..24) */
+    /*0x038*/ u8 abilitySlot;             /* 0, 1, or 2 (Hidden) */
+    /*0x039*/ u8 friendship;              /* 0..255 */
+    /*0x03A*/ u8 dynamaxLevel;            /* 0..10 */
+    /*0x03B*/ u8 statusAilment;           /* CUSTOM_MGBA_BATTLE_STATUS_* */
+    /*0x03C*/ u8 metLevel;                /* 0=Hatched, 1..100 */
+    /*0x03D*/ u8 metLocation;             /* MAPSEC_* */
+    /*0x03E*/ u8 moveCount;               /* 1..4 known moves */
+    /*0x03F*/ u8 speciesRankTier;         /* 0..8 (F..EX) */
+
+    /*0x040*/ u16 stats[6];               /* Real stats [HP, Atk, Def, SpA, SpD, Spe] */
+    /*0x04C*/ u8 evs[6];                  /* Ability pts (0..32) or Vanilla EVs (0..252) */
+    /*0x052*/ u8 ivs[6];                  /* IVs [0..31] */
+    /*0x058*/ u8 baseStats[6];            /* Species base stats [HP..Spe] */
+    /*0x05E*/ u16 evTotal;                /* Sum of evs[] */
+
+    /*0x060*/ struct CustomMgbaSummaryMove moves[4]; /* 32 B */
+    /*0x080*/ u8 nicknameUtf8[24];        /* Custom nickname UTF-8/ASCII (empty if default) */
+    /*0x098*/ u8 otNameUtf8[16];          /* OT name UTF-8/ASCII */
+    /*0x0A8*/ u8 statusUtf8[64];          /* Optional transient notice */
+    /*0x0E8*/ u8 speciesCostQuarter;      /* Relative species cost in 0.25 units */
+    /*0x0E9*/ u8 pad1[3];
+    /*0x0EC*/ u8 reserved[228];           /* Zero padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaSummaryMove) == 8, CustomMgbaSummaryMoveAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaSummaryPacket) == 464, CustomMgbaSummaryPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTI packet into the shared modal EWRAM union,
+ * stamps header invariants, increments sequence, and rings
+ * CUSTOM_MGBA_CMD_SUMMARY_UI_V1. No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishSummaryUi(const struct CustomMgbaSummaryPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTI buffer.
+ */
+const struct CustomMgbaSummaryPacket *CustomMgbaExt_GetLastSummaryPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

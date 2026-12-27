@@ -744,7 +744,7 @@ static bool32 StepIntermissionInput(u16 gbaNewKeys, u16 newVkeys)
         if ((gbaNewKeys & (START_BUTTON | B_BUTTON)) || (newVkeys & CUSTOM_MGBA_VKEY_X))
         {
             CustomColosseum_AbortRun();
-            CustomHome_NotifyOpeningComplete(FALSE, "導入バトルをスキップしました！いつでもコロシアムに挑戦できます");
+            CustomHome_NotifyOpeningComplete(FALSE, "導入戦をスキップ！コロシアムへ挑戦しよう");
             sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
             sUiState.active = FALSE;
             if (!sUiState.fromHomeHub)
@@ -1033,7 +1033,7 @@ static bool32 StepResultInput(u16 gbaNewKeys)
                 // Option 1: Grant participation bonus (+1000 yen / +5 BP) and enter Stage 1 Home!
                 CustomEconomy_AddMoney(CUSTOM_HOME_OPENING_LOSE_MONEY);
                 CustomColosseum_AddBp(CUSTOM_HOME_OPENING_LOSE_BP);
-                CustomHome_NotifyOpeningComplete(TRUE, "参加ボーナス +¥1,000 / +5BP を受け取りました！");
+                CustomHome_NotifyOpeningComplete(TRUE, "参加報酬 +¥1,000 / +5BP 獲得！ホームへ");
                 sUiState.specialBattleKind = CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE;
                 sUiState.resultActionCount = 0;
                 sUiState.active = FALSE;
@@ -1243,7 +1243,7 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         {
             CustomEconomy_AddMoney(CUSTOM_HOME_OPENING_WIN_MONEY);
             CustomColosseum_AddBp(CUSTOM_HOME_OPENING_WIN_BP);
-            CustomHome_NotifyOpeningComplete(TRUE, "初戦勝利！ ボーナス +¥3,000 / +10BP を獲得しました！");
+            CustomHome_NotifyOpeningComplete(TRUE, "初戦勝利！ +¥3,000 / +10BP 獲得！");
             sUiState.bonusMoneyAwarded = CUSTOM_HOME_OPENING_WIN_MONEY;
             sUiState.bonusBpAwarded = CUSTOM_HOME_OPENING_WIN_BP;
             sUiState.resultActionCount = 0;

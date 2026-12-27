@@ -2,6 +2,9 @@
 #define GUARD_CUSTOM_OPTION_MENU_H
 
 #include "global.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 
 /*
  * Vertically scrollable, data-driven Option Menu for Poketopia.
@@ -180,5 +183,22 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
  * No-op when draft is NULL or id has no editable value.
  */
 void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum CustomOptionId id, u8 choice);
+
+#if CUSTOM_MGBA_EXT
+/*
+ * Populates a 464-byte HPTH v1 packet from the active category tab, cursor,
+ * scroll offset, and working option draft for the 720x480 HD Option Menu.
+ *
+ * Preconditions:
+ *   outPkt and draft are non-NULL; out-of-range category/cursor/scroll values
+ *   are clamped safely inside the active category bounds.
+ */
+void CustomOptionMenu_BuildHdPacket(struct CustomMgbaOptionPacket *outPkt,
+                                    enum CustomOptionCategory category,
+                                    s16 cursor,
+                                    s16 scrollOffset,
+                                    const struct CustomOptionDraft *draft,
+                                    bool32 dirty);
+#endif
 
 #endif // GUARD_CUSTOM_OPTION_MENU_H
