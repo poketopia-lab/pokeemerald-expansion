@@ -71,13 +71,10 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 
-#define PASS_SCRIPT_BIT_SWITCHIN   (1u << 0)
-#define PASS_SCRIPT_BIT_WEATHER    (1u << 1)
-#define PASS_SCRIPT_BIT_TERRAIN    (1u << 2)
-#define PASS_SCRIPT_BIT_WINDRIDER  (1u << 3)
-#define PASS_SCRIPT_BIT_DEFIANT    (1u << 4)
-#define PASS_SCRIPT_BIT_ON_FAINT   (1u << 5)
-#define PASS_SCRIPT_BIT_SWITCHOUT  (1u << 6)
+#define PASS_SCRIPT_BIT_WINDRIDER  (1u << 0)
+#define PASS_SCRIPT_BIT_DEFIANT    (1u << 1)
+#define PASS_SCRIPT_BIT_ON_FAINT   (1u << 2)
+#define PASS_SCRIPT_BIT_SWITCHOUT  (1u << 3)
 #endif
 #include "constants/trainers.h"
 #if CUSTOM_COLOSSEUM
@@ -4283,11 +4280,9 @@ static void Cmd_recordability(void)
 
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
 #if CUSTOM_PASSIVE_ABILITY
-    enum Ability passiveCheck = gBattleScripting.abilityPopupOverwrite != ABILITY_NONE
-        ? gBattleScripting.abilityPopupOverwrite
-        : gLastUsedAbility;
-    if (CustomPassive_IsPassiveTrigger(battler, passiveCheck))
-        RecordAbilityBattle(battler, passiveCheck);
+    if (gBattleScripting.abilityPopupOverwrite != ABILITY_NONE
+     && CustomPassive_IsPassiveTrigger(battler, gBattleScripting.abilityPopupOverwrite))
+        RecordAbilityBattle(battler, gBattleScripting.abilityPopupOverwrite);
     else
 #endif
         RecordAbilityBattle(battler, gBattleMons[battler].ability);
@@ -5612,7 +5607,15 @@ static void Cmd_tryrecycleitem(void)
 
     enum Item *usedHeldItem;
 
-    if (gCurrentMove == MOVE_NONE && GetBattlerAbility(gBattlerAttacker) == ABILITY_PICKUP)
+    if (gCurrentMove == MOVE_NONE
+#if CUSTOM_PASSIVE_ABILITY
+     && (CustomPassive_IsPassiveTrigger(gBattlerAttacker, gLastUsedAbility)
+         ? (gLastUsedAbility == ABILITY_PICKUP)
+         : (GetBattlerAbility(gBattlerAttacker) == ABILITY_PICKUP))
+#else
+     && GetBattlerAbility(gBattlerAttacker) == ABILITY_PICKUP
+#endif
+       )
         usedHeldItem = &GetBattlerPartyState(gBattlerTarget)->usedHeldItem;
     else
         usedHeldItem = &GetBattlerPartyState(gBattlerAttacker)->usedHeldItem;
@@ -5630,6 +5633,9 @@ static void Cmd_tryrecycleitem(void)
     }
     else
     {
+#if CUSTOM_PASSIVE_ABILITY
+        gBattleScripting.abilityPopupOverwrite = ABILITY_NONE;
+#endif
         gBattlescriptCurrInstr = cmd->failInstr;
     }
 }
@@ -7775,18 +7781,16 @@ void BS_ActivateWeatherChangeAbilities(void)
 #if CUSTOM_PASSIVE_ABILITY
     if (CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
-        u8 scriptState = CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT);
         enum Ability normalAbility = GetBattlerAbility(battler);
-        if ((scriptState & PASS_SCRIPT_BIT_WEATHER) == 0)
+        if (!CustomPassive_IsWeatherPassPending(battler))
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, normalAbility);
             if (passive != ABILITY_NONE)
             {
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState | PASS_SCRIPT_BIT_WEATHER);
+                CustomPassive_SetWeatherPassPending(battler, TRUE);
                 if (AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, normalAbility, MOVE_NONE, TRUE))
                     return;
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT,
-                    CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT) & ~PASS_SCRIPT_BIT_WEATHER);
+                CustomPassive_SetWeatherPassPending(battler, FALSE);
                 gBattlescriptCurrInstr = cmd->nextInstr;
                 AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, passive, MOVE_NONE, TRUE);
                 return;
@@ -7798,7 +7802,7 @@ void BS_ActivateWeatherChangeAbilities(void)
         else
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, normalAbility);
-            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState & ~PASS_SCRIPT_BIT_WEATHER);
+            CustomPassive_SetWeatherPassPending(battler, FALSE);
             gBattlescriptCurrInstr = cmd->nextInstr;
             if (passive != ABILITY_NONE)
                 AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, passive, MOVE_NONE, TRUE);
@@ -7818,18 +7822,16 @@ void BS_ActivateTerrainChangeAbilities(void)
 #if CUSTOM_PASSIVE_ABILITY
     if (CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
-        u8 scriptState = CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT);
         enum Ability normalAbility = GetBattlerAbility(battler);
-        if ((scriptState & PASS_SCRIPT_BIT_TERRAIN) == 0)
+        if (!CustomPassive_IsTerrainPassPending(battler))
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, normalAbility);
             if (passive != ABILITY_NONE)
             {
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState | PASS_SCRIPT_BIT_TERRAIN);
+                CustomPassive_SetTerrainPassPending(battler, TRUE);
                 if (AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, normalAbility, MOVE_NONE, TRUE))
                     return;
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT,
-                    CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT) & ~PASS_SCRIPT_BIT_TERRAIN);
+                CustomPassive_SetTerrainPassPending(battler, FALSE);
                 gBattlescriptCurrInstr = cmd->nextInstr;
                 AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, passive, MOVE_NONE, TRUE);
                 return;
@@ -7841,7 +7843,7 @@ void BS_ActivateTerrainChangeAbilities(void)
         else
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, normalAbility);
-            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState & ~PASS_SCRIPT_BIT_TERRAIN);
+            CustomPassive_SetTerrainPassPending(battler, FALSE);
             gBattlescriptCurrInstr = cmd->nextInstr;
             if (passive != ABILITY_NONE)
                 AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, passive, MOVE_NONE, TRUE);
@@ -8044,6 +8046,25 @@ void BS_TryBoosterEnergy(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
+#if CUSTOM_PASSIVE_ABILITY
+static bool32 CanAbilityBeReactivated(enum Ability ability)
+{
+    if (ability == ABILITY_NONE)
+        return FALSE;
+
+    switch (ability)
+    {
+    case ABILITY_IMPOSTER:
+    case ABILITY_NEUTRALIZING_GAS:
+    case ABILITY_AIR_LOCK:
+    case ABILITY_CLOUD_NINE:
+        return FALSE;
+    default:
+        return !gAbilitiesInfo[ability].cantBeSuppressed;
+    }
+}
+#endif
+
 void BS_JumpIfAbilityCantBeReactivated(void)
 {
     NATIVE_ARGS(u8 battler, const u8 *jumpInstr);
@@ -8062,6 +8083,28 @@ void BS_JumpIfAbilityCantBeReactivated(void)
         gBattlescriptCurrInstr = cmd->jumpInstr;
         return;
     }
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        bool32 normalCan = CanAbilityBeReactivated(ability);
+        enum Ability passive = CustomPassive_GetSecondAbility(battler, GetBattlerAbility(battler));
+        bool32 passiveCan = CanAbilityBeReactivated(passive);
+
+        if (!normalCan && !passiveCan)
+        {
+            gBattlescriptCurrInstr = cmd->jumpInstr;
+            return;
+        }
+        if (normalCan && !passiveCan)
+            CustomPassive_MarkNormalOnlySwitchIn(battler);
+        else if (!normalCan && passiveCan)
+            CustomPassive_SetSwitchInPassPending(battler, TRUE);
+
+        gBattlescriptCurrInstr = cmd->nextInstr;
+        return;
+    }
+#endif
 
     switch (ability)
     {
@@ -8192,6 +8235,10 @@ void BS_SetTracedAbility(void)
     NATIVE_ARGS(u8 battler);
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
     OverwriteBattlerAbility(battler, gBattleStruct->tracedAbility[battler]);
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_MarkNormalOnlySwitchIn(battler);
+#endif
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
@@ -8495,10 +8542,9 @@ void BS_StatTextBuffer(void)
 }
 
 #if CUSTOM_PASSIVE_ABILITY
-static bool32 TrySwitchinAbilitiesForAbility(enum BattlerId battler, enum Ability ability)
+static bool32 TrySwitchinAbilitiesAfterTeraShift(enum BattlerId battler, enum Ability ability)
 {
-    return AbilityBattleEffects(ABILITYEFFECT_TERA_SHIFT, battler, ability, MOVE_NONE, TRUE)
-        || AbilityBattleEffects(ABILITYEFFECT_NEUTRALIZINGGAS, battler, ability, MOVE_NONE, TRUE)
+    return AbilityBattleEffects(ABILITYEFFECT_NEUTRALIZINGGAS, battler, ability, MOVE_NONE, TRUE)
         || AbilityBattleEffects(ABILITYEFFECT_UNNERVE, battler, ability, MOVE_NONE, TRUE)
         || AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN, battler, ability, MOVE_NONE, TRUE)
         || AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battler, ability, MOVE_NONE, TRUE)
@@ -8517,41 +8563,65 @@ void BS_SwitchinAbilities(void)
 #if CUSTOM_PASSIVE_ABILITY
     if (CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
-        if (CustomPassive_ConsumeNormalOnlySwitchIn(battler))
+        u8 scriptStackSize = (gBattleResources != NULL && gBattleResources->battleScriptsStack != NULL)
+            ? gBattleResources->battleScriptsStack->size
+            : 0;
+        enum BattlerId resumedBattler;
+
+        if (CustomPassive_PopSwitchInPassFrame(scriptStackSize, &resumedBattler))
         {
+            enum Ability passive;
+            battler = resumedBattler;
+            if (cmd->battler == BS_SCRIPTING)
+                gBattleScripting.battler = battler;
+            ability = GetBattlerAbility(battler);
+            passive = CustomPassive_GetSecondAbility(battler, ability);
             gBattlescriptCurrInstr = cmd->nextInstr;
-            TrySwitchinAbilitiesForAbility(battler, ability);
+            if (passive != ABILITY_NONE)
+                TrySwitchinAbilitiesAfterTeraShift(battler, passive);
             return;
         }
 
-        u8 scriptState = CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT);
-        if ((scriptState & PASS_SCRIPT_BIT_SWITCHIN) == 0)
+        if (CustomPassive_ConsumeSwitchInPassPending(battler))
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            gBattlescriptCurrInstr = cmd->nextInstr;
             if (passive != ABILITY_NONE)
+                TrySwitchinAbilitiesAfterTeraShift(battler, passive);
+            return;
+        }
+
+        if (CustomPassive_ConsumeNormalOnlySwitchIn(battler))
+        {
+            gBattlescriptCurrInstr = cmd->nextInstr;
+            if (AbilityBattleEffects(ABILITYEFFECT_TERA_SHIFT, battler, ability, MOVE_NONE, TRUE))
+                return;
+            TrySwitchinAbilitiesAfterTeraShift(battler, ability);
+            return;
+        }
+
+        {
+            const u8 *currInstr = gBattlescriptCurrInstr;
+            enum Ability passive;
+
+            gBattlescriptCurrInstr = cmd->nextInstr;
+            if (AbilityBattleEffects(ABILITYEFFECT_TERA_SHIFT, battler, ability, MOVE_NONE, TRUE))
+                return;
+
+            passive = CustomPassive_GetSecondAbility(battler, ability);
+            if (passive != ABILITY_NONE && CustomPassive_PushSwitchInPassFrame(battler, scriptStackSize))
             {
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState | PASS_SCRIPT_BIT_SWITCHIN);
-                if (TrySwitchinAbilitiesForAbility(battler, ability))
+                gBattlescriptCurrInstr = currInstr;
+                if (TrySwitchinAbilitiesAfterTeraShift(battler, ability))
                     return;
-                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT,
-                    CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SCRIPT) & ~PASS_SCRIPT_BIT_SWITCHIN);
+                CustomPassive_PopSwitchInPassFrame(scriptStackSize, &resumedBattler);
                 gBattlescriptCurrInstr = cmd->nextInstr;
                 passive = CustomPassive_GetSecondAbility(battler, GetBattlerAbility(battler));
                 if (passive != ABILITY_NONE)
-                    TrySwitchinAbilitiesForAbility(battler, passive);
+                    TrySwitchinAbilitiesAfterTeraShift(battler, passive);
                 return;
             }
-            gBattlescriptCurrInstr = cmd->nextInstr;
-            TrySwitchinAbilitiesForAbility(battler, ability);
-            return;
-        }
-        else
-        {
-            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
-            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SCRIPT, scriptState & ~PASS_SCRIPT_BIT_SWITCHIN);
-            gBattlescriptCurrInstr = cmd->nextInstr;
-            if (passive != ABILITY_NONE)
-                TrySwitchinAbilitiesForAbility(battler, passive);
+            TrySwitchinAbilitiesAfterTeraShift(battler, ability);
             return;
         }
     }

@@ -290,12 +290,113 @@ u8 CustomPassive_GetPassState(enum CustomPassivePassSlot slot);
 void CustomPassive_SetPassState(enum CustomPassivePassSlot slot, u8 state);
 
 /*
- * Resets all 2-pass state-machine counters back to 0.
+ * Resets all 2-pass state-machine counters and per-battler script pass masks
+ * back to 0.
  *
  * Postconditions:
- *   All entries in passState[] are zeroed.
+ *   All entries in passState[] and per-battler switchIn/weather/terrain pass
+ *   masks are zeroed.
  */
 void CustomPassive_ClearPassStates(void);
+
+/*
+ * Reports whether `battler` has a pending Pass 1 (passive) step in
+ * BS_SwitchinAbilities, isolated per battler so nested switch-in scripts on
+ * other battlers (e.g. weather -> Forecast -> form change) never collide.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1].
+ * Returns:
+ *   TRUE when battler's switch-in Pass 1 bit is set; FALSE when unset or out of range.
+ */
+bool32 CustomPassive_IsSwitchInPassPending(enum BattlerId battler);
+
+/*
+ * Sets or clears `battler`'s pending Pass 1 bit for BS_SwitchinAbilities.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ *   pending - Non-zero sets bit; zero clears bit.
+ */
+void CustomPassive_SetSwitchInPassPending(enum BattlerId battler, bool32 pending);
+
+/*
+ * Atomically checks and clears `battler`'s direct Pass 1 pending bit for
+ * BS_SwitchinAbilities (used when BS_JumpIfAbilityCantBeReactivated skips a
+ * non-reactivatable normal ability while allowing a reactivatable passive).
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1].
+ * Returns:
+ *   TRUE if battler's direct Pass 1 bit was set (and has now been cleared); FALSE otherwise.
+ */
+bool32 CustomPassive_ConsumeSwitchInPassPending(enum BattlerId battler);
+
+/*
+ * Pushes an active BS_SwitchinAbilities Pass 0 frame onto the battle-scoped
+ * LIFO stack so nested BS_SwitchinAbilities calls (e.g. Drought -> Forecast ->
+ * form change) cannot clobber the outer battler's identity or pass state even
+ * when gBattleScripting.battler (BS_SCRIPTING) is overwritten by inner scripts.
+ *
+ * Params:
+ *   battler         - Owning battler slot [0..MAX_BATTLERS_COUNT - 1].
+ *   scriptStackSize - gBattleResources->battleScriptsStack->size at entry.
+ * Returns:
+ *   TRUE if pushed; FALSE if battler is out of range or the LIFO stack is full.
+ */
+bool32 CustomPassive_PushSwitchInPassFrame(enum BattlerId battler, u8 scriptStackSize);
+
+/*
+ * Pops the top BS_SwitchinAbilities LIFO frame iff its saved scriptStackSize
+ * matches `scriptStackSize`, returning the owning battler to resume Pass 1.
+ *
+ * Params:
+ *   scriptStackSize - Current gBattleResources->battleScriptsStack->size.
+ *   outBattler      - Receives the owning battler ID when returning TRUE (may be NULL).
+ * Returns:
+ *   TRUE if the top frame matched and was popped; FALSE otherwise.
+ */
+bool32 CustomPassive_PopSwitchInPassFrame(u8 scriptStackSize, enum BattlerId *outBattler);
+
+/*
+ * Reports whether `battler` has a pending Pass 1 (passive) step in
+ * BS_ActivateWeatherChangeAbilities, isolated per battler against nested calls.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1].
+ * Returns:
+ *   TRUE when battler's weather-change Pass 1 bit is set; FALSE otherwise.
+ */
+bool32 CustomPassive_IsWeatherPassPending(enum BattlerId battler);
+
+/*
+ * Sets or clears `battler`'s pending Pass 1 bit for BS_ActivateWeatherChangeAbilities.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ *   pending - Non-zero sets bit; zero clears bit.
+ */
+void CustomPassive_SetWeatherPassPending(enum BattlerId battler, bool32 pending);
+
+/*
+ * Reports whether `battler` has a pending Pass 1 (passive) step in
+ * BS_ActivateTerrainChangeAbilities, isolated per battler against nested calls.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1].
+ * Returns:
+ *   TRUE when battler's terrain-change Pass 1 bit is set; FALSE otherwise.
+ */
+bool32 CustomPassive_IsTerrainPassPending(enum BattlerId battler);
+
+/*
+ * Sets or clears `battler`'s pending Pass 1 bit for BS_ActivateTerrainChangeAbilities.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ *   pending - Non-zero sets bit; zero clears bit.
+ */
+void CustomPassive_SetTerrainPassPending(enum BattlerId battler, bool32 pending);
 
 /*
  * Marks `battler` so its next BS_SwitchinAbilities call runs normal-only
@@ -627,6 +728,62 @@ static inline void CustomPassive_SetPassState(enum CustomPassivePassSlot slot, u
 
 static inline void CustomPassive_ClearPassStates(void)
 {
+}
+
+static inline bool32 CustomPassive_IsSwitchInPassPending(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline void CustomPassive_SetSwitchInPassPending(enum BattlerId battler, bool32 pending)
+{
+    (void)battler;
+    (void)pending;
+}
+
+static inline bool32 CustomPassive_ConsumeSwitchInPassPending(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_PushSwitchInPassFrame(enum BattlerId battler, u8 scriptStackSize)
+{
+    (void)battler;
+    (void)scriptStackSize;
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_PopSwitchInPassFrame(u8 scriptStackSize, enum BattlerId *outBattler)
+{
+    (void)scriptStackSize;
+    (void)outBattler;
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_IsWeatherPassPending(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline void CustomPassive_SetWeatherPassPending(enum BattlerId battler, bool32 pending)
+{
+    (void)battler;
+    (void)pending;
+}
+
+static inline bool32 CustomPassive_IsTerrainPassPending(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline void CustomPassive_SetTerrainPassPending(enum BattlerId battler, bool32 pending)
+{
+    (void)battler;
+    (void)pending;
 }
 
 static inline void CustomPassive_MarkNormalOnlySwitchIn(enum BattlerId battler)

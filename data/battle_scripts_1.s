@@ -1843,7 +1843,7 @@ BattleScript_LearnMoveReturn::
 BattleScript_WeatherAbilityActivates::
 	pause B_WAIT_TIME_SHORT
 	call BattleScript_AbilityPopUp
-	jumpifability BS_SCRIPTING, ABILITY_SAND_SPIT, BattleScript_SandSpitActivates
+	jumpifhalfword CMP_EQUAL, gLastUsedAbility, ABILITY_SAND_SPIT, BattleScript_SandSpitActivates
 	printfromtable gAbilityWeatherChangeStringId
 BattleScript_WeatherAbilityActivatesContinue:
 	waitstate
@@ -2801,6 +2801,7 @@ BattleScript_DampPreventsAftermath::
 	call BattleScript_AbilityPopUp
 	pause B_WAIT_TIME_LONG
 	copybyte gBattlerAbility, sBATTLER
+	sethword sABILITY_OVERWRITE, ABILITY_DAMP
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_ITDOESNTAFFECTSCR
 	waitmessage B_WAIT_TIME_LONG
@@ -3901,6 +3902,7 @@ BattleScript_AbilityCuredInfatuationAndTaunt::
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_PKMNGOTOVERITSINFATUATION
 	waitmessage B_WAIT_TIME_LONG
+	sethword sABILITY_OVERWRITE, ABILITY_OBLIVIOUS
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_PKMNSHOOKOFFTHETAUNT
 	waitmessage B_WAIT_TIME_LONG

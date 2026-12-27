@@ -769,7 +769,7 @@ static bool32 ShouldSwitchIfBadlyStatused(struct SwitchAiContext *switchContext)
                 || holdEffect == (HOLD_EFFECT_CURE_SLP | HOLD_EFFECT_CURE_STATUS)
                 || HasMoveWithEffect(switchContext->battler, EFFECT_SLEEP_TALK)
                 || (HasMoveWithEffect(switchContext->battler, EFFECT_SNORE) && gAiLogicData->effectiveness[switchContext->battler][switchContext->opposingBattler][GetBattlerMoveIndexWithEffect(switchContext->battler, EFFECT_SNORE)] >= UQ_4_12(1.0))
-                || (IsBattlerGrounded(switchContext->battler, monAbility, gAiLogicData->holdEffects[switchContext->battler])
+                || (IsBattlerGroundedInternal(switchContext->battler, monAbility, gAiLogicData->holdEffects[switchContext->battler], FALSE)
                     && (HasMove(switchContext->battler, MOVE_MISTY_TERRAIN) || HasMove(switchContext->battler, MOVE_ELECTRIC_TERRAIN)))
                 )
                 switchMon = FALSE;
@@ -2157,7 +2157,7 @@ static bool32 AI_CanSwitchinAbilityTrapOpponent(enum Ability ability, enum Battl
         else
             return TRUE;
     }
-    else if (ability == ABILITY_ARENA_TRAP && IsBattlerGrounded(opposingBattler, gAiLogicData->abilities[opposingBattler], gAiLogicData->holdEffects[opposingBattler]))
+    else if (ability == ABILITY_ARENA_TRAP && IsBattlerGroundedInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], gAiLogicData->holdEffects[opposingBattler], FALSE))
         return TRUE;
     else if (ability == ABILITY_MAGNET_PULL && IS_BATTLER_OF_TYPE(opposingBattler, TYPE_STEEL))
         return TRUE;
@@ -2800,7 +2800,7 @@ static void SetBattlerStatStagesForSwitchin(enum BattlerId battler, enum Battler
     enum Item aiItem = gAiLogicData->items[battler];
     bool32 isStickyWebsAffected = (IsHazardOnSide(GetBattlerSide(battler), HAZARDS_STICKY_WEB)
                                 && IsBattlerAffectedByHazards(battler, aiHoldEffect, FALSE)
-                                && IsBattlerGrounded(battler, aiAbility, aiHoldEffect));
+                                && IsBattlerGroundedInternal(battler, aiAbility, aiHoldEffect, FALSE));
 
     bool32 opponentStatDrop = FALSE;
 

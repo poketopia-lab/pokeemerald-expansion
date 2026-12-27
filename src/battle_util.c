@@ -3927,6 +3927,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 gLastUsedAbility = gBattleMons[gBattlerAttacker].ability;
                 OverwriteBattlerAbility(gBattlerAttacker, gBattleMons[battler].ability);
                 OverwriteBattlerAbility(battler, gLastUsedAbility);
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                    CustomPassive_MarkNormalOnlySwitchIn(battler);
+#endif
                 BattleScriptCall(BattleScript_WanderingSpiritActivates);
                 effect++;
                 break;
@@ -4910,8 +4914,9 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
     if (effect)
     {
 #if CUSTOM_PASSIVE_ABILITY
-        if (CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility)
-         && gBattleScripting.abilityPopupOverwrite == ABILITY_NONE)
+        bool32 isPassiveTrigger = CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility);
+        bool32 shouldRecord = TRUE;
+        if (isPassiveTrigger && gBattleScripting.abilityPopupOverwrite == ABILITY_NONE)
         {
             bool32 shouldOverwritePopup = (gLastUsedAbility != ABILITY_STENCH
                                         && gLastUsedAbility != ABILITY_ILLUSION
@@ -4930,12 +4935,27 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                         break;
                     }
                 }
+                if (!shouldOverwritePopup)
+                    shouldRecord = FALSE;
+            }
+            else if (shouldOverwritePopup && gLastUsedAbility == ABILITY_PASTEL_VEIL)
+            {
+                enum BattlerId partner = GetPartnerBattler(battler);
+                shouldOverwritePopup = ((gBattleMons[battler].status1 & (STATUS1_POISON | STATUS1_TOXIC_POISON)) != 0)
+                    || (IsDoubleBattle()
+                     && IsBattlerAlive(partner)
+                     && (gBattleMons[partner].status1 & (STATUS1_POISON | STATUS1_TOXIC_POISON)) != 0);
+                if (!shouldOverwritePopup)
+                    shouldRecord = FALSE;
             }
             if (shouldOverwritePopup)
                 gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
         }
-#endif
+        if (shouldRecord)
+            RecordAbilityBattle(battler, gLastUsedAbility);
+#else
         RecordAbilityBattle(battler, gLastUsedAbility);
+#endif
         gBattlerAbility = battler;
     }
 
@@ -4977,22 +4997,6 @@ bool32 IsMoldBreakerTypeAbility(enum BattlerId battler, enum Ability ability, en
         RecordAbilityBattle(battler, ability);
         return TRUE;
     }
-
-#if CUSTOM_PASSIVE_ABILITY
-    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
-    {
-        enum Ability passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
-        if (passive == ABILITY_MOLD_BREAKER
-         || passive == ABILITY_TERAVOLT
-         || passive == ABILITY_TURBOBLAZE
-         || (passive == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move)))
-        {
-            if (gCurrentMove != MOVE_NONE && battler == gBattlerAttacker && move == gCurrentMove)
-                RecordAbilityBattle(battler, passive);
-            return TRUE;
-        }
-    }
-#endif
 
     return FALSE;
 }
@@ -5140,10 +5144,6 @@ void OverwriteBattlerAbility(enum BattlerId battler, enum Ability ability)
 
     gBattleMons[battler].ability = gBattleMons[battler].volatiles.overwrittenAbility = ability;
     UpdateTruantToggleForAbilityChange(battler, oldAbility);
-#if CUSTOM_PASSIVE_ABILITY
-    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
-        CustomPassive_MarkNormalOnlySwitchIn(battler);
-#endif
 }
 
 void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler)
@@ -6259,7 +6259,7 @@ enum IronBallCheck
     IGNORE_IRON_BALL
 };
 
-static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
+static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive)
 {
     if (gBattleMons[battler].volatiles.telekinesis)
         return TRUE;
@@ -6270,17 +6270,19 @@ static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, e
     if (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE)
         return TRUE;
 #if CUSTOM_PASSIVE_ABILITY
-    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
         enum Ability passive = CustomPassive_GetBattlerPassive(battler);
         if (passive == ABILITY_LEVITATE || passive == ABILITY_EELEVATE)
             return TRUE;
     }
+#else
+    (void)checkPassive;
 #endif
     return FALSE;
 }
 
-static bool32 IsBattlerGroundedInverseCheck(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum InverseBattleCheck checkInverse, bool32 isAnticipation)
+static bool32 IsBattlerGroundedInverseCheck(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum InverseBattleCheck checkInverse, bool32 isAnticipation, bool32 checkPassive)
 {
     if (holdEffect == HOLD_EFFECT_IRON_BALL)
         return TRUE;
@@ -6290,16 +6292,21 @@ static bool32 IsBattlerGroundedInverseCheck(enum BattlerId battler, enum Ability
         return TRUE;
     if (gBattleMons[battler].volatiles.smackDown)
         return TRUE;
-    if (IsBattlerUngroundedByAbilityItemOrEffect(battler, ability, holdEffect))
+    if (IsBattlerUngroundedByAbilityItemOrEffect(battler, ability, holdEffect, checkPassive))
         return FALSE;
     if (IS_BATTLER_OF_TYPE(battler, TYPE_FLYING) && (checkInverse != INVERSE_BATTLE || !FlagGet(B_FLAG_INVERSE_BATTLE)))
         return FALSE;
     return TRUE;
 }
 
+bool32 IsBattlerGroundedInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive)
+{
+    return IsBattlerGroundedInverseCheck(battler, ability, holdEffect, NOT_INVERSE_BATTLE, FALSE, checkPassive);
+}
+
 bool32 IsBattlerGrounded(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
 {
-    return IsBattlerGroundedInverseCheck(battler, ability, holdEffect, NOT_INVERSE_BATTLE, FALSE);
+    return IsBattlerGroundedInternal(battler, ability, holdEffect, TRUE);
 }
 
 u32 GetMoveSlot(enum Move *moves, enum Move move)
@@ -8495,7 +8502,7 @@ static inline void MulByTypeEffectiveness(struct DamageContext *ctx, uq4_12_t *m
         mod = UQ_4_12(1.0);
     if (GetMoveEffect(ctx->move) == EFFECT_SUPER_EFFECTIVE_ON_ARG && defType == GetMoveArgType(ctx->move) && !ctx->isAnticipation)
         mod = UQ_4_12(2.0);
-    if (ctx->moveType == TYPE_GROUND && defType == TYPE_FLYING && IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef]) && mod == UQ_4_12(0.0))
+    if (ctx->moveType == TYPE_GROUND && defType == TYPE_FLYING && IsBattlerGroundedInternal(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], !ctx->aiCalc) && mod == UQ_4_12(0.0))
         mod = UQ_4_12(1.0);
     if (ctx->moveType == TYPE_STELLAR && GetActiveGimmick(ctx->battlerDef) == GIMMICK_TERA)
         mod = UQ_4_12(2.0);
@@ -8598,9 +8605,9 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
             modifier = UQ_4_12(0.0);
     }
     else if (ctx->moveType == TYPE_GROUND
-        && !IsBattlerGroundedInverseCheck(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], INVERSE_BATTLE, ctx->isAnticipation)
+        && !IsBattlerGroundedInverseCheck(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], INVERSE_BATTLE, ctx->isAnticipation, !ctx->aiCalc)
         && !(MoveIgnoresTypeIfFlyingAndUngrounded(ctx->move))
-        && !(ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING) && !IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef])))
+        && !(ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING) && !IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], !ctx->aiCalc)))
     {
         modifier = UQ_4_12(0.0);
         if (ctx->updateFlags && (ctx->abilities[ctx->battlerDef] == ABILITY_LEVITATE || ctx->abilities[ctx->battlerDef] == ABILITY_EELEVATE))
@@ -8622,7 +8629,7 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
 
     // Thousand Arrows ignores type modifiers for flying mons
     if (MoveIgnoresTypeIfFlyingAndUngrounded(ctx->move)
-     && !IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef])
+     && !IsBattlerGroundedInternal(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], !ctx->aiCalc)
      && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING))
     {
         modifier = UQ_4_12(1.0);
@@ -8633,7 +8640,7 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
         && ctx->moveType == TYPE_GROUND
         && ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_IRON_BALL
         && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING)
-        && !IsBattlerGrounded(ctx->battlerDef, ctx->abilities[ctx->battlerDef], HOLD_EFFECT_NONE) // We want to ignore Iron Ball so skip item check
+        && !IsBattlerGroundedInternal(ctx->battlerDef, ctx->abilities[ctx->battlerDef], HOLD_EFFECT_NONE, !ctx->aiCalc) // We want to ignore Iron Ball so skip item check
         && !FlagGet(B_FLAG_INVERSE_BATTLE))
     {
         modifier = UQ_4_12(1.0);
@@ -10409,7 +10416,20 @@ void ClearDamageCalcResults(void)
     gBattleStruct->unableToUseMove = FALSE;
     gBattleStruct->attackAnimPlayed = FALSE;
     if (gCurrentMove != MOVE_NONE)
-        gBattleStruct->moldBreakerActive = IsMoldBreakerTypeAbility(gBattlerAttacker, GetBattlerAbility(gBattlerAttacker), gCurrentMove) || MoveIgnoresTargetAbility(gCurrentMove);
+    {
+        enum Ability atkAbility = GetBattlerAbility(gBattlerAttacker);
+        bool32 moldBreaker = IsMoldBreakerTypeAbility(gBattlerAttacker, atkAbility, gCurrentMove)
+                          || MoveIgnoresTargetAbility(gCurrentMove);
+#if CUSTOM_PASSIVE_ABILITY
+        if (!moldBreaker && CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability atkPassive = CustomPassive_GetBattlerPassiveInternal(gBattlerAttacker, TRUE, FALSE);
+            if (atkPassive != ABILITY_NONE && atkPassive != atkAbility)
+                moldBreaker = IsMoldBreakerTypeAbility(gBattlerAttacker, atkPassive, gCurrentMove);
+        }
+#endif
+        gBattleStruct->moldBreakerActive = moldBreaker;
+    }
     else
         gBattleStruct->moldBreakerActive = FALSE;
 }

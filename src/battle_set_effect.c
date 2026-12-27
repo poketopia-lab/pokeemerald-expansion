@@ -3189,6 +3189,10 @@ static void HandleSetEffectOverwriteAbility(struct BattleCalcValues *cv, struct 
         RemoveAbilityFlags(se->effectBattler);
         gBattleScripting.abilityPopupOverwrite = abilityEff;
         OverwriteBattlerAbility(se->effectBattler, overwriteAbility);
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            CustomPassive_MarkNormalOnlySwitchIn(se->effectBattler);
+#endif
         gBattlerAbility = se->effectBattler;
         RecordAbilityBattle(se->effectBattler, gBattleMons[se->effectBattler].ability);
         gBattleScripting.savedStringId = stringAbility;
@@ -3234,6 +3238,13 @@ static void HandleSetEffectSkillSwap(struct BattleCalcValues *cv, struct SetEffe
         RemoveAbilityFlags(cv->battlerAtk);
         OverwriteBattlerAbility(se->effectBattler, abilityAtk);
         OverwriteBattlerAbility(cv->battlerAtk, gLastUsedAbility);
+#if CUSTOM_PASSIVE_ABILITY
+        if (B_SKILL_SWAP >= GEN_4 && CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            CustomPassive_MarkNormalOnlySwitchIn(se->effectBattler);
+            CustomPassive_MarkNormalOnlySwitchIn(cv->battlerAtk);
+        }
+#endif
         RecordAbilityBattle(se->effectBattler, abilityAtk);
         RecordAbilityBattle(cv->battlerAtk, abilityDef);
 

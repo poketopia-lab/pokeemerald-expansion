@@ -4,7 +4,9 @@
 #include "battle.h"
 #include "battle_ai_record.h"
 #include "battle_gimmick.h"
+#include "battle_main.h"
 #include "battle_util.h"
+#include "constants/battle_script_commands.h"
 #include "item.h"
 #include "main.h"
 #include "malloc.h"
@@ -857,6 +859,27 @@ TEST("CustomPassive 2-ability helpers, SafeUq412Multiply clamping, passState, an
     CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_SPEED_BOOST);
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_SPEED_BOOST);
 
+    // Per-battler script pass masks isolate sibling battlers and clear cleanly.
+    CustomPassive_SetSwitchInPassPending(B_BATTLER_0, TRUE);
+    CustomPassive_SetWeatherPassPending(B_BATTLER_1, TRUE);
+    CustomPassive_SetTerrainPassPending(B_BATTLER_0, TRUE);
+    EXPECT_EQ(CustomPassive_IsSwitchInPassPending(B_BATTLER_0), TRUE);
+    EXPECT_EQ(CustomPassive_IsSwitchInPassPending(B_BATTLER_1), FALSE);
+    EXPECT_EQ(CustomPassive_IsWeatherPassPending(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CustomPassive_IsWeatherPassPending(B_BATTLER_1), TRUE);
+    EXPECT_EQ(CustomPassive_IsTerrainPassPending(B_BATTLER_0), TRUE);
+    CustomPassive_ClearBattler(B_BATTLER_0);
+    EXPECT_EQ(CustomPassive_IsSwitchInPassPending(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CustomPassive_IsTerrainPassPending(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CustomPassive_IsWeatherPassPending(B_BATTLER_1), TRUE);
+    CustomPassive_ClearPassStates();
+    EXPECT_EQ(CustomPassive_IsWeatherPassPending(B_BATTLER_1), FALSE);
+
+    // Grounded AI isolation: checkPassive=FALSE ignores passive Levitate while live checkPassive=TRUE honors it.
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    EXPECT_EQ(IsBattlerGrounded(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE), FALSE);
+    EXPECT_EQ(IsBattlerGroundedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, FALSE), TRUE);
+
     EndPassiveBattleFixture(fx);
     Free(fx);
 }
@@ -1213,6 +1236,198 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit reactivates passive Drou
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
         EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_DROUGHT);
         EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive healthy Pastel Veil passive does not leak popup overwrite or reveal itself")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_MASQUERAIN) { Ability(ABILITY_INTIMIDATE); Speed(50); }
+        OPPONENT(SPECIES_CLEFAIRY) { Ability(ABILITY_CUTE_CHARM); Speed(100); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        NOT ABILITY_POPUP(opponent, ABILITY_PASTEL_VEIL);
+        ABILITY_POPUP(player, ABILITY_INTIMIDATE);
+        ABILITY_POPUP(player, ABILITY_DOWNLOAD);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive nested BS_SwitchinAbilities with Mega Charizard Y Drought and Castform Forecast runs both passes cleanly")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_CHARIZARD) { Ability(ABILITY_BLAZE); Item(ITEM_CHARIZARDITE_Y); }
+        OPPONENT(SPECIES_CASTFORM_NORMAL) { Ability(ABILITY_FORECAST); Item(ITEM_ORAN_BERRY); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE, gimmick: GIMMICK_MEGA); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, player);
+        ABILITY_POPUP(player, ABILITY_DROUGHT);
+        ABILITY_POPUP(opponent, ABILITY_FORECAST);
+        ABILITY_POPUP(player, ABILITY_FRISK);
+        NOT ABILITY_POPUP(player, ABILITY_DROUGHT);
+    } THEN {
+        EXPECT_EQ(player->species, SPECIES_CHARIZARD_MEGA_Y);
+        EXPECT_EQ(opponent->species, SPECIES_CASTFORM_SUNNY);
+        EXPECT_NE(gBattleWeather & B_WEATHER_SUN, 0u);
+        EXPECT_EQ(CustomPassive_IsSwitchInPassPending(BattlerIdFromMon(player)), FALSE);
+        EXPECT_EQ(CustomPassive_IsSwitchInPassPending(BattlerIdFromMon(opponent)), FALSE);
+        EXPECT_EQ(CustomPassive_IsWeatherPassPending(BattlerIdFromMon(opponent)), FALSE);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit reactivates passive Immunity on cantBeSuppressed RKS System Silvally")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_SILVALLY_NORMAL) { Ability(ABILITY_RKS_SYSTEM); Status1(STATUS1_POISON); }
+    } WHEN {
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_NEUTRALIZING_GAS);
+        SWITCH_OUT_MESSAGE("Weezing");
+        ABILITY_POPUP(opponent, ABILITY_IMMUNITY);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->status1, STATUS1_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_IMMUNITY);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit on non-reactivatable Cloud Nine Magmar fires passive Drought without re-firing Cloud Nine")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_GOLDUCK) { Ability(ABILITY_CLOUD_NINE); }
+        PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_MAGMAR) { Ability(ABILITY_FLAME_BODY); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SKILL_SWAP); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_RAIN_DANCE); }
+        TURN { SWITCH(player, 2); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CLOUD_NINE);
+        ABILITY_POPUP(opponent, ABILITY_DROUGHT);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SKILL_SWAP, player);
+        ABILITY_POPUP(player, ABILITY_NEUTRALIZING_GAS);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RAIN_DANCE, opponent);
+        SWITCH_OUT_MESSAGE("Weezing");
+        ABILITY_POPUP(opponent, ABILITY_DROUGHT);
+        NOT ABILITY_POPUP(opponent, ABILITY_CLOUD_NINE);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->ability, ABILITY_CLOUD_NINE);
+        EXPECT_NE(gBattleWeather & B_WEATHER_SUN, 0u);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_DROUGHT);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Oblivious cures both Infatuation and Taunt without leaking normal ability")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Gender(MON_FEMALE); Speed(100); }
+        OPPONENT(SPECIES_SWAMPERT) { Ability(ABILITY_TORRENT); Gender(MON_MALE); Item(ITEM_SWAMPERTITE); Speed(50); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_ATTRACT); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_TAUNT); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_TACKLE, gimmick: GIMMICK_MEGA); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_ATTRACT, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TAUNT, player);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, opponent);
+        ABILITY_POPUP(opponent, ABILITY_OBLIVIOUS);
+        ABILITY_POPUP(opponent, ABILITY_OBLIVIOUS);
+        NOT ABILITY_POPUP(opponent, ABILITY_SWIFT_SWIM);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->species, SPECIES_SWAMPERT_MEGA);
+        EXPECT_EQ((u32)opponent->volatiles.infatuation, 0u);
+        EXPECT_EQ((u32)opponent->volatiles.tauntTimer, 0u);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_OBLIVIOUS);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Cmd_recordability ignores stale gLastUsedAbility and records normal ability without false passive reveal")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+    } THEN {
+        static const u8 sRecordTargetScript[] = { B_SCR_OP_RECORDABILITY, BS_TARGET };
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        const u8 *savedInstr = gBattlescriptCurrInstr;
+        enum BattlerId savedTarget = gBattlerTarget;
+
+        // Stale gLastUsedAbility matching opponent's unrevealed passive must NOT falsely reveal passive or drop normal ability.
+        gBattlerTarget = oppId;
+        gLastUsedAbility = ABILITY_LEVITATE;
+        gBattleScripting.abilityPopupOverwrite = ABILITY_NONE;
+        gBattlescriptCurrInstr = sRecordTargetScript;
+        RunBattleScriptCommands();
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_STATIC);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_STATIC);
+#endif
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
+
+        // Explicit passive abilityPopupOverwrite records passive reveal without clobbering recorded normal ability.
+        gBattleScripting.abilityPopupOverwrite = ABILITY_LEVITATE;
+        gBattlescriptCurrInstr = sRecordTargetScript;
+        RunBattleScriptCommands();
+        gBattleScripting.abilityPopupOverwrite = ABILITY_NONE;
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_LEVITATE);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_STATIC);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_STATIC);
+#endif
+
+        gBattlerTarget = savedTarget;
+        gBattlescriptCurrInstr = savedInstr;
         CustomPassive_SetEnabled(FALSE);
     }
 }
