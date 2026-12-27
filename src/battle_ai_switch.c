@@ -285,7 +285,7 @@ bool32 IsSwitchinTSpikesAffected(enum BattlerId battler)
         return FALSE;
     if (!AI_IsBattlerGrounded(battler))
         return FALSE;
-    if (IsMistyTerrainAffected(battler, ability, heldItemEffect, AI_GetSwitchinTerrain(battler)))
+    if (IsBattlerTerrainAffectedInternal(battler, ability, heldItemEffect, B_TERRAIN_MISTY, AI_GetSwitchinTerrain(battler), FALSE))
         return FALSE;
     if (IsLeafGuardProtected(battler, ability))
         return FALSE;
@@ -1675,7 +1675,7 @@ static u32 GetSwitchinHazardsDamage(enum BattlerId battler)
             && status == 0
             && !(gSideStatuses[GetBattlerSide(battler)] & SIDE_STATUS_SAFEGUARD)
             && !IsAbilityOnSide(battler, ABILITY_PASTEL_VEIL)
-            && !IsMistyTerrainAffected(battler, ability, gAiLogicData->holdEffects[battler], AI_GetSwitchinTerrain(battler))
+            && !IsBattlerTerrainAffectedInternal(battler, ability, gAiLogicData->holdEffects[battler], B_TERRAIN_MISTY, AI_GetSwitchinTerrain(battler), FALSE)
             && !IsAbilityStatusProtected(battler, ability)
             && heldItemEffect != HOLD_EFFECT_CURE_PSN && heldItemEffect != HOLD_EFFECT_CURE_STATUS
             && AI_IsBattlerGrounded(battler)))

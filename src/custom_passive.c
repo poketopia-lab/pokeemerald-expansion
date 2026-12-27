@@ -643,12 +643,6 @@ void CustomPassive_ClearNormalOnlySwitchIn(enum BattlerId battler)
     sPassiveBattle.normalOnlySwitchInMask &= (u8)~(1u << battler);
 }
 
-void CustomPassive_ClearNormalOnlySwitchInAll(void)
-{
-    // Allow all field battlers' passives to reactivate cleanly (e.g. Neutralizing Gas exit).
-    sPassiveBattle.normalOnlySwitchInMask = 0;
-}
-
 bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler)
 {
     u8 bit;

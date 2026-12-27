@@ -418,12 +418,6 @@ void CustomPassive_MarkNormalOnlySwitchIn(enum BattlerId battler);
 void CustomPassive_ClearNormalOnlySwitchIn(enum BattlerId battler);
 
 /*
- * Clears all battlers' normal-only switch-in markers (e.g. when Neutralizing
- * Gas exits and both normal and passive abilities reactivate).
- */
-void CustomPassive_ClearNormalOnlySwitchInAll(void);
-
-/*
  * Atomically checks and clears `battler`'s normal-only switch-in marker.
  *
  * Params:
@@ -794,10 +788,6 @@ static inline void CustomPassive_MarkNormalOnlySwitchIn(enum BattlerId battler)
 static inline void CustomPassive_ClearNormalOnlySwitchIn(enum BattlerId battler)
 {
     (void)battler;
-}
-
-static inline void CustomPassive_ClearNormalOnlySwitchInAll(void)
-{
 }
 
 static inline bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler)

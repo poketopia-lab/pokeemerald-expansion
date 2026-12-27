@@ -1687,19 +1687,19 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
             RETURN_SCORE_MINUS(10);
 
         // terrain & effect checks
-        if (IsElectricTerrainAffected(battlerDef, abilityDef, aiData->holdEffects[battlerDef], gFieldTimers.terrain))
+        if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, aiData->holdEffects[battlerDef], B_TERRAIN_ELECTRIC, gFieldTimers.terrain, FALSE))
         {
             if (nonVolatileStatus == MOVE_EFFECT_SLEEP)
                 RETURN_SCORE_MINUS(20);
         }
 
-        if (IsMistyTerrainAffected(battlerDef, abilityDef, aiData->holdEffects[battlerDef], gFieldTimers.terrain))
+        if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, aiData->holdEffects[battlerDef], B_TERRAIN_MISTY, gFieldTimers.terrain, FALSE))
         {
             if (IsNonVolatileStatusMove(move) || IsConfusionMoveEffect(moveEffect))
                 RETURN_SCORE_MINUS(20);
         }
 
-        if (atkPriority > 0 && IsPsychicTerrainAffected(battlerAtk, abilityAtk, aiData->holdEffects[battlerAtk], gFieldTimers.terrain))
+        if (atkPriority > 0 && IsBattlerTerrainAffectedInternal(battlerAtk, abilityAtk, aiData->holdEffects[battlerAtk], B_TERRAIN_PSYCHIC, gFieldTimers.terrain, FALSE))
         {
             RETURN_SCORE_MINUS(20);
         }
@@ -5305,7 +5305,7 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
             ADJUST_SCORE(DECENT_EFFECT);
         break;
     case EFFECT_SAFEGUARD:
-        if (!IsMistyTerrainAffected(battlerAtk, aiData->abilities[battlerAtk], aiData->holdEffects[battlerAtk], gFieldTimers.terrain) || !AI_IsBattlerGrounded(battlerAtk))
+        if (!IsBattlerTerrainAffectedInternal(battlerAtk, aiData->abilities[battlerAtk], aiData->holdEffects[battlerAtk], B_TERRAIN_MISTY, gFieldTimers.terrain, FALSE) || !AI_IsBattlerGrounded(battlerAtk))
             ADJUST_SCORE(DECENT_EFFECT); // TODO: check if opp has status move?
         //if (CountUsablePartyMons(battlerDef) != 0)
             //ADJUST_SCORE(8);

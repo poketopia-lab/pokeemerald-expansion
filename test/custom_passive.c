@@ -879,6 +879,10 @@ TEST("CustomPassive 2-ability helpers, SafeUq412Multiply clamping, passState, an
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
     EXPECT_EQ(IsBattlerGrounded(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE), FALSE);
     EXPECT_EQ(IsBattlerGroundedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, FALSE), TRUE);
+    EXPECT_EQ(IsBattlerTerrainAffected(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY), FALSE);
+    EXPECT_EQ(IsBattlerTerrainAffectedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY, FALSE), TRUE);
+    EXPECT_EQ(IsAnyTerrainAffected(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY), FALSE);
+    EXPECT_EQ(IsAnyTerrainAffectedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, FALSE), TRUE);
 
     EndPassiveBattleFixture(fx);
     Free(fx);
@@ -1428,6 +1432,39 @@ SINGLE_BATTLE_TEST("CustomPassive Cmd_recordability ignores stale gLastUsedAbili
 
         gBattlerTarget = savedTarget;
         gBattlescriptCurrInstr = savedInstr;
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Worry Seed, Simple Beam, and Entrainment on Neutralizing Gas holder trigger passive Download once")
+{
+    enum Move move;
+    enum Ability expectedAbility;
+
+    PARAMETRIZE { move = MOVE_WORRY_SEED; expectedAbility = ABILITY_INSOMNIA; }
+    PARAMETRIZE { move = MOVE_SIMPLE_BEAM; expectedAbility = ABILITY_SIMPLE; }
+    PARAMETRIZE { move = MOVE_ENTRAINMENT; expectedAbility = ABILITY_TELEPATHY; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Defense(100); SpDefense(200); }
+        OPPONENT(SPECIES_MASQUERAIN) { Ability(ABILITY_NEUTRALIZING_GAS); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_NEUTRALIZING_GAS);
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        ABILITY_POPUP(opponent, ABILITY_DOWNLOAD);
+        NOT ABILITY_POPUP(opponent, ABILITY_DOWNLOAD);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->ability, expectedAbility);
+        EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE + 1);
+        EXPECT_EQ(opponent->statStages[STAT_SPATK], DEFAULT_STAT_STAGE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_DOWNLOAD);
+        EXPECT_EQ(CustomPassive_ConsumeNormalOnlySwitchIn(oppId), FALSE);
         CustomPassive_SetEnabled(FALSE);
     }
 }
