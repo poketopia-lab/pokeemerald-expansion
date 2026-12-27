@@ -1,0 +1,153 @@
+# Clean-room hand-curated Passive Ability overrides spanning all 9 Phase A rank tiers (F..EX).
+# Format: species<TAB>passiveAbility<TAB>reason
+# Inverse strength scaling:
+#   Low tiers (F..C): high-impact competitive passives closing the power gap
+#   Mid tiers (B..A): synergistic mid-impact passives complementing existing roles
+#   High tiers (S..EX): restrained utility / minor resistance / flavor passives (aiRating <= 3)
+# Every row must use a valid active SPECIES_*, valid ABILITY_* (< ABILITIES_COUNT_GEN9),
+# avoid all vanilla and Balance Mode abilities, and avoid forbidden always-banned abilities.
+species	passiveAbility	reason
+# --- F tier (cost 1..2) ---
+SPECIES_CATERPIE	ABILITY_COMPOUND_EYES	Improves accuracy on early-route bug utility and chip moves
+SPECIES_WEEDLE	ABILITY_TOXIC_CHAIN	Adds bad-poison pressure to fragile early-route Bug/Poison baseline
+SPECIES_LEDYBA	ABILITY_SPEED_BOOST	Guarantees speed escalation for minimal-stat early-route support bug
+SPECIES_UNOWN	ABILITY_ADAPTABILITY	Amplifies Hidden Power and Psychic STAB across all 28 Unown forms
+SPECIES_COSMOG	ABILITY_MAGIC_BOUNCE	Deflects hazards and status for non-combat cosmic baby
+SPECIES_COSMOEM	ABILITY_REGENERATOR	Sustains 131/131 defenses on pivots alongside Sturdy
+SPECIES_SUNKERN	ABILITY_DROUGHT	Self-activates Chlorophyll and Solar Power for lowest-BST Grass line
+SPECIES_MAGIKARP	ABILITY_HUGE_POWER	Gives iconic 10-Attack fish real physical threat without altering base stats
+SPECIES_FEEBAS	ABILITY_MAGIC_GUARD	Shields low-bulk fish from passive wear across utility sets
+SPECIES_PYUKUMUKU	ABILITY_MAGIC_BOUNCE	Prevents Taunt and hazards from shutting down stall-only sea cucumber
+SPECIES_PICHU	ABILITY_VOLT_ABSORB	Provides Electric immunity and healing for fragile baby electric mouse
+# --- E tier (cost 3..6) ---
+SPECIES_BUTTERFREE	ABILITY_MAGIC_GUARD	Removes 4x Stealth Rock vulnerability for Compound Eyes Sleep Powder sets
+SPECIES_BEEDRILL	ABILITY_ADAPTABILITY	Delivers decisive Bug/Poison STAB burst for fragile early final stage
+SPECIES_LEDIAN	ABILITY_HUGE_POWER	Rescues low base Attack so punching sets threaten without colliding with Iron Fist
+SPECIES_DELIBIRD	ABILITY_NO_GUARD	Eliminates Hustle misses and ensures reliable Blizzard and coverage hits
+SPECIES_CHERRIM_OVERCAST	ABILITY_CHLOROPHYLL	Doubles Speed under sun alongside Flower Gift and Balance Mode Drought
+SPECIES_SPINDA	ABILITY_SIMPLE	Doubles stat boosts on flat-60 stat line for non-Contrary sets
+SPECIES_LUVDISC	ABILITY_WATER_BUBBLE	Doubles Water STAB with Fire resist and burn immunity for 40-SpA swimmer
+SPECIES_CASTFORM_NORMAL	ABILITY_ADAPTABILITY	Rewards weather-shifted Weather Ball STAB across all weather forms
+SPECIES_CALYREX	ABILITY_MAGIC_BOUNCE	Deflects hazards and status despite 7 weaknesses on base Psychic/Grass king
+SPECIES_PHIONE	ABILITY_REGENERATOR	Gives flat-80 mythical durable rain-pivot identity distinct from Manaphy
+SPECIES_KRICKETUNE	ABILITY_SPEED_BOOST	Compensates for 65 Speed so Technician and Sticky Web sets apply pressure
+SPECIES_SUNFLORA	ABILITY_MAGIC_GUARD	Negates Solar Power recoil and hazard chip on 30-Speed sun attacker
+SPECIES_HAPPINY	ABILITY_FUR_COAT	Patches 5 base Defense on allowlisted pre-evolution cleric
+SPECIES_EEVEE	ABILITY_TECHNICIAN	Boosts Quick Attack and utility coverage alongside Adaptability
+# --- D tier (cost 7..10) ---
+SPECIES_BEAUTIFLY	ABILITY_TINTED_LENS	Lets Bug/Flying special STAB break resisted Steel and Rock checks
+SPECIES_DUSTOX	ABILITY_REGENERATOR	Sustains bulky Bug/Poison Quiver Dance and status wall across pivots
+SPECIES_MAGCARGO	ABILITY_WATER_ABSORB	Converts brutal 4x Water weakness into recovery for slow Fire/Rock wall
+SPECIES_CORSOLA	ABILITY_MAGIC_GUARD	Shields defensive Regenerator coral from Toxic and hazard wear
+SPECIES_ARIADOS	ABILITY_PRANKSTER	Provides priority Sticky Web and status disruption for 40-Speed spider
+SPECIES_REGICE	ABILITY_SNOW_WARNING	Sets Snow for +50% Defense, 100% Blizzard, and Ice Body synergy
+SPECIES_REGIGIGAS	ABILITY_MULTISCALE	Halves damage at full HP so ancient titan survives Slow Start turns
+SPECIES_ARTICUNO	ABILITY_MAGIC_GUARD	Nullifies 4x Stealth Rock vulnerability on classic Ice/Flying Roost wall
+# --- C tier (cost 11..14) ---
+SPECIES_MANAPHY	ABILITY_DRIZZLE	Self-activates Hydration Rest and boosts Water STAB for Tail Glow mythical
+SPECIES_CELEBI	ABILITY_GRASSY_SURGE	Provides Grassy Terrain healing and STAB boost offsetting 7 weaknesses
+SPECIES_JIRACHI	ABILITY_LEVITATE	Removes Ground weakness on Steel/Psychic mythical alongside Serene Grace
+SPECIES_SHAYMIN_LAND	ABILITY_SERENE_GRACE	Empowers Seed Flare SpDef drops and coverage flinches on Land form
+SPECIES_VICTINI	ABILITY_MAGIC_GUARD	Removes Stealth Rock and recoil wear on V-create and Flare Blitz sets
+SPECIES_PIKACHU	ABILITY_ELECTRIC_SURGE	Boosts Light Ball Electric STAB and blocks sleep on iconic partner
+SPECIES_RAICHU	ABILITY_LEVITATE	Removes sole Ground weakness for fast Electric attacker
+SPECIES_SCEPTILE	ABILITY_ADAPTABILITY	Strengthens Grass and coverage STAB for fast Hoenn starter
+SPECIES_FLYGON	ABILITY_TINTED_LENS	Lets Dragon/Ground STAB punish resists without overlapping Levitate
+SPECIES_SMEARGLE	ABILITY_PRANKSTER	Guarantees fast Sketch utility without relying on Moody variance
+SPECIES_PLUSLE	ABILITY_ELECTRIC_SURGE	Sets Electric Terrain for fragile Hoenn cheerleader special attacker
+SPECIES_MINUN	ABILITY_REGENERATOR	Sustains Hoenn support cheerleader alongside Volt Absorb and Prankster
+SPECIES_MIGHTYENA	ABILITY_TOUGH_CLAWS	Boosts Crunch, Sucker Punch, and Play Rough contact pressure
+SPECIES_SEVIPER	ABILITY_TOXIC_CHAIN	Spreads bad poison across mixed sets, pairing with Balance Mode Merciless
+SPECIES_ZANGOOSE	ABILITY_MINDS_EYE	Lets boosted Normal STAB Facade and Quick Attack hit Ghost types
+SPECIES_TROPIUS	ABILITY_THICK_FAT	Cuts brutal 4x Ice weakness in half on bulky Grass/Flying fruit dragon
+SPECIES_CHIMECHO	ABILITY_REGENERATOR	Rewards Wish and Heal Bell pivoting for slow Psychic chime support
+SPECIES_DEWGONG	ABILITY_SNOW_WARNING	Activates Snow Defense boost, 100% Blizzard, and Ice Body recovery
+SPECIES_WOBBUFFET	ABILITY_REGENERATOR	Recovers HP after Counter and Mirror Coat trades on passive HP wall
+# --- B tier (cost 15..18) ---
+SPECIES_MEGANIUM	ABILITY_FILTER	Softens super-effective hits on bulky Grass cleric starter
+SPECIES_VENUSAUR	ABILITY_HEATPROOF	Mitigates Fire weakness cleanly on bulky Grass/Poison Kanto starter
+SPECIES_CHARIZARD	ABILITY_WIND_RIDER	Absorbs wind moves and gains Tailwind Attack synergy on Kanto fire dragon
+SPECIES_BLASTOISE	ABILITY_FILTER	Supports bulky Rapid Spin and Shell Smash Kanto Water starter
+SPECIES_TYPHLOSION	ABILITY_INFILTRATOR	Fires Eruption and Fire STAB past screens and Substitutes
+SPECIES_FERALIGATR	ABILITY_STRONG_JAW	Powers up Crunch and Ice Fang alongside Sheer Force physical sets
+SPECIES_BLAZIKEN	ABILITY_RECKLESS	Enhances Flare Blitz, Brave Bird, and High Jump Kick recoil STAB
+SPECIES_SWAMPERT	ABILITY_SWIFT_SWIM	Grants rain speed synergy matching classic Hoenn Water/Ground starter
+SPECIES_TORTERRA	ABILITY_SOLID_ROCK	Cushions 4x Ice weakness on sturdy Grass/Ground continent tortoise
+SPECIES_INFERNAPE	ABILITY_DEFIANT	Punishes Intimidate switch-ins on mixed Fire/Fighting Sinnoh starter
+SPECIES_EMPOLEON	ABILITY_MIRROR_ARMOR	Reflects stat drops on regal Water/Steel Sinnoh penguin
+SPECIES_SERPERIOR	ABILITY_SHIELD_DUST	Blocks secondary flinches and burns while ramping Contrary Leaf Storm
+SPECIES_GRENINJA	ABILITY_INFILTRATOR	Pierces screens and Substitutes for fast Water/Dark ninja
+SPECIES_MEOWSCARADA	ABILITY_SHIELD_DUST	Prevents Fake Out flinch and secondary drops on fast Grass/Dark magician
+SPECIES_SKELEDIRGE	ABILITY_SOUNDPROOF	Protects bulky Torch Song ghost croc from opposing sound moves
+SPECIES_PORYGON2	ABILITY_CLEAR_BODY	Shields Eviolite Trick Room pivot from stat drops without over-buffing bulk
+SPECIES_CHANSEY	ABILITY_OVERCOAT	Grants sand, hail, and powder immunity to Eviolite special wall
+SPECIES_CLEFAIRY	ABILITY_PASTEL_VEIL	Protects Clefairy and ally from poison alongside Friend Guard
+SPECIES_MURKROW	ABILITY_SHIELD_DUST	Prevents Fake Out flinch so Prankster Tailwind resolves reliably
+SPECIES_DUSCLOPS	ABILITY_OVERCOAT	Blocks Spore and weather chip on Eviolite Trick Room setter
+SPECIES_MEW	ABILITY_TRACE	Thematic genetic adaptability complementing universal movepool
+SPECIES_NECROZMA	ABILITY_ANALYTIC	Rewards base Necrozma's 79 Speed with bonus power when moving second
+SPECIES_CORVIKNIGHT	ABILITY_STAMINA	Builds Defense under repeated hits for Steel/Flying defensive pivot
+SPECIES_SCIZOR	ABILITY_HEATPROOF	Reduces 4x Fire weakness to 2x on classic Bug/Steel Technician sweeper
+SPECIES_GARDEVOIR	ABILITY_DAZZLING	Protects Psychic/Fairy breaker from Shadow Sneak and Bullet Punch priority
+SPECIES_MILOTIC	ABILITY_HYDRATION	Rain-based status recovery fitting graceful Water serpent
+SPECIES_LUCARIO	ABILITY_IRON_FIST	Boosts Bullet Punch, Drain Punch, and Meteor Mash on aura fighter
+SPECIES_GENGAR	ABILITY_INFILTRATOR	Lets fast Ghost/Poison special attacker pierce screens and Substitutes
+SPECIES_BRELOOM	ABILITY_QUICK_FEET	Adds speed synergy for Poison Heal sets without colliding with Technician
+SPECIES_WHIMSICOTT	ABILITY_WIND_RIDER	Thematic wind immunity complementing Prankster Tailwind support
+SPECIES_SABLEYE	ABILITY_CURSED_BODY	Adds disruptive disable pressure to Prankster Ghost/Dark trickster
+SPECIES_AEGISLASH_SHIELD	ABILITY_CLEAR_BODY	Protects stance-switching Steel/Ghost sword from Intimidate drops
+SPECIES_MIMIKYU_DISGUISED	ABILITY_INFILTRATOR	Helps Swords Dance Play Rough and Shadow Sneak pierce Substitutes
+# --- A tier (cost 19..22) ---
+SPECIES_GARCHOMP	ABILITY_SAND_FORCE	Modest sand-power synergy fitting land shark without Uber speed creep
+SPECIES_DRAGONITE	ABILITY_WIND_RIDER	Thematic Hurricane and Tailwind synergy complementing Multiscale
+SPECIES_TYRANITAR	ABILITY_SAND_FORCE	Modest self-synergy boosting Rock and Ground STAB in Sand Stream
+SPECIES_METAGROSS	ABILITY_ANALYTIC	Rewards sturdy 70-Speed Steel/Psychic breaker when moving second
+SPECIES_SALAMENCE	ABILITY_WIND_RIDER	Modest sky-dragon wind synergy keeping top-A sweeper balanced
+SPECIES_TOGEKISS	ABILITY_SHIELD_DUST	Blocks secondary status and flinch on bulky Fairy flyer
+SPECIES_VOLCARONA	ABILITY_OVERCOAT	Grants powder and weather immunity to Quiver Dance fire moth
+SPECIES_INCINEROAR	ABILITY_WHITE_SMOKE	Prevents counter-Intimidate drops on top-A Fake Out pivot without extra bulk
+SPECIES_RILLABOOM	ABILITY_SOUNDPROOF	Drum-themed sound immunity fitting Grassy Surge gorilla
+SPECIES_GHOLDENGO	ABILITY_CLEAR_BODY	Blocks incidental stat drops alongside Good as Gold without extra scaling
+SPECIES_KINGAMBIT	ABILITY_JUSTIFIED	Flavorful Dark-hit synergy without stacking extra endgame multipliers
+SPECIES_GREAT_TUSK	ABILITY_ROCK_HEAD	Avoids recoil on Headlong Rush and Head Smash for ancient elephant
+SPECIES_IRON_HANDS	ABILITY_INNER_FOCUS	Restrained flinch and Intimidate guard for top-A Paradox brawler
+SPECIES_AMOONGUSS	ABILITY_SWEET_VEIL	Protects ally from opposing Spore while keeping Regenerator intact
+SPECIES_URSALUNA	ABILITY_OVERCOAT	Blocks sand and powder wear on bulky Guts Trick Room bear
+SPECIES_URSALUNA_BLOODMOON	ABILITY_INSOMNIA	Restrained sleep immunity for top-A normal/ground special wallbreaker
+SPECIES_ARCHALUDON	ABILITY_SOUNDPROOF	Bridge-resonance immunity complementing Stamina without amplifying offense
+SPECIES_CINDERACE	ABILITY_QUICK_FEET	Modest status-resilience speed insurance for fast Libero striker
+# --- S tier (cost 23..26, strictly aiRating <= 3) ---
+SPECIES_FLUTTER_MANE	ABILITY_FOREWARN	Restrained ghostly premonition utility preventing S-tier Paradox creep
+SPECIES_IRON_BUNDLE	ABILITY_ICE_BODY	Minor snow-recovery flavor keeping S-tier Ice/Water Paradox restrained
+SPECIES_RAGING_BOLT	ABILITY_OBLIVIOUS	Restrained Taunt and Intimidate resistance for bulky Electric/Dragon Paradox
+SPECIES_URSHIFU_SINGLE_STRIKE	ABILITY_INNER_FOCUS	Disciplined martial-arts flinch immunity without adding offensive scaling
+SPECIES_URSHIFU_RAPID_STRIKE	ABILITY_PROPELLER_TAIL	Restrained water-flow anti-redirection utility for S-tier Rapid Strike
+SPECIES_CHIEN_PAO	ABILITY_FRISK	Item-scouting utility keeping Sword of Ruin Ice/Dark breaker restrained
+SPECIES_CHI_YU	ABILITY_MAGMA_ARMOR	Thematic freeze immunity keeping Beads of Ruin cannon restrained
+SPECIES_LANDORUS_THERIAN	ABILITY_KEEN_EYE	Restrained accuracy safeguard for S-tier Intimidate benchmark
+SPECIES_TORNADUS_INCARNATE	ABILITY_BIG_PECKS	Restrained Defense-drop guard for Prankster Tailwind wind genie
+SPECIES_OGERPON_HEARTHFLAME	ABILITY_OWN_TEMPO	Restrained confusion and Intimidate guard on Fire/Grass mask form
+SPECIES_OGERPON_WELLSPRING	ABILITY_DAMP	Restrained Explosion guard fitting Water mask form
+SPECIES_MAGEARNA	ABILITY_LIGHT_METAL	Thematic clockwork utility keeping Soul-Heart Steel/Fairy restrained
+# --- SS tier (cost 27..32, strictly aiRating <= 3) ---
+SPECIES_NECROZMA_DUSK_MANE	ABILITY_BATTLE_ARMOR	Restrained critical-hit guard fitting armored solar lion
+SPECIES_NECROZMA_DAWN_WINGS	ABILITY_FOREWARN	Restrained psychic omen utility for lunar prism fusion
+SPECIES_KYOGRE	ABILITY_RAIN_DISH	Minor rain recovery matching ocean titan without escalating Water Spout
+SPECIES_GROUDON	ABILITY_MAGMA_ARMOR	Flavorful volcanic freeze immunity for continental titan
+SPECIES_RAYQUAZA	ABILITY_KEEN_EYE	Sky-sentinel accuracy safeguard keeping Air Lock dragon restrained
+SPECIES_ZAMAZENTA_CROWNED	ABILITY_SHELL_ARMOR	Shield-themed critical-hit immunity without stacking Defense boosts
+SPECIES_LUNALA	ABILITY_FRISK	Night-sight item scouting utility keeping Shadow Shield restrained
+SPECIES_SOLGALEO	ABILITY_INNER_FOCUS	Restrained flinch immunity complementing Full Metal Body
+SPECIES_MEWTWO	ABILITY_FOREWARN	Psychic foresight utility avoiding Pressure and Unnerve collisions
+SPECIES_XERNEAS_NEUTRAL	ABILITY_AROMA_VEIL	Flavorful life-aura Taunt guard inherited by Active visual form
+# --- EX tier (cost 33..40, strictly aiRating <= 3) ---
+SPECIES_ARCEUS_NORMAL	ABILITY_INNER_FOCUS	Serene divine focus inherited across all 18 Plate forms
+SPECIES_CALYREX_SHADOW	ABILITY_ANTICIPATION	Restrained danger-sense utility preventing apex Ghost sweeper creep
+SPECIES_CALYREX_ICE	ABILITY_ICE_BODY	Minor snow-recovery flavor keeping Glacial Lance apex tank restrained
+SPECIES_KORAIDON	ABILITY_HYPER_CUTTER	Restrained Attack-drop guard fitting apex Fighting/Dragon
+SPECIES_MIRAIDON	ABILITY_LIMBER	Restrained paralysis immunity fitting apex Electric/Dragon
+SPECIES_ZACIAN_CROWNED	ABILITY_KEEN_EYE	Restrained blade-precision safeguard keeping Intrepid Sword apex capped
+SPECIES_RAYQUAZA_MEGA	ABILITY_UNNERVE	Restrained apex-predator Berry suppression keeping 780-BST Mega capped
+SPECIES_NECROZMA_ULTRA	ABILITY_STALWART	Restrained anti-redirection utility for 754-BST Ultra Burst apex
+SPECIES_GROUDON_PRIMAL	ABILITY_MAGMA_ARMOR	Restrained volcanic flavor keeping Desolate Land apex capped
+SPECIES_KYOGRE_PRIMAL	ABILITY_DAMP	Restrained ocean-pressure Explosion guard keeping Primordial Sea apex capped

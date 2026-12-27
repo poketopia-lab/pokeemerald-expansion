@@ -474,6 +474,8 @@ $(C_BUILDDIR)/custom_species_rank.o: $(C_SUBDIR)/custom_species_rank.c $(DATA_SR
 $(C_BUILDDIR)/custom_species_rank.d: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 $(C_BUILDDIR)/custom_scout.o: $(C_SUBDIR)/custom_scout.c $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 $(C_BUILDDIR)/custom_scout.d: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
+$(C_BUILDDIR)/custom_passive.o: $(C_SUBDIR)/custom_passive.c $(DATA_SRC_SUBDIR)/custom/generated_passive.h
+$(C_BUILDDIR)/custom_passive.d: $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 $(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
@@ -599,6 +601,12 @@ $(DATA_SRC_SUBDIR)/custom/generated_balance.h: $(CUSTOM_BALANCE_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_balance/gen_balance.py --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_balance.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_balance.h
+
+CUSTOM_PASSIVE_GEN_DEPS := $(TOOLS_DIR)/custom_passive/gen_passive.py $(TOOLS_DIR)/custom_passive/passive_overrides.tsv $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py $(TOOLS_DIR)/custom_species_rank/rank_overrides.tsv $(TOOLS_DIR)/custom_species_rank/scout_pre_evo_allowlist.tsv $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(INCLUDE_DIRS)/constants/species.h $(INCLUDE_DIRS)/constants/abilities.h $(DATA_SRC_SUBDIR)/abilities.h $(DATA_SRC_SUBDIR)/pokemon/species_info.h $(wildcard $(DATA_SRC_SUBDIR)/pokemon/species_info/*_families.h) $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(DATA_SRC_SUBDIR)/pokemon/form_species_tables.h
+$(DATA_SRC_SUBDIR)/custom/generated_passive.h: $(CUSTOM_PASSIVE_GEN_DEPS)
+	python3 $(TOOLS_DIR)/custom_passive/gen_passive.py --repo-root . --output $@
+AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_passive.h
+generated: $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 
 $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h: $(MINING_DEPS)
 	python3 $(TOOLS_DIR)/mining_minigame/analyze_sprites.py

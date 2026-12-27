@@ -30,6 +30,9 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 /* =========================================================================
  * Persistent SaveBlock3 customFlags[] bit accessors (bits 12..14, v5 unchanged)
@@ -1332,7 +1335,12 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
         outPkt->moveCursor = (u8)gMoveSelectionCursor[battler];
 
         if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+        {
             outPkt->actingAbility = (u16)((gBattleStruct != NULL) ? GetBattlerAbility(battler) : gBattleMons[battler].ability);
+#if CUSTOM_PASSIVE_ABILITY
+            outPkt->actingPassiveAbility = (u16)CustomPassive_GetPublicBattlerPassive(battler);
+#endif
+        }
 
         if (isDoubles
          && GetBattlerPosition(battler) == B_POSITION_PLAYER_RIGHT
@@ -1413,6 +1421,9 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             if (TryResolveSlotBattler(slot, isDoubles, &b))
             {
                 PopulateBattlerSlot(outPkt, slot, b);
+#if CUSTOM_PASSIVE_ABILITY
+                outPkt->battlerPassiveAbilities[slot] = (u16)CustomPassive_GetPublicBattlerPassive(b);
+#endif
                 presentMask |= (u8)(1u << slot);
             }
         }

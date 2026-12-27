@@ -23,6 +23,12 @@
 #include "custom/colosseum.h"
 #include "custom/party_ui.h"
 #include "custom/team_preview.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
 
@@ -768,6 +774,125 @@ static void PopulateFocusDetail(struct CustomMgbaPartyFocusDetail *out,
     }
 }
 
+#if CUSTOM_PASSIVE_ABILITY
+/*
+ * Resolves a player party slot's effective passive ability for HPT9.
+ * Uses live battle passive state for alive on-field battle-ordered slots
+ * (`leftActive` / `rightActive`, reflecting Gastro Acid, Neutralizing Gas,
+ * form changes, and Transform) and falls back to species table lookup for
+ * benched, fainted/absent, or overworld party slots.
+ *
+ * Params:
+ *   slotIdx     - Player party slot index [0..PARTY_SIZE - 1] (battle-ordered in battle).
+ *   mon         - Backing struct Pokemon for slotIdx (NULL returns ABILITY_NONE).
+ *   isBattle    - TRUE in PARTY_MENU_TYPE_IN_BATTLE, FALSE in field party.
+ *   isDoubles   - TRUE when Doubles layout/battle is active.
+ *   leftActive  - Battle-ordered slot index for B_POSITION_PLAYER_LEFT (or 0xFF).
+ *   rightActive - Battle-ordered slot index for B_POSITION_PLAYER_RIGHT (or 0xFF).
+ * Returns:
+ *   Effective passive enum Ability, or ABILITY_NONE when Egg/OFF/duplicate/suppressed.
+ */
+static enum Ability ResolvePlayerPartyPassive(u8 slotIdx,
+                                              struct Pokemon *mon,
+                                              bool32 isBattle,
+                                              bool32 isDoubles,
+                                              u8 leftActive,
+                                              u8 rightActive)
+{
+    enum Species sp;
+
+    // Guard NULL pointer, disabled toggle, empty species, or unhatched Egg.
+    if (mon == NULL || !CustomPassive_IsEnabled())
+        return ABILITY_NONE;
+    sp = (enum Species)GetMonData(mon, MON_DATA_SPECIES);
+    if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
+        return ABILITY_NONE;
+
+    // Map battle-ordered active slots (leftActive/rightActive) to live field battlers.
+    if (isBattle)
+    {
+        u32 pos = B_POSITION_ABSENT;
+
+        if (slotIdx == leftActive)
+            pos = B_POSITION_PLAYER_LEFT;
+        else if (isDoubles && slotIdx == rightActive)
+            pos = B_POSITION_PLAYER_RIGHT;
+
+        if (pos != B_POSITION_ABSENT)
+        {
+            enum BattlerId battler = GetBattlerAtPosition(pos);
+
+            // Use live passive only while battler is alive on field; fainted/absent falls back below.
+            if (battler < gBattlersCount
+             && battler < MAX_BATTLERS_COUNT
+             && GetBattlerSide(battler) == B_SIDE_PLAYER
+             && !(gAbsentBattlerFlags & (1u << battler))
+             && gBattleMons[battler].species != SPECIES_NONE
+             && gBattleMons[battler].hp > 0)
+                return CustomPassive_GetPublicBattlerPassive(battler);
+        }
+    }
+
+    // Benched, fainted/absent, and overworld party slots resolve from species + normal ability.
+    return CustomPassive_GetEffectiveSpeciesPassive(sp, GetMonAbility(mon));
+}
+
+/*
+ * Resolves a previously seen benched/fainted opponent tracker slot's publicly
+ * revealed passive ability without leaking unrevealed slots or Illusion identity.
+ *
+ * Params:
+ *   trackerIdx - Index into sPartyUi.oppEntries[] [0..PARTY_SIZE - 1].
+ *   entry      - Revealed tracker entry (non-NULL, entry->revealed == TRUE).
+ * Returns:
+ *   Effective passive ONLY when the matched opponent party slot's reveal bit
+ *   is set in partyRevealedMask; otherwise ABILITY_NONE.
+ */
+static enum Ability ResolveOpponentBenchedPassive(u8 trackerIdx,
+                                                  const struct CustomPartyOppTrackEntry *entry)
+{
+    static const enum BattleTrainer sOppTrainers[2] = { B_TRAINER_OPPONENT_A, B_TRAINER_OPPONENT_B };
+    u32 trainerCount = HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_MULTI) ? 2u : 1u;
+    u32 t;
+    u32 p;
+
+    // Guard NULL entry, disabled toggle, or empty observed species.
+    if (entry == NULL || !entry->revealed || !CustomPassive_IsEnabled())
+        return ABILITY_NONE;
+    if (entry->observedSpecies == SPECIES_NONE || entry->observedSpecies >= NUM_SPECIES)
+        return ABILITY_NONE;
+
+    // Primary match by personality + OT ID survives Mega Evolution and Colosseum slicing.
+    for (t = 0; t < trainerCount; t++)
+    {
+        enum BattleTrainer trainer = sOppTrainers[t];
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            struct Pokemon *mon = &gParties[trainer][p];
+            enum Species sp = (enum Species)GetMonData(mon, MON_DATA_SPECIES);
+
+            if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+                continue;
+            if (GetMonData(mon, MON_DATA_PERSONALITY) == entry->personality
+             && GetMonData(mon, MON_DATA_OT_ID) == entry->otId)
+                return CustomPassive_GetPublicOppPartyPassive(trainer, (u8)p, (enum Species)entry->observedSpecies, GetMonAbility(mon));
+        }
+    }
+
+    // Secondary match for blind/wild trainers where tracker index maps 1:1 to OPPONENT_A.
+    if (sPartyUi.oppTrackerMode != CUSTOM_MGBA_PARTY_OPP_PREVIEW_6 && trackerIdx < PARTY_SIZE)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_OPPONENT_A][trackerIdx];
+        enum Species sp = (enum Species)GetMonData(mon, MON_DATA_SPECIES);
+
+        if (sp != SPECIES_NONE && sp < NUM_SPECIES)
+            return CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, trackerIdx, (enum Species)entry->observedSpecies, GetMonAbility(mon));
+    }
+
+    return ABILITY_NONE;
+}
+#endif
+
 static void PopulateOpponentTrackerPacket(struct CustomMgbaPartyUiPacket *pkt, bool32 isDoubles)
 {
     u32 i;
@@ -801,6 +926,14 @@ static void PopulateOpponentTrackerPacket(struct CustomMgbaPartyUiPacket *pkt, b
             out->teraType = (out->revealFlags & CUSTOM_MGBA_PARTY_OPP_TERA_REVEALED) ? e->teraType : 0u;
             out->hpFrac = act->hpFrac;
             out->statusAilment = act->statusAilment;
+#if CUSTOM_PASSIVE_ABILITY
+            if (!act->isDisguise)
+            {
+                u32 pos = activeLeft ? B_POSITION_OPPONENT_LEFT : B_POSITION_OPPONENT_RIGHT;
+                enum BattlerId oppBattler = GetBattlerAtPosition(pos);
+                out->passiveAbility = (u16)CustomPassive_GetPublicBattlerPassive(oppBattler);
+            }
+#endif
         }
         else if (e->revealed)
         {
@@ -811,9 +944,12 @@ static void PopulateOpponentTrackerPacket(struct CustomMgbaPartyUiPacket *pkt, b
             out->type2 = e->observedType2;
             out->typeDisplayPolicy = TYPE_DISPLAY_PUBLIC;
             out->revealFlags = e->revealFlags;
-            out->teraType = (e->revealFlags & CUSTOM_MGBA_PARTY_OPP_TERA_REVEALED) ? e->teraType : 0u;
+            out->teraType = (out->revealFlags & CUSTOM_MGBA_PARTY_OPP_TERA_REVEALED) ? e->teraType : 0u;
             out->hpFrac = e->fainted ? 0u : e->hpFrac;
             out->statusAilment = e->fainted ? CUSTOM_MGBA_BATTLE_STATUS_NONE : e->statusAilment;
+#if CUSTOM_PASSIVE_ABILITY
+            out->passiveAbility = (u16)ResolveOpponentBenchedPassive((u8)i, e);
+#endif
         }
         else if (sPartyUi.oppTrackerMode == CUSTOM_MGBA_PARTY_OPP_PREVIEW_6)
         {
@@ -865,6 +1001,9 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_PARTY_UI_V1;
     outPkt->active = 1;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
 
     isBattle = (gPartyMenu.menuType == PARTY_MENU_TYPE_IN_BATTLE);
     isDoubles = (isBattle && (gPartyMenu.layout == PARTY_LAYOUT_DOUBLE || (gBattleTypeFlags & BATTLE_TYPE_DOUBLE) != 0));
@@ -921,6 +1060,10 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
                            isDoubles,
                            leftActive,
                            rightActive);
+#if CUSTOM_PASSIVE_ABILITY
+        outPkt->partyPassiveAbilities[i] = (u16)ResolvePlayerPartyPassive(
+            (u8)i, &gParties[B_TRAINER_PLAYER][i], isBattle, isDoubles, leftActive, rightActive);
+#endif
     }
 
     if (isBattle)
@@ -934,7 +1077,12 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
     }
 
     if (cursorSlot < partyCount)
+    {
         PopulateFocusDetail(&outPkt->focus, &gParties[B_TRAINER_PLAYER][cursorSlot], isBattle, isDoubles);
+#if CUSTOM_PASSIVE_ABILITY
+        outPkt->focus.passiveAbility = outPkt->partyPassiveAbilities[cursorSlot];
+#endif
+    }
 
     if (snap != NULL)
     {

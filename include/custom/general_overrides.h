@@ -153,6 +153,16 @@
 #endif
 
 /*
+ * Enable the 2nd passive ability system (ROM lookup table, battle lifecycle
+ * state tracking, fair-play disclosure, Option Menu toggle, and 464 B HD UI
+ * packet synchronization) gated behind SaveBlock3 customFlags bit 29
+ * (default OFF for vanilla parity).
+ */
+#ifndef CUSTOM_PASSIVE_ABILITY
+#define CUSTOM_PASSIVE_ABILITY TRUE
+#endif
+
+/*
  * Enable the 720x480 HD Japanese Pokemon Summary Screen (HPTI, 0x0012)
  * intercepting player-facing ShowPokemonSummaryScreen() calls on Poketopia
  * mGBA while preserving exact vanilla 240x160 behavior on stock mGBA.

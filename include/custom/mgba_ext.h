@@ -1,6 +1,7 @@
 #ifndef GUARD_CUSTOM_MGBA_EXT_H
 #define GUARD_CUSTOM_MGBA_EXT_H
 
+#include <stddef.h>
 #include "config/general.h"
 #include "constants/species.h"
 
@@ -344,10 +345,13 @@ struct CustomMgbaStatusEditorPacket
     /*0x0BC*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
     /*0x0BD*/ u8 billingReserved[3];   /* Explicit 4-byte alignment padding (0) */
     /*0x0C0*/ u8 balanceModeMask;      /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x0C1*/ u8 reserved[271];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x0C1*/ u8 passivePad;           /* Explicit 2-byte alignment padding (0) */
+    /*0x0C2*/ u16 passiveAbility;      /* Effective species passive (0 when OFF/duplicate) */
+    /*0x0C4*/ u8 reserved[268];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaStatusEditorPacket, passiveAbility) == 0x0C2, CustomMgbaStatusEditorPassiveOffset);
 
 /*
  * Active focus pane inside the 720x480 HD Move Editor (HPT4 v1).
@@ -680,7 +684,9 @@ struct CustomMgbaBattleHudPacket
     /*0x134*/ u16 oppKnownMoves[2][4];                     /* Strictly player-observed opponent moves (0=unknown) */
     /*0x144*/ u8 oppKnownMoveTypes[2][4];                  /* Move types for oppKnownMoves[0..1][0..3] */
     /*0x14C*/ u8 balanceModeMask;                          /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x14D*/ u8 reserved[131];                            /* Explicit zero-filled padding to exact 464 B */
+    /*0x14D*/ u8 passivePad;                               /* Explicit 2-byte alignment padding (0) */
+    /*0x14E*/ u16 battlerPassiveAbilities[4];              /* [0..1] Player, [2..3] Opponent (public/redacted) */
+    /*0x156*/ u8 reserved[122];                            /* Explicit zero-filled padding to exact 464 B */
 };
 
 /*
@@ -737,6 +743,7 @@ struct CustomMgbaBattleLivePacket
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleSideState) == 16, CustomMgbaBattleSideStateAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleMonView) == 48, CustomMgbaBattleMonViewAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleHudPacket) == 464, CustomMgbaBattleHudPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleHudPacket, battlerPassiveAbilities) == 0x14E, CustomMgbaBattleHudPassiveOffset);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleLiveBadge) == 8, CustomMgbaBattleLiveBadgeAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleLivePacket) == 32, CustomMgbaBattleLivePacketAbiSize);
 
@@ -1101,13 +1108,18 @@ struct CustomMgbaBattleUiPacket
     /*0x14B*/ u8 moveDetailOpen;                         /* 1 = [L] HD Japanese Move Detail panel open */
     /*0x14C*/ struct CustomMgbaBattlePopupSlot popups[4];/* [0..1] Player, [2..3] Opponent HD popups (32 B) */
     /*0x16C*/ u8 balanceModeMask;                        /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x16D*/ u8 reserved[99];                           /* Explicit zero-filled padding to exact 464 B */
+    /*0x16D*/ u8 passivePad;                             /* Explicit 2-byte alignment padding (0) */
+    /*0x16E*/ u16 actingPassiveAbility;                  /* Acting player public passive (0 in LIVE / OFF) */
+    /*0x170*/ u16 battlerPassiveAbilities[4];            /* [0..1] Player, [2..3] Opponent (public/redacted) */
+    /*0x178*/ u8 reserved[88];                           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiMove) == 16, CustomMgbaBattleUiMoveAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattlePopupSlot) == 8, CustomMgbaBattlePopupSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiPacket) == 464, CustomMgbaBattleUiPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, actingPassiveAbility) == 0x16E, CustomMgbaBattleUiActingPassiveOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, battlerPassiveAbilities) == 0x170, CustomMgbaBattleUiBattlerPassivesOffset);
 
 /*
  * Sort modes for the Direct Scout catalog list (HPTA v1).
@@ -1485,7 +1497,8 @@ struct CustomMgbaPartyFocusDetail
     /*0x3B*/ u8 friendship;        /* Friendship or egg cycles */
     /*0x3C*/ u16 movePower[4];     /* Base move power (0/1 = status/variable) */
     /*0x44*/ u32 personality;      /* Mon personality (forms / visual consistency) */
-    /*0x48*/ u8 reserved[24];      /* Explicit zero padding to exact 96 B */
+    /*0x48*/ u16 passiveAbility;   /* Focused mon effective/public passive (0 when Egg/OFF/dup) */
+    /*0x4A*/ u8 reserved[22];      /* Explicit zero padding to exact 96 B */
 };
 
 /*
@@ -1503,7 +1516,7 @@ struct CustomMgbaPartyOppSlot
     /*0x07*/ u8 teraType;           /* Active Tera type only when TERA_REVEALED, else 0 */
     /*0x08*/ u8 hpFrac;             /* Non-numeric 0..255 bar only when seen/active, else 0 */
     /*0x09*/ u8 statusAilment;      /* Public status only when seen/active, else 0 */
-    /*0x0A*/ u16 reserved;          /* Explicit zero padding */
+    /*0x0A*/ u16 passiveAbility;    /* Strictly revealed opponent passive (0 when concealed/Illusion) */
 };
 
 /*
@@ -1543,13 +1556,20 @@ struct CustomMgbaPartyUiPacket
     /*0x148*/ u16 actionMoveIds[8];                     /*  16 B */
     /*0x158*/ u16 bannerItemId;                         /*   2 B */
     /*0x15A*/ u16 bannerSpeciesId;                      /*   2 B */
-    /*0x15C*/ u8 reserved[116];                         /* 116 B padding -> exact 464 B */
+    /*0x15C*/ u8 balanceModeMask;                       /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x15D*/ u8 passivePad;                            /* Explicit 2-byte alignment padding (0) */
+    /*0x15E*/ u16 partyPassiveAbilities[6];             /* Player party slots [0..5] effective/public passive */
+    /*0x16A*/ u8 reserved[102];                         /* 102 B padding -> exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaPartySlot) == 20, CustomMgbaPartySlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaPartyFocusDetail) == 96, CustomMgbaPartyFocusDetailAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyFocusDetail, passiveAbility) == 0x48, CustomMgbaPartyFocusPassiveOffset);
 STATIC_ASSERT(sizeof(struct CustomMgbaPartyOppSlot) == 12, CustomMgbaPartyOppSlotAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyOppSlot, passiveAbility) == 0x0A, CustomMgbaPartyOppPassiveOffset);
 STATIC_ASSERT(sizeof(struct CustomMgbaPartyUiPacket) == 464, CustomMgbaPartyUiPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, balanceModeMask) == 0x15C, CustomMgbaPartyBalanceMaskOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, partyPassiveAbilities) == 0x15E, CustomMgbaPartyPassivesOffset);
 
 /*
  * Copies a populated 464-byte HPT9 HD Party Screen packet into EWRAM,
@@ -2581,12 +2601,15 @@ struct CustomMgbaSummaryPacket
     /*0x098*/ u8 otNameUtf8[16];          /* OT name UTF-8/ASCII */
     /*0x0A8*/ u8 statusUtf8[64];          /* Optional transient notice */
     /*0x0E8*/ u8 speciesCostQuarter;      /* Relative species cost in 0.25 units */
-    /*0x0E9*/ u8 pad1[3];
+    /*0x0E9*/ u8 balanceModeMask;         /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x0EA*/ u16 passiveAbility;         /* Effective species passive (0 when Egg/OFF/duplicate) */
     /*0x0EC*/ u8 reserved[228];           /* Zero padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaSummaryMove) == 8, CustomMgbaSummaryMoveAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaSummaryPacket) == 464, CustomMgbaSummaryPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaSummaryPacket, balanceModeMask) == 0x0E9, CustomMgbaSummaryBalanceMaskOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaSummaryPacket, passiveAbility) == 0x0EA, CustomMgbaSummaryPassiveOffset);
 
 /*
  * Copies a populated 464-byte HPTI packet into the shared modal EWRAM union,
