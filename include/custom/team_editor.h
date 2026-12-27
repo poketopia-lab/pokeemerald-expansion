@@ -113,4 +113,19 @@ void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx);
  */
 bool32 CustomTeamEditor_StartFromHome(void);
 
+/*
+ * Launches HPT2 Battle Team Editor inside CB2_PoketopiaHome opened directly on
+ * `initialTeamId` ([0..CUSTOM_BATTLE_TEAM_COUNT-1], or 0xFF for lastViewedTeam).
+ *
+ * Params:
+ *   initialTeamId - Target team slot to display immediately on launch.
+ * Returns:
+ *   TRUE when launched; FALSE if host extension is unavailable.
+ * Preconditions:
+ *   CB2_PoketopiaHome is active; gPokemonStoragePtr and gSaveBlock3Ptr are ready.
+ * Postconditions:
+ *   Task_CustomTeamEditor runs as child task and calls CustomHome_OnSubOverlayClosed on exit.
+ */
+bool32 CustomTeamEditor_StartFromHomeOnTeam(u8 initialTeamId);
+
 #endif // GUARD_CUSTOM_TEAM_EDITOR_H

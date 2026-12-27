@@ -1619,6 +1619,27 @@ void CustomHome_LaunchBoxForColosseumRetry(void)
     }
 }
 
+/*
+ * Launches HPT2 Battle Team Editor directly on `teamId` from HPT7/HPTJ inside
+ * CB2_PoketopiaHome and arms returnToColosseumSetup so closing HPT2 returns
+ * seamlessly to HPT7 Setup.
+ */
+void CustomHome_LaunchTeamEditorForColosseumSetup(u8 teamId)
+{
+    // Preserve Home Hub ownership and schedule direct return to HPT7 Setup on close.
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    sHomeState.returnToColosseumSetup = TRUE;
+    EnsureHomeBgmPlaying(FALSE);
+
+    // Fall back to HPT7 Setup cleanly if HPT2 cannot open.
+    if (!CustomTeamEditor_StartFromHomeOnTeam(teamId))
+    {
+        sHomeState.returnToColosseumSetup = FALSE;
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    }
+}
+
 void CB2_PoketopiaHome_ResumeBoxSparring(void)
 {
     sHomeState.active = TRUE;

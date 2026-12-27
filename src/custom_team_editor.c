@@ -1230,24 +1230,34 @@ void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx)
     LaunchTeamEditorFromScript(ctx, FALSE);
 }
 
-bool32 CustomTeamEditor_StartFromHome(void)
+bool32 CustomTeamEditor_StartFromHomeOnTeam(u8 initialTeamId)
 {
     u8 taskId;
 
+    // Require Poketopia-extended mGBA before launching the 720x480 HD overlay.
     if (!CustomMgbaExt_Probe())
         return FALSE;
 
+    // Ensure SaveBlock3 battle-team storage is valid before initializing the editor.
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
 
-    CustomTeamEditor_Init(0xFFu);
+    // Open directly on the requested team tab without altering overworld locks.
+    CustomTeamEditor_Init(initialTeamId);
     sEditorState.launchedFromScript = FALSE;
     sEditorState.launchedFromHome = TRUE;
     CustomTeamEditor_Publish();
 
     taskId = CreateTask(Task_CustomTeamEditor, 8);
     gTasks[taskId].data[0] = 1;
+    // Task created and first HPT2 frame published; caller yields control to child task.
     return TRUE;
+}
+
+bool32 CustomTeamEditor_StartFromHome(void)
+{
+    // Default Home Hub launch preserves the player's last viewed team slot.
+    return CustomTeamEditor_StartFromHomeOnTeam(0xFFu);
 }
 
 #else
@@ -1260,5 +1270,6 @@ bool32 CustomTeamEditor_StartFromOverworld(void) { return FALSE; }
 void CustomTeamEditor_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomTeamEditor_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 bool32 CustomTeamEditor_StartFromHome(void) { return FALSE; }
+bool32 CustomTeamEditor_StartFromHomeOnTeam(u8 initialTeamId) { (void)initialTeamId; return FALSE; }
 
 #endif // CUSTOM_MGBA_EXT

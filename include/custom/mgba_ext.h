@@ -38,6 +38,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_BATTLE_MSG_MAGIC  0x47545048u /* "HPTG" */
 #define CUSTOM_MGBA_EXT_OPTION_MAGIC      0x48545048u /* "HPTH" */
 #define CUSTOM_MGBA_EXT_SUMMARY_MAGIC     0x49545048u /* "HPTI" */
+#define CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC 0x4A545048u /* "HPTJ" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -59,6 +60,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_BATTLE_MSG_V1     0x0010u
 #define CUSTOM_MGBA_CMD_OPTION_MENU_V1    0x0011u
 #define CUSTOM_MGBA_CMD_SUMMARY_UI_V1     0x0012u
+#define CUSTOM_MGBA_CMD_PARTY_PICKER_V1   0x0013u
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -791,6 +793,8 @@ enum CustomMgbaColosseumIntermissionSubMode
 #define CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_DONE        (1u << 1)
 #define CUSTOM_MGBA_COLOSSEUM_PFLAG_INVERSE_ACTIVE    (1u << 2)
 #define CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK (1u << 3)
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_OPEN          (1u << 4)
+#define CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_FIRST_TIME    (1u << 5)
 
 /* Special single-battle modes hosted through HPT7 v1 (offset 0x1A0). */
 enum CustomMgbaColosseumSpecialKind
@@ -2676,6 +2680,115 @@ void CustomMgbaExt_PublishSummaryUi(const struct CustomMgbaSummaryPacket *pkt);
  * Returns a read-only pointer to the most recently published HPTI buffer.
  */
 const struct CustomMgbaSummaryPacket *CustomMgbaExt_GetLastSummaryPacket(void);
+
+/* =========================================================================
+ * HPTJ v1 (0x0013) — 720x480 HD Colosseum Party Picker Packet (464 B)
+ * ========================================================================= */
+
+#define CUSTOM_MGBA_PICKER_MAX_ROWS         8u
+
+#define CUSTOM_MGBA_PICKER_FLAG_RENTAL_ONLY (1u << 0)
+#define CUSTOM_MGBA_PICKER_FLAG_CAN_EDIT    (1u << 1)
+#define CUSTOM_MGBA_PICKER_FLAG_CAN_SHOP    (1u << 2)
+#define CUSTOM_MGBA_PICKER_FLAG_CAN_INSPECT (1u << 3)
+#define CUSTOM_MGBA_PICKER_FLAG_ACTIVE_EQ   (1u << 4)
+#define CUSTOM_MGBA_PICKER_FLAG_OWN_ONLY    (1u << 5)
+#define CUSTOM_MGBA_PICKER_FLAG_FAQ_OPEN    (1u << 6)
+#define CUSTOM_MGBA_PICKER_FLAG_FAQ_FIRST   (1u << 7)
+
+#define CUSTOM_MGBA_PICKER_ROW_FLAG_VALID       (1u << 0)
+#define CUSTOM_MGBA_PICKER_ROW_FLAG_LOCKED      (1u << 1)
+#define CUSTOM_MGBA_PICKER_ROW_FLAG_INELIGIBLE  (1u << 2)
+#define CUSTOM_MGBA_PICKER_ROW_FLAG_EQUIPPED    (1u << 3)
+#define CUSTOM_MGBA_PICKER_ROW_FLAG_EMPTY       (1u << 4)
+
+#define CUSTOM_MGBA_PICKER_GIMMICK_MEGA     (1u << 0)
+#define CUSTOM_MGBA_PICKER_GIMMICK_Z_MOVE   (1u << 1)
+#define CUSTOM_MGBA_PICKER_GIMMICK_DYNAMAX  (1u << 2)
+#define CUSTOM_MGBA_PICKER_GIMMICK_TERA     (1u << 3)
+
+struct CustomMgbaPartyPickerRow
+{
+    /*0x00*/ u16 species[6];         /* 6-mon mini icon roster (0 = empty) */
+    /*0x0C*/ u8 monCount;            /* Valid mon count (0..6) */
+    /*0x0D*/ u8 rowFlags;            /* CUSTOM_MGBA_PICKER_ROW_FLAG_* */
+    /*0x0E*/ u8 ruleTierOrViolation; /* Rental: restrictedPolicy (0..3); Party/BT: violation */
+    /*0x0F*/ u8 bpCostOrItemCount;   /* Rental: BP unlock cost (0 if unlocked); Party/BT: held item count */
+};
+
+struct CustomMgbaPartyPickerMon
+{
+    /*0x00*/ u16 species;            /* Species ID (0 = empty) */
+    /*0x02*/ u16 heldItem;           /* Held Item ID */
+    /*0x04*/ u8 type1;               /* Effective primary type */
+    /*0x05*/ u8 type2;               /* Effective secondary type */
+    /*0x06*/ u8 teraType;            /* Tera type */
+    /*0x07*/ u8 level;               /* Normalized display level (50) */
+    /*0x08*/ u8 gimmickFlags;        /* CUSTOM_MGBA_PICKER_GIMMICK_* */
+    /*0x09*/ u8 speciesCostQuarter;  /* Relative species cost in 0.25 units */
+    /*0x0A*/ u16 abilityId;          /* Active enum Ability ID */
+};
+
+/*
+ * 464-byte HPTJ v1 modal Colosseum Party Picker packet mirrored symmetrically
+ * by mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
+ */
+struct CustomMgbaPartyPickerPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC ("HPTJ") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_PARTY_PICKER_V1 (0x0013) */
+    /*0x008*/ u32 sequence;               /* Monotonic update counter */
+
+    /*0x00C*/ u8 cupId;                   /* enum CustomColosseumId (0..7) */
+    /*0x00D*/ u8 format;                  /* 0=Singles, 1=Doubles */
+    /*0x00E*/ u8 category;                /* 0=Party, 1=BattleTeam, 2=Rental */
+    /*0x00F*/ u8 listCursor;              /* Focused row [0..rowCount-1] */
+    /*0x010*/ u8 rowCount;                /* 1 (Party), 6 (BattleTeam), or 8 (Rental) */
+    /*0x011*/ u8 activeSource;            /* Currently equipped entrySource in HPT7 */
+    /*0x012*/ u8 activeIndex;             /* Currently equipped entryIndex in HPT7 */
+    /*0x013*/ u8 flags;                   /* CUSTOM_MGBA_PICKER_FLAG_* */
+
+    /*0x014*/ u8 focusedValid;            /* 1 = focused entry passes cup rules */
+    /*0x015*/ u8 focusedViolation;        /* enum CustomBattleRuleViolation / 0xFE / 0xFF */
+    /*0x016*/ u8 focusedMonCount;         /* 0..6 valid mons in focused entry */
+    /*0x017*/ u8 focusedItemCount;        /* 0..6 mons holding items */
+    /*0x018*/ u8 teamConfiguredCount;     /* 0..6 non-empty Battle Teams */
+    /*0x019*/ u8 rentalUsableCount;       /* 0..8 rentals unlocked & eligible for cupId */
+    /*0x01A*/ u8 partyMonCount;           /* 0..6 valid mons in player's hand Party */
+    /*0x01B*/ u8 teamsUnlocked;           /* 1 = Battle Team Editor unlocked */
+
+    /*0x01C*/ u16 battlePoints;           /* Current spendable BP */
+    /*0x01E*/ u16 totalCostQuarter;       /* Sum of focusedMons[].speciesCostQuarter */
+
+    /*0x020*/ struct CustomMgbaPartyPickerRow rows[CUSTOM_MGBA_PICKER_MAX_ROWS]; /* 128 B */
+    /*0x0A0*/ struct CustomMgbaPartyPickerMon focusedMons[6];                     /* 72 B */
+    /*0x0E8*/ u8 focusedTitleUtf8[48];    /* ROM-authoritative focused entry title */
+    /*0x118*/ u8 conceptUtf8[96];         /* ROM-authoritative concept / role summary */
+    /*0x178*/ u8 statusUtf8[64];          /* Transient feedback or rejection toast */
+    /*0x1B8*/ u8 reserved[24];            /* Explicit zero padding to exact 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyPickerRow) == 16, CustomMgbaPartyPickerRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyPickerMon) == 12, CustomMgbaPartyPickerMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPartyPickerPacket) == 464, CustomMgbaPartyPickerPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyPickerPacket, rows) == 0x020, CustomMgbaPartyPickerRowsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyPickerPacket, focusedMons) == 0x0A0, CustomMgbaPartyPickerMonsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyPickerPacket, focusedTitleUtf8) == 0x0E8, CustomMgbaPartyPickerTitleOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyPickerPacket, conceptUtf8) == 0x118, CustomMgbaPartyPickerConceptOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyPickerPacket, statusUtf8) == 0x178, CustomMgbaPartyPickerStatusOffset);
+
+/*
+ * Copies a populated 464-byte HPTJ packet into the shared modal EWRAM union,
+ * stamps header invariants, increments sequence, and rings
+ * CUSTOM_MGBA_CMD_PARTY_PICKER_V1. No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishPartyPicker(const struct CustomMgbaPartyPickerPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTJ buffer.
+ */
+const struct CustomMgbaPartyPickerPacket *CustomMgbaExt_GetLastPartyPickerPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

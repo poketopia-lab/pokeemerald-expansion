@@ -76,13 +76,19 @@ TEST("CustomColosseumBg: active hook switches cleanly between idle, regular roun
     // Idle outside a Colosseum run must return NULL.
     EXPECT_EQ(CustomColosseumBg_GetActive(), NULL);
 
+    CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]);
+    CalculatePlayerPartyCount();
+
     for (cup = 0; cup < CUSTOM_COLOSSEUM_COUNT; cup++)
     {
+        enum CustomColosseumEntrySource src = (cup == CUSTOM_COLOSSEUM_FACTORY)
+            ? CUSTOM_COLOSSEUM_ENTRY_RENTAL
+            : CUSTOM_COLOSSEUM_ENTRY_PARTY;
         res = CustomColosseum_StartRun(
             (enum CustomColosseumId)cup,
             CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
             CUSTOM_COLOSSEUM_RANK_STANDARD,
-            CUSTOM_COLOSSEUM_ENTRY_RENTAL,
+            src,
             0,
             NULL);
         EXPECT_EQ(res, CUSTOM_COLOSSEUM_OK);

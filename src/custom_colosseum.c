@@ -138,7 +138,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .id = CUSTOM_COLOSSEUM_FACTORY,
         .nameUtf8 = "ファクトリーコロシアム",
-        .subtitleUtf8 = "レンタル構築限定・テラス",
+        .subtitleUtf8 = "レンタル構築限定・全帯対応",
         .leaderNameUtf8 = "サカキ",
         .leaderGbaName = sLeaderName_Giovanni,
         .leaderClass = TRAINER_CLASS_BOSS_FRLG,
@@ -1042,7 +1042,7 @@ static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT
     { 3, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   "展開・特殊道具パック",   "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
     { 4, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 25, CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK, COLOSSEUM_ITEM_PACK_GIMMICK, "ギミック・専用道具パック","メガ石/Zクリスタル/くちた剣盾/お面等を解放" },
     { 5, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           "レンタル: ハイパー攻め", "サーフゴー＋カイリュー＋オーガポン構築を解放" },
-    { 6, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           "レンタル: オールスター", "全ギミック対応スタービュー構築を解放" },
+    { 6, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           "レンタル: オールスター", "全ギミック対応ファクトリー構築を解放" },
     { 7, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,  CUSTOM_COLOSSEUM_CASTLE,     "キャッスル招待状",       "GSルール・キャッスルコロシアムを即時解放" },
     { 8, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,CUSTOM_COLOSSEUM_STARVIEW,   "スタービュー招待状",     "全解禁・スタービューコロシアムを即時解放" },
 };
@@ -1530,6 +1530,20 @@ static const struct CustomColosseumOpponentDef sGateWarmupOpponents[2] =
     },
 };
 
+static u8 GetTierForRental(u8 rentalId)
+{
+    // Out-of-range rental IDs fall back safely to Standard tier.
+    if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+        return COLOSSEUM_TIER_STANDARD;
+
+    if (sRentalDefs[rentalId].restrictedPolicy == CUSTOM_RESTRICTED_UNLIMITED)
+        return COLOSSEUM_TIER_UNRESTRICTED;
+    if (sRentalDefs[rentalId].restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
+        return COLOSSEUM_TIER_GS;
+
+    return COLOSSEUM_TIER_STANDARD;
+}
+
 static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
 {
     u8 baseTier;
@@ -1560,15 +1574,30 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
         return &sGateWarmupOpponents[sRunState.battleIndex];
     }
 
-    // Battle 7 (index 6) faces the Colosseum's Leader (upgraded to Master at Cauldron Lv.3+).
+    // Factory Colosseum dynamically matches opponent tier to the chosen Rental's rule tier.
+    if (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
+     && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        baseTier = GetTierForRental(sRunState.entryIndex);
+    else
+        baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+
+    // Battle 7 (index 6) faces the tier-matched Colosseum Leader (Master at Cauldron Lv.3+).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
     {
+        enum CustomColosseumId leaderCup = (enum CustomColosseumId)sRunState.colosseumId;
         enum CustomColosseumRank effRank = (cauldron >= 3u)
             ? CUSTOM_COLOSSEUM_RANK_MASTER
             : (enum CustomColosseumRank)sRunState.rank;
-        return CustomColosseum_GetLeaderOpponentDefForRank(
-            (enum CustomColosseumId)sRunState.colosseumId,
-            effRank);
+
+        if (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
+         && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        {
+            if (baseTier == COLOSSEUM_TIER_UNRESTRICTED)
+                leaderCup = CUSTOM_COLOSSEUM_STARVIEW;
+            else if (baseTier == COLOSSEUM_TIER_GS)
+                leaderCup = CUSTOM_COLOSSEUM_CASTLE;
+        }
+        return CustomColosseum_GetLeaderOpponentDefForRank(leaderCup, effRank);
     }
 
     // Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) summon cross-cup Master Leaders!
@@ -1578,7 +1607,6 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
         return PickCrossCupMasterLeader((enum CustomColosseumId)sRunState.colosseumId, (u8)(sRunState.battleIndex - 3u));
 
     // Progressive opponent tier rank-up based on (cupBaseTier, cauldronLevel, battleIndex).
-    baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
     effectiveTier = baseTier;
     if (cauldron == 1u)
     {
@@ -2028,27 +2056,32 @@ bool32 CustomColosseum_IsRentalUnlocked(u8 rentalId)
     return (gSaveBlock3Ptr->custom.colosseum.unlockFlags & rental->unlockFlagBit) != 0;
 }
 
+u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId)
+{
+    // Guard out-of-range rental IDs safely to Tera-only.
+    if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
+        return CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
+
+    // Unrestricted All-Star rentals engage full gimmick rules; Standard/GS use Tera-only.
+    if (sRentalDefs[rentalId].restrictedPolicy == CUSTOM_RESTRICTED_UNLIMITED)
+        return CUSTOM_COLOSSEUM_GIMMICKS_ALL;
+
+    return CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
+}
+
 bool32 CustomColosseum_IsRentalEligibleForCup(u8 rentalId, enum CustomColosseumId colosseumId)
 {
-    const struct CustomColosseumRentalDef *rental;
     const struct CustomColosseumCupDef *cup;
 
     // Guard invalid indices.
     if (rentalId >= CUSTOM_COLOSSEUM_RENTAL_COUNT || colosseumId >= CUSTOM_COLOSSEUM_COUNT)
         return FALSE;
 
-    rental = &sRentalDefs[rentalId];
     cup = &sCupDefs[colosseumId];
 
-    // Standard rentals are valid in every cup; GS rentals fit Castle/Starview;
-    // Unrestricted rentals fit only Starview.
-    if (cup->restrictedPolicy == CUSTOM_RESTRICTED_UNLIMITED)
-        return TRUE;
-    if (cup->restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
-        return rental->restrictedPolicy == CUSTOM_RESTRICTED_NONE
-            || rental->restrictedPolicy == CUSTOM_RESTRICTED_MAX_2;
-
-    return rental->restrictedPolicy == CUSTOM_RESTRICTED_NONE;
+    // Strict facility separation: Rental Teams are exclusive to Factory Colosseum,
+    // where all 8 rentals are playable and opponents dynamically match the rental's tier.
+    return cup->rentalOnly ? TRUE : FALSE;
 }
 
 u16 CustomColosseum_GetBp(void)
@@ -2260,9 +2293,11 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     if (!CustomColosseum_IsRankUnlocked(colosseumId, rank))
         return CUSTOM_COLOSSEUM_ERR_LOCKED_RANK;
 
-    // Enforce rental-only cups such as Factory Colosseum.
+    // Enforce strict separation: Factory requires Rental; all other 7 cups require own Pokemon.
     if (cup->rentalOnly && entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         return CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED;
+    if (!cup->rentalOnly && entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        return CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED;
 
     // Build exact entry rules for (colosseumId, format).
     CustomColosseum_BuildBattleRules(colosseumId, format, &rules);
@@ -2287,7 +2322,11 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
             return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
         if (!CustomColosseum_IsRentalUnlocked(entryIndex))
             return CUSTOM_COLOSSEUM_ERR_LOCKED_RENTAL;
-        candidateCount = CustomColosseum_BuildRentalTeam(entryIndex, cup->allowedGimmickMask, candidateParty);
+        rules.restrictedPolicy = sRentalDefs[entryIndex].restrictedPolicy;
+        candidateCount = CustomColosseum_BuildRentalTeam(
+            entryIndex,
+            CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex),
+            candidateParty);
         if (!CustomBattleRules_ValidateParty(candidateParty, candidateCount, &rules, outRuleResult))
             return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
         break;
@@ -2316,7 +2355,9 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         ? CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS
         : 0u;
     sRunState.playerRosterCount = candidateCount;
-    sRunState.activeGimmickMask = cup->allowedGimmickMask;
+    sRunState.activeGimmickMask = (cup->rentalOnly && entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        ? CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex)
+        : cup->allowedGimmickMask;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
     ShuffleOpponentOrder(sRunState.opponentOrder);
 
@@ -2423,7 +2464,10 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
         }
-        sRunState.activeGimmickMask = cup->allowedGimmickMask;
+        sRunState.activeGimmickMask = (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
+                                    && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+            ? CustomColosseum_GetRentalEffectiveGimmickMask(sRunState.entryIndex)
+            : cup->allowedGimmickMask;
         if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
          && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
          && sRunState.cauldronLevel == 0u
@@ -2443,10 +2487,10 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         }
     }
 
-    // Materialize opponent's 6-Pokemon roster respecting active EV mode and gimmick mask.
+    // Materialize opponent's 6-Pokemon roster respecting active EV mode and effective gimmick mask.
     memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
     for (i = 0; i < PARTY_SIZE; i++)
-        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &opp->members[i], cup->allowedGimmickMask);
+        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &opp->members[i], sRunState.activeGimmickMask);
 
     // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
     memset(&sRunState.activeTrainer, 0, sizeof(sRunState.activeTrainer));
