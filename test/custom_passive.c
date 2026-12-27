@@ -3322,12 +3322,12 @@ DOUBLE_BATTLE_TEST("CustomPassive Task 3 I2 doubles spread move Jaboca Berry wit
 {
     GIVEN {
         CustomPassive_SetEnabled(TRUE);
-        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_RIPEN);
-        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_3, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_3, ABILITY_RIPEN);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(100); HP(400); MaxHP(400); }
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(80); HP(400); MaxHP(400); }
-        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(ITEM_JABOCA_BERRY); Speed(50); HP(400); MaxHP(400); }
-        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(40); HP(400); MaxHP(400); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(ITEM_LEFTOVERS); Speed(50); HP(400); MaxHP(400); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(ITEM_JABOCA_BERRY); Speed(40); HP(400); MaxHP(400); }
     } WHEN {
         TURN {
             MOVE(playerLeft, MOVE_EARTHQUAKE);
@@ -3337,15 +3337,16 @@ DOUBLE_BATTLE_TEST("CustomPassive Task 3 I2 doubles spread move Jaboca Berry wit
         }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_EARTHQUAKE, playerLeft);
-        ABILITY_POPUP(opponentLeft, ABILITY_RIPEN);
-        NOT ABILITY_POPUP(opponentLeft, ABILITY_TELEPATHY);
+        ABILITY_POPUP(opponentRight, ABILITY_RIPEN);
+        NOT ABILITY_POPUP(opponentRight, ABILITY_TELEPATHY);
     } THEN {
-        enum BattlerId oppLeftId = BattlerIdFromMon(opponentLeft);
+        enum BattlerId oppRightId = BattlerIdFromMon(opponentRight);
         EXPECT_EQ(playerLeft->hp, 400u - 100u); // 2x Jaboca Berry (1/4 MaxHP) via passive Ripen
-        EXPECT_EQ(opponentLeft->item, ITEM_NONE);
+        EXPECT_EQ(opponentRight->item, ITEM_NONE);
+        EXPECT_EQ(opponentLeft->item, ITEM_LEFTOVERS);
         EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
-        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppLeftId), TRUE);
-        EXPECT_EQ(gBattleHistory->abilities[oppLeftId], ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppRightId), TRUE);
+        EXPECT_EQ(gBattleHistory->abilities[oppRightId], ABILITY_NONE);
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }

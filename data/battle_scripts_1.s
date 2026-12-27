@@ -4509,13 +4509,13 @@ BattleScript_JabocaRowapBerryActivate_Ripen:
 	waitabilitypopup
 	call BattleScript_AbilityPopUp
 BattleScript_JabocaRowapBerryActivate_Anim:
-	jumpifabsent BS_TARGET, BattleScript_JabocaRowapBerryActivate_Dmg   @ dont play the animation for a fainted target
-	playanimation BS_TARGET, B_ANIM_HELD_ITEM_BERRY
+	jumpifabsent BS_SCRIPTING, BattleScript_JabocaRowapBerryActivate_Dmg   @ dont play the animation for a fainted target
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
 	waitanimation
 BattleScript_JabocaRowapBerryActivate_Dmg:
 	call BattleScript_HurtAttacker
 	destroyitempopup
-	removeitem BS_TARGET
+	removeitem BS_SCRIPTING
 	return
 
 @ z moves / effects
