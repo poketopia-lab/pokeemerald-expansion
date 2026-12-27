@@ -9,6 +9,9 @@
 #include "config_changes.h"
 #include "constants/battle.h"
 #include "constants/moves.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 static bool32 FirstEventBlockEvents(struct BattleCalcValues *calcValues);
 static bool32 TryHazardsOnSwitchIn(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum Hazards hazardType);
@@ -30,6 +33,9 @@ bool32 DoSwitchInEvents(void)
     switch (gBattleStruct->eventState.switchIn)
     {
     case SWITCH_IN_EVENTS_ORDER_BY_SPEED:
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
         for (enum BattlerId i = 0; i < gBattlersCount; i++)
             gBattlersBySpeed[i] = i;
         SortBattlersBySpeed(gBattlersBySpeed, FALSE);
@@ -52,20 +58,82 @@ bool32 DoSwitchInEvents(void)
     case SWITCH_IN_EVENTS_NEUTRALIZING_GAS:
         while (gBattleStruct->switchInBattlerCounter < gBattlersCount)
         {
-            battler = gBattlersBySpeed[gBattleStruct->switchInBattlerCounter++];
+            battler = gBattlersBySpeed[gBattleStruct->switchInBattlerCounter];
+#if CUSTOM_PASSIVE_ABILITY
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            {
+                if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    if (passive != ABILITY_NONE)
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                    else
+                        gBattleStruct->switchInBattlerCounter++;
+
+                    if (AbilityBattleEffects(ABILITYEFFECT_NEUTRALIZINGGAS, battler, calcValues.abilities[battler], 0, gBattleStruct->battlerState[battler].switchIn))
+                        return TRUE;
+                    continue;
+                }
+                else
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                    gBattleStruct->switchInBattlerCounter++;
+                    if (passive != ABILITY_NONE
+                     && AbilityBattleEffects(ABILITYEFFECT_NEUTRALIZINGGAS, battler, passive, 0, gBattleStruct->battlerState[battler].switchIn))
+                        return TRUE;
+                    continue;
+                }
+            }
+#endif
+            gBattleStruct->switchInBattlerCounter++;
             if (AbilityBattleEffects(ABILITYEFFECT_NEUTRALIZINGGAS, battler, calcValues.abilities[battler], 0, gBattleStruct->battlerState[battler].switchIn))
                 return TRUE;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
         gBattleStruct->switchInBattlerCounter = 0;
         gBattleStruct->eventState.switchIn++;
         break;
     case SWITCH_IN_EVENTS_UNNERVE:
         while (gBattleStruct->switchInBattlerCounter < gBattlersCount)
         {
-            battler = gBattlersBySpeed[gBattleStruct->switchInBattlerCounter++];
+            battler = gBattlersBySpeed[gBattleStruct->switchInBattlerCounter];
+#if CUSTOM_PASSIVE_ABILITY
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            {
+                if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    if (passive != ABILITY_NONE)
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                    else
+                        gBattleStruct->switchInBattlerCounter++;
+
+                    if (AbilityBattleEffects(ABILITYEFFECT_UNNERVE, battler, calcValues.abilities[battler], 0, gBattleStruct->battlerState[battler].switchIn))
+                        return TRUE;
+                    continue;
+                }
+                else
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                    gBattleStruct->switchInBattlerCounter++;
+                    if (passive != ABILITY_NONE
+                     && AbilityBattleEffects(ABILITYEFFECT_UNNERVE, battler, passive, 0, gBattleStruct->battlerState[battler].switchIn))
+                        return TRUE;
+                    continue;
+                }
+            }
+#endif
+            gBattleStruct->switchInBattlerCounter++;
             if (AbilityBattleEffects(ABILITYEFFECT_UNNERVE, battler, calcValues.abilities[battler], 0, gBattleStruct->battlerState[battler].switchIn))
                 return TRUE;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
         gBattleStruct->switchInBattlerCounter = 0;
         gBattleStruct->eventState.switchIn++;
         break;
@@ -76,6 +144,9 @@ bool32 DoSwitchInEvents(void)
 
             if (!IsBattlerAlive(battler) && gBattleStruct->eventState.battlerSwitchIn != FIRST_EVENT_BLOCK_HAZARDS)
             {
+#if CUSTOM_PASSIVE_ABILITY
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
                 gBattleStruct->switchInBattlerCounter++;
                 gBattleStruct->eventState.battlerSwitchIn = 0;
                 continue;
@@ -88,6 +159,9 @@ bool32 DoSwitchInEvents(void)
                     return TRUE;
             }
 
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
             gBattleStruct->switchInBattlerCounter++;
             gBattleStruct->eventState.battlerSwitchIn = 0;
         }
@@ -111,6 +185,9 @@ bool32 DoSwitchInEvents(void)
 
             if (!IsBattlerAlive(battler))
             {
+#if CUSTOM_PASSIVE_ABILITY
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
                 gBattleStruct->switchInBattlerCounter++;
                 gBattleStruct->eventState.battlerSwitchIn = 0;
                 continue;
@@ -123,6 +200,9 @@ bool32 DoSwitchInEvents(void)
                     return TRUE;
             }
 
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
             gBattleStruct->switchInBattlerCounter++;
             gBattleStruct->eventState.battlerSwitchIn = 0;
         }
@@ -142,10 +222,41 @@ bool32 DoSwitchInEvents(void)
     case SWITCH_IN_EVENTS_OPPORTUNIST:
         while (gBattleStruct->switchInBattlerCounter < gBattlersCount)
         {
-            enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->switchInBattlerCounter++];
+            enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->switchInBattlerCounter];
+#if CUSTOM_PASSIVE_ABILITY
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            {
+                if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    if (passive != ABILITY_NONE)
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                    else
+                        gBattleStruct->switchInBattlerCounter++;
+
+                    if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, calcValues.abilities[battler], MOVE_NONE, TRUE))
+                        return TRUE;
+                    continue;
+                }
+                else
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues.abilities[battler]);
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                    gBattleStruct->switchInBattlerCounter++;
+                    if (passive != ABILITY_NONE
+                     && AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, passive, MOVE_NONE, TRUE))
+                        return TRUE;
+                    continue;
+                }
+            }
+#endif
+            gBattleStruct->switchInBattlerCounter++;
             if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, calcValues.abilities[battler], MOVE_NONE, TRUE))
                 return TRUE;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
         gBattleStruct->switchInBattlerCounter = 0;
         gBattleStruct->eventState.switchIn++;
         break;
@@ -160,6 +271,9 @@ bool32 DoSwitchInEvents(void)
         gBattleStruct->eventState.switchIn++;
         break;
     case SWITCH_IN_EVENTS_CLEAR_SET_VALUES:
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+#endif
         for (battler = 0; battler < gBattlersCount; battler++)
         {
             if (gBattleStruct->battlerState[battler].switchIn)
@@ -253,6 +367,16 @@ static bool32 FirstEventBlockEvents(struct BattleCalcValues *calcValues)
         else if (EmergencyExitCanBeTriggered(battler, calcValues->abilities[battler]))
         {
             gBattleScripting.battler = gBattlerAbility = battler;
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+            if (calcValues->abilities[battler] != ABILITY_EMERGENCY_EXIT
+             && calcValues->abilities[battler] != ABILITY_WIMP_OUT)
+            {
+                enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues->abilities[battler]);
+                gLastUsedAbility = passive;
+                gBattleScripting.abilityPopupOverwrite = passive;
+            }
+#endif
             gBattleStruct->battlerState[battler].forcedSwitch = FALSE;
             gBattleStruct->eventState.switchIn = 0;
             BattleScriptCall(BattleScript_EmergencyExitSendReplacement);
@@ -273,6 +397,38 @@ static bool32 FirstEventBlockEvents(struct BattleCalcValues *calcValues)
         }
         break;
     case FIRST_EVENT_BLOCK_GENERAL_ABILITIES:
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+            {
+                if (TryPrimalReversion(battler))
+                {
+                    effect = TRUE;
+                    gBattleStruct->eventState.battlerSwitchIn++;
+                    break;
+                }
+                if (CustomPassive_GetSecondAbility(battler, calcValues->abilities[battler]) != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                else
+                    gBattleStruct->eventState.battlerSwitchIn++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN, battler, calcValues->abilities[battler], MOVE_NONE, gBattleStruct->battlerState[battler].switchIn)
+                 || TryClearIllusion(battler, calcValues->abilities[battler]))
+                    effect = TRUE;
+            }
+            else
+            {
+                enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues->abilities[battler]);
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                gBattleStruct->eventState.battlerSwitchIn++;
+                if (passive != ABILITY_NONE
+                 && AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN, battler, passive, MOVE_NONE, gBattleStruct->battlerState[battler].switchIn))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
         if (TryPrimalReversion(battler)
          || AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN, battler, calcValues->abilities[battler], MOVE_NONE, gBattleStruct->battlerState[battler].switchIn)
          || TryClearIllusion(battler, calcValues->abilities[battler]))
@@ -280,6 +436,32 @@ static bool32 FirstEventBlockEvents(struct BattleCalcValues *calcValues)
         gBattleStruct->eventState.battlerSwitchIn++;
         break;
     case FIRST_EVENT_BLOCK_IMMUNITY_ABILITIES:
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability normalImmunity = GetBattlerAbilityIgnoreMoldBreaker(battler);
+            enum Ability passiveImmunity = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+            {
+                if (passiveImmunity != ABILITY_NONE && passiveImmunity != normalImmunity)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                else
+                    gBattleStruct->eventState.battlerSwitchIn++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battler, calcValues->abilities[battler], MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                gBattleStruct->eventState.battlerSwitchIn++;
+                if (passiveImmunity != ABILITY_NONE && passiveImmunity != normalImmunity
+                 && AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battler, passiveImmunity, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
         if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battler, calcValues->abilities[battler], MOVE_NONE, TRUE))
             effect = TRUE;
         gBattleStruct->eventState.battlerSwitchIn++;
@@ -370,7 +552,12 @@ static bool32 TryHazardsOnSwitchIn(enum BattlerId battler, enum Ability ability,
         }
         break;
     case HAZARDS_STEALTH_ROCK:
-        if (IsBattlerAffectedByHazards(battler, holdEffect, FALSE) && ability != ABILITY_MAGIC_GUARD)
+        if (IsBattlerAffectedByHazards(battler, holdEffect, FALSE)
+#if CUSTOM_PASSIVE_ABILITY
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_MAGIC_GUARD))
+#else
+         && ability != ABILITY_MAGIC_GUARD)
+#endif
         {
             gBattleStruct->passiveHpUpdate[battler] = GetStealthHazardDamage(TYPE_SIDE_HAZARD_POINTED_STONES, battler);
             if (gBattleStruct->passiveHpUpdate[battler] != 0)
@@ -381,7 +568,12 @@ static bool32 TryHazardsOnSwitchIn(enum BattlerId battler, enum Ability ability,
         }
         break;
     case HAZARDS_STEELSURGE:
-        if (IsBattlerAffectedByHazards(battler, holdEffect, FALSE) && ability != ABILITY_MAGIC_GUARD)
+        if (IsBattlerAffectedByHazards(battler, holdEffect, FALSE)
+#if CUSTOM_PASSIVE_ABILITY
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_MAGIC_GUARD))
+#else
+         && ability != ABILITY_MAGIC_GUARD)
+#endif
         {
             gBattleStruct->passiveHpUpdate[battler] = GetStealthHazardDamage(TYPE_SIDE_HAZARD_SHARP_STEEL, battler);
             if (gBattleStruct->passiveHpUpdate[battler] != 0)
@@ -409,6 +601,35 @@ static bool32 SecondEventBlockEvents(struct BattleCalcValues *calcValues)
     switch (gBattleStruct->eventState.battlerSwitchIn)
     {
     case SECOND_EVENT_ABILITIES:
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN) == 0)
+            {
+                if (CustomPassive_GetSecondAbility(battler, calcValues->abilities[battler]) != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 1);
+                else
+                    gBattleStruct->eventState.battlerSwitchIn++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, calcValues->abilities[battler], MOVE_NONE, TRUE)
+                 || AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, calcValues->abilities[battler], MOVE_NONE, TRUE)
+                 || AbilityBattleEffects(ABILITYEFFECT_DEPENDS_ON_ALLY, battler, calcValues->abilities[battler], MOVE_NONE, gBattleStruct->battlerState[battler].switchIn))
+                    effect = TRUE;
+            }
+            else
+            {
+                enum Ability passive = CustomPassive_GetSecondAbility(battler, calcValues->abilities[battler]);
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_SWITCHIN, 0);
+                gBattleStruct->eventState.battlerSwitchIn++;
+                if (passive != ABILITY_NONE
+                 && (AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, passive, MOVE_NONE, TRUE)
+                  || AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, passive, MOVE_NONE, TRUE)
+                  || AbilityBattleEffects(ABILITYEFFECT_DEPENDS_ON_ALLY, battler, passive, MOVE_NONE, gBattleStruct->battlerState[battler].switchIn)))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
         if (AbilityBattleEffects(ABILITYEFFECT_ON_WEATHER, battler, calcValues->abilities[battler], MOVE_NONE, TRUE)
          || AbilityBattleEffects(ABILITYEFFECT_ON_TERRAIN, battler, calcValues->abilities[battler], MOVE_NONE, TRUE)
          || AbilityBattleEffects(ABILITYEFFECT_DEPENDS_ON_ALLY, battler, calcValues->abilities[battler], MOVE_NONE, gBattleStruct->battlerState[battler].switchIn))

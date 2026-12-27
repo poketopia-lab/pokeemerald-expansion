@@ -24,6 +24,9 @@
 #include "custom/quest.h"
 #endif
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 static void ValidateBattlers(void);
 static enum Move GetOriginallyUsedMove(enum Move chosenMove);
@@ -3383,6 +3386,9 @@ static enum MoveEndResult MoveEndSetValues(struct BattleCalcValues *cv)
         gBattleStruct->accumulatedDamage += damage;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleStruct->eventState.moveEndBlock = 0;
     gBattleStruct->additionalEffectsCounter = 0;
@@ -3410,7 +3416,12 @@ static enum MoveEndResult MoveEndQueueDancerToxicChain(struct BattleCalcValues *
 {
     for (enum BattlerId effectBattler = 0; effectBattler < gBattlersCount; effectBattler++)
     {
-        if (cv->abilities[cv->battlerAtk] == ABILITY_TOXIC_CHAIN
+        if (
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_TOXIC_CHAIN)
+#else
+            cv->abilities[cv->battlerAtk] == ABILITY_TOXIC_CHAIN
+#endif
          && IsBattlerAlive(effectBattler)
          && CanBePoisoned(cv->battlerAtk, effectBattler, cv->abilities[cv->battlerAtk], cv->abilities[effectBattler])
          && IsBattlerTurnDamaged(effectBattler, EXCLUDING_SUBSTITUTES)
@@ -3434,7 +3445,11 @@ static enum MoveEndResult MoveEndQueueDancerToxicChain(struct BattleCalcValues *
         if (battler == cv->battlerAtk)
             continue;
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_HasAbility(battler, cv->abilities[battler], ABILITY_DANCER))
+#else
         if (cv->abilities[battler] == ABILITY_DANCER)
+#endif
             gBattleMons[battler].volatiles.activateDancer = TRUE;
     }
 
@@ -4211,15 +4226,51 @@ static enum MoveEndResult MoveEndStatusImmunityAbilities(struct BattleCalcValues
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
         enum BattlerId battlerDef = GetTargetBySlot(cv->battlerAtk, gBattleStruct->eventState.moveEndBattler);
-        gBattleStruct->eventState.moveEndBattler++;
 
         if (ShouldSkipBattlerForMoveEnd(battlerDef, cv))
+        {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
+            gBattleStruct->eventState.moveEndBattler++;
             continue;
+        }
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability normalAbility = GetBattlerAbilityIgnoreMoldBreaker(battlerDef);
+            enum Ability passive = CustomPassive_GetBattlerPassiveInternal(battlerDef, TRUE, FALSE);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE && passive != normalAbility)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, 0, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE && passive != normalAbility
+                 && AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, 0, 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -4297,6 +4348,9 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
          || !IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
          || !ShouldApplyAfterHitEffects(cv->battlerAtk, battlerDef))
         {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
             gBattleStruct->eventState.moveEndBlock = 0;
             gBattleStruct->eventState.moveEndBattler++;
             continue;
@@ -4355,11 +4409,62 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
                 gBattleStruct->eventState.moveEndBlock++;
                 break;
             case DAMAGED_EFFECTS_BLOCK_ATTACKER_ABILITY: // Exclusively passes defender as the argument instead of ability battler
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                {
+                    enum Ability passiveAtk = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+                    if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+                    {
+                        if (passiveAtk != ABILITY_NONE)
+                            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                        else
+                            gBattleStruct->eventState.moveEndBlock++;
+
+                        if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, cv->abilities[cv->battlerAtk], 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    else
+                    {
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                        gBattleStruct->eventState.moveEndBlock++;
+                        if (passiveAtk != ABILITY_NONE
+                         && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, passiveAtk, 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    break;
+                }
+#endif
                 if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, cv->abilities[cv->battlerAtk], 0, TRUE))
                     result = MOVEEND_RESULT_RUN_SCRIPT;
                 gBattleStruct->eventState.moveEndBlock++;
                 break;
             case DAMAGED_EFFECTS_BLOCK_TARGET_ABILITY:
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                {
+                    enum Ability passiveDef = CustomPassive_GetSecondAbility(battlerDef, abilityDef);
+                    if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+                    {
+                        if (passiveDef != ABILITY_NONE)
+                            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                        else
+                            gBattleStruct->eventState.moveEndBlock++;
+
+                        if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, abilityDef, 0, TRUE)
+                         || TryClearIllusion(battlerDef, abilityDef))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    else
+                    {
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                        gBattleStruct->eventState.moveEndBlock++;
+                        if (passiveDef != ABILITY_NONE
+                         && AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, passiveDef, 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    break;
+                }
+#endif
                 if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, abilityDef, 0, TRUE)
                  || TryClearIllusion(battlerDef, abilityDef))
                     result = MOVEEND_RESULT_RUN_SCRIPT;
@@ -4412,10 +4517,16 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
                 return result;
 
         }
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
         gBattleStruct->eventState.moveEndBlock = 0;
         gBattleStruct->eventState.moveEndBattler++;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBlock = 0;
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
@@ -4565,6 +4676,9 @@ static enum MoveEndResult MoveEndFaintAttacker(struct BattleCalcValues *cv)
 
 static enum MoveEndResult MoveEndSetValuesForOpposingSide(struct BattleCalcValues *cv)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     cv->battlerDef = GetBattlerLeftFoe(cv->battlerAtk);
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -5324,6 +5438,39 @@ static enum MoveEndResult MoveEndAbilityEffectFoesFainted(struct BattleCalcValue
 {
     enum MoveEndResult result = MOVEEND_RESULT_CONTINUE;
 
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+            if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, TRUE))
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleScripting.moveendState++;
+                return MOVEEND_RESULT_RUN_SCRIPT;
+            }
+            if (passive != ABILITY_NONE
+             && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, passive, cv->move, TRUE))
+                result = MOVEEND_RESULT_RUN_SCRIPT;
+            gBattleScripting.moveendState++;
+            return result;
+        }
+        else
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+            if (passive != ABILITY_NONE
+             && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, passive, cv->move, TRUE))
+                result = MOVEEND_RESULT_RUN_SCRIPT;
+            gBattleScripting.moveendState++;
+            return result;
+        }
+    }
+#endif
+
     if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, TRUE))
         result = MOVEEND_RESULT_RUN_SCRIPT;
 
@@ -5377,14 +5524,50 @@ static enum MoveEndResult MoveEndColorChange(struct BattleCalcValues *cv)
 {
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
-        enum BattlerId battler = (enum BattlerId)gBattleStruct->eventState.moveEndBattler++;
+        enum BattlerId battler = (enum BattlerId)gBattleStruct->eventState.moveEndBattler;
 
         if (battler == cv->battlerAtk)
+        {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
+            gBattleStruct->eventState.moveEndBattler++;
             continue;
+        }
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, cv->abilities[battler], 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE
+                 && AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, cv->abilities[battler], 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -5579,6 +5762,15 @@ static enum MoveEndResult MoveEndEmergencyExit(struct BattleCalcValues *cv)
             continue;
 
         gBattleScripting.battler = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (cv->abilities[battler] != ABILITY_EMERGENCY_EXIT && cv->abilities[battler] != ABILITY_WIMP_OUT)
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            gBattlerAbility = battler;
+            gLastUsedAbility = passive;
+            gBattleScripting.abilityPopupOverwrite = passive;
+        }
+#endif
         gSpecialStatuses[battler].queuedSwitch = QUEUED_SWITCH_OPEN_PARTY_SCREEN;
         BattleScriptCall(BattleScript_EmergencyExit);
         result = MOVEEND_RESULT_RUN_SCRIPT;
@@ -5813,12 +6005,42 @@ static enum MoveEndResult MoveEndOpportunist(struct BattleCalcValues *cv)
 {
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
-        enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->eventState.moveEndBattler++];
+        enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->eventState.moveEndBattler];
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE
+                 && AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -6046,6 +6268,9 @@ static bool32 ShouldSetStompingTantrumTimer(void)
 
 static enum MoveEndResult MoveEndClearBits(struct BattleCalcValues *cv)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     // go to next Bouncer or original attacker if possible
     if (gBattleStruct->bouncedMoveIsUsed)
     {
@@ -6282,6 +6507,11 @@ enum MoveEndResult DoMoveEnd(enum MoveEndState endMode, enum MoveEndState endSta
             gBattleScripting.moveendState = MOVEEND_COUNT;
 
     } while (gBattleScripting.moveendState != MOVEEND_COUNT && result == MOVEEND_RESULT_CONTINUE);
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (gBattleScripting.moveendState == MOVEEND_COUNT)
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
 
     return result;
 }

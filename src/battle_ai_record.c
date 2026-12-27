@@ -47,6 +47,13 @@ void RecordAllMoves(enum BattlerId battler)
 
 void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    if (CustomPassive_IsPassiveTrigger(battlerId, abilityId))
+    {
+        CustomPassive_MarkBattlerRevealed(battlerId);
+        return;
+    }
+#endif
     gBattleHistory->abilities[battlerId] = abilityId;
     GetRecordedPartyMonData(battlerId)->ability = abilityId;
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD

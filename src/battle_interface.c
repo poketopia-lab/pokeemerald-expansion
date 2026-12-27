@@ -41,6 +41,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 #define HEALTHBOX_BG_INDEX 2
 
@@ -2683,8 +2686,16 @@ void CreateAbilityPopUp(enum BattlerId battler, enum Ability ability, bool32 isD
     if (gBattleScripting.abilityPopupOverwrite)
         ability = gBattleScripting.abilityPopupOverwrite;
 
+#if CUSTOM_PASSIVE_ABILITY
+    bool32 isPassivePopup = CustomPassive_IsPassiveTrigger(battler, ability);
+    if (isPassivePopup)
+        CustomPassive_MarkBattlerRevealed(battler);
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
-    CustomBattleHud_RecordPublicAbility(battler, ability);
+#if CUSTOM_PASSIVE_ABILITY
+    if (!isPassivePopup)
+#endif
+        CustomBattleHud_RecordPublicAbility(battler, ability);
 #endif
 
     if (gTestRunnerEnabled)

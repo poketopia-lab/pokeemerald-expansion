@@ -89,7 +89,8 @@ const u8 *AbsorbedByDrainHpAbility(enum BattlerId battlerDef);
 const u8 *AbsorbedByStatIncreaseAbility(struct DamageContext *ctx, enum Stat statId, u32 statAmount);
 const u8 *AbsorbedByFlashFire(struct DamageContext *ctx);
 static bool32 IsCriticalHit(struct DamageContext *ctx);
-static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abilities[], enum BattlerId *battler);
+static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abilities[], enum BattlerId *battler, bool32 checkPassive);
+static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enum BattlerId battler, enum Ability ability);
 
 ARM_FUNC NOINLINE static uq4_12_t PercentToUQ4_12(u32 percent);
 ARM_FUNC NOINLINE static uq4_12_t PercentToUQ4_12_Floored(u32 percent);
@@ -491,6 +492,20 @@ static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler)
         default:
             break;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            switch (CustomPassive_GetSecondAbility(battlerDef, ability))
+            {
+            case ABILITY_UNNERVE:
+            case ABILITY_AS_ONE_ICE_RIDER:
+            case ABILITY_AS_ONE_SHADOW_RIDER:
+                return TRUE;
+            default:
+                break;
+            }
+        }
+#endif
     }
 
     return FALSE;
@@ -1692,11 +1707,21 @@ s32 GetDrainedBigRootHp(enum BattlerId battler, s32 hp)
 // Should always be the last check. Otherwise the ability might be wrongly recorded.
 bool32 IsAbilityAndRecord(enum BattlerId battler, enum Ability battlerAbility, enum Ability abilityToCheck)
 {
-    if (battlerAbility != abilityToCheck)
-        return FALSE;
-
-    RecordAbilityBattle(battler, abilityToCheck);
-    return TRUE;
+    if (battlerAbility == abilityToCheck)
+    {
+        RecordAbilityBattle(battler, abilityToCheck);
+        return TRUE;
+    }
+#if CUSTOM_PASSIVE_ABILITY
+    if (abilityToCheck != ABILITY_NONE
+     && CUSTOM_PASSIVE_IS_MAYBE_ON()
+     && CustomPassive_GetBattlerPassive(battler) == abilityToCheck)
+    {
+        RecordAbilityBattle(battler, abilityToCheck);
+        return TRUE;
+    }
+#endif
+    return FALSE;
 }
 
 bool32 HandleFaintedMonActions(void)
@@ -2917,6 +2942,10 @@ static bool32 TryDancer(void)
         gBattlerAttacker = gBattlerAbility = dancerBattler;
         gCalledMove = gCurrentMove;
         gLastUsedAbility = ABILITY_DANCER;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(gBattlerAttacker, ABILITY_DANCER))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_DANCER;
+#endif
         RecordAbilityBattle(gBattlerAttacker, ABILITY_DANCER);
 
         // Set the target to the original target of the mon that first used a Dance move
@@ -2987,6 +3016,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         switch (gLastUsedAbility)
         {
         case ABILITY_TRACE:
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility))
+                break;
+#endif
             if (!gBattleMons[battler].volatiles.traceActivated)
             {
                 enum BattlerId chosenTarget;
@@ -3159,6 +3192,13 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 gBattlerAbility = gEffectBattler = battler;
                 BattleScriptCall(BattleScript_FriskActivates);
                 effect++;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battler, ABILITY_FRISK))
+                {
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_FRISK;
+                    RecordAbilityBattle(battler, ABILITY_FRISK);
+                }
+#endif
             }
             return effect; // Note: It returns effect as to not record the ability if Frisk does not activate.
         case ABILITY_FOREWARN:
@@ -3834,6 +3874,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
             break;
         case ABILITY_LINGERING_AROMA:
         case ABILITY_MUMMY:
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility))
+                break;
+#endif
             if (IsBattlerAlive(gBattlerAttacker)
              && !gSpecialStatuses[gBattlerAttacker].attackerInParty
              && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES)
@@ -3857,6 +3901,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
             }
             break;
         case ABILITY_WANDERING_SPIRIT:
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility))
+                break;
+#endif
             if (IsBattlerAlive(gBattlerAttacker)
              && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES)
              && !CanBattlerAvoidContactEffects(gBattlerAttacker, battler, GetBattlerAbility(gBattlerAttacker), GetBattlerHoldEffect(gBattlerAttacker), move)
@@ -4629,6 +4677,20 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         }
         break;
     case ABILITYEFFECT_IMMUNITY:
+#if CUSTOM_PASSIVE_ABILITY
+        if (ability != ABILITY_NONE && CustomPassive_IsPassiveTrigger(battler, ability))
+        {
+            effect = TryImmunityAbilityHealStatusForAbility(battler, ability);
+            if (effect)
+            {
+                gLastUsedAbility = ability;
+                gBattleScripting.abilityPopupOverwrite = ability;
+                RecordAbilityBattle(battler, ability);
+                return effect;
+            }
+            break;
+        }
+#endif
         effect = TryImmunityAbilityHealStatus(battler);
         if (effect)
             return effect;
@@ -4762,7 +4824,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         }
         break;
     case ABILITYEFFECT_ON_WEATHER: // For ability effects that activate when the battle weather changes.
-        gLastUsedAbility = GetBattlerAbility(battler);
+#if CUSTOM_PASSIVE_ABILITY
+        if (ability == ABILITY_NONE || !CustomPassive_IsPassiveTrigger(battler, ability))
+#endif
+            gLastUsedAbility = GetBattlerAbility(battler);
         switch (gLastUsedAbility)
         {
         case ABILITY_FORECAST:
@@ -4806,7 +4871,10 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         }
         break;
     case ABILITYEFFECT_ON_TERRAIN:  // For ability effects that activate when the field terrain changes.
-        gLastUsedAbility = GetBattlerAbility(battler);
+#if CUSTOM_PASSIVE_ABILITY
+        if (ability == ABILITY_NONE || !CustomPassive_IsPassiveTrigger(battler, ability))
+#endif
+            gLastUsedAbility = GetBattlerAbility(battler);
         switch (gLastUsedAbility)
         {
         case ABILITY_MIMICRY:
@@ -4841,6 +4909,32 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
 
     if (effect)
     {
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, gLastUsedAbility)
+         && gBattleScripting.abilityPopupOverwrite == ABILITY_NONE)
+        {
+            bool32 shouldOverwritePopup = (gLastUsedAbility != ABILITY_STENCH
+                                        && gLastUsedAbility != ABILITY_ILLUSION
+                                        && (gLastUsedAbility != ABILITY_SYNCHRONIZE || gSpecialStatuses[battler].synchronize));
+            if (shouldOverwritePopup && gLastUsedAbility == ABILITY_BAD_DREAMS)
+            {
+                shouldOverwritePopup = FALSE;
+                for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
+                {
+                    if (!IsBattlerAlly(battler, foe)
+                     && IsBattlerAlive(foe)
+                     && !CustomPassive_HasBattlerAbility(foe, ABILITY_MAGIC_GUARD)
+                     && ((gBattleMons[foe].status1 & STATUS1_SLEEP) || CustomPassive_HasBattlerAbility(foe, ABILITY_COMATOSE)))
+                    {
+                        shouldOverwritePopup = TRUE;
+                        break;
+                    }
+                }
+            }
+            if (shouldOverwritePopup)
+                gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
+        }
+#endif
         RecordAbilityBattle(battler, gLastUsedAbility);
         gBattlerAbility = battler;
     }
@@ -4883,6 +4977,22 @@ bool32 IsMoldBreakerTypeAbility(enum BattlerId battler, enum Ability ability, en
         RecordAbilityBattle(battler, ability);
         return TRUE;
     }
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+        if (passive == ABILITY_MOLD_BREAKER
+         || passive == ABILITY_TERAVOLT
+         || passive == ABILITY_TURBOBLAZE
+         || (passive == ABILITY_MYCELIUM_MIGHT && IsBattleMoveStatus(move)))
+        {
+            if (gCurrentMove != MOVE_NONE && battler == gBattlerAttacker && move == gCurrentMove)
+                RecordAbilityBattle(battler, passive);
+            return TRUE;
+        }
+    }
+#endif
 
     return FALSE;
 }
@@ -5030,6 +5140,10 @@ void OverwriteBattlerAbility(enum BattlerId battler, enum Ability ability)
 
     gBattleMons[battler].ability = gBattleMons[battler].volatiles.overwrittenAbility = ability;
     UpdateTruantToggleForAbilityChange(battler, oldAbility);
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_MarkNormalOnlySwitchIn(battler);
+#endif
 }
 
 void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler)
@@ -5040,6 +5154,10 @@ void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler)
 
 void UpdateTruantTogglesOnNeutralizingGasEnd(void)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_ClearNormalOnlySwitchInAll();
+#endif
     if (GetConfig(B_TRUANT) < GEN_5)
         return;
 
@@ -5053,7 +5171,7 @@ void UpdateTruantTogglesOnNeutralizingGasEnd(void)
     }
 }
 
-static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abilities[], enum BattlerId *battler)
+static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abilities[], enum BattlerId *battler, bool32 checkPassive)
 {
     for (enum BattlerId i = 0; i < gBattlersCount; i++)
     {
@@ -5063,6 +5181,21 @@ static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abiliti
             return TRUE;
         }
     }
+#if CUSTOM_PASSIVE_ABILITY
+    if (checkPassive && ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        for (enum BattlerId i = 0; i < gBattlersCount; i++)
+        {
+            if (IsBattlerAlive(i) && CustomPassive_GetBattlerPassive(i) == ability)
+            {
+                *battler = i;
+                return TRUE;
+            }
+        }
+    }
+#else
+    (void)checkPassive;
+#endif
 
     return FALSE;
 }
@@ -5080,6 +5213,22 @@ bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability
             return TRUE;
         }
     }
+#if CUSTOM_PASSIVE_ABILITY
+    if (ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
+        {
+            if (!IsBattlerAlly(effectBattler, battler) || !IsBattlerAlive(battler))
+                continue;
+
+            if (CustomPassive_GetBattlerPassive(battler) == ability)
+            {
+                *abilityBattler = battler;
+                return TRUE;
+            }
+        }
+    }
+#endif
 
     return FALSE;
 }
@@ -5090,8 +5239,16 @@ u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability)
         return battler + 1;
     else if (IsBattlerAlive(GetPartnerBattler(battler)) && GetBattlerAbility(GetPartnerBattler(battler)) == ability)
         return GetPartnerBattler(battler) + 1;
-    else
-        return 0;
+#if CUSTOM_PASSIVE_ABILITY
+    else if (ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        if (IsBattlerAlive(battler) && CustomPassive_GetBattlerPassive(battler) == ability)
+            return battler + 1;
+        else if (IsBattlerAlive(GetPartnerBattler(battler)) && CustomPassive_GetBattlerPassive(GetPartnerBattler(battler)) == ability)
+            return GetPartnerBattler(battler) + 1;
+    }
+#endif
+    return 0;
 }
 
 u32 IsAbilityOnField(enum Ability ability)
@@ -5101,6 +5258,16 @@ u32 IsAbilityOnField(enum Ability ability)
         if (IsBattlerAlive(i) && GetBattlerAbility(i) == ability)
             return i + 1;
     }
+#if CUSTOM_PASSIVE_ABILITY
+    if (ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        for (enum BattlerId i = 0; i < gBattlersCount; i++)
+        {
+            if (IsBattlerAlive(i) && CustomPassive_GetBattlerPassive(i) == ability)
+                return i + 1;
+        }
+    }
+#endif
 
     return 0;
 }
@@ -5118,6 +5285,17 @@ u32 IsAbilityPreventingEscape(enum BattlerId battler)
 
         enum Ability ability = GetBattlerAbility(battlerDef);
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_SHADOW_TAG)
+         && (B_SHADOW_TAG_ESCAPE <= GEN_3 || !CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SHADOW_TAG)))
+            return battlerDef + 1;
+
+        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_ARENA_TRAP) && isBattlerGrounded)
+            return battlerDef + 1;
+
+        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_MAGNET_PULL) && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
+            return battlerDef + 1;
+#else
         if (ability == ABILITY_SHADOW_TAG && (B_SHADOW_TAG_ESCAPE <= GEN_3 || GetBattlerAbility(battler) != ABILITY_SHADOW_TAG))
             return battlerDef + 1;
 
@@ -5126,6 +5304,7 @@ u32 IsAbilityPreventingEscape(enum BattlerId battler)
 
         if (ability == ABILITY_MAGNET_PULL && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
             return battlerDef + 1;
+#endif
     }
 
     return 0;
@@ -5138,8 +5317,13 @@ bool32 CanBattlerEscape(enum BattlerId battler)
         return FALSE;
     else if (GetConfig(B_GHOSTS_ESCAPE) >= GEN_6 && IS_BATTLER_OF_TYPE(battler, TYPE_GHOST))
         return TRUE;
+#if CUSTOM_PASSIVE_ABILITY
+    else if (GetConfig(B_RUN_AWAY) >= GEN_CHAMPIONS && CustomPassive_HasAbility(battler, ability, ABILITY_RUN_AWAY))
+        return TRUE;
+#else
     else if (GetConfig(B_RUN_AWAY) >= GEN_CHAMPIONS && ability == ABILITY_RUN_AWAY)
         return TRUE;
+#endif
     else if (gBattleMons[battler].volatiles.escapePrevention)
         return FALSE;
     else if (IsBattlerJawLocked(battler))
@@ -6085,6 +6269,14 @@ static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, e
         return TRUE;
     if (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE)
         return TRUE;
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetBattlerPassive(battler);
+        if (passive == ABILITY_LEVITATE || passive == ABILITY_EELEVATE)
+            return TRUE;
+    }
+#endif
     return FALSE;
 }
 
@@ -6786,16 +6978,16 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
 
     // field abilities
     enum BattlerId fieldAbilityBattler = MAX_BATTLERS_COUNT;
-    if ((moveType == TYPE_DARK && IsAbilityOnFieldWithArr(ABILITY_DARK_AURA, ctx->abilities, &fieldAbilityBattler))
-     || (moveType == TYPE_FAIRY && IsAbilityOnFieldWithArr(ABILITY_FAIRY_AURA, ctx->abilities, &fieldAbilityBattler)))
+    if ((moveType == TYPE_DARK && IsAbilityOnFieldWithArr(ABILITY_DARK_AURA, ctx->abilities, &fieldAbilityBattler, !ctx->aiCalc))
+     || (moveType == TYPE_FAIRY && IsAbilityOnFieldWithArr(ABILITY_FAIRY_AURA, ctx->abilities, &fieldAbilityBattler, !ctx->aiCalc)))
     {
         if (ctx->updateFlags)
-            RecordAbilityBattle(fieldAbilityBattler, ctx->abilities[fieldAbilityBattler]);
+            RecordAbilityBattle(fieldAbilityBattler, moveType == TYPE_DARK ? ABILITY_DARK_AURA : ABILITY_FAIRY_AURA);
 
-        if (IsAbilityOnFieldWithArr(ABILITY_AURA_BREAK, ctx->abilities, &fieldAbilityBattler))
+        if (IsAbilityOnFieldWithArr(ABILITY_AURA_BREAK, ctx->abilities, &fieldAbilityBattler, !ctx->aiCalc))
         {
             if (ctx->updateFlags)
-                RecordAbilityBattle(fieldAbilityBattler, ctx->abilities[fieldAbilityBattler]);
+                RecordAbilityBattle(fieldAbilityBattler, ABILITY_AURA_BREAK);
             modifier = uq4_12_multiply(modifier, UQ_4_12(0.75));
         }
         else
@@ -9078,8 +9270,13 @@ void SetIllusionMon(struct Pokemon *mon, enum BattlerId battler)
 
 enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatus(enum BattlerId battler)
 {
+    return TryImmunityAbilityHealStatusForAbility(battler, GetBattlerAbilityIgnoreMoldBreaker(battler));
+}
+
+static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enum BattlerId battler, enum Ability ability)
+{
     enum ImmunityHealStatusOutcome outcome = IMMUNITY_NO_EFFECT;
-    switch (GetBattlerAbilityIgnoreMoldBreaker(battler))
+    switch (ability)
     {
     case ABILITY_IMMUNITY:
     case ABILITY_PASTEL_VEIL:
@@ -10298,6 +10495,19 @@ bool32 HasWeatherEffect(void)
         default:
             break;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON() && IsBattlerAlive(battler))
+        {
+            switch (CustomPassive_GetSecondAbility(battler, ability))
+            {
+            case ABILITY_CLOUD_NINE:
+            case ABILITY_AIR_LOCK:
+                return FALSE;
+            default:
+                break;
+            }
+        }
+#endif
     }
 
     return TRUE;
@@ -10360,8 +10570,14 @@ bool32 TrySwitchInEjectPack(enum EjectPackTiming timing)
 
 bool32 EmergencyExitCanBeTriggered(enum BattlerId battler, enum Ability ability)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    if (!CustomPassive_HasAbility(battler, ability, ABILITY_EMERGENCY_EXIT)
+     && !CustomPassive_HasAbility(battler, ability, ABILITY_WIMP_OUT))
+        return FALSE;
+#else
     if (ability != ABILITY_EMERGENCY_EXIT && ability != ABILITY_WIMP_OUT)
         return FALSE;
+#endif
 
     if (IsBattlerAlive(battler)
      && !IsPursuitTargetSet()

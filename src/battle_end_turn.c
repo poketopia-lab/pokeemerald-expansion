@@ -14,6 +14,36 @@
 #include "constants/abilities.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+
+static bool32 IsEndTurnFirstBlockAbility(enum Ability ability)
+{
+    return ability == ABILITY_HEALER
+        || ability == ABILITY_HYDRATION
+        || ability == ABILITY_SHED_SKIN;
+}
+
+static bool32 IsEndTurnThirdBlockAbility(enum Ability ability)
+{
+    switch (ability)
+    {
+    case ABILITY_TRUANT:
+        return GetConfig(B_TRUANT) <= GEN_4;
+    case ABILITY_CUD_CHEW:
+    case ABILITY_SLOW_START:
+    case ABILITY_BAD_DREAMS:
+    case ABILITY_BALL_FETCH:
+    case ABILITY_HARVEST:
+    case ABILITY_MOODY:
+    case ABILITY_PICKUP:
+    case ABILITY_SPEED_BOOST:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+#endif
 
 static enum BattlerId GetBattlerSideForMessage(enum BattleSide side)
 {
@@ -32,6 +62,9 @@ static bool32 HandleEndTurnOrder(struct BattleCalcValues *cv, enum BattlerId bat
 {
     bool32 effect = FALSE;
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
     gBattleTurnCounter++;
     gBattleStruct->eventState.endTurn++;
 
@@ -108,25 +141,61 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
     if (currBattleWeather == BATTLE_WEATHER_NONE)
     {
         // If there is no weather on the field, no need to check other battlers so go to next state
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
         gBattleStruct->eventState.endTurnBattler = 0;
         gBattleStruct->eventState.endTurn++;
         return effect;
     }
 
-    gBattleStruct->eventState.endTurnBattler++;
-
     if (!IsBattlerPresent(battler) || !HasWeatherEffect())
+    {
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
+        gBattleStruct->eventState.endTurnBattler++;
         return effect;
+    }
 
 
     switch (currBattleWeather)
     {
     case BATTLE_WEATHER_FOG:
     case BATTLE_WEATHER_STRONG_WINDS:
+        gBattleStruct->eventState.endTurnBattler++;
         break;
     case BATTLE_WEATHER_RAIN:
     case BATTLE_WEATHER_RAIN_PRIMAL:
     case BATTLE_WEATHER_RAIN_DOWNPOUR:
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            bool32 passiveMatches = (passive == ABILITY_DRY_SKIN || passive == ABILITY_RAIN_DISH);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
+            {
+                if (passiveMatches)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 1);
+                else
+                    gBattleStruct->eventState.endTurnBattler++;
+
+                if ((ability == ABILITY_DRY_SKIN || ability == ABILITY_RAIN_DISH)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+                gBattleStruct->eventState.endTurnBattler++;
+                if (passiveMatches
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, passive, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
+        gBattleStruct->eventState.endTurnBattler++;
         if (ability == ABILITY_DRY_SKIN || ability == ABILITY_RAIN_DISH)
         {
             if (AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
@@ -135,6 +204,34 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         break;
     case BATTLE_WEATHER_SUN:
     case BATTLE_WEATHER_SUN_PRIMAL:
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            bool32 passiveMatches = (passive == ABILITY_DRY_SKIN || passive == ABILITY_SOLAR_POWER);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
+            {
+                if (passiveMatches)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 1);
+                else
+                    gBattleStruct->eventState.endTurnBattler++;
+
+                if ((ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+                gBattleStruct->eventState.endTurnBattler++;
+                if (passiveMatches
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, passive, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
+        gBattleStruct->eventState.endTurnBattler++;
         if (ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER)
         {
             if (AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
@@ -142,10 +239,19 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         }
         break;
     case BATTLE_WEATHER_SANDSTORM:
-        if (ability != ABILITY_SAND_VEIL
+        gBattleStruct->eventState.endTurnBattler++;
+        if (
+#if CUSTOM_PASSIVE_ABILITY
+            !CustomPassive_HasAbility(battler, ability, ABILITY_SAND_VEIL)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_SAND_FORCE)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_SAND_RUSH)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_OVERCOAT)
+#else
+            ability != ABILITY_SAND_VEIL
          && ability != ABILITY_SAND_FORCE
          && ability != ABILITY_SAND_RUSH
          && ability != ABILITY_OVERCOAT
+#endif
          && !IS_BATTLER_ANY_TYPE(battler, TYPE_ROCK, TYPE_GROUND, TYPE_STEEL)
          && gBattleMons[battler].volatiles.semiInvulnerable != STATE_UNDERGROUND
          && gBattleMons[battler].volatiles.semiInvulnerable != STATE_UNDERWATER
@@ -160,15 +266,29 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         break;
     case BATTLE_WEATHER_HAIL:
     case BATTLE_WEATHER_SNOW:
+        gBattleStruct->eventState.endTurnBattler++;
         if (ability == ABILITY_ICE_BODY)
         {
             if (AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
                 effect = TRUE;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        else if (CUSTOM_PASSIVE_IS_MAYBE_ON() && CustomPassive_GetSecondAbility(battler, ability) == ABILITY_ICE_BODY)
+        {
+            if (AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ABILITY_ICE_BODY, MOVE_NONE, TRUE))
+                effect = TRUE;
+        }
+#endif
         else if (currBattleWeather == BATTLE_WEATHER_HAIL)
         {
-            if (ability != ABILITY_SNOW_CLOAK
+            if (
+#if CUSTOM_PASSIVE_ABILITY
+                !CustomPassive_HasAbility(battler, ability, ABILITY_SNOW_CLOAK)
+             && !CustomPassive_HasAbility(battler, ability, ABILITY_OVERCOAT)
+#else
+                ability != ABILITY_SNOW_CLOAK
              && ability != ABILITY_OVERCOAT
+#endif
              && !IS_BATTLER_OF_TYPE(battler, TYPE_ICE)
              && gBattleMons[battler].volatiles.semiInvulnerable != STATE_UNDERGROUND
              && gBattleMons[battler].volatiles.semiInvulnerable != STATE_UNDERWATER
@@ -184,6 +304,7 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         break;
     case BATTLE_WEATHER_NONE:
     case BATTLE_WEATHER_COUNT:
+        gBattleStruct->eventState.endTurnBattler++;
         break;
     }
 
@@ -341,6 +462,9 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
         }
         else
         {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
             gBattleStruct->eventState.endTurnBlock = 0;
             gBattleStruct->eventState.endTurnBattler++;
             return effect;
@@ -348,6 +472,9 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
     }
     else if (!IsBattlerAlive(battler))
     {
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
         gBattleStruct->eventState.endTurnBlock = 0;
         gBattleStruct->eventState.endTurnBattler++;
         return effect;
@@ -425,6 +552,32 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
     case FIRST_EVENT_BLOCK_ABILITIES:
     {
         enum Ability ability = cv->abilities[battler];
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
+            {
+                if (IsEndTurnFirstBlockAbility(passive))
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 1);
+                else
+                    gBattleStruct->eventState.endTurnBlock++;
+
+                if (IsEndTurnFirstBlockAbility(ability)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+                gBattleStruct->eventState.endTurnBlock++;
+                if (IsEndTurnFirstBlockAbility(passive)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, passive, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
         switch (ability)
         {
         case ABILITY_HEALER:
@@ -1285,6 +1438,9 @@ static bool32 HandleEndTurnThirdEventBlock(struct BattleCalcValues *cv, enum Bat
 
     if (!IsBattlerPresent(battler))
     {
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
         gBattleStruct->eventState.endTurnBattler++;
         return effect;
     }
@@ -1342,6 +1498,32 @@ static bool32 HandleEndTurnThirdEventBlock(struct BattleCalcValues *cv, enum Bat
     case THIRD_EVENT_BLOCK_ABILITIES:
     {
         enum Ability ability = cv->abilities[battler];
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
+            {
+                if (IsEndTurnThirdBlockAbility(passive))
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 1);
+                else
+                    gBattleStruct->eventState.endTurnBlock++;
+
+                if (IsEndTurnThirdBlockAbility(ability)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+                gBattleStruct->eventState.endTurnBlock++;
+                if (IsEndTurnThirdBlockAbility(passive)
+                 && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, passive, MOVE_NONE, TRUE))
+                    effect = TRUE;
+            }
+            break;
+        }
+#endif
         switch (ability)
         {
         case ABILITY_TRUANT:
@@ -1380,6 +1562,38 @@ static bool32 HandleEndTurnThirdEventBlock(struct BattleCalcValues *cv, enum Bat
 static bool32 HandleEndTurnOpportunist(struct BattleCalcValues *cv, enum BattlerId battler)
 {
     bool32 effect = FALSE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        if (!IsBattlerPresent(battler))
+        {
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+            gBattleStruct->eventState.endTurnBattler++;
+            return FALSE;
+        }
+        if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
+        {
+            if (CustomPassive_GetSecondAbility(battler, cv->abilities[battler]) == ABILITY_OPPORTUNIST)
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 1);
+            else
+                gBattleStruct->eventState.endTurnBattler++;
+
+            if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], MOVE_NONE, TRUE))
+                effect = TRUE;
+        }
+        else
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+            gBattleStruct->eventState.endTurnBattler++;
+            if (passive == ABILITY_OPPORTUNIST
+             && AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, passive, MOVE_NONE, TRUE))
+                effect = TRUE;
+        }
+        return effect;
+    }
+#endif
 
     if (IsBattlerPresent(battler) && AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], MOVE_NONE, TRUE))
         effect = TRUE;
@@ -1637,7 +1851,18 @@ static bool32 HandleEndTurnEmergencyExit(enum BattlerId battler, enum Ability ab
     if (EmergencyExitCanBeTriggered(battler, ability))
     {
         gBattleScripting.battler = gBattlerAbility = battler;
-        gLastUsedAbility = ability;
+#if CUSTOM_PASSIVE_ABILITY
+        if (ability != ABILITY_EMERGENCY_EXIT && ability != ABILITY_WIMP_OUT)
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            gLastUsedAbility = passive;
+            gBattleScripting.abilityPopupOverwrite = passive;
+        }
+        else
+#endif
+        {
+            gLastUsedAbility = ability;
+        }
         gSpecialStatuses[battler].queuedSwitch = QUEUED_SWITCH_OPEN_PARTY_SCREEN;
         BattleScriptCall(BattleScript_EmergencyExit);
         effect = TRUE;
@@ -1651,7 +1876,12 @@ bool32 DoEndTurnEffects(void)
     enum BattlerId battler = MAX_BATTLERS_COUNT;
 
     if (gBattleOutcome != 0 && gBattleStruct->eventState.endTurn < ENDTURN_TRAINER_A_SLIDES) // Skip most stuff if battle's outcome is determined
+    {
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
         gBattleStruct->eventState.endTurn = ENDTURN_TRAINER_A_SLIDES;
+    }
 
     struct BattleCalcValues cv = {0};
     for (battler = 0; battler < gBattlersCount; battler++)
@@ -1683,6 +1913,9 @@ bool32 DoEndTurnEffects(void)
         // If either turnEffectsBattlerId or turnSideTracker are at max count, reset values and go to the next state
         if (gBattleStruct->eventState.endTurnBattler == gBattlersCount || gBattleStruct->eventState.battlerSide == NUM_BATTLE_SIDES)
         {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
             gBattleStruct->eventState.endTurnBattler = 0;
             gBattleStruct->eventState.battlerSide = 0;
             gBattleStruct->eventState.endTurnBlock = 0;
@@ -1691,7 +1924,12 @@ bool32 DoEndTurnEffects(void)
 
         // Jump out if possible after endTurnEventsCounter was increased in the above code block
         if (gBattleStruct->eventState.endTurn == ENDTURN_COUNT)
+        {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
+#endif
             return FALSE;
+        }
 
         battler = gBattlerAttacker = gBattlerByTurnOrder[gBattleStruct->eventState.endTurnBattler];
 
