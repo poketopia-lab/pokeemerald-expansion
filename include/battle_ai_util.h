@@ -132,6 +132,32 @@ u32 GetBestDmgFromBattler(enum BattlerId battler, enum BattlerId battlerTarget, 
 bool32 CanTargetMoveFaintAi(enum Move move, enum BattlerId battlerDef, enum BattlerId battlerAtk, u32 nHits);
 bool32 CanTargetFaintAiWithMod(enum BattlerId battlerDef, enum BattlerId battlerAtk, s32 hpMod, s32 dmgMod);
 enum Ability AI_DecideKnownAbilityForTurn(enum BattlerId battlerId);
+/*
+ * Resolves the AI's fair-play known passive ability for `battlerId` on the
+ * current turn without mutating live battle passive state.
+ *
+ * Params:
+ *   battlerId          - Battler slot to inspect.
+ *   knownNormalAbility - AI's already-resolved normal ability for duplicate suppression.
+ * Returns:
+ *   Simulated switch-in passive when in simulated mode; live unsuppressed passive
+ *   for AI-aware / AI_FLAG_ABILITY_OMNISCIENCE battlers; strictly observed non-Illusion
+ *   passive for player-side battlers; ABILITY_NONE when disabled, unknown, or duplicate.
+ */
+enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability knownNormalAbility);
+/*
+ * Populates stack-only DamageContext.aiPassives[] and aiPassiveMask from the
+ * O(1) AI passive cache, sanitizing breakable passives on non-attacker battlers
+ * when the attacker ignores abilities (normal or passive Mold Breaker / Mycelium
+ * Might / MoveIgnoresTargetAbility) and the target lacks Ability Shield.
+ *
+ * Params:
+ *   ctx        - Target stack DamageContext (zero-initialized).
+ *   aiData     - Active turn AiLogicData (normal abilities and hold effects).
+ *   battlerAtk - Acting attacker battler.
+ *   move       - Move being simulated.
+ */
+void AI_PopulateDamageContextPassives(struct DamageContext *ctx, struct AiLogicData *aiData, enum BattlerId battlerAtk, enum Move move);
 enum HoldEffect AI_DecideHoldEffectForTurn(enum BattlerId battlerId);
 bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move);
 u32 AI_GetWeather(void);

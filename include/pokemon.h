@@ -964,7 +964,7 @@ void HealPokemon(struct Pokemon *mon);
 void HealBoxPokemon(struct BoxPokemon *boxMon);
 void UpdateDaysPassedSinceFormChange(u16 days);
 void TrySetDayLimitToFormChange(struct Pokemon *mon);
-enum Type CheckDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state, bool32 checkPassive);
+enum Type CheckDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state, u32 checkPassive);
 enum Type CheckDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state);
 uq4_12_t GetDynamaxLevelHPMultiplier(u32 dynamaxLevel, bool32 inverseMultiplier);
 enum Species GetBaseSpecies(enum Species species);

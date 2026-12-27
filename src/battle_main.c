@@ -4469,7 +4469,7 @@ void SwapTurnOrder(u8 id1, u8 id2)
 }
 
 // For AI, so it doesn't 'cheat' by knowing player's ability
-u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive)
+u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, u32 checkPassive)
 {
     u32 speed = gBattleMons[battler].speed;
 
@@ -4518,9 +4518,9 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
         if (speed > 0xFFFFu)
             speed = 0xFFFFu;
 
-        if (__builtin_expect(pass != 0 || !checkPassive || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1))
+        if (__builtin_expect(pass != 0 || checkPassive == PASSIVE_QUERY_NONE || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1))
             break;
-        curAb = CustomPassive_GetSecondAbility(battler, ability);
+        curAb = CustomPassive_GetQueryPassive(battler, ability, checkPassive);
         if (curAb == ABILITY_NONE)
             break;
     }
@@ -4555,9 +4555,8 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
         speed *= 2;
 
     // paralysis drop
-    bool32 hasQuickFeet = (ability == ABILITY_QUICK_FEET)
-        || (checkPassive && CustomPassive_HasAbility(battler, ability, ABILITY_QUICK_FEET));
-    if (gBattleMons[battler].status1 & STATUS1_PARALYSIS && !hasQuickFeet)
+    if ((gBattleMons[battler].status1 & STATUS1_PARALYSIS)
+     && !CustomPassive_HasQueryAbility(battler, ability, ABILITY_QUICK_FEET, checkPassive))
         speed /= GetConfig(B_PARALYSIS_SPEED) >= GEN_7 ? 2 : 4;
 
     if (gSideStatuses[GetBattlerSide(battler)] & SIDE_STATUS_SWAMP)
@@ -4568,10 +4567,10 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
 
 u32 GetBattlerTotalSpeedStat(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect)
 {
-    return GetBattlerTotalSpeedStatInternal(battler, ability, holdEffect, TRUE);
+    return GetBattlerTotalSpeedStatInternal(battler, ability, holdEffect, PASSIVE_QUERY_LIVE);
 }
 
-s32 GetChosenMovePriorityInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+s32 GetChosenMovePriorityInternal(enum BattlerId battler, enum Ability ability, u32 checkPassive)
 {
     enum Move move;
 
@@ -4591,10 +4590,10 @@ s32 GetChosenMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
 
 s32 GetChosenMovePriority(enum BattlerId battler, enum Ability ability)
 {
-    return GetChosenMovePriorityInternal(battler, ability, TRUE);
+    return GetChosenMovePriorityInternal(battler, ability, PASSIVE_QUERY_LIVE);
 }
 
-s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, enum Move move, bool32 checkPassive)
+s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, enum Move move, u32 checkPassive)
 {
     s32 priority = 0;
 
@@ -4611,7 +4610,7 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
     {
         priority = -8;
     }
-    else if (__builtin_expect(!checkPassive || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1))
+    else if (__builtin_expect(checkPassive == PASSIVE_QUERY_NONE || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1))
     {
         if (ability == ABILITY_GALE_WINGS
          && (GetConfig(B_GALE_WINGS) < GEN_7 || IsBattlerAtMaxHp(battler))
@@ -4621,13 +4620,13 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
         }
         else if (IsBattleMoveStatus(move) && ability == ABILITY_PRANKSTER)
         {
-            if (checkPassive)
+            if (checkPassive == PASSIVE_QUERY_LIVE)
                 RecordAbilityBattle(battler, ABILITY_PRANKSTER);
             gProtectStructs[battler].pranksterElevated = 1;
             priority++;
         }
         else if (GetMoveEffect(move) == EFFECT_GRASSY_GLIDE
-              && IsBattlerTerrainAffectedInternal(battler, ability, checkPassive ? GetBattlerHoldEffect(battler) : GetBattlerHoldEffectInternal(battler, ability), B_TERRAIN_GRASSY, gFieldTimers.terrain, FALSE)
+              && IsBattlerTerrainAffectedInternal(battler, ability, CustomPassive_GetQueryHoldEffect(battler, ability, checkPassive), B_TERRAIN_GRASSY, gFieldTimers.terrain, PASSIVE_QUERY_NONE)
               && GetActiveGimmick(gBattlerAttacker) != GIMMICK_DYNAMAX && !IsGimmickSelected(battler, GIMMICK_DYNAMAX))
         {
             priority++;
@@ -4639,24 +4638,27 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
     }
     else
     {
-        if (CustomPassive_HasAbility(battler, ability, ABILITY_GALE_WINGS)
+        if (CustomPassive_HasQueryAbility(battler, ability, ABILITY_GALE_WINGS, checkPassive)
          && (GetConfig(B_GALE_WINGS) < GEN_7 || IsBattlerAtMaxHp(battler))
          && GetMoveType(move) == TYPE_FLYING)
         {
             priority++;
         }
-        if (IsBattleMoveStatus(move) && IsAbilityAndRecord(battler, ability, ABILITY_PRANKSTER))
+        if (IsBattleMoveStatus(move)
+         && (checkPassive == PASSIVE_QUERY_LIVE
+             ? IsAbilityAndRecord(battler, ability, ABILITY_PRANKSTER)
+             : CustomPassive_HasQueryAbility(battler, ability, ABILITY_PRANKSTER, checkPassive)))
         {
             gProtectStructs[battler].pranksterElevated = 1;
             priority++;
         }
         if (GetMoveEffect(move) == EFFECT_GRASSY_GLIDE
-         && IsBattlerTerrainAffectedInternal(battler, ability, GetBattlerHoldEffect(battler), B_TERRAIN_GRASSY, gFieldTimers.terrain, TRUE)
+         && IsBattlerTerrainAffectedInternal(battler, ability, CustomPassive_GetQueryHoldEffect(battler, ability, checkPassive), B_TERRAIN_GRASSY, gFieldTimers.terrain, checkPassive)
          && GetActiveGimmick(gBattlerAttacker) != GIMMICK_DYNAMAX && !IsGimmickSelected(battler, GIMMICK_DYNAMAX))
         {
             priority++;
         }
-        if (CustomPassive_HasAbility(battler, ability, ABILITY_TRIAGE) && IsHealingMove(move))
+        if (CustomPassive_HasQueryAbility(battler, ability, ABILITY_TRIAGE, checkPassive) && IsHealingMove(move))
         {
             priority += 3;
         }
@@ -4667,10 +4669,10 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
 
 s32 GetBattleMovePriority(enum BattlerId battler, enum Ability ability, enum Move move)
 {
-    return GetBattleMovePriorityInternal(battler, ability, move, TRUE);
+    return GetBattleMovePriorityInternal(battler, ability, move, PASSIVE_QUERY_LIVE);
 }
 
-s32 GetWhichBattlerFasterArgsInternal(struct BattleCalcValues *calcValues, bool32 ignoreChosenMoves, u32 speedBattler1, u32 speedBattler2, s32 priority1, s32 priority2, bool32 checkPassive)
+s32 GetWhichBattlerFasterArgsInternal(struct BattleCalcValues *calcValues, bool32 ignoreChosenMoves, u32 speedBattler1, u32 speedBattler2, s32 priority1, s32 priority2, u32 checkPassive)
 {
     u32 strikesFirst = 0;
 
@@ -4681,11 +4683,9 @@ s32 GetWhichBattlerFasterArgsInternal(struct BattleCalcValues *calcValues, bool3
         // If both battlers are affected by one of these effects, order is determined by Speed.
         bool32 battler1HasQuickEffect = gProtectStructs[calcValues->battlerAtk].quickDraw || gProtectStructs[calcValues->battlerAtk].usedCustapBerry;
         bool32 battler2HasQuickEffect = gProtectStructs[calcValues->battlerDef].quickDraw || gProtectStructs[calcValues->battlerDef].usedCustapBerry;
-        bool32 battler1HasStallingAbility = calcValues->abilities[calcValues->battlerAtk] == ABILITY_STALL
-            || (checkPassive && CustomPassive_HasAbility(calcValues->battlerAtk, calcValues->abilities[calcValues->battlerAtk], ABILITY_STALL))
+        bool32 battler1HasStallingAbility = CustomPassive_HasQueryAbility(calcValues->battlerAtk, calcValues->abilities[calcValues->battlerAtk], ABILITY_STALL, checkPassive)
             || gProtectStructs[calcValues->battlerAtk].myceliumMight;
-        bool32 battler2HasStallingAbility = calcValues->abilities[calcValues->battlerDef] == ABILITY_STALL
-            || (checkPassive && CustomPassive_HasAbility(calcValues->battlerDef, calcValues->abilities[calcValues->battlerDef], ABILITY_STALL))
+        bool32 battler2HasStallingAbility = CustomPassive_HasQueryAbility(calcValues->battlerDef, calcValues->abilities[calcValues->battlerDef], ABILITY_STALL, checkPassive)
             || gProtectStructs[calcValues->battlerDef].myceliumMight;
         bool32 battler1HasSlowEffect = battler1HasStallingAbility || gProtectStructs[calcValues->battlerAtk].laggingTail;
         bool32 battler2HasSlowEffect = battler2HasStallingAbility || gProtectStructs[calcValues->battlerDef].laggingTail;
@@ -4739,7 +4739,7 @@ s32 GetWhichBattlerFasterArgs(struct BattleCalcValues *calcValues, bool32 ignore
     return GetWhichBattlerFasterArgsInternal(calcValues, ignoreChosenMoves, speedBattler1, speedBattler2, priority1, priority2, TRUE);
 }
 
-s32 GetWhichBattlerFasterOrTiesInternal(struct BattleCalcValues *calcValues, bool32 ignoreChosenMoves, bool32 checkPassive)
+s32 GetWhichBattlerFasterOrTiesInternal(struct BattleCalcValues *calcValues, bool32 ignoreChosenMoves, u32 checkPassive)
 {
     s32 priority1 = 0, priority2 = 0;
     u32 speedBattler1 = GetBattlerTotalSpeedStatInternal(calcValues->battlerAtk, calcValues->abilities[calcValues->battlerAtk], calcValues->holdEffects[calcValues->battlerAtk], checkPassive);
@@ -5790,7 +5790,7 @@ static inline enum Type TryGetAbilityDynamicMoveType(enum Move move, enum Type m
 }
 
 // Returns TYPE_NONE if type doesn't change.
-enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum MonState state, bool32 checkPassive)
+enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum MonState state, u32 checkPassive)
 {
     enum Type moveType = GetMoveType(move);
     enum BattleMoveEffects moveEffect = GetMoveEffect(move);
@@ -5826,9 +5826,9 @@ enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum B
     case EFFECT_WEATHER_BALL:
         if (state == MON_IN_BATTLE)
         {
-            u32 weather = __builtin_expect(!checkPassive || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1)
+            u32 weather = __builtin_expect(checkPassive == PASSIVE_QUERY_NONE || !CUSTOM_PASSIVE_IS_MAYBE_ON(), 1)
                 ? GetAttackerWeather(holdEffect, ability, GetWeather())
-                : GetAttackerWeatherInternal(holdEffect, ability, battler, GetWeather(), TRUE);
+                : GetAttackerWeatherInternal(holdEffect, ability, battler, GetWeather(), checkPassive);
             if (weather & B_WEATHER_SUN)
                 return TYPE_FIRE;
             else if (weather & B_WEATHER_RAIN)
@@ -5998,7 +5998,7 @@ enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum B
     if (moveEffect == EFFECT_AURA_WHEEL
      && species == SPECIES_MORPEKO_HANGRY
      && ability != ABILITY_NORMALIZE
-     && !(state == MON_IN_BATTLE && checkPassive && CustomPassive_HasAbility(battler, ability, ABILITY_NORMALIZE)))
+     && !(state == MON_IN_BATTLE && checkPassive != PASSIVE_QUERY_NONE && CustomPassive_HasQueryAbility(battler, ability, ABILITY_NORMALIZE, checkPassive)))
     {
         return TYPE_DARK;
     }
@@ -6007,9 +6007,9 @@ enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum B
     if (dynamicType != TYPE_NONE)
         return dynamicType;
 
-    if (__builtin_expect(state == MON_IN_BATTLE && checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
+    if (__builtin_expect(state == MON_IN_BATTLE && checkPassive != PASSIVE_QUERY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
     {
-        enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+        enum Ability passive = CustomPassive_GetQueryPassive(battler, ability, checkPassive);
         if (passive != ABILITY_NONE)
             return TryGetAbilityDynamicMoveType(move, moveType, moveEffect, battler, passive, gimmick, state);
     }
@@ -6019,10 +6019,10 @@ enum Type GetDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum B
 
 enum Type GetDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum MonState state)
 {
-    return GetDynamicMoveTypeInternal(mon, move, battler, ability, holdEffect, state, TRUE);
+    return GetDynamicMoveTypeInternal(mon, move, battler, ability, holdEffect, state, PASSIVE_QUERY_LIVE);
 }
 
-void SetTypeBeforeUsingMoveInternal(enum Move move, enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive)
+void SetTypeBeforeUsingMoveInternal(enum Move move, enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, u32 checkPassive)
 {
     enum Item heldItem = gBattleMons[battler].item;
 

@@ -2,7 +2,9 @@
 #include <string.h>
 #include "global.h"
 #include "battle.h"
+#include "battle_ai_main.h"
 #include "battle_ai_record.h"
+#include "battle_ai_util.h"
 #include "battle_gimmick.h"
 #include "battle_main.h"
 #include "battle_script_commands.h"
@@ -3554,6 +3556,404 @@ SINGLE_BATTLE_TEST("CustomPassive Final Review passive Truant updates truantTogg
     } THEN {
         EXPECT_EQ(opponent->item, ITEM_ABILITY_SHIELD);
         EXPECT_EQ((bool32)opponent->volatiles.truantToggle, FALSE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 fair-play hides unrevealed player passives until observed without mutating battle state")
+{
+    enum Ability playerPassive;
+
+    PARAMETRIZE { playerPassive = ABILITY_LEVITATE; }
+    PARAMETRIZE { playerPassive = ABILITY_WATER_ABSORB; }
+    PARAMETRIZE { playerPassive = ABILITY_HUGE_POWER; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, playerPassive);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(100); Defense(100); SpDefense(100); HP(500); MaxHP(500); Speed(50); Moves(MOVE_CELEBRATE, MOVE_TACKLE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(100); SpAttack(100); Defense(100); SpDefense(100); HP(500); MaxHP(500); Speed(100); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        struct BattleHistory savedHistory = *gBattleHistory;
+        struct AiCalcValues cv = { .weather = B_WEATHER_NONE, .terrain = B_TERRAIN_NONE };
+        s32 unrevealedDmg = 0;
+
+        // Before observation, AI fair-play queries must conceal player's passive.
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), ABILITY_NONE);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, gAiLogicData->abilities[playerId]), ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_NONE);
+
+        if (playerPassive == ABILITY_LEVITATE)
+        {
+            cv.move = MOVE_EARTHQUAKE;
+            EXPECT_EQ(AI_IsBattlerGrounded(playerId), TRUE);
+            EXPECT_EQ(AI_GetMoveEffectiveness(MOVE_EARTHQUAKE, oppId, playerId), UQ_4_12(1.0));
+            unrevealedDmg = AI_CalcDamage(&cv, oppId, playerId).median;
+            EXPECT_GT(unrevealedDmg, 0);
+        }
+        else if (playerPassive == ABILITY_WATER_ABSORB)
+        {
+            cv.move = MOVE_SURF;
+            unrevealedDmg = AI_CalcDamage(&cv, oppId, playerId).median;
+            EXPECT_GT(unrevealedDmg, 0);
+        }
+        else
+        {
+            cv.move = MOVE_TACKLE;
+            unrevealedDmg = AI_CalcDamage(&cv, playerId, oppId).median;
+            EXPECT_GT(unrevealedDmg, 0);
+        }
+
+        // Speculative AI queries must never leak or mutate live passive/popup/history state.
+        EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), ABILITY_NONE);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(memcmp(gBattleHistory, &savedHistory, sizeof(savedHistory)), 0);
+
+        // Once publicly observed, SetAiLogicDataForTurn immediately exposes the passive to AI calcs.
+        CustomPassive_MarkBattlerRevealed(playerId);
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), playerPassive);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, gAiLogicData->abilities[playerId]), playerPassive);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), playerPassive);
+
+        if (playerPassive == ABILITY_LEVITATE)
+        {
+            EXPECT_EQ(AI_IsBattlerGrounded(playerId), FALSE);
+            EXPECT_EQ(AI_GetMoveEffectiveness(MOVE_EARTHQUAKE, oppId, playerId), UQ_4_12(0.0));
+            EXPECT_EQ(AI_CalcDamage(&cv, oppId, playerId).median, 0);
+        }
+        else if (playerPassive == ABILITY_WATER_ABSORB)
+        {
+            EXPECT_EQ(AI_CalcDamage(&cv, oppId, playerId).median, 0);
+        }
+        else
+        {
+            s32 revealedDmg = AI_CalcDamage(&cv, playerId, oppId).median;
+            EXPECT_GT(revealedDmg, (unrevealedDmg * 3) / 2);
+        }
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 fair-play conceals Illusion-disguised Zoroark passive")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_ZOROARK) { Ability(ABILITY_ILLUSION); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+
+        // Live Zoroark has Competitive passive, but Illusion conceals it from non-omniscient AI.
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_COMPETITIVE);
+        CustomPassive_MarkBattlerRevealed(playerId);
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), ABILITY_NONE);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, gAiLogicData->abilities[playerId]), ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_NONE);
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 fair-play re-redacts post-Mega Evolution passive until revealed")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_CHARIZARD) { Ability(ABILITY_BLAZE); Item(ITEM_CHARIZARDITE_X); Moves(MOVE_TAILWIND, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TAILWIND); }
+        TURN { MOVE(player, MOVE_CELEBRATE, gimmick: GIMMICK_MEGA); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_WIND_RIDER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, player);
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+
+        // Pre-Mega Wind Rider was revealed on Turn 1, but post-Mega Stalwart must stay hidden from AI.
+        EXPECT_EQ(player->species, SPECIES_CHARIZARD_MEGA_X);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_STALWART);
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), ABILITY_NONE);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, gAiLogicData->abilities[playerId]), ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_NONE);
+
+        // Revealing the new post-Mega passive exposes it on the next AI refresh.
+        CustomPassive_MarkBattlerRevealed(playerId);
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_STALWART);
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 evaluates own passive Huge Power and Pixilate damage and type conversion", s32 damage, uq4_12_t eff)
+{
+    enum Ability oppPassive;
+
+    PARAMETRIZE { oppPassive = ABILITY_TELEPATHY; }
+    PARAMETRIZE { oppPassive = ABILITY_HUGE_POWER; }
+    PARAMETRIZE { oppPassive = ABILITY_PIXILATE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, oppPassive);
+        PLAYER(SPECIES_DRAGONITE) { Ability(ABILITY_INNER_FOCUS); Defense(100); HP(500); MaxHP(500); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(120); Defense(100); HP(500); MaxHP(500); Speed(100); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        struct AiCalcValues cv = { .move = MOVE_BODY_SLAM, .weather = B_WEATHER_NONE, .terrain = B_TERRAIN_NONE };
+
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_AiGetPassive(oppId), (oppPassive == ABILITY_TELEPATHY) ? ABILITY_NONE : oppPassive);
+        results[i].eff = AI_GetMoveEffectiveness(MOVE_BODY_SLAM, oppId, playerId);
+        results[i].damage = AI_CalcDamage(&cv, oppId, playerId).median;
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    } FINALLY {
+        EXPECT_EQ(results[0].eff, UQ_4_12(1.0));
+        EXPECT_EQ(results[1].eff, UQ_4_12(1.0));
+        EXPECT_EQ(results[2].eff, UQ_4_12(2.0));
+        EXPECT_GT(results[1].damage, (results[0].damage * 3) / 2);
+        EXPECT_GT(results[2].damage, results[0].damage * 2);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 evaluates own passive Chlorophyll speed, Prankster priority, and Compound Eyes accuracy", u32 speed, s32 priority, s32 strikeOrder, u32 acc)
+{
+    enum Ability oppPassive;
+
+    PARAMETRIZE { oppPassive = ABILITY_TELEPATHY; }
+    PARAMETRIZE { oppPassive = ABILITY_CHLOROPHYLL; }
+    PARAMETRIZE { oppPassive = ABILITY_PRANKSTER; }
+    PARAMETRIZE { oppPassive = ABILITY_COMPOUND_EYES; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, oppPassive);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_VITAL_SPIRIT); Speed(150); Moves(MOVE_SUNNY_DAY, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(100); Moves(MOVE_HYPNOSIS, MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SUNNY_DAY); }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        struct BattleHistory savedHistory = *gBattleHistory;
+
+        SetAiLogicDataForTurn(gAiLogicData);
+        results[i].speed = gAiLogicData->speedStats[oppId];
+        results[i].priority = GetBattleMovePriorityInternal(oppId, gAiLogicData->abilities[oppId], MOVE_WILL_O_WISP, PASSIVE_QUERY_AI);
+        results[i].strikeOrder = AI_WhoStrikesFirst(oppId, playerId, MOVE_WILL_O_WISP, MOVE_TACKLE, CONSIDER_PRIORITY);
+        results[i].acc = gAiLogicData->moveAccuracy[oppId][playerId][0];
+
+        // AI priority / accuracy / speed lookups must never record into gBattleHistory.
+        EXPECT_EQ(memcmp(gBattleHistory, &savedHistory, sizeof(savedHistory)), 0);
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    } FINALLY {
+        // Baseline (Telepathy): 100 speed, 0 priority, slower than 150-speed player, 60% Hypnosis accuracy.
+        EXPECT_EQ(results[0].speed, 100u);
+        EXPECT_EQ(results[0].priority, 0);
+        EXPECT_EQ(results[0].strikeOrder, AI_IS_SLOWER);
+        EXPECT_EQ(results[0].acc, 60u);
+
+        // Passive Chlorophyll in Sun doubles speed to 200 and outspeeds 150-speed player.
+        EXPECT_EQ(results[1].speed, 200u);
+        EXPECT_EQ(results[1].strikeOrder, AI_IS_FASTER);
+
+        // Passive Prankster raises status move priority to +1 and outspeeds 150-speed player.
+        EXPECT_EQ(results[2].priority, 1);
+        EXPECT_EQ(results[2].strikeOrder, AI_IS_FASTER);
+
+        // Passive Compound Eyes boosts Hypnosis accuracy from 60% to 78%.
+        EXPECT_EQ(results[3].acc, 78u);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 normal and passive Mold Breaker bypass revealed passive Levitate and Sturdy unless Ability Shield")
+{
+    enum Ability oppNormal;
+    enum Ability oppPassive;
+    enum Item playerItem;
+    bool32 expectBypass;
+
+    PARAMETRIZE { oppNormal = ABILITY_TELEPATHY;    oppPassive = ABILITY_TELEPATHY;    playerItem = ITEM_NONE;           expectBypass = FALSE; }
+    PARAMETRIZE { oppNormal = ABILITY_MOLD_BREAKER; oppPassive = ABILITY_TELEPATHY;    playerItem = ITEM_NONE;           expectBypass = TRUE; }
+    PARAMETRIZE { oppNormal = ABILITY_TELEPATHY;    oppPassive = ABILITY_MOLD_BREAKER; playerItem = ITEM_NONE;           expectBypass = TRUE; }
+    PARAMETRIZE { oppNormal = ABILITY_TELEPATHY;    oppPassive = ABILITY_MOLD_BREAKER; playerItem = ITEM_ABILITY_SHIELD; expectBypass = FALSE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_LEVITATE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, oppPassive);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(playerItem); Defense(100); HP(500); MaxHP(500); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(oppNormal); Attack(120); Defense(100); HP(500); MaxHP(500); Speed(100); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        struct AiCalcValues cv = { .move = MOVE_EARTHQUAKE, .weather = B_WEATHER_NONE, .terrain = B_TERRAIN_NONE };
+        uq4_12_t eff;
+        s32 dmg;
+
+        // Reveal player's passive Levitate (and Ability Shield when held) and verify Ground effectiveness/damage + ability sanitization.
+        CustomPassive_MarkBattlerRevealed(playerId);
+        if (playerItem == ITEM_ABILITY_SHIELD)
+            RecordItemEffectBattle(playerId, HOLD_EFFECT_ABILITY_SHIELD);
+        SetAiLogicDataForTurn(gAiLogicData);
+        eff = AI_GetMoveEffectiveness(MOVE_EARTHQUAKE, oppId, playerId);
+        dmg = AI_CalcDamage(&cv, oppId, playerId).median;
+
+        if (expectBypass)
+        {
+            EXPECT_EQ(AI_GetMoldBreakerSanitizedAbility(oppId, gAiLogicData->abilities[oppId], ABILITY_LEVITATE, gAiLogicData->holdEffects[playerId], MOVE_EARTHQUAKE), ABILITY_NONE);
+            EXPECT_EQ(eff, UQ_4_12(1.0));
+            EXPECT_GT(dmg, 0);
+        }
+        else
+        {
+            EXPECT_EQ(AI_GetMoldBreakerSanitizedAbility(oppId, gAiLogicData->abilities[oppId], ABILITY_LEVITATE, gAiLogicData->holdEffects[playerId], MOVE_EARTHQUAKE), ABILITY_LEVITATE);
+            EXPECT_EQ(eff, UQ_4_12(0.0));
+            EXPECT_EQ(dmg, 0);
+        }
+
+        // Swap player's revealed passive to Sturdy at full HP and verify CanEndureHit().
+        CustomPassive_SetBattlerPassiveForTest(playerId, ABILITY_STURDY);
+        CustomPassive_MarkBattlerRevealed(playerId);
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CanEndureHit(oppId, playerId, MOVE_EARTHQUAKE), !expectBypass);
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 simulated switch-in resolves benched Sunkern Drought and Pikachu Electric Surge without mutating live state")
+{
+    enum Ability playerAbility;
+
+    PARAMETRIZE { playerAbility = ABILITY_TELEPATHY; }
+    PARAMETRIZE { playerAbility = ABILITY_NEUTRALIZING_GAS; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_TRY_TO_FAINT | AI_FLAG_CHECK_VIABILITY);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_LEVITATE);
+        PLAYER(SPECIES_WEEZING) { Ability(playerAbility); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_SUNKERN) { Ability(ABILITY_CHLOROPHYLL); Item(ITEM_NONE); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_PIKACHU) { Ability(ABILITY_STATIC); Item(ITEM_ABILITY_SHIELD); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        enum Ability expectedLeadPassive = (playerAbility == ABILITY_NEUTRALIZING_GAS) ? ABILITY_NONE : ABILITY_LEVITATE;
+        struct BattlePokemon savedMon = gBattleMons[oppId];
+
+        SetAiLogicDataForTurn(gAiLogicData);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), expectedLeadPassive);
+        EXPECT_EQ(CustomPassive_AiGetPassive(oppId), expectedLeadPassive);
+
+        // Save lead state and enter simulated switch-in mode for opponent slot.
+        SaveBattlerData(oppId);
+        CustomPassive_AiSetSimulatedMode(oppId, TRUE);
+
+        // Candidate 1: benched Sunkern (passive Drought, no Ability Shield -> suppressed by NGas).
+        PokemonToBattleMon(&gParties[B_TRAINER_OPPONENT_A][1], &gBattleMons[oppId]);
+        SetBattlerAiData(oppId, gAiLogicData);
+        if (playerAbility == ABILITY_NEUTRALIZING_GAS)
+        {
+            EXPECT_EQ(CustomPassive_AiGetPassive(oppId), ABILITY_NONE);
+            EXPECT_EQ(AI_GetSwitchinWeather(oppId), B_WEATHER_NONE);
+        }
+        else
+        {
+            EXPECT_EQ(CustomPassive_AiGetPassive(oppId), ABILITY_DROUGHT);
+            EXPECT_EQ(AI_GetSwitchinWeather(oppId), B_WEATHER_SUN_NORMAL);
+        }
+
+        // Candidate 2: benched Pikachu (passive Electric Surge + Ability Shield -> active even under NGas).
+        PokemonToBattleMon(&gParties[B_TRAINER_OPPONENT_A][2], &gBattleMons[oppId]);
+        SetBattlerAiData(oppId, gAiLogicData);
+        EXPECT_EQ(CustomPassive_AiGetPassive(oppId), ABILITY_ELECTRIC_SURGE);
+        EXPECT_EQ(AI_GetSwitchinTerrain(oppId), B_TERRAIN_ELECTRIC);
+
+        // Exit simulated mode and restore lead battler; live passive state must remain untouched.
+        CustomPassive_AiSetSimulatedMode(oppId, FALSE);
+        gBattleMons[oppId] = savedMon;
+        RestoreBattlerData(oppId);
+        EXPECT_EQ(CustomPassive_AiGetPassive(oppId), expectedLeadPassive);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), expectedLeadPassive);
+
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive C-2 follow-up Normal Corrosion with Passive Poison Point poisons Steel contact attacker")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_POISON_POINT);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CORROSION); Speed(50); }
+        OPPONENT(SPECIES_REGISTEEL) { Ability(ABILITY_LIGHT_METAL); HP(400); MaxHP(400); Speed(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_TACKLE, WITH_RNG(RNG_POISON_POINT, TRUE)); MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        ABILITY_POPUP(player, ABILITY_POISON_POINT);
+        NOT ABILITY_POPUP(player, ABILITY_CORROSION);
+        STATUS_ICON(opponent, poison: TRUE);
+    } THEN {
+        EXPECT_EQ(opponent->status1, STATUS1_POISON);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }

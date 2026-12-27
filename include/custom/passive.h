@@ -5,6 +5,7 @@
 #include "fpmath.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
+#include "constants/hold_effects.h"
 #include "constants/species.h"
 #include "custom/save_data.h"
 
@@ -23,8 +24,35 @@ enum CustomPassivePassSlot
     CUSTOM_PASSIVE_PASS_COUNT,
 };
 
+/*
+ * 3-state passive query mode shared by live combat and AI *Internal() helpers.
+ * Numeric values 0 and 1 match legacy FALSE and TRUE call sites verbatim so
+ * existing callers remain source- and ABI-compatible.
+ */
+enum CustomPassiveQuery
+{
+    PASSIVE_QUERY_NONE = 0, // Disabled / vanilla-only (matches legacy FALSE)
+    PASSIVE_QUERY_LIVE = 1, // Live battle execution (matches legacy TRUE)
+    PASSIVE_QUERY_AI   = 2, // O(1) fair-play AI passive cache lookup
+};
+
 #if CUSTOM_PASSIVE_ABILITY
+/*
+ * Compact 18 B battle-turn AI passive cache stored in EWRAM alongside
+ * sPassiveBattle (combined custom_passive.o .sbss <= 96 B). Populated once per
+ * battler in SetBattlerAiData() and cleared in SetAiLogicDataForTurn() and
+ * CustomPassive_ResetBattleState().
+ */
+struct CustomPassiveAiState
+{
+    enum Ability passives[MAX_BATTLERS_COUNT];      /* 8 B: O(1) AI-known passive per battler */
+    enum Ability savedPassives[MAX_BATTLERS_COUNT]; /* 8 B: Saved/restored by SaveBattlerData/RestoreBattlerData */
+    u8 activeMask;                                  /* 1 B: bit b = 1 iff passives[b] != ABILITY_NONE */
+    u8 flags;                                       /* 1 B: bits 0..3 = savedValidMask, bits 4..7 = simulatedMask */
+};
+
 extern struct SaveBlock3 gSaveblock3;
+extern struct CustomPassiveAiState gCustomPassiveAi;
 
 /*
  * Cheap inline branch hint for hot battle lifecycle hooks so the default OFF
@@ -33,6 +61,14 @@ extern struct SaveBlock3 gSaveblock3;
  */
 #define CUSTOM_PASSIVE_IS_MAYBE_ON() \
     (__builtin_expect((gSaveblock3.custom.customFlags[3] & (1u << (CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON - 24u))) != 0u, 0))
+
+/*
+ * Fast 1-byte query-mode selector for AI call sites: passes PASSIVE_QUERY_NONE
+ * (0) whenever no AI-known passives are cached (always true when bit 29 is OFF)
+ * so shared *Internal() helpers take their vanilla zero-cost fast path.
+ */
+#define CUSTOM_PASSIVE_AI_QUERY() \
+    (__builtin_expect(gCustomPassiveAi.activeMask != 0u, 0) ? PASSIVE_QUERY_AI : PASSIVE_QUERY_NONE)
 
 /*
  * Checks whether the Passive Ability mode toggle (SaveBlock3 customFlags bit 29)
@@ -235,6 +271,87 @@ bool32 CustomPassive_HasBattlerAbilityIgnoreMoldBreaker(enum BattlerId battler, 
  *   Always returns ABILITY_NONE when disabled or species is invalid.
  */
 enum Ability CustomPassive_GetPublicBattlerPassive(enum BattlerId battler);
+
+/*
+ * Returns the fair-play observed passive ability of an on-field battler for
+ * non-AI-aware AI queries (e.g. AI inspecting a player-side battler). Unlike
+ * CustomPassive_GetPublicBattlerPassive() which always discloses the player's
+ * own side for the player HUD, this strictly requires live observation on BOTH
+ * sides and conceals active Illusion disguises and unrevealed form changes.
+ *
+ * Params:
+ *   battler - Battler slot to inspect.
+ * Returns:
+ *   Effective unsuppressed passive when observed and not under Illusion;
+ *   otherwise ABILITY_NONE.
+ */
+enum Ability CustomPassive_GetObservedBattlerPassive(enum BattlerId battler);
+
+/*
+ * Clears all AI per-turn passive cache slots, saved passives, activeMask, and
+ * simulated-mode flags without mutating live battle passive state.
+ *
+ * Postconditions:
+ *   gCustomPassiveAi is zero-initialized.
+ */
+void CustomPassive_AiResetTurn(void);
+
+/*
+ * Stores an AI-known passive ability for `battler` in the O(1) per-turn cache
+ * and keeps gCustomPassiveAi.activeMask synchronized.
+ *
+ * Params:
+ *   battler - Target battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ *   passive - AI-known passive ability (ABILITY_NONE or invalid clears the slot).
+ */
+void CustomPassive_AiSetBattlerPassive(enum BattlerId battler, enum Ability passive);
+
+/*
+ * Marks or clears simulated switch-in evaluation mode for `battler` so
+ * AI_DecideKnownPassiveForTurn() resolves passives from candidate species/item
+ * without mutating live sPassiveBattle.
+ *
+ * Params:
+ *   battler   - Target battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ *   simulated - Non-zero enters simulated mode; zero restores normal mode.
+ */
+void CustomPassive_AiSetSimulatedMode(enum BattlerId battler, bool32 simulated);
+
+/*
+ * Resolves a simulated switch-in candidate's effective passive from its species,
+ * normal ability, and held item while respecting Neutralizing Gas on any OTHER
+ * alive battler unless protected by Ability Shield or cantBeSuppressed.
+ *
+ * Params:
+ *   battler       - Field slot being simulated (skipped in Neutralizing Gas scan).
+ *   species       - Candidate Pokemon species.
+ *   normalAbility - Candidate Pokemon's normal ability for duplicate suppression.
+ *   holdEffect    - Candidate Pokemon's held-item effect (checked for Ability Shield).
+ * Returns:
+ *   Resolved passive enum Ability, or ABILITY_NONE when disabled, duplicate, or suppressed.
+ */
+enum Ability CustomPassive_AiResolveSimulatedPassive(enum BattlerId battler,
+                                                     enum Species species,
+                                                     enum Ability normalAbility,
+                                                     enum HoldEffect holdEffect);
+
+/*
+ * Snapshots `battler`'s cached AI passive before speculative battler mutation
+ * (mirroring SaveBattlerData idempotency via savedValidMask).
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ */
+void CustomPassive_AiSaveBattler(enum BattlerId battler);
+
+/*
+ * Restores `battler`'s cached AI passive saved by CustomPassive_AiSaveBattler()
+ * and clears its savedValidMask bit (mirroring RestoreBattlerData).
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range is a no-op).
+ */
+void CustomPassive_AiRestoreBattler(enum BattlerId battler);
 
 /*
  * Returns the fair-play publicly visible passive ability of a benched or fainted
@@ -565,6 +682,171 @@ static inline enum Ability CustomPassive_GetSecondAbilityForCalc(enum BattlerId 
 }
 
 /*
+ * Reads `battler`'s O(1) AI-known passive ability from gCustomPassiveAi.
+ * Leaf inline with zero cross-TU calls to avoid Thumb-1 spills in AI hot loops.
+ *
+ * Params:
+ *   battler - Battler slot to query.
+ * Returns:
+ *   Cached AI passive enum Ability, or ABILITY_NONE when toggle is OFF,
+ *   battler is out of range, or battler's activeMask bit is 0.
+ */
+static inline enum Ability CustomPassive_AiGetPassive(enum BattlerId battler)
+{
+    u32 idx = (u32)battler;
+
+    // Single-byte fast exit: activeMask is invariantly 0 when bit 29 is OFF or no passives are cached.
+    if (__builtin_expect(gCustomPassiveAi.activeMask == 0u, 1))
+        return ABILITY_NONE;
+
+    if (idx < MAX_BATTLERS_COUNT && (gCustomPassiveAi.activeMask & (1u << idx)) != 0u)
+        return gCustomPassiveAi.passives[idx];
+
+    return ABILITY_NONE;
+}
+
+/*
+ * Reports whether any battler currently has a cached AI-known passive ability.
+ *
+ * Returns:
+ *   TRUE when gCustomPassiveAi.activeMask is non-zero.
+ */
+static inline bool32 CustomPassive_AiHasActivePassives(void)
+{
+    return __builtin_expect(gCustomPassiveAi.activeMask != 0u, 0);
+}
+
+/*
+ * Reports whether `battler` is currently in AI simulated switch-in mode.
+ *
+ * Params:
+ *   battler - Battler slot to inspect.
+ * Returns:
+ *   TRUE when battler is in range and its simulatedMask bit (4 + battler) is set.
+ */
+static inline bool32 CustomPassive_AiIsSimulatedMode(enum BattlerId battler)
+{
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    return (gCustomPassiveAi.flags & (1u << (4u + battler))) != 0u;
+}
+
+/*
+ * Out-of-line slow paths for 3-state CustomPassive_*Query*() helpers so hot
+ * battle functions avoid Thumb-1 code bloat and register spills when queryMode
+ * is PASSIVE_QUERY_NONE.
+ */
+enum Ability CustomPassive_GetQueryPassiveSlow(enum BattlerId battler,
+                                               enum Ability normalAbility,
+                                               u32 queryMode);
+enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreakerSlow(enum BattlerId battler,
+                                                                enum Ability normalAbility,
+                                                                u32 queryMode);
+bool32 CustomPassive_HasQueryAbilitySlow(enum BattlerId battler,
+                                         enum Ability normalAbility,
+                                         enum Ability targetAbility,
+                                         u32 queryMode);
+
+/*
+ * Leaf AI-only ability match checking normalAbility then gCustomPassiveAi
+ * without live-combat branches or function calls.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   normalAbility - AI's already-resolved normal ability for battler.
+ *   targetAbility - Ability to match (ABILITY_NONE always returns FALSE).
+ * Returns:
+ *   TRUE when normalAbility or AI-cached passive matches targetAbility.
+ */
+static inline bool32 CustomPassive_AiHasAbility(enum BattlerId battler,
+                                                enum Ability normalAbility,
+                                                enum Ability targetAbility)
+{
+    if (normalAbility == targetAbility)
+        return targetAbility != ABILITY_NONE;
+
+    if (__builtin_expect(gCustomPassiveAi.activeMask == 0u, 1))
+        return FALSE;
+
+    if (targetAbility == ABILITY_NONE)
+        return FALSE;
+
+    return CustomPassive_AiGetPassive(battler) == targetAbility;
+}
+
+/*
+ * Resolves `battler`'s distinct passive ability according to 3-state `queryMode`.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   normalAbility - Already-resolved normal ability for duplicate suppression.
+ *   queryMode     - PASSIVE_QUERY_NONE (0), PASSIVE_QUERY_LIVE (1), or PASSIVE_QUERY_AI (2).
+ * Returns:
+ *   Distinct passive enum Ability for the requested mode, or ABILITY_NONE.
+ */
+static inline enum Ability CustomPassive_GetQueryPassive(enum BattlerId battler,
+                                                         enum Ability normalAbility,
+                                                         u32 queryMode)
+{
+    // Fast-exit when passive queries are disabled.
+    if (__builtin_expect(queryMode == PASSIVE_QUERY_NONE, 1))
+        return ABILITY_NONE;
+
+    return CustomPassive_GetQueryPassiveSlow(battler, normalAbility, queryMode);
+}
+
+/*
+ * Resolves `battler`'s distinct passive ability according to `queryMode` while
+ * ignoring transient Mold Breaker in live mode.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   normalAbility - Already-resolved normal ability for duplicate suppression.
+ *   queryMode     - PASSIVE_QUERY_NONE (0), PASSIVE_QUERY_LIVE (1), or PASSIVE_QUERY_AI (2).
+ * Returns:
+ *   Distinct passive enum Ability, or ABILITY_NONE.
+ */
+static inline enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreaker(enum BattlerId battler,
+                                                                          enum Ability normalAbility,
+                                                                          u32 queryMode)
+{
+    // Fast-exit when passive queries are disabled.
+    if (__builtin_expect(queryMode == PASSIVE_QUERY_NONE, 1))
+        return ABILITY_NONE;
+
+    return CustomPassive_GetQueryPassiveIgnoreMoldBreakerSlow(battler, normalAbility, queryMode);
+}
+
+/*
+ * Checks whether `battler` has `targetAbility` in either `normalAbility` or its
+ * passive slot under `queryMode` (0 = NONE, 1 = LIVE, 2 = AI).
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   normalAbility - Caller's already-resolved normal ability for battler.
+ *   targetAbility - Ability to match (ABILITY_NONE always returns FALSE).
+ *   queryMode     - PASSIVE_QUERY_NONE, PASSIVE_QUERY_LIVE, or PASSIVE_QUERY_AI.
+ * Returns:
+ *   TRUE when normalAbility matches or queryMode passive matches; FALSE otherwise.
+ */
+static inline bool32 CustomPassive_HasQueryAbility(enum BattlerId battler,
+                                                   enum Ability normalAbility,
+                                                   enum Ability targetAbility,
+                                                   u32 queryMode)
+{
+    // Short-circuit on normal ability hit without touching passive state.
+    if (normalAbility == targetAbility)
+        return targetAbility != ABILITY_NONE;
+
+    // Fast-exit when passive queries are disabled.
+    if (__builtin_expect(queryMode == PASSIVE_QUERY_NONE, 1))
+        return FALSE;
+
+    return CustomPassive_HasQueryAbilitySlow(battler, normalAbility, targetAbility, queryMode);
+}
+
+/*
  * Multiplies two UQ4.12 fixed-point modifiers with the exact half-up rounding
  * of uq4_12_multiply() while clamping saturated products cleanly to 0xFFFFu so
  * stacked normal + passive multipliers never wrap around.
@@ -610,6 +892,7 @@ static inline uq4_12_t CustomPassive_SafeUq412MultiplyHalfDown(uq4_12_t a, uq4_1
 #else
 
 #define CUSTOM_PASSIVE_IS_MAYBE_ON() (FALSE)
+#define CUSTOM_PASSIVE_AI_QUERY() (PASSIVE_QUERY_NONE)
 
 static inline bool32 CustomPassive_IsEnabled(void)
 {
@@ -705,6 +988,67 @@ static inline enum Ability CustomPassive_GetPublicBattlerPassive(enum BattlerId 
 {
     (void)battler;
     return ABILITY_NONE;
+}
+
+static inline enum Ability CustomPassive_GetObservedBattlerPassive(enum BattlerId battler)
+{
+    (void)battler;
+    return ABILITY_NONE;
+}
+
+static inline void CustomPassive_AiResetTurn(void)
+{
+}
+
+static inline enum Ability CustomPassive_AiGetPassive(enum BattlerId battler)
+{
+    (void)battler;
+    return ABILITY_NONE;
+}
+
+static inline bool32 CustomPassive_AiHasActivePassives(void)
+{
+    return FALSE;
+}
+
+static inline void CustomPassive_AiSetBattlerPassive(enum BattlerId battler, enum Ability passive)
+{
+    (void)battler;
+    (void)passive;
+}
+
+static inline void CustomPassive_AiSetSimulatedMode(enum BattlerId battler, bool32 simulated)
+{
+    (void)battler;
+    (void)simulated;
+}
+
+static inline bool32 CustomPassive_AiIsSimulatedMode(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline enum Ability CustomPassive_AiResolveSimulatedPassive(enum BattlerId battler,
+                                                                   enum Species species,
+                                                                   enum Ability normalAbility,
+                                                                   enum HoldEffect holdEffect)
+{
+    (void)battler;
+    (void)species;
+    (void)normalAbility;
+    (void)holdEffect;
+    return ABILITY_NONE;
+}
+
+static inline void CustomPassive_AiSaveBattler(enum BattlerId battler)
+{
+    (void)battler;
+}
+
+static inline void CustomPassive_AiRestoreBattler(enum BattlerId battler)
+{
+    (void)battler;
 }
 
 static inline enum Ability CustomPassive_GetPublicOppPartyPassive(enum BattleTrainer trainer,
@@ -864,6 +1208,44 @@ static inline enum Ability CustomPassive_GetSecondAbilityForCalc(enum BattlerId 
     (void)normalAbility;
     (void)aiCalc;
     return ABILITY_NONE;
+}
+
+static inline enum Ability CustomPassive_GetQueryPassive(enum BattlerId battler,
+                                                         enum Ability normalAbility,
+                                                         u32 queryMode)
+{
+    (void)battler;
+    (void)normalAbility;
+    (void)queryMode;
+    return ABILITY_NONE;
+}
+
+static inline enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreaker(enum BattlerId battler,
+                                                                          enum Ability normalAbility,
+                                                                          u32 queryMode)
+{
+    (void)battler;
+    (void)normalAbility;
+    (void)queryMode;
+    return ABILITY_NONE;
+}
+
+static inline bool32 CustomPassive_HasQueryAbility(enum BattlerId battler,
+                                                   enum Ability normalAbility,
+                                                   enum Ability targetAbility,
+                                                   u32 queryMode)
+{
+    (void)battler;
+    (void)queryMode;
+    return targetAbility != ABILITY_NONE && normalAbility == targetAbility;
+}
+
+static inline bool32 CustomPassive_AiHasAbility(enum BattlerId battler,
+                                                enum Ability normalAbility,
+                                                enum Ability targetAbility)
+{
+    (void)battler;
+    return targetAbility != ABILITY_NONE && normalAbility == targetAbility;
 }
 
 static inline uq4_12_t CustomPassive_SafeUq412Multiply(uq4_12_t a, uq4_12_t b)

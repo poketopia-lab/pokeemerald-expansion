@@ -769,11 +769,13 @@ void SetBattlerAiData(enum BattlerId battler, struct AiLogicData *aiData)
     enum HoldEffect holdEffect;
 
     ability = aiData->abilities[battler] = AI_DecideKnownAbilityForTurn(battler);
+    if (__builtin_expect(CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
+        CustomPassive_AiSetBattlerPassive(battler, AI_DecideKnownPassiveForTurn(battler, ability));
     aiData->items[battler] = gBattleMons[battler].item;
     holdEffect = aiData->holdEffects[battler] = AI_DecideHoldEffectForTurn(battler);
     aiData->lastUsedMove[battler] = (gLastMoves[battler] == MOVE_UNAVAILABLE) ? MOVE_NONE : gLastMoves[battler];
     aiData->moveLimitations[battler] = CheckMoveLimitations(battler, 0, ~(MOVE_LIMITATION_UNUSABLE));
-    aiData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(battler, ability, holdEffect, FALSE);
+    aiData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(battler, ability, holdEffect, CUSTOM_PASSIVE_AI_QUERY());
     aiData->dragonDartsHitsBothTarget = 0;
 
     if (IsAiBattlerAssumingStab(battler))
@@ -811,7 +813,7 @@ static u32 Ai_SetMoveAccuracy(struct AiLogicData *aiData, enum BattlerId battler
     }
     else
     {
-        accuracy = GetTotalAccuracyInternal(&cv, weather, FALSE);
+        accuracy = GetTotalAccuracyInternal(&cv, weather, CUSTOM_PASSIVE_AI_QUERY());
 
         // Cap normal accuracy at 100 for ai calcs.
         // Done for comparison with moves that bypass accuracy checks (will be seen as 101 for ai calcs))
@@ -880,6 +882,8 @@ static void SetBattlerAiMovesData(struct AiLogicData *aiData, enum BattlerId bat
 void SetAiLogicDataForTurn(struct AiLogicData *aiData)
 {
     memset(aiData, 0, sizeof(struct AiLogicData));
+    if (__builtin_expect(CustomPassive_AiHasActivePassives() || CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
+        CustomPassive_AiResetTurn();
     gAiBattleData->aiUsingGimmick = 0;
     if (IsDoubleBattle())
     {
@@ -1565,6 +1569,8 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
         ctx.abilities[ctx.battlerDef] = abilityDef;
         ctx.holdEffects[ctx.battlerAtk] = aiData->holdEffects[battlerAtk];
         ctx.holdEffects[ctx.battlerDef] = aiData->holdEffects[battlerDef];
+        if (CustomPassive_AiHasActivePassives())
+            AI_PopulateDamageContextPassives(&ctx, aiData, battlerAtk, move);
 
         if (AI_CanMoveBeBlockedByTarget(&ctx))
             RETURN_SCORE_MINUS(20);
