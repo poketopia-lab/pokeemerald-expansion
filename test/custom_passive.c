@@ -634,6 +634,38 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         gBattleStruct->illusion[B_BATTLER_1].state = ILLUSION_OFF;
         gBattleStruct->illusion[B_BATTLER_1].mon = NULL;
 
+        // Post-switch battle-ordered party: slot 0 holds active switched-in Charizard while
+        // gBattlerPartyIndexes[B_BATTLER_0] == PARTY_SLOT_1, and slot 1 holds benched lead Raichu.
+        {
+            struct Pokemon tmp = gParties[B_TRAINER_PLAYER][PARTY_SLOT_0];
+            gParties[B_TRAINER_PLAYER][PARTY_SLOT_0] = gParties[B_TRAINER_PLAYER][PARTY_SLOT_1];
+            gParties[B_TRAINER_PLAYER][PARTY_SLOT_1] = tmp;
+
+            gBattlerPartyIndexes[B_BATTLER_0] = PARTY_SLOT_1;
+            PokemonToBattleMon(&gParties[B_TRAINER_PLAYER][PARTY_SLOT_0], &gBattleMons[B_BATTLER_0]);
+            gBattleMons[B_BATTLER_0].ability = ABILITY_BLAZE;
+            CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+            gBattleMons[B_BATTLER_0].volatiles.gastroAcid = TRUE;
+
+            snap.cursorSlot = 0;
+            CustomPartyUi_BuildPacket(&pkt9, &snap);
+            EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_NONE);     /* active slot 0 suppressed by Gastro Acid */
+            EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_NONE);
+            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_LEVITATE); /* benched slot 1 keeps species passive */
+
+            // Fainted lead (hp == 0 / absent / cleared active passive) falls back to species passive.
+            gBattleMons[B_BATTLER_0].volatiles.gastroAcid = FALSE;
+            gBattleMons[B_BATTLER_0].hp = 0;
+            gAbsentBattlerFlags |= (1u << B_BATTLER_0);
+            CustomPassive_ClearBattler(B_BATTLER_0);
+
+            CustomPartyUi_BuildPacket(&pkt9, &snap);
+            EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_WIND_RIDER);
+            EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_WIND_RIDER);
+            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_LEVITATE);
+            gAbsentBattlerFlags = 0;
+        }
+
         // Toggling PASSIVE OFF clears all HPT9 passive fields cleanly.
         CustomPassive_SetEnabled(FALSE);
         CustomPartyUi_BuildPacket(&pkt9, &snap);

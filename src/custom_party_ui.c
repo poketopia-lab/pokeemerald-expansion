@@ -777,22 +777,27 @@ static void PopulateFocusDetail(struct CustomMgbaPartyFocusDetail *out,
 #if CUSTOM_PASSIVE_ABILITY
 /*
  * Resolves a player party slot's effective passive ability for HPT9.
- * Uses live battle passive state for on-field slots (reflecting Gastro Acid,
- * Neutralizing Gas, form changes, and Transform) and species table lookup
- * for benched or overworld party slots.
+ * Uses live battle passive state for alive on-field battle-ordered slots
+ * (`leftActive` / `rightActive`, reflecting Gastro Acid, Neutralizing Gas,
+ * form changes, and Transform) and falls back to species table lookup for
+ * benched, fainted/absent, or overworld party slots.
  *
  * Params:
- *   slotIdx   - Player party slot index [0..PARTY_SIZE - 1].
- *   mon       - Backing struct Pokemon for slotIdx (NULL returns ABILITY_NONE).
- *   isBattle  - TRUE in PARTY_MENU_TYPE_IN_BATTLE, FALSE in field party.
- *   isDoubles - TRUE when Doubles layout/battle is active.
+ *   slotIdx     - Player party slot index [0..PARTY_SIZE - 1] (battle-ordered in battle).
+ *   mon         - Backing struct Pokemon for slotIdx (NULL returns ABILITY_NONE).
+ *   isBattle    - TRUE in PARTY_MENU_TYPE_IN_BATTLE, FALSE in field party.
+ *   isDoubles   - TRUE when Doubles layout/battle is active.
+ *   leftActive  - Battle-ordered slot index for B_POSITION_PLAYER_LEFT (or 0xFF).
+ *   rightActive - Battle-ordered slot index for B_POSITION_PLAYER_RIGHT (or 0xFF).
  * Returns:
  *   Effective passive enum Ability, or ABILITY_NONE when Egg/OFF/duplicate/suppressed.
  */
 static enum Ability ResolvePlayerPartyPassive(u8 slotIdx,
                                               struct Pokemon *mon,
                                               bool32 isBattle,
-                                              bool32 isDoubles)
+                                              bool32 isDoubles,
+                                              u8 leftActive,
+                                              u8 rightActive)
 {
     enum Species sp;
 
@@ -803,25 +808,32 @@ static enum Ability ResolvePlayerPartyPassive(u8 slotIdx,
     if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
         return ABILITY_NONE;
 
-    // On-field battle slots reflect live suppression, Transform, and form changes.
+    // Map battle-ordered active slots (leftActive/rightActive) to live field battlers.
     if (isBattle)
     {
-        u32 flank;
-        for (flank = 0; flank < (isDoubles ? 2u : 1u); flank++)
+        u32 pos = B_POSITION_ABSENT;
+
+        if (slotIdx == leftActive)
+            pos = B_POSITION_PLAYER_LEFT;
+        else if (isDoubles && slotIdx == rightActive)
+            pos = B_POSITION_PLAYER_RIGHT;
+
+        if (pos != B_POSITION_ABSENT)
         {
-            u32 pos = (flank == 0u) ? B_POSITION_PLAYER_LEFT : B_POSITION_PLAYER_RIGHT;
             enum BattlerId battler = GetBattlerAtPosition(pos);
 
+            // Use live passive only while battler is alive on field; fainted/absent falls back below.
             if (battler < gBattlersCount
              && battler < MAX_BATTLERS_COUNT
              && GetBattlerSide(battler) == B_SIDE_PLAYER
-             && gBattlerPartyIndexes[battler] == slotIdx
-             && gBattleMons[battler].species != SPECIES_NONE)
+             && !(gAbsentBattlerFlags & (1u << battler))
+             && gBattleMons[battler].species != SPECIES_NONE
+             && gBattleMons[battler].hp > 0)
                 return CustomPassive_GetPublicBattlerPassive(battler);
         }
     }
 
-    // Benched and overworld party slots resolve directly from species + normal ability.
+    // Benched, fainted/absent, and overworld party slots resolve from species + normal ability.
     return CustomPassive_GetEffectiveSpeciesPassive(sp, GetMonAbility(mon));
 }
 
@@ -1050,7 +1062,7 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
                            rightActive);
 #if CUSTOM_PASSIVE_ABILITY
         outPkt->partyPassiveAbilities[i] = (u16)ResolvePlayerPartyPassive(
-            (u8)i, &gParties[B_TRAINER_PLAYER][i], isBattle, isDoubles);
+            (u8)i, &gParties[B_TRAINER_PLAYER][i], isBattle, isDoubles, leftActive, rightActive);
 #endif
     }
 
