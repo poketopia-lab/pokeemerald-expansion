@@ -2123,6 +2123,57 @@ enum Ability AI_DecideKnownAbilityForTurn(enum BattlerId battlerId)
     return ABILITY_NONE; // Unknown.
 }
 
+enum Ability AI_ResolveBenchPassive(enum BattlerId battler,
+                                    enum PartySlot monIndex,
+                                    enum Species species,
+                                    enum Ability normalAbility,
+                                    const struct Pokemon *mon)
+{
+    enum HoldEffect holdEffect = HOLD_EFFECT_NONE;
+    bool32 aware;
+
+    // Fast-exit when Passive Ability mode is OFF or indices are out of range.
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON()
+     || (u32)battler >= MAX_BATTLERS_COUNT
+     || (u32)monIndex >= PARTY_SIZE)
+        return ABILITY_NONE;
+
+    aware = IsAiBattlerAware(battler);
+
+    // Non-omniscient player-side bench evaluation strictly requires prior public observation.
+    if (!aware
+     && !IsAiFlagPresent(AI_FLAG_ABILITY_OMNISCIENCE)
+     && CustomPassive_GetPublicOppPartyPassive(GetBattlerTrainer(battler), monIndex, species, normalAbility) == ABILITY_NONE)
+        return ABILITY_NONE;
+
+    // Resolve held-item Shield state: AI-aware slots use true item; player slots use only recorded AI memory.
+    if (!(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM))
+    {
+        if (aware)
+        {
+            if (mon != NULL)
+            {
+                enum Item item = (enum Item)GetMonData((struct Pokemon *)mon, MON_DATA_HELD_ITEM);
+                holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
+            }
+            else
+            {
+                enum Item item = gBattleMons[battler].item;
+                if (item == ITEM_ENIGMA_BERRY_E_READER)
+                    holdEffect = gEnigmaBerries[battler].holdEffect;
+                else
+                    holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
+            }
+        }
+        else if (gAiPartyData != NULL)
+        {
+            holdEffect = gAiPartyData->mons[GetBattlerSide(battler)][monIndex].holdEffect;
+        }
+    }
+
+    return CustomPassive_AiResolveSimulatedPassive(battler, species, normalAbility, holdEffect);
+}
+
 enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability knownNormalAbility)
 {
     enum Ability passive;
@@ -2131,21 +2182,9 @@ enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability
     if (!CUSTOM_PASSIVE_IS_MAYBE_ON() || (u32)battlerId >= MAX_BATTLERS_COUNT)
         return ABILITY_NONE;
 
-    // Simulated switch-in evaluation resolves candidate passive purely from species/item without globals.
+    // Simulated switch-in evaluation enforces fair-play on non-omniscient player bench slots.
     if (CustomPassive_AiIsSimulatedMode(battlerId))
-    {
-        enum Item item = gBattleMons[battlerId].item;
-        enum HoldEffect holdEffect = HOLD_EFFECT_NONE;
-
-        if (!(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM))
-        {
-            if (item == ITEM_ENIGMA_BERRY_E_READER)
-                holdEffect = gEnigmaBerries[battlerId].holdEffect;
-            else
-                holdEffect = GetItemHoldEffect(item);
-        }
-        return CustomPassive_AiResolveSimulatedPassive(battlerId, gBattleMons[battlerId].species, knownNormalAbility, holdEffect);
-    }
+        return AI_ResolveBenchPassive(battlerId, gBattlerPartyIndexes[battlerId], gBattleMons[battlerId].species, knownNormalAbility, NULL);
 
     // AI-aware battlers and AI_FLAG_ABILITY_OMNISCIENCE know live unsuppressed passives.
     if (IsAiBattlerAware(battlerId) || IsAiFlagPresent(AI_FLAG_ABILITY_OMNISCIENCE))
@@ -4460,7 +4499,7 @@ bool32 AnyPartyMemberStatused(enum BattlerId battlerId, bool32 checkSoundproof)
             enum Ability monAbility = GetMonAbility(&party[monIndex]);
             if (monAbility == ABILITY_SOUNDPROOF
              || (CUSTOM_PASSIVE_IS_MAYBE_ON()
-              && CustomPassive_GetEffectiveSpeciesPassive(GetMonData(&party[monIndex], MON_DATA_SPECIES), monAbility) == ABILITY_SOUNDPROOF))
+              && AI_ResolveBenchPassive(battlerId, monIndex, GetMonData(&party[monIndex], MON_DATA_SPECIES), monAbility, &party[monIndex]) == ABILITY_SOUNDPROOF))
                 continue;
         }
         if (GetMonData(&party[monIndex], MON_DATA_STATUS) != STATUS1_NONE)

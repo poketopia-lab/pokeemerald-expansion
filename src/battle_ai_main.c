@@ -945,7 +945,8 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
     struct BattlePokemon backupBattleMon;
     struct DamageContext ctx = {0};
 #if CUSTOM_PASSIVE_ABILITY
-    bool32 hasActivePassives = CustomPassive_AiHasActivePassives();
+    bool32 passiveEnabled = CUSTOM_PASSIVE_IS_MAYBE_ON();
+    enum Ability savedTempPassive = CustomPassive_AiGetPassive(tempBattleMonIndex);
 #endif
     ctx.aiCalc = TRUE;
     ctx.battlerAtk = battlerAtk;
@@ -956,7 +957,7 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
     ctx.weather = GetWeather();
     ctx.terrain = gFieldTimers.terrain;
 #if CUSTOM_PASSIVE_ABILITY
-    if (hasActivePassives)
+    if (passiveEnabled)
     {
         enum Ability atkPassive = CustomPassive_AiGetPassive(battlerAtk);
         if (atkPassive != ABILITY_NONE && atkPassive != ctx.abilities[ctx.battlerAtk])
@@ -977,20 +978,18 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
         ctx.abilities[ctx.battlerDef] = AI_DecideKnownAbilityForTurn(ctx.battlerDef);
         ctx.holdEffects[ctx.battlerDef] = AI_DecideHoldEffectForTurn(ctx.battlerDef);
 #if CUSTOM_PASSIVE_ABILITY
-        if (hasActivePassives && tempBattleMonIndex != battlerAtk)
+        if (passiveEnabled && tempBattleMonIndex != battlerAtk)
         {
-            enum Ability defPassive;
-            if (IsAiBattlerAware(battlerDef) || IsAiFlagPresent(AI_FLAG_ABILITY_OMNISCIENCE))
-                defPassive = CustomPassive_GetEffectiveSpeciesPassive(gBattleMons[tempBattleMonIndex].species, ctx.abilities[ctx.battlerDef]);
-            else
-                defPassive = CustomPassive_GetPublicOppPartyPassive(GetBattlerTrainer(battlerDef), partyIndex, gBattleMons[tempBattleMonIndex].species, ctx.abilities[ctx.battlerDef]);
+            enum Ability defPassive = AI_ResolveBenchPassive(
+                battlerDef, partyIndex, gBattleMons[tempBattleMonIndex].species, ctx.abilities[ctx.battlerDef], &party[partyIndex]);
 
             if (defPassive != ABILITY_NONE
              && gAbilitiesInfo[defPassive].breakable
-             && ctx.holdEffects[ctx.battlerDef] != HOLD_EFFECT_ABILITY_SHIELD
+             && (ctx.holdEffects[ctx.battlerDef] != HOLD_EFFECT_ABILITY_SHIELD || MoveIgnoresTargetAbility(move))
              && DoesBattlerIgnoreAbilityChecks(battlerAtk, ctx.abilities[ctx.battlerAtk], move))
                 defPassive = ABILITY_NONE;
 
+            CustomPassive_AiSetBattlerPassive(tempBattleMonIndex, defPassive);
             ctx.aiPassives[ctx.battlerDef] = defPassive;
             if (defPassive != ABILITY_NONE)
                 ctx.aiPassiveMask |= (u8)(1u << ctx.battlerDef);
@@ -1010,6 +1009,10 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
     }
 
     memcpy(&gBattleMons[tempBattleMonIndex], &backupBattleMon, sizeof(struct BattlePokemon));
+#if CUSTOM_PASSIVE_ABILITY
+    if (passiveEnabled && tempBattleMonIndex != battlerAtk)
+        CustomPassive_AiSetBattlerPassive(tempBattleMonIndex, savedTempPassive);
+#endif
 
     return returnValue;
 }
@@ -1381,6 +1384,10 @@ void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink,
 
     struct Pokemon *party = GetBattlerParty(battlerDef);
     struct BattlePokemon *savedBattleMons = AllocSaveBattleMons();
+    enum PartySlot switchinPartySlot = aiData->mostSuitableMonId[battlerDef];
+    enum PartySlot savedPartyIndex = gBattlerPartyIndexes[battlerDef];
+    enum Ability savedSwitchoutPassive = CustomPassive_AiGetPassive(battlerDef);
+    enum Ability switchinPassive = ABILITY_NONE;
 
     // Store battler moves data to save time over recalculating it
     for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
@@ -1390,12 +1397,17 @@ void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink,
         moveAccuracySwitchout[moveIndex] = aiData->moveAccuracy[battlerAtk][battlerDef][moveIndex];
     }
 
-    // Get battler and move data for predicted switchin
-    PokemonToBattleMon(&party[aiData->mostSuitableMonId[battlerDef]], &switchinCandidate);
+    // Get battler and move data for predicted switchin using simulated fair-play passive lookup
+    PokemonToBattleMon(&party[switchinPartySlot], &switchinCandidate);
     gBattleMons[battlerDef] = switchinCandidate;
+    gBattlerPartyIndexes[battlerDef] = switchinPartySlot;
     gAiThinkingStruct->saved[battlerDef].saved = TRUE;
+    CustomPassive_AiSetSimulatedMode(battlerDef, TRUE);
     SetBattlerAiData(battlerDef, aiData);
+    switchinPassive = CustomPassive_AiGetPassive(battlerDef);
     CalcBattlerAiMovesData(aiData, battlerAtk, battlerDef, AI_GetWeather(), gFieldTimers.terrain);
+    CustomPassive_AiSetSimulatedMode(battlerDef, FALSE);
+    gBattlerPartyIndexes[battlerDef] = savedPartyIndex;
     gAiThinkingStruct->saved[battlerDef].saved = FALSE;
 
     // Regular processing with new battler
@@ -1421,6 +1433,7 @@ void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink,
                 // Restore old switchout data
                 gBattleMons[battlerDef] = switchoutCandidate;
                 SetBattlerAiData(battlerDef, aiData);
+                CustomPassive_AiSetBattlerPassive(battlerDef, savedSwitchoutPassive);
                 aiData->simulatedDmg[battlerAtk][battlerDef][aiThink->movesetIndex] = simulatedDamageSwitchout[aiThink->movesetIndex];
                 aiData->effectiveness[battlerAtk][battlerDef][aiThink->movesetIndex] = effectivenessSwitchout[aiThink->movesetIndex];
                 aiData->moveAccuracy[battlerAtk][battlerDef][aiThink->movesetIndex] = moveAccuracySwitchout[aiThink->movesetIndex];
@@ -1436,9 +1449,16 @@ void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink,
                         aiThink->score[aiThink->movesetIndex]);
                 }
 
-                // Restore new switchin data
+                // Restore new switchin data with simulated passive intact
                 gBattleMons[battlerDef] = switchinCandidate;
+                gBattlerPartyIndexes[battlerDef] = switchinPartySlot;
+                gAiThinkingStruct->saved[battlerDef].saved = TRUE;
+                CustomPassive_AiSetSimulatedMode(battlerDef, TRUE);
                 SetBattlerAiData(battlerDef, aiData);
+                CustomPassive_AiSetSimulatedMode(battlerDef, FALSE);
+                gBattlerPartyIndexes[battlerDef] = savedPartyIndex;
+                gAiThinkingStruct->saved[battlerDef].saved = FALSE;
+                CustomPassive_AiSetBattlerPassive(battlerDef, switchinPassive);
                 aiData->simulatedDmg[battlerAtk][battlerDef][aiThink->movesetIndex] = simulatedDamageSwitchin[aiThink->movesetIndex];
                 aiData->effectiveness[battlerAtk][battlerDef][aiThink->movesetIndex] = effectivenessSwitchin[aiThink->movesetIndex];
                 aiData->moveAccuracy[battlerAtk][battlerDef][aiThink->movesetIndex] = moveAccuracySwitchin[aiThink->movesetIndex];
@@ -1469,9 +1489,10 @@ void BattleAI_DoAIProcessing_PredictedSwitchin(struct AiThinkingStruct *aiThink,
 
     aiThink->movesetIndex = MOVESLOT_0;
 
-    // Restore original battler data and moves
+    // Restore original battler data, passive cache, and moves
     FreeRestoreBattleMons(savedBattleMons);
     SetBattlerAiData(battlerDef, aiData);
+    CustomPassive_AiSetBattlerPassive(battlerDef, savedSwitchoutPassive);
     for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
     {
         aiData->simulatedDmg[battlerAtk][battlerDef][moveIndex] = simulatedDamageSwitchout[moveIndex];

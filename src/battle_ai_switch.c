@@ -675,9 +675,7 @@ static bool32 FindMonThatAbsorbsOpponentsMove(struct SwitchAiContext *switchCont
         if (CUSTOM_PASSIVE_IS_MAYBE_ON())
         {
             enum Species monSpecies = GetMonData(&switchContext->party[monIndex], MON_DATA_SPECIES);
-            enum Item monItem = (enum Item)GetMonData(&switchContext->party[monIndex], MON_DATA_HELD_ITEM);
-            enum HoldEffect monHoldEffect = (monItem != ITEM_NONE) ? GetItemHoldEffect(monItem) : HOLD_EFFECT_NONE;
-            partyMonPassive = CustomPassive_AiResolveSimulatedPassive(switchContext->battler, monSpecies, partyMonAbility, monHoldEffect);
+            partyMonPassive = AI_ResolveBenchPassive(switchContext->battler, monIndex, monSpecies, partyMonAbility, &switchContext->party[monIndex]);
         }
 
         for (u32 absorbingAbilityIndex = 0; absorbingAbilityIndex < numAbsorbingAbilities; absorbingAbilityIndex++)
@@ -742,9 +740,7 @@ static bool32 ShouldSwitchIfTrapperInParty(struct SwitchAiContext *switchContext
         if (CUSTOM_PASSIVE_IS_MAYBE_ON())
         {
             enum Species monSpecies = GetMonData(&switchContext->party[monIndex], MON_DATA_SPECIES);
-            enum Item monItem = (enum Item)GetMonData(&switchContext->party[monIndex], MON_DATA_HELD_ITEM);
-            enum HoldEffect monHoldEffect = (monItem != ITEM_NONE) ? GetItemHoldEffect(monItem) : HOLD_EFFECT_NONE;
-            partyMonPassive = CustomPassive_AiResolveSimulatedPassive(switchContext->battler, monSpecies, partyMonAbility, monHoldEffect);
+            partyMonPassive = AI_ResolveBenchPassive(switchContext->battler, monIndex, monSpecies, partyMonAbility, &switchContext->party[monIndex]);
         }
 
         if (AI_CanSwitchinAbilityTrapOpponent(partyMonAbility, switchContext->opposingBattler)

@@ -1068,8 +1068,9 @@ static u32 EstimateFoeThreatPct(
             struct AiCalcValues calc = {0};
             struct SimulatedDamage dmg;
 
-            if (!DoesBattlerIgnoreAbilityChecks(foe, gAiLogicData->abilities[foe], move)
-             && GetFairPlayTypeEffOnDef(GetMoveType(move), defBattler, gAiLogicData->abilities[defBattler]) == UQ_4_12(0.0))
+            if ((!DoesBattlerIgnoreAbilityChecks(foe, gAiLogicData->abilities[foe], move)
+              && GetFairPlayTypeEffOnDef(GetMoveType(move), defBattler, gAiLogicData->abilities[defBattler]) == UQ_4_12(0.0))
+             || (IsWindMove(move) && AI_HasSanitizedAbility(foe, defBattler, move, ABILITY_WIND_RIDER)))
             {
                 anyBlockedImmune = TRUE;
                 continue;
@@ -1091,7 +1092,8 @@ static u32 EstimateFoeThreatPct(
 
         if (medianDmg == 0)
         {
-            if (moveEff == UQ_4_12(0.0))
+            if (moveEff == UQ_4_12(0.0)
+             || (IsWindMove(move) && AI_HasSanitizedAbility(foe, defBattler, move, ABILITY_WIND_RIDER)))
                 anyBlockedImmune = TRUE;
             continue;
         }
@@ -1699,7 +1701,7 @@ static void EvaluateStagedBenchDoublesCandidate(
     gAiLogicData->holdEffects[battler] = GetItemHoldEffect(dst->item);
     gAiLogicData->moveLimitations[battler] = 0u;
     {
-        enum Ability passive = CustomPassive_AiResolveSimulatedPassive(battler, dst->species, ability, gAiLogicData->holdEffects[battler]);
+        enum Ability passive = AI_ResolveBenchPassive(battler, monIndex, dst->species, ability, mon);
         CustomPassive_AiSetBattlerPassive(battler, passive);
         gAiLogicData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(
             battler, ability, gAiLogicData->holdEffects[battler], CUSTOM_PASSIVE_AI_QUERY());
@@ -2772,13 +2774,7 @@ static void ScanOwnBenchForContext(enum BattlerId battler, struct DoublesBoardCo
         sp = GetMonData(&party[i], MON_DATA_SPECIES);
         {
             enum Ability curAb = ab;
-            enum Ability passive = ABILITY_NONE;
-            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
-            {
-                enum Item item = (enum Item)GetMonData(&party[i], MON_DATA_HELD_ITEM);
-                enum HoldEffect holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
-                passive = CustomPassive_AiResolveSimulatedPassive(battler, sp, ab, holdEffect);
-            }
+            enum Ability passive = AI_ResolveBenchPassive(battler, i, sp, ab, &party[i]);
 
             for (u32 pass = 0; ; pass++)
             {
@@ -3565,10 +3561,18 @@ static __attribute__((noinline)) bool32 ShouldSwitchForDoublesDisruption(enum Ba
     if (chosenSlot == PARTY_SLOT_NONE && needB2)
     {
         struct Pokemon *party = GetBattlerParty(battler);
-        enum Ability candAb = GetMonAbility(&party[ctx->selfWeatherCounterSlot]);
+        struct Pokemon *candMon = &party[ctx->selfWeatherCounterSlot];
+        enum Ability candAb = GetMonAbility(candMon);
+        enum Ability candPassive = AI_ResolveBenchPassive(
+            battler, ctx->selfWeatherCounterSlot, GetMonData(candMon, MON_DATA_SPECIES), candAb, candMon);
         u32 newWeather = GetAbilityWeatherBit(candAb);
+        u32 passiveWeather = GetAbilityWeatherBit(candPassive);
         bool32 hurtsPartner = FALSE;
         bool32 keepSelfForNewWeather = FALSE;
+
+        // Pass 1 (passive) overwrites Pass 0 (normal) on switch-in matching AI_GetSwitchinWeather.
+        if (passiveWeather != B_WEATHER_NONE)
+            newWeather = passiveWeather;
 
         // Do not cripple partner's own main Water/Fire offense with opposing weather.
         if (ctx->partnerAlive && !ctx->partnerIsSwitching)
@@ -3603,10 +3607,18 @@ static __attribute__((noinline)) bool32 ShouldSwitchForDoublesDisruption(enum Ba
     if (chosenSlot == PARTY_SLOT_NONE && needB3)
     {
         struct Pokemon *party = GetBattlerParty(battler);
-        enum Ability candAb = GetMonAbility(&party[ctx->selfTerrainCounterSlot]);
+        struct Pokemon *candMon = &party[ctx->selfTerrainCounterSlot];
+        enum Ability candAb = GetMonAbility(candMon);
+        enum Ability candPassive = AI_ResolveBenchPassive(
+            battler, ctx->selfTerrainCounterSlot, GetMonData(candMon, MON_DATA_SPECIES), candAb, candMon);
         u32 newTerrain = GetAbilityTerrainId(candAb);
-        bool32 psychicConflict = (candAb == ABILITY_PSYCHIC_SURGE && ctx->partnerReliesOnPriority);
+        u32 passiveTerrain = GetAbilityTerrainId(candPassive);
+        bool32 psychicConflict = ((candAb == ABILITY_PSYCHIC_SURGE || candPassive == ABILITY_PSYCHIC_SURGE) && ctx->partnerReliesOnPriority);
         bool32 keepSelfForTerrain = FALSE;
+
+        // Pass 1 (passive) overwrites Pass 0 (normal) on switch-in matching AI_GetSwitchinTerrain.
+        if (passiveTerrain != B_TERRAIN_NONE)
+            newTerrain = passiveTerrain;
 
         // Keep Psychic-immune Dark mons or abusers of the incoming terrain on field so
         // the partner switches in the terrain setter instead.
@@ -4530,9 +4542,9 @@ enum PartySlot CustomAiBattle_GetPrioritySwitchIn(enum BattlerId battler, enum S
                     continue;
                 {
                     enum Ability ab = GetMonAbility(&party[i]);
-                    if (ab == ABILITY_COMMANDER
-                     || (CUSTOM_PASSIVE_IS_MAYBE_ON()
-                      && CustomPassive_GetEffectiveSpeciesPassive(GetMonData(&party[i], MON_DATA_SPECIES), ab) == ABILITY_COMMANDER))
+                    enum Ability passive = AI_ResolveBenchPassive(
+                        battler, i, GetMonData(&party[i], MON_DATA_SPECIES), ab, &party[i]);
+                    if (ab == ABILITY_COMMANDER || passive == ABILITY_COMMANDER)
                         return i;
                 }
             }

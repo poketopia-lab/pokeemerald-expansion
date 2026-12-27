@@ -235,6 +235,21 @@ enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability
  *   move       - Move being simulated.
  */
 void AI_PopulateDamageContextPassives(struct DamageContext *ctx, struct AiLogicData *aiData, enum BattlerId battlerAtk, enum Move move);
+/*
+ * Resolves a benched or simulated switch-in party slot's passive ability under
+ * strict AI fair-play rules without leaking unrevealed player passives or items.
+ *
+ * Params:
+ *   battler       - Battler slot being evaluated (determines side/trainer/awareness).
+ *   monIndex      - Party slot index [0..PARTY_SIZE-1] of the candidate mon.
+ *   species       - Candidate mon's species.
+ *   normalAbility - Candidate mon's known/resolved normal ability (for duplicate suppression).
+ *   mon           - Optional party struct pointer for AI-aware held-item lookup; NULL reads
+ *                   gBattleMons[battler].item for AI-aware battlers only.
+ * Returns:
+ *   Active passive ability visible to AI for this bench candidate, or ABILITY_NONE.
+ */
+enum Ability AI_ResolveBenchPassive(enum BattlerId battler, enum PartySlot monIndex, enum Species species, enum Ability normalAbility, const struct Pokemon *mon);
 enum HoldEffect AI_DecideHoldEffectForTurn(enum BattlerId battlerId);
 u32 AI_GetWeather(void);
 u32 AI_GetSwitchinWeather(enum BattlerId battler);
