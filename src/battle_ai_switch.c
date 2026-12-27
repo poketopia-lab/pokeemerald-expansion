@@ -570,13 +570,14 @@ static bool32 FindMonThatAbsorbsOpponentsMove(struct SwitchAiContext *switchCont
     enum Ability absorbingTypeAbilities[8]; // Max needed for type + move property absorbers
     enum Ability partyMonAbility;
 
-    enum Type incomingType  = GetDynamicMoveType(
+    enum Type incomingType  = GetDynamicMoveTypeInternal(
                                     GetBattlerMon(switchContext->opposingBattler),
                                     switchContext->incomingMove,
                                     switchContext->opposingBattler,
                                     gAiLogicData->abilities[switchContext->opposingBattler],
                                     gAiLogicData->holdEffects[switchContext->opposingBattler],
-                                    MON_IN_BATTLE
+                                    MON_IN_BATTLE,
+                                    FALSE
                                 );
 
     if (incomingType == TYPE_NONE)
@@ -1194,6 +1195,7 @@ static bool32 ShouldSwitchIfBadChoiceLock(struct SwitchAiContext *switchContext)
     enum Move choicedMove = gBattleStruct->choicedMove[switchContext->battler];
 
     struct DamageContext ctx = {0};
+    ctx.aiCalc = TRUE;
     ctx.battlerAtk = switchContext->battler;
     ctx.battlerDef = switchContext->opposingBattler;
     ctx.move = ctx.chosenMove = ctx.baseMove = choicedMove;
@@ -1353,7 +1355,7 @@ void GetShouldSwitchMoveData(struct SwitchAiContext *switchContext)
                 bestPlayerMove = playerMove;
                 minHitsToKOAI = hitsToKOAI;
             }
-            if (GetBattleMovePriority(switchContext->opposingBattler, gAiLogicData->abilities[switchContext->opposingBattler], playerMove) > 0 && hitsToKOAI < minHitsToKOAIPriority && !AI_DoesChoiceEffectBlockMove(switchContext->opposingBattler, playerMove))
+            if (GetBattleMovePriorityInternal(switchContext->opposingBattler, gAiLogicData->abilities[switchContext->opposingBattler], playerMove, FALSE) > 0 && hitsToKOAI < minHitsToKOAIPriority && !AI_DoesChoiceEffectBlockMove(switchContext->opposingBattler, playerMove))
             {
                 bestPlayerPriorityMove = playerMove;
                 minHitsToKOAIPriority = hitsToKOAI;
@@ -2125,7 +2127,7 @@ static s32 GetMaxPriorityDamagePlayerCouldDealToSwitchin(enum BattlerId battler,
         if (gBattleStruct->choicedMove[opposingBattler] != MOVE_NONE && GetMovePriority(gBattleStruct->choicedMove[opposingBattler]) < 1)
             break;
         playerMove = SMART_SWITCHING_OMNISCIENT ? gBattleMons[opposingBattler].moves[moveIndex] : playerMoves[moveIndex];
-        if (GetBattleMovePriority(opposingBattler, gAiLogicData->abilities[opposingBattler], playerMove) > 0
+        if (GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], playerMove, FALSE) > 0
             && playerMove != MOVE_NONE && !IsBattleMoveStatus(playerMove) && GetMoveEffect(playerMove) != EFFECT_FOCUS_PUNCH && gBattleMons[opposingBattler].pp[moveIndex] > 0)
         {
             damageTaken = AI_GetDamage(opposingBattler, battler, moveIndex, AI_SWITCHIN_DEFENDING, gAiLogicData);

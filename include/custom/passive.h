@@ -428,7 +428,7 @@ void CustomPassive_ClearNormalOnlySwitchIn(enum BattlerId battler);
  */
 bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler);
 
-#ifdef TESTING
+#if TESTING
 /*
  * Overrides a battler's active passive slot for deterministic unit and live
  * battle tests of ability combinations without altering ROM species tables.
@@ -440,6 +440,19 @@ bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler);
  *   activePassive[battler] is set to ability and activeRevealedMask bit is cleared.
  */
 void CustomPassive_SetBattlerPassiveForTest(enum BattlerId battler, enum Ability ability);
+
+/*
+ * Configures a test-only battle-start passive override applied once when
+ * CustomPassive_SyncBattler() runs for `battler` while Passive Ability mode is ON.
+ * Compiled only under TESTING=1 (0 B production EWRAM).
+ */
+void CustomPassive_SetBattleStartPassiveOverrideForTest(enum BattlerId battler, enum Ability ability);
+
+/*
+ * Clears all test-only battle-start passive overrides configured by
+ * CustomPassive_SetBattleStartPassiveOverrideForTest().
+ */
+void CustomPassive_ClearBattleStartPassiveOverridesForTest(void);
 #endif
 
 /*
@@ -556,6 +569,9 @@ static inline enum Ability CustomPassive_GetSecondAbilityForCalc(enum BattlerId 
  * of uq4_12_multiply() while clamping saturated products cleanly to 0xFFFFu so
  * stacked normal + passive multipliers never wrap around.
  *
+ * Preconditions:
+ *   a, b <= 0xFFFFu (max UQ4.12 value ~15.99975x; 0xFFFFu * 0xFFFFu + 0x800u =
+ *   0xFFFE0801u fits in u32 without 64-bit arithmetic on ARM7TDMI).
  * Params:
  *   a - First UQ4.12 modifier.
  *   b - Second UQ4.12 modifier.
@@ -564,10 +580,10 @@ static inline enum Ability CustomPassive_GetSecondAbilityForCalc(enum BattlerId 
  */
 static inline uq4_12_t CustomPassive_SafeUq412Multiply(uq4_12_t a, uq4_12_t b)
 {
-    u64 product = ((u64)a * (u64)b + UQ_4_12_ROUND) >> UQ_4_12_SHIFT;
+    u32 product = ((u32)a * (u32)b + UQ_4_12_ROUND) >> UQ_4_12_SHIFT;
 
     // Clamp overflow above max 16-bit UQ4.12 range (~15.99975x).
-    return (product > 0xFFFFu) ? 0xFFFFu : (uq4_12_t)product;
+    return (product > 0xFFFFu) ? 0xFFFFu : product;
 }
 
 /*
@@ -575,6 +591,8 @@ static inline uq4_12_t CustomPassive_SafeUq412Multiply(uq4_12_t a, uq4_12_t b)
  * of uq4_12_multiply_half_down() while clamping saturated products cleanly to
  * 0xFFFFu so stacked normal + passive multipliers never wrap around.
  *
+ * Preconditions:
+ *   a, b <= 0xFFFFu (0xFFFFu * 0xFFFFu + 0x7FFu fits in u32 on ARM7TDMI).
  * Params:
  *   a - First UQ4.12 modifier.
  *   b - Second UQ4.12 modifier.
@@ -583,10 +601,10 @@ static inline uq4_12_t CustomPassive_SafeUq412Multiply(uq4_12_t a, uq4_12_t b)
  */
 static inline uq4_12_t CustomPassive_SafeUq412MultiplyHalfDown(uq4_12_t a, uq4_12_t b)
 {
-    u64 product = ((u64)a * (u64)b + UQ_4_12_ROUND - 1u) >> UQ_4_12_SHIFT;
+    u32 product = ((u32)a * (u32)b + UQ_4_12_ROUND - 1u) >> UQ_4_12_SHIFT;
 
     // Clamp overflow above max 16-bit UQ4.12 range (~15.99975x).
-    return (product > 0xFFFFu) ? 0xFFFFu : (uq4_12_t)product;
+    return (product > 0xFFFFu) ? 0xFFFFu : product;
 }
 
 #else
@@ -796,11 +814,21 @@ static inline bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId batt
     return FALSE;
 }
 
-#ifdef TESTING
+#if TESTING
 static inline void CustomPassive_SetBattlerPassiveForTest(enum BattlerId battler, enum Ability ability)
 {
     (void)battler;
     (void)ability;
+}
+
+static inline void CustomPassive_SetBattleStartPassiveOverrideForTest(enum BattlerId battler, enum Ability ability)
+{
+    (void)battler;
+    (void)ability;
+}
+
+static inline void CustomPassive_ClearBattleStartPassiveOverridesForTest(void)
+{
 }
 #endif
 
@@ -840,14 +868,14 @@ static inline enum Ability CustomPassive_GetSecondAbilityForCalc(enum BattlerId 
 
 static inline uq4_12_t CustomPassive_SafeUq412Multiply(uq4_12_t a, uq4_12_t b)
 {
-    u64 product = ((u64)a * (u64)b + UQ_4_12_ROUND) >> UQ_4_12_SHIFT;
-    return (product > 0xFFFFu) ? 0xFFFFu : (uq4_12_t)product;
+    u32 product = ((u32)a * (u32)b + UQ_4_12_ROUND) >> UQ_4_12_SHIFT;
+    return (product > 0xFFFFu) ? 0xFFFFu : product;
 }
 
 static inline uq4_12_t CustomPassive_SafeUq412MultiplyHalfDown(uq4_12_t a, uq4_12_t b)
 {
-    u64 product = ((u64)a * (u64)b + UQ_4_12_ROUND - 1u) >> UQ_4_12_SHIFT;
-    return (product > 0xFFFFu) ? 0xFFFFu : (uq4_12_t)product;
+    u32 product = ((u32)a * (u32)b + UQ_4_12_ROUND - 1u) >> UQ_4_12_SHIFT;
+    return (product > 0xFFFFu) ? 0xFFFFu : product;
 }
 
 #endif // CUSTOM_PASSIVE_ABILITY

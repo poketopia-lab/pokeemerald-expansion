@@ -1468,3 +1468,737 @@ SINGLE_BATTLE_TEST("CustomPassive Worry Seed, Simple Beam, and Entrainment on Ne
         CustomPassive_SetEnabled(FALSE);
     }
 }
+
+TEST("CustomPassive Task 2 AI-isolated Internal helpers ignore live passives when checkPassive is FALSE")
+{
+    struct PassiveBattleFixture *fx = AllocZeroed(sizeof(*fx));
+    struct BattleCalcValues cv = {0};
+    struct DamageContext ctx = {0};
+    u32 savedWeather = gBattleWeather;
+
+    EXPECT(fx != NULL);
+    BeginPassiveBattleFixture(fx, FALSE);
+
+    CustomPassive_SetEnabled(TRUE);
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_SWAMPERT, 0x6101u, ITEM_NONE, ABILITY_TORRENT);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_GENGAR, 0x6102u, ITEM_NONE, ABILITY_CURSED_BODY);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    // 1. Speed (passive Swift Swim on Swampert in Rain).
+    gBattleWeather = B_WEATHER_RAIN;
+    gBattleMons[B_BATTLER_0].speed = 100;
+    EXPECT_EQ(GetBattlerTotalSpeedStatInternal(B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, FALSE), 100u);
+    EXPECT_EQ(GetBattlerTotalSpeedStat(B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE), 200u);
+
+    // 2. Priority (passive Prankster / Gale Wings / Triage) & Stall.
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_PRANKSTER);
+    EXPECT_EQ(GetBattleMovePriorityInternal(B_BATTLER_0, ABILITY_TORRENT, MOVE_WILL_O_WISP, FALSE), 0);
+    EXPECT_EQ(GetBattleMovePriority(B_BATTLER_0, ABILITY_TORRENT, MOVE_WILL_O_WISP), 1);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_TRIAGE);
+    EXPECT_EQ(GetBattleMovePriorityInternal(B_BATTLER_0, ABILITY_TORRENT, MOVE_GIGA_DRAIN, FALSE), 0);
+    EXPECT_EQ(GetBattleMovePriority(B_BATTLER_0, ABILITY_TORRENT, MOVE_GIGA_DRAIN), 3);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_STALL);
+    cv.battlerAtk = B_BATTLER_0;
+    cv.battlerDef = B_BATTLER_1;
+    cv.abilities[B_BATTLER_0] = ABILITY_TORRENT;
+    cv.abilities[B_BATTLER_1] = ABILITY_CURSED_BODY;
+    EXPECT_EQ(GetWhichBattlerFasterArgsInternal(&cv, TRUE, 200, 100, 0, 0, FALSE), 1);
+    EXPECT_EQ(GetWhichBattlerFasterArgs(&cv, TRUE, 200, 100, 0, 0), -1);
+
+    // 3. Dynamic move type (passive Pixilate / Liquid Voice).
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_PIXILATE);
+    EXPECT_EQ(GetDynamicMoveTypeInternal(&gParties[B_TRAINER_PLAYER][0], MOVE_TACKLE, B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, MON_IN_BATTLE, FALSE), TYPE_NONE);
+    EXPECT_EQ(GetDynamicMoveType(&gParties[B_TRAINER_PLAYER][0], MOVE_TACKLE, B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, MON_IN_BATTLE), TYPE_FAIRY);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_LIQUID_VOICE);
+    EXPECT_EQ(GetDynamicMoveTypeInternal(&gParties[B_TRAINER_PLAYER][0], MOVE_HYPER_VOICE, B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, MON_IN_BATTLE, FALSE), TYPE_NONE);
+    EXPECT_EQ(GetDynamicMoveType(&gParties[B_TRAINER_PLAYER][0], MOVE_HYPER_VOICE, B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, MON_IN_BATTLE), TYPE_WATER);
+
+    // 4. Accuracy (Compound Eyes), No Guard (AI_CHECK vs RUN_SCRIPT), Semi-Invulnerability, Weight, Contact, Substitute, Powder.
+    gBattleWeather = B_WEATHER_NONE;
+    cv.move = MOVE_DYNAMIC_PUNCH;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_COMPOUND_EYES);
+    EXPECT_EQ(GetTotalAccuracyInternal(&cv, B_WEATHER_NONE, FALSE), 50u);
+    EXPECT_EQ(GetTotalAccuracy(&cv, B_WEATHER_NONE), 65u);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_NO_GUARD);
+    EXPECT_EQ(CanMoveSkipAccuracyCalc(&cv, B_WEATHER_NONE, AI_CHECK), FALSE);
+    EXPECT_EQ(CanMoveSkipAccuracyCalc(&cv, B_WEATHER_NONE, RUN_SCRIPT), TRUE);
+    EXPECT_EQ(CanBreakThroughSemiInvulnerablityInternal(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, ABILITY_CURSED_BODY, MOVE_TACKLE, STATE_ON_AIR, FALSE), FALSE);
+    EXPECT_EQ(BreaksThroughSemiInvulnerableState(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, ABILITY_CURSED_BODY, MOVE_TACKLE, STATE_ON_AIR), TRUE);
+
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_HEAVY_METAL);
+    EXPECT_EQ(GetBattlerWeightInternal(B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE, FALSE), GetSpeciesWeight(SPECIES_SWAMPERT));
+    EXPECT_EQ(GetBattlerWeight(B_BATTLER_0, ABILITY_TORRENT, HOLD_EFFECT_NONE), GetSpeciesWeight(SPECIES_SWAMPERT) * 2u);
+
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_LONG_REACH);
+    EXPECT_EQ(IsMoveMakingContactInternal(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, HOLD_EFFECT_NONE, MOVE_TACKLE, FALSE), TRUE);
+    EXPECT_EQ(IsMoveMakingContact(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, HOLD_EFFECT_NONE, MOVE_TACKLE), FALSE);
+
+    gBattleMons[B_BATTLER_1].volatiles.substitute = TRUE;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_INFILTRATOR);
+    EXPECT_EQ(IsSubstituteProtectedInternal(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, MOVE_TACKLE, FALSE), TRUE);
+    EXPECT_EQ(IsSubstituteProtected(B_BATTLER_0, B_BATTLER_1, ABILITY_TORRENT, MOVE_TACKLE), FALSE);
+    gBattleMons[B_BATTLER_1].volatiles.substitute = FALSE;
+
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_OVERCOAT);
+    EXPECT_EQ(IsAffectedByPowderMoveInternal(B_BATTLER_1, ABILITY_CURSED_BODY, HOLD_EFFECT_NONE, FALSE), TRUE);
+    EXPECT_EQ(IsAffectedByPowderMove(B_BATTLER_1, ABILITY_CURSED_BODY, HOLD_EFFECT_NONE), FALSE);
+
+    // 5. DamageContext aiCalc == TRUE skips passive Scrappy, Water Absorb, and Battle Armor.
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_SCRAPPY);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_WATER_ABSORB);
+    ctx.battlerAtk = B_BATTLER_0;
+    ctx.battlerDef = B_BATTLER_1;
+    ctx.abilities[B_BATTLER_0] = ABILITY_TORRENT;
+    ctx.abilities[B_BATTLER_1] = ABILITY_CURSED_BODY;
+    ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_TACKLE;
+    ctx.moveType = TYPE_NORMAL;
+    ctx.aiCalc = TRUE;
+    EXPECT_EQ(CalcTypeEffectivenessMultiplier(&ctx), UQ_4_12(0.0));
+    ctx.aiCalc = FALSE;
+    EXPECT_EQ(CalcTypeEffectivenessMultiplier(&ctx), UQ_4_12(1.0));
+
+    ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_WATER_GUN;
+    ctx.moveType = TYPE_WATER;
+    ctx.aiCalc = TRUE;
+    EXPECT_EQ(CanAbilityAbsorbMove(&ctx), FALSE);
+    ctx.aiCalc = FALSE;
+    EXPECT_EQ(CanAbilityAbsorbMove(&ctx), TRUE);
+
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_BATTLE_ARMOR);
+    ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_FROST_BREATH;
+    ctx.moveType = TYPE_ICE;
+    ctx.aiCalc = TRUE;
+    EXPECT_EQ(CalcCritChanceStage(&ctx), CRITICAL_HIT_ALWAYS);
+    ctx.aiCalc = FALSE;
+    EXPECT_EQ(CalcCritChanceStage(&ctx), CRITICAL_HIT_BLOCKED);
+
+    gBattleWeather = savedWeather;
+    EndPassiveBattleFixture(fx);
+    Free(fx);
+}
+
+SINGLE_BATTLE_TEST("CustomPassive stacked Huge Power + Hustle multiplies damage cleanly beyond single ability", s16 damage)
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(passiveOn);
+        if (passiveOn)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_HUSTLE);
+        PLAYER(SPECIES_AZUMARILL) { Ability(ABILITY_HUGE_POWER); Attack(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.5), results[1].damage);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive stacked Iron Fist + Technician multiplies Mach Punch cleanly", s16 damage)
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(SPECIES_HITMONLEE) { Ability(ABILITY_IRON_FIST); Attack(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_MACH_PUNCH); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_MACH_PUNCH, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.5), results[1].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive defensive passive Multiscale halves full-HP damage and auto-reveals cleanly", s16 damage)
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); }
+        OPPONENT(SPECIES_PELIPPER) { Ability(ABILITY_KEEN_EYE); Defense(100); HP(400); MaxHP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } THEN {
+        if (passiveOn)
+        {
+            enum BattlerId oppId = BattlerIdFromMon(opponent);
+            EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_MULTISCALE);
+            EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+            EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        }
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(0.5), results[1].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive defensive passive Filter and Fur Coat reduce incoming damage", s16 damage)
+{
+    enum Species defSpecies;
+    enum Ability defAbility;
+    enum Move move;
+    bool32 passiveOn;
+
+    PARAMETRIZE { defSpecies = SPECIES_BLASTOISE; defAbility = ABILITY_TORRENT; move = MOVE_THUNDERBOLT; passiveOn = FALSE; }
+    PARAMETRIZE { defSpecies = SPECIES_BLASTOISE; defAbility = ABILITY_TORRENT; move = MOVE_THUNDERBOLT; passiveOn = TRUE; }
+    PARAMETRIZE { defSpecies = SPECIES_HAPPINY; defAbility = ABILITY_NATURAL_CURE; move = MOVE_TACKLE; passiveOn = FALSE; }
+    PARAMETRIZE { defSpecies = SPECIES_HAPPINY; defAbility = ABILITY_NATURAL_CURE; move = MOVE_TACKLE; passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); SpAttack(100); }
+        OPPONENT(defSpecies) { Ability(defAbility); Defense(100); SpDefense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(0.75), results[1].damage);
+        EXPECT_MUL_EQ(results[2].damage, Q_4_12(0.5), results[3].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive offensive passive Tinted Lens and Adaptability boost damage", s16 damage)
+{
+    enum Species atkSpecies;
+    enum Ability atkAbility;
+    enum Species defSpecies;
+    enum Move move;
+    bool32 passiveOn;
+
+    PARAMETRIZE { atkSpecies = SPECIES_FLYGON; atkAbility = ABILITY_LEVITATE; defSpecies = SPECIES_MAGNEMITE; move = MOVE_DRAGON_CLAW; passiveOn = FALSE; }
+    PARAMETRIZE { atkSpecies = SPECIES_FLYGON; atkAbility = ABILITY_LEVITATE; defSpecies = SPECIES_MAGNEMITE; move = MOVE_DRAGON_CLAW; passiveOn = TRUE; }
+    PARAMETRIZE { atkSpecies = SPECIES_BEEDRILL; atkAbility = ABILITY_SWARM; defSpecies = SPECIES_WOBBUFFET; move = MOVE_POISON_JAB; passiveOn = FALSE; }
+    PARAMETRIZE { atkSpecies = SPECIES_BEEDRILL; atkAbility = ABILITY_SWARM; defSpecies = SPECIES_WOBBUFFET; move = MOVE_POISON_JAB; passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(atkSpecies) { Ability(atkAbility); Attack(100); }
+        OPPONENT(defSpecies) { Ability(ABILITY_STURDY); Defense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(2.0), results[1].damage);
+        EXPECT_MUL_EQ(results[2].damage, Q_4_12(2.0 / 1.5), results[3].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Water Absorb heals opponent, shows popup, and auto-reveals without ledger corruption")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(200); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_WATER_GUN); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_WATER_ABSORB);
+        HP_BAR(opponent, damage: -100);
+        NOT ABILITY_POPUP(opponent, ABILITY_FLAME_BODY);
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->hp, 300u);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_WATER_ABSORB);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Flash Fire absorbs Fire move with popup and boosts subsequent Fire attack", s16 damage)
+{
+    bool32 absorbed;
+
+    PARAMETRIZE { absorbed = FALSE; }
+    PARAMETRIZE { absorbed = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_FLASH_FIRE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); SpDefense(100); HP(500); MaxHP(500); Speed(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); SpAttack(100); Speed(50); }
+    } WHEN {
+        if (absorbed)
+            TURN { MOVE(player, MOVE_EMBER); MOVE(opponent, MOVE_EMBER); }
+        else
+            TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_EMBER); }
+    } SCENE {
+        if (absorbed)
+        {
+            ABILITY_POPUP(opponent, ABILITY_FLASH_FIRE);
+            NOT ABILITY_POPUP(opponent, ABILITY_SHADOW_TAG);
+        }
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_EMBER, opponent);
+        HP_BAR(player, captureDamage: &results[i].damage);
+    } THEN {
+        if (absorbed)
+        {
+            enum BattlerId oppId = BattlerIdFromMon(opponent);
+            EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+            EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_FLASH_FIRE);
+            EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+        }
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.5), results[1].damage);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Soundproof, Bulletproof, Good as Gold, Overcoat, Dazzling, and Wonder Guard block moves with passive popups")
+{
+    enum Species defSpecies;
+    enum Ability defAbility;
+    enum Ability passiveOverride;
+    enum Ability expectedPassive;
+    enum Move move;
+
+    PARAMETRIZE { defSpecies = SPECIES_STARMIE; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_SOUNDPROOF; move = MOVE_HYPER_VOICE; }
+    PARAMETRIZE { defSpecies = SPECIES_GRAVELER; defAbility = ABILITY_ROCK_HEAD; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_BULLETPROOF; move = MOVE_SHADOW_BALL; }
+    PARAMETRIZE { defSpecies = SPECIES_WOBBUFFET; defAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_GOOD_AS_GOLD; expectedPassive = ABILITY_GOOD_AS_GOLD; move = MOVE_WILL_O_WISP; }
+    PARAMETRIZE { defSpecies = SPECIES_CHANSEY; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_OVERCOAT; move = MOVE_SPORE; }
+    PARAMETRIZE { defSpecies = SPECIES_SLOWBRO; defAbility = ABILITY_OBLIVIOUS; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_DAZZLING; move = MOVE_QUICK_ATTACK; }
+    PARAMETRIZE { defSpecies = SPECIES_WOBBUFFET; defAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_WONDER_GUARD; expectedPassive = ABILITY_WONDER_GUARD; move = MOVE_TACKLE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        if (passiveOverride != ABILITY_NONE)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, passiveOverride);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(defSpecies) { Ability(defAbility); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, expectedPassive);
+        NONE_OF {
+            ANIMATION(ANIM_TYPE_MOVE, move, player);
+            HP_BAR(opponent);
+        }
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->hp, opponent->maxHP);
+        EXPECT_EQ(opponent->status1, STATUS1_NONE);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), expectedPassive);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Grass-type with passive Overcoat blocking Spore does not leak abilityPopupOverwrite")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_OVERCOAT);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_ODDISH) { Ability(ABILITY_CHLOROPHYLL); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SPORE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        NONE_OF {
+            ABILITY_POPUP(opponent, ABILITY_OVERCOAT);
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_SPORE, player);
+        }
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Swift Swim and Sand Rush double speed in weather")
+{
+    enum Species atkSpecies;
+    enum Ability atkAbility;
+    enum Move weatherMove;
+
+    PARAMETRIZE { atkSpecies = SPECIES_SWAMPERT; atkAbility = ABILITY_TORRENT; weatherMove = MOVE_RAIN_DANCE; }
+    PARAMETRIZE { atkSpecies = SPECIES_RHYPERIOR; atkAbility = ABILITY_SOLID_ROCK; weatherMove = MOVE_SANDSTORM; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(atkSpecies) { Ability(atkAbility); Speed(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Speed(150); }
+    } WHEN {
+        TURN { MOVE(player, weatherMove); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, weatherMove, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+    } THEN {
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Prankster, Gale Wings, and Triage elevate move priority")
+{
+    enum Species atkSpecies;
+    enum Ability atkAbility;
+    enum Ability passiveOverride;
+    enum Move move;
+
+    PARAMETRIZE { atkSpecies = SPECIES_ARIADOS; atkAbility = ABILITY_SWARM; passiveOverride = ABILITY_NONE; move = MOVE_WILL_O_WISP; }
+    PARAMETRIZE { atkSpecies = SPECIES_WOBBUFFET; atkAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_GALE_WINGS; move = MOVE_WING_ATTACK; }
+    PARAMETRIZE { atkSpecies = SPECIES_BAYLEEF; atkAbility = ABILITY_OVERGROW; passiveOverride = ABILITY_NONE; move = MOVE_GIGA_DRAIN; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        if (passiveOverride != ABILITY_NONE)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, passiveOverride);
+        PLAYER(atkSpecies) { Ability(atkAbility); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Speed(200); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Pixilate and Aerilate convert Normal moves with -ate boost", s16 damage)
+{
+    enum Species atkSpecies;
+    enum Ability atkAbility;
+    enum Species defSpecies;
+    enum Move move;
+    bool32 passiveOn;
+
+    PARAMETRIZE { atkSpecies = SPECIES_MIME_JR; atkAbility = ABILITY_FILTER; defSpecies = SPECIES_DRATINI; move = MOVE_TACKLE; passiveOn = FALSE; }
+    PARAMETRIZE { atkSpecies = SPECIES_MIME_JR; atkAbility = ABILITY_FILTER; defSpecies = SPECIES_DRATINI; move = MOVE_TACKLE; passiveOn = TRUE; }
+    PARAMETRIZE { atkSpecies = SPECIES_FEAROW; atkAbility = ABILITY_KEEN_EYE; defSpecies = SPECIES_MACHOP; move = MOVE_QUICK_ATTACK; passiveOn = FALSE; }
+    PARAMETRIZE { atkSpecies = SPECIES_FEAROW; atkAbility = ABILITY_KEEN_EYE; defSpecies = SPECIES_MACHOP; move = MOVE_QUICK_ATTACK; passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(atkSpecies) { Ability(atkAbility); Attack(100); }
+        OPPONENT(defSpecies) { Ability(ABILITY_SHED_SKIN); Defense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+        if (passiveOn)
+            MESSAGE("It's super effective!");
+    } FINALLY {
+        // Mime Jr. (Psychic/Fairy): Normal -> Fairy gives 1.5x STAB * 2.0x SE * 1.2x Pixilate = 3.6x vs neutral non-STAB.
+        EXPECT_GT(results[1].damage, results[0].damage * 3);
+        // Fearow (Normal/Flying): Normal STAB -> Flying STAB gives 2.0x SE * 1.2x Aerilate = 2.4x.
+        EXPECT_MUL_EQ(results[2].damage, Q_4_12(2.4), results[3].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Sturdy blocks OHKO moves and survives full-HP lethal hits at 1 HP with Sturdy popup")
+{
+    enum Move move;
+
+    PARAMETRIZE { move = MOVE_FISSURE; }
+    PARAMETRIZE { move = MOVE_SEISMIC_TOSS; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_STURDY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Level(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Level(100); MaxHP(50); HP(50); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        if (move == MOVE_FISSURE)
+        {
+            ABILITY_POPUP(opponent, ABILITY_STURDY);
+            NONE_OF {
+                HP_BAR(opponent);
+                ABILITY_POPUP(opponent, ABILITY_SHADOW_TAG);
+            }
+        }
+        else
+        {
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_SEISMIC_TOSS, player);
+            HP_BAR(opponent, hp: 1);
+            ABILITY_POPUP(opponent, ABILITY_STURDY);
+            MESSAGE("The opposing Wobbuffet endured the hit!");
+            NOT ABILITY_POPUP(opponent, ABILITY_SHADOW_TAG);
+        }
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->hp, move == MOVE_FISSURE ? 50u : 1u);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_STURDY);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Scrappy hits Ghost types with Normal and Fighting moves")
+{
+    enum Move move;
+
+    PARAMETRIZE { move = MOVE_TACKLE; }
+    PARAMETRIZE { move = MOVE_BRICK_BREAK; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); }
+        OPPONENT(SPECIES_GENGAR) { Ability(ABILITY_CURSED_BODY); }
+    } WHEN {
+        TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent);
+    } THEN {
+        EXPECT_LT(opponent->hp, opponent->maxHP);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive No Guard guarantees hits on low-accuracy moves and semi-invulnerable targets")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        PLAYER(SPECIES_GEODUDE) { Ability(ABILITY_ROCK_HEAD); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Speed(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_FLY); MOVE(player, MOVE_DYNAMIC_PUNCH, hit: FALSE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_FLY, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_DYNAMIC_PUNCH, player);
+        HP_BAR(opponent);
+    } THEN {
+        EXPECT_LT(opponent->hp, opponent->maxHP);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Infiltrator bypasses Reflect", s16 damage)
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(SPECIES_NINETALES) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); Speed(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_REFLECT); MOVE(player, MOVE_TACKLE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_REFLECT, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(2.0), results[1].damage);
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Infiltrator bypasses Substitute")
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(passiveOn);
+        PLAYER(SPECIES_NINETALES) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); Speed(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_SUBSTITUTE); MOVE(player, MOVE_TACKLE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SUBSTITUTE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        if (passiveOn)
+        {
+            NOT SUB_HIT(opponent);
+            HP_BAR(opponent);
+        }
+        else
+        {
+            SUB_HIT(opponent);
+            NOT HP_BAR(opponent);
+        }
+    } THEN {
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Unaware ignores foe Defense and Attack boosts", s16 damage)
+{
+    bool32 passiveOn;
+    bool32 testDefenderUnaware;
+
+    PARAMETRIZE { testDefenderUnaware = FALSE; passiveOn = FALSE; }
+    PARAMETRIZE { testDefenderUnaware = FALSE; passiveOn = TRUE; }
+    PARAMETRIZE { testDefenderUnaware = TRUE; passiveOn = FALSE; }
+    PARAMETRIZE { testDefenderUnaware = TRUE; passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(passiveOn);
+        if (passiveOn)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(testDefenderUnaware ? B_BATTLER_1 : B_BATTLER_0, ABILITY_UNAWARE);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); Defense(100); HP(500); MaxHP(500); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); Defense(100); HP(500); MaxHP(500); Speed(100); }
+    } WHEN {
+        if (!testDefenderUnaware)
+        {
+            TURN { MOVE(opponent, MOVE_IRON_DEFENSE); MOVE(player, MOVE_TACKLE); }
+        }
+        else
+        {
+            TURN { MOVE(opponent, MOVE_CELEBRATE); MOVE(player, MOVE_SWORDS_DANCE); }
+            TURN { MOVE(opponent, MOVE_CELEBRATE); MOVE(player, MOVE_TACKLE); }
+        }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        // Attacker Unaware ignores +2 Defense (2x damage vs boosted defender).
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(2.0), results[1].damage);
+        // Defender Unaware ignores +2 Attack (0.5x damage vs boosted attacker).
+        EXPECT_MUL_EQ(results[2].damage, Q_4_12(0.5), results[3].damage);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Battle Armor blocks guaranteed crits and passive Merciless crits poisoned foes")
+{
+    bool32 testMerciless;
+
+    PARAMETRIZE { testMerciless = FALSE; }
+    PARAMETRIZE { testMerciless = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(TRUE);
+        if (!testMerciless)
+        {
+            PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+            OPPONENT(SPECIES_LUGIA) { Ability(ABILITY_MULTISCALE); MaxHP(200); HP(100); }
+        }
+        else
+        {
+            PLAYER(SPECIES_OKIDOGI) { Ability(ABILITY_GUARD_DOG); }
+            OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Status1(STATUS1_POISON); }
+        }
+    } WHEN {
+        TURN { MOVE(player, testMerciless ? MOVE_TACKLE : MOVE_FROST_BREATH); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, testMerciless ? MOVE_TACKLE : MOVE_FROST_BREATH, player);
+        if (testMerciless)
+            MESSAGE("A critical hit!");
+        else
+            NOT MESSAGE("A critical hit!");
+    } THEN {
+        if (!testMerciless)
+        {
+            enum BattlerId oppId = BattlerIdFromMon(opponent);
+            EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_BATTLE_ARMOR);
+            EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+        }
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive passive Unseen Fist bypasses Protect on contact moves")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_UNSEEN_FIST);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_PROTECT); MOVE(player, MOVE_TACKLE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_PROTECT, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent);
+    } THEN {
+        EXPECT_LT(opponent->hp, opponent->maxHP);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}

@@ -5554,7 +5554,7 @@ static void Cmd_pickup(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
-bool32 IsSubstituteProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move)
+bool32 IsSubstituteProtectedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move, bool32 checkPassive)
 {
     if (!gBattleMons[battlerDef].volatiles.substitute)
         return FALSE;
@@ -5568,15 +5568,26 @@ bool32 IsSubstituteProtected(enum BattlerId battlerAtk, enum BattlerId battlerDe
         return TRUE;
     else if (GetMoveEffect(move) == EFFECT_TRANSFORM || GetMoveEffect(move) == EFFECT_SKY_DROP)
         return TRUE;
-    else if (IsAbilityAndRecord(battlerAtk, abilityAtk, ABILITY_INFILTRATOR))
+    else if (checkPassive ? IsAbilityAndRecord(battlerAtk, abilityAtk, ABILITY_INFILTRATOR)
+                          : (abilityAtk == ABILITY_INFILTRATOR))
         return FALSE;
     else
         return TRUE;
 }
 
+bool32 IsSubstituteProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move)
+{
+    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, abilityAtk, move, TRUE);
+}
+
+bool32 DoesSubstituteBlockMoveInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, bool32 checkPassive)
+{
+    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, GetBattlerAbility(battlerAtk), move, checkPassive);
+}
+
 bool32 DoesSubstituteBlockMove(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move)
 {
-    return IsSubstituteProtected(battlerAtk, battlerDef, GetBattlerAbility(battlerAtk), move);
+    return DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, TRUE);
 }
 
 bool32 DoesDisguiseBlockMove(enum BattlerId battler, enum Move move)

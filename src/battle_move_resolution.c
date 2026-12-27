@@ -1655,6 +1655,17 @@ static enum CancelerResult CancelerPriorityBlock(struct BattleCalcValues *cv)
             effect = TRUE;
             break;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            if (IsDazzlingAbility(passive))
+            {
+                ability = passive;
+                effect = TRUE;
+                break;
+            }
+        }
+#endif
     }
 
     if (effect)
@@ -1662,6 +1673,10 @@ static enum CancelerResult CancelerPriorityBlock(struct BattleCalcValues *cv)
         gLastUsedAbility = ability;
         RecordAbilityBattle(battler, ability);
         gBattlerAbility = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, ability))
+            gBattleScripting.abilityPopupOverwrite = ability;
+#endif
         gBattlescriptCurrInstr = BattleScript_PokemonCannotUseMove;
         return CANCELER_RESULT_FAILURE;
     }
@@ -1680,6 +1695,10 @@ static enum CancelerResult CancelerExplodingDamp(struct BattleCalcValues *cv)
         gBattlerAbility = dampBattler - 1;
         gLastUsedAbility = ABILITY_DAMP;
         RecordAbilityBattle(gBattlerAbility, ABILITY_DAMP);
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(gBattlerAbility, ABILITY_DAMP))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_DAMP;
+#endif
         gBattlescriptCurrInstr = BattleScript_PokemonCannotUseMove;
         return CANCELER_RESULT_FAILURE;
     }
@@ -2298,7 +2317,15 @@ static enum CancelerResult CancelerTargetFailure(struct BattleCalcValues *cv)
                 gSpecialStatuses[cv->battlerDef].updateStallMons = TRUE;
                 AddBattlerMoveResultFlag(cv->battlerDef, MOVE_RESULT_FAILED);
                 gBattlerAbility = cv->battlerDef;
-                RecordAbilityBattle(cv->battlerDef, cv->abilities[cv->battlerDef]);
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, gLastUsedAbility))
+                {
+                    RecordAbilityBattle(cv->battlerDef, gLastUsedAbility);
+                    gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
+                }
+                else
+#endif
+                    RecordAbilityBattle(cv->battlerDef, cv->abilities[cv->battlerDef]);
                 BattleScriptCall(BattleScript_AbilityProtectedTarget);
                 return TargetAvoidedAttack(cv->battlerAtk, cv->battlerDef);
             }
@@ -2616,6 +2643,10 @@ static enum CancelerResult CancelerAccuracyCheck(struct BattleCalcValues *cv)
             {
                 gLastUsedAbility = ABILITY_STURDY;
                 gBattlerAbility = cv->battlerDef;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, ABILITY_STURDY))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+#endif
                 BattleScriptCall(BattleScript_SturdyPreventsOHKO);
             }
             else if (IsBattlerMoveResultSet(cv->battlerDef, MOVE_RESULT_ONE_HIT_KO_NO_AFFECT))
@@ -3825,6 +3856,10 @@ static bool32 ShouldPrintEndureHitMessage(enum BattlerId battler)
     if (*moveResultFlags & MOVE_RESULT_STURDIED)
     {
         gBattleScripting.battler = gBattlerAbility = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, ABILITY_STURDY))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+#endif
         *moveResultFlags &= ~(MOVE_RESULT_STURDIED | MOVE_RESULT_FOE_ENDURED | MOVE_RESULT_FOE_HUNG_ON);
         BattleScriptCall(BattleScript_SturdiedMsg);
         return TRUE;

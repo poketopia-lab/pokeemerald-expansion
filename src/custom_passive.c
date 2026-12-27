@@ -40,6 +40,10 @@ STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) <= 96, CustomPassiveBattle
 
 static EWRAM_DATA struct CustomPassiveBattleState sPassiveBattle = {0};
 
+#if TESTING
+static EWRAM_DATA u16 sTestBattleStartPassiveOverride[MAX_BATTLERS_COUNT] = {0};
+#endif
+
 /*
  * Checks whether an opponent battler is currently disguised by Illusion without
  * dereferencing a NULL gBattleStruct in synthetic unit tests.
@@ -147,9 +151,16 @@ void CustomPassive_SetEnabled(bool32 enabled)
 
     // Mutate only bit 29 so balance bits 24..28 and other flags remain untouched.
     if (enabled)
+    {
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+    }
     else
+    {
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+#if TESTING
+        memset(sTestBattleStartPassiveOverride, 0, sizeof(sTestBattleStartPassiveOverride));
+#endif
+    }
 }
 
 enum Ability CustomPassive_GetSpeciesPassive(enum Species species)
@@ -195,9 +206,23 @@ void CustomPassive_SyncBattler(enum BattlerId battler, enum Species species)
     sPassiveBattle.normalOnlySwitchInMask &= (u8)~(1u << battler);
 
     // Populate active passive only when the runtime toggle is enabled.
-    sPassiveBattle.activePassive[battler] = CustomPassive_IsEnabled()
-        ? (u16)CustomPassive_GetSpeciesPassive(species)
-        : (u16)ABILITY_NONE;
+    if (!CustomPassive_IsEnabled())
+    {
+#if TESTING
+        sTestBattleStartPassiveOverride[battler] = (u16)ABILITY_NONE;
+#endif
+        sPassiveBattle.activePassive[battler] = (u16)ABILITY_NONE;
+        return;
+    }
+#if TESTING
+    if (sTestBattleStartPassiveOverride[battler] != ABILITY_NONE)
+    {
+        sPassiveBattle.activePassive[battler] = sTestBattleStartPassiveOverride[battler];
+        sTestBattleStartPassiveOverride[battler] = (u16)ABILITY_NONE;
+        return;
+    }
+#endif
+    sPassiveBattle.activePassive[battler] = (u16)CustomPassive_GetSpeciesPassive(species);
 }
 
 void CustomPassive_SyncBattlerFromBattleMon(enum BattlerId battler)
@@ -660,7 +685,7 @@ bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler)
     return TRUE;
 }
 
-#ifdef TESTING
+#if TESTING
 void CustomPassive_SetBattlerPassiveForTest(enum BattlerId battler, enum Ability ability)
 {
     // Reject out-of-range battler indices.
@@ -670,6 +695,22 @@ void CustomPassive_SetBattlerPassiveForTest(enum BattlerId battler, enum Ability
     // Inject deterministic passive ability and clear live field reveal bit.
     sPassiveBattle.activePassive[battler] = (u16)ability;
     sPassiveBattle.activeRevealedMask &= (u8)~(1u << battler);
+}
+
+void CustomPassive_SetBattleStartPassiveOverrideForTest(enum BattlerId battler, enum Ability ability)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Persist battle-start override across CustomPassive_ResetBattleState() for live battle tests.
+    sTestBattleStartPassiveOverride[battler] = (u16)ability;
+}
+
+void CustomPassive_ClearBattleStartPassiveOverridesForTest(void)
+{
+    // Reset all test-only battle-start passive overrides.
+    memset(sTestBattleStartPassiveOverride, 0, sizeof(sTestBattleStartPassiveOverride));
 }
 #endif
 
