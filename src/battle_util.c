@@ -4347,7 +4347,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         case ABILITY_POISON_TOUCH:
             if (IsBattlerAlive(battler)
              && !IsMoveEffectBlockedByTargetInternal(battler, GetBattlerAbility(battler), TRUE)
-             && CanBePoisoned(gBattlerAttacker, battler, gLastUsedAbility, GetBattlerAbility(battler))
+             && CanBePoisoned(gBattlerAttacker, battler, GetBattlerAbility(gBattlerAttacker), GetBattlerAbility(battler))
              && IsMoveMakingContact(gBattlerAttacker, battler, GetBattlerAbility(gBattlerAttacker), GetBattlerHoldEffect(gBattlerAttacker), move)
              && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES) // Need to actually hit the target
              && RandomPercentage(RNG_POISON_TOUCH, 30))
@@ -5328,31 +5328,45 @@ u32 IsAbilityOnField(enum Ability ability)
     return 0;
 }
 
-u32 IsAbilityPreventingEscape(enum BattlerId battler)
+u32 IsAbilityPreventingEscapeInternal(enum BattlerId battler, bool32 checkPassive)
 {
+    // Ghost types cannot be trapped from Gen 6 onward.
     if (GetConfig(B_GHOSTS_ESCAPE) >= GEN_6 && IS_BATTLER_OF_TYPE(battler, TYPE_GHOST))
         return 0;
 
-    bool32 isBattlerGrounded = IsBattlerGrounded(battler, GetBattlerAbility(battler), GetBattlerHoldEffect(battler));
+    // Resolve normal ability, hold effect, and groundedness without passive leaks when checkPassive is FALSE.
+    enum Ability battlerAbility = GetBattlerAbility(battler);
+    enum HoldEffect holdEffect = checkPassive
+        ? GetBattlerHoldEffect(battler)
+        : GetBattlerHoldEffectInternal(battler, battlerAbility);
+    bool32 isBattlerGrounded = IsBattlerGroundedInternal(battler, battlerAbility, holdEffect, checkPassive);
+
     for (enum BattlerId battlerDef = 0; battlerDef < gBattlersCount; battlerDef++)
     {
+        // Ignore self and allies.
         if (battler == battlerDef || IsBattlerAlly(battler, battlerDef))
             continue;
 
         enum Ability ability = GetBattlerAbility(battlerDef);
 
 #if CUSTOM_PASSIVE_ABILITY
-        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_SHADOW_TAG)
-         && (B_SHADOW_TAG_ESCAPE <= GEN_3 || !CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SHADOW_TAG)))
-            return battlerDef + 1;
+        // Live combat checks both normal and passive trapping abilities.
+        if (checkPassive)
+        {
+            if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_SHADOW_TAG)
+             && (B_SHADOW_TAG_ESCAPE <= GEN_3 || !CustomPassive_HasAbility(battler, battlerAbility, ABILITY_SHADOW_TAG)))
+                return battlerDef + 1;
 
-        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_ARENA_TRAP) && isBattlerGrounded)
-            return battlerDef + 1;
+            if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_ARENA_TRAP) && isBattlerGrounded)
+                return battlerDef + 1;
 
-        if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_MAGNET_PULL) && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
-            return battlerDef + 1;
-#else
-        if (ability == ABILITY_SHADOW_TAG && (B_SHADOW_TAG_ESCAPE <= GEN_3 || GetBattlerAbility(battler) != ABILITY_SHADOW_TAG))
+            if (CustomPassive_HasAbility(battlerDef, ability, ABILITY_MAGNET_PULL) && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
+                return battlerDef + 1;
+            continue;
+        }
+#endif
+        // AI evaluation or compile-out evaluates normal abilities only.
+        if (ability == ABILITY_SHADOW_TAG && (B_SHADOW_TAG_ESCAPE <= GEN_3 || battlerAbility != ABILITY_SHADOW_TAG))
             return battlerDef + 1;
 
         if (ability == ABILITY_ARENA_TRAP && isBattlerGrounded)
@@ -5360,10 +5374,15 @@ u32 IsAbilityPreventingEscape(enum BattlerId battler)
 
         if (ability == ABILITY_MAGNET_PULL && IS_BATTLER_OF_TYPE(battler, TYPE_STEEL))
             return battlerDef + 1;
-#endif
     }
 
+    // No opposing trapping ability matched.
     return 0;
+}
+
+u32 IsAbilityPreventingEscape(enum BattlerId battler)
+{
+    return IsAbilityPreventingEscapeInternal(battler, TRUE);
 }
 
 bool32 CanBattlerEscape(enum BattlerId battler)
@@ -7521,6 +7540,7 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
         return uq4_12_multiply_by_int_half_down(ApplyOffensiveBadgeBoost(modifier, battlerAtk, move), atkStat);
 
     // attacker's abilities
+    bool32 paradoxBoostApplied = FALSE;
     enum Ability curAb = ctx->abilities[battlerAtk];
     for (u32 pass = 0; ; pass++)
     {
@@ -7628,12 +7648,19 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
                 modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.5));
             break;
         case ABILITY_PROTOSYNTHESIS:
-            if (ctx->weather & B_WEATHER_SUN || gBattleMons[battlerAtk].volatiles.boosterEnergyActivated)
+            // Gate Booster Energy across Pass 0/1 so one consumed item applies 1.3x at most once.
+            if (ctx->weather & B_WEATHER_SUN || (!paradoxBoostApplied && gBattleMons[battlerAtk].volatiles.boosterEnergyActivated))
+            {
+                paradoxBoostApplied = TRUE;
                 modifier = CustomPassive_SafeUq412Multiply(modifier, GetParadoxAbilityModifier(battlerAtk, move, STAT_ATK, STAT_SPATK));
+            }
             break;
         case ABILITY_QUARK_DRIVE:
-            if (ctx->terrain == B_TERRAIN_ELECTRIC || gBattleMons[battlerAtk].volatiles.boosterEnergyActivated)
+            if (ctx->terrain == B_TERRAIN_ELECTRIC || (!paradoxBoostApplied && gBattleMons[battlerAtk].volatiles.boosterEnergyActivated))
+            {
+                paradoxBoostApplied = TRUE;
                 modifier = CustomPassive_SafeUq412Multiply(modifier, GetParadoxAbilityModifier(battlerAtk, move, STAT_ATK, STAT_SPATK));
+            }
             break;
         case ABILITY_ORICHALCUM_PULSE:
             if (ctx->weather & B_WEATHER_SUN && IsBattleMovePhysical(move)
@@ -7841,6 +7868,7 @@ static inline u32 CalcDefenseStat(struct DamageContext *ctx)
         return uq4_12_multiply_by_int_half_down(ApplyDefensiveBadgeBoost(modifier, battlerDef, move), defStat);
 
     // target's abilities
+    bool32 paradoxBoostApplied = FALSE;
     enum Ability curAb = ctx->abilities[ctx->battlerDef];
     for (u32 pass = 0; ; pass++)
     {
@@ -7875,12 +7903,19 @@ static inline u32 CalcDefenseStat(struct DamageContext *ctx)
                 modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, UQ_4_12(1.5));
             break;
         case ABILITY_PROTOSYNTHESIS:
-            if (ctx->weather & B_WEATHER_SUN || gBattleMons[battlerDef].volatiles.boosterEnergyActivated)
+            // Gate Booster Energy across Pass 0/1 so one consumed item applies 1.3x at most once.
+            if (ctx->weather & B_WEATHER_SUN || (!paradoxBoostApplied && gBattleMons[battlerDef].volatiles.boosterEnergyActivated))
+            {
+                paradoxBoostApplied = TRUE;
                 modifier = CustomPassive_SafeUq412Multiply(modifier, GetParadoxAbilityModifier(battlerDef, move, STAT_DEF, STAT_SPDEF));
+            }
             break;
         case ABILITY_QUARK_DRIVE:
-            if (ctx->terrain == B_TERRAIN_ELECTRIC || gBattleMons[battlerDef].volatiles.boosterEnergyActivated)
+            if (ctx->terrain == B_TERRAIN_ELECTRIC || (!paradoxBoostApplied && gBattleMons[battlerDef].volatiles.boosterEnergyActivated))
+            {
+                paradoxBoostApplied = TRUE;
                 modifier = CustomPassive_SafeUq412Multiply(modifier, GetParadoxAbilityModifier(battlerDef, move, STAT_DEF, STAT_SPDEF));
+            }
             break;
         default:
             break;

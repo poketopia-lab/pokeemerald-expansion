@@ -9451,7 +9451,12 @@ void BS_TryActivateAbilityWithAbilityShield(void)
 #endif
        )
     {
-        if (gBattleMons[battler].ability == ABILITY_TRUANT)
+        // Keep passive Truant's loafing toggle in sync when Ability Shield restores suppressed abilities.
+        if (gBattleMons[battler].ability == ABILITY_TRUANT
+#if CUSTOM_PASSIVE_ABILITY
+         || CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_TRUANT)
+#endif
+           )
             UpdateTruantToggle(battler);
 #if CUSTOM_PASSIVE_ABILITY
         if (CUSTOM_PASSIVE_IS_MAYBE_ON())

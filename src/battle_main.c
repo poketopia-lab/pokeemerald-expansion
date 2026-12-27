@@ -4627,7 +4627,7 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
             priority++;
         }
         else if (GetMoveEffect(move) == EFFECT_GRASSY_GLIDE
-              && IsBattlerTerrainAffectedInternal(battler, ability, GetBattlerHoldEffect(battler), B_TERRAIN_GRASSY, gFieldTimers.terrain, FALSE)
+              && IsBattlerTerrainAffectedInternal(battler, ability, checkPassive ? GetBattlerHoldEffect(battler) : GetBattlerHoldEffectInternal(battler, ability), B_TERRAIN_GRASSY, gFieldTimers.terrain, FALSE)
               && GetActiveGimmick(gBattlerAttacker) != GIMMICK_DYNAMAX && !IsGimmickSelected(battler, GIMMICK_DYNAMAX))
         {
             priority++;

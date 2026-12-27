@@ -3351,3 +3351,210 @@ DOUBLE_BATTLE_TEST("CustomPassive Task 3 I2 doubles spread move Jaboca Berry wit
         CustomPassive_SetEnabled(FALSE);
     }
 }
+
+TEST("CustomPassive Final Review AI isolation for IsAbilityPreventingEscapeInternal")
+{
+    struct PassiveBattleFixture *fx = AllocZeroed(sizeof(*fx));
+
+    EXPECT(fx != NULL);
+    BeginPassiveBattleFixture(fx, FALSE);
+
+    CustomPassive_SetEnabled(TRUE);
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_WOBBUFFET, 0x7401u, ITEM_NONE, ABILITY_TELEPATHY);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_WOBBUFFET, 0x7402u, ITEM_NONE, ABILITY_TELEPATHY);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    // 1. Passive Shadow Tag: AI checkPassive=FALSE ignores passive; live TRUE traps B_BATTLER_0.
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_NONE);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_SHADOW_TAG);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, FALSE), 0u);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, TRUE), (u32)(B_BATTLER_1 + 1));
+
+    // 2. Passive Arena Trap: AI checkPassive=FALSE ignores passive; live TRUE traps grounded B_BATTLER_0.
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_ARENA_TRAP);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, FALSE), 0u);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, TRUE), (u32)(B_BATTLER_1 + 1));
+
+    // 2b. Normal Arena Trap vs passive Levitate on B_BATTLER_0: AI checkPassive=FALSE does not peek passive Levitate.
+    gBattleMons[B_BATTLER_1].ability = ABILITY_ARENA_TRAP;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_NONE);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_LEVITATE);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, FALSE), (u32)(B_BATTLER_1 + 1));
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, TRUE), 0u);
+    gBattleMons[B_BATTLER_1].ability = ABILITY_TELEPATHY;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_NONE);
+
+    // 3. Passive Magnet Pull vs Steel-type B_BATTLER_0: AI checkPassive=FALSE ignores passive; live TRUE traps.
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_REGISTEEL, 0x7403u, ITEM_NONE, ABILITY_LIGHT_METAL);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_NONE);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_MAGNET_PULL);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, FALSE), 0u);
+    EXPECT_EQ(IsAbilityPreventingEscapeInternal(B_BATTLER_0, TRUE), (u32)(B_BATTLER_1 + 1));
+
+    CustomPassive_SetEnabled(FALSE);
+    EndPassiveBattleFixture(fx);
+    Free(fx);
+}
+
+TEST("CustomPassive Final Review AI isolation for Klutz in GetBattleMovePriorityInternal and CheckDynamicMoveTypeInternal")
+{
+    struct PassiveBattleFixture *fx = AllocZeroed(sizeof(*fx));
+    u32 savedWeather = gBattleWeather;
+    enum BattleTerrain savedTerrain = gFieldTimers.terrain;
+
+    EXPECT(fx != NULL);
+    BeginPassiveBattleFixture(fx, FALSE);
+
+    CustomPassive_SetEnabled(TRUE);
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_PIDGEY, 0x7411u, ITEM_IRON_BALL, ABILITY_KEEN_EYE);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_WOBBUFFET, 0x7412u, ITEM_NONE, ABILITY_TELEPATHY);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_KLUTZ);
+
+    // 1. Grassy Glide + Iron Ball + passive Klutz: AI ignores passive Klutz (Iron Ball grounds Pidgey -> +1),
+    // while live checkPassive=TRUE suppresses Iron Ball via passive Klutz (ungrounded -> 0).
+    gFieldTimers.terrain = B_TERRAIN_GRASSY;
+    EXPECT_EQ(GetBattleMovePriorityInternal(B_BATTLER_0, ABILITY_KEEN_EYE, MOVE_GRASSY_GLIDE, FALSE), 1);
+    EXPECT_EQ(GetBattleMovePriorityInternal(B_BATTLER_0, ABILITY_KEEN_EYE, MOVE_GRASSY_GLIDE, TRUE), 0);
+
+    // 2. Weather Ball + Utility Umbrella + passive Klutz under Sun: AI ignores passive Klutz (Umbrella blocks Sun -> NORMAL),
+    // while live checkPassive=TRUE suppresses Umbrella via passive Klutz (Sun applies -> FIRE).
+    gFieldTimers.terrain = B_TERRAIN_NONE;
+    gBattleWeather = B_WEATHER_SUN;
+    gBattleMons[B_BATTLER_0].item = ITEM_UTILITY_UMBRELLA;
+    EXPECT_EQ(CheckDynamicMoveTypeInternal(&gParties[B_TRAINER_PLAYER][PARTY_SLOT_0], MOVE_WEATHER_BALL, B_BATTLER_0, MON_IN_BATTLE, FALSE), TYPE_NORMAL);
+    EXPECT_EQ(CheckDynamicMoveTypeInternal(&gParties[B_TRAINER_PLAYER][PARTY_SLOT_0], MOVE_WEATHER_BALL, B_BATTLER_0, MON_IN_BATTLE, TRUE), TYPE_FIRE);
+
+    gBattleWeather = savedWeather;
+    gFieldTimers.terrain = savedTerrain;
+    CustomPassive_SetEnabled(FALSE);
+    EndPassiveBattleFixture(fx);
+    Free(fx);
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Final Review single Booster Energy with Protosynthesis and Quark Drive boosts Attack once", s16 damage)
+{
+    enum Item item;
+    enum Ability passiveAb;
+
+    PARAMETRIZE { item = ITEM_NONE; passiveAb = ABILITY_TELEPATHY; }
+    PARAMETRIZE { item = ITEM_BOOSTER_ENERGY; passiveAb = ABILITY_TELEPATHY; }
+    PARAMETRIZE { item = ITEM_BOOSTER_ENERGY; passiveAb = ABILITY_QUARK_DRIVE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, passiveAb);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_PROTOSYNTHESIS); Item(item); Attack(200); Defense(80); SpAttack(80); SpDefense(80); Speed(80); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Defense(100); HP(500); MaxHP(500); Speed(50); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        if (item == ITEM_BOOSTER_ENERGY)
+            ABILITY_POPUP(player, ABILITY_PROTOSYNTHESIS);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } THEN {
+        if (item == ITEM_BOOSTER_ENERGY)
+            EXPECT_EQ((bool32)player->volatiles.boosterEnergyActivated, TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.3), results[1].damage);
+        EXPECT_EQ(results[2].damage, results[1].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Final Review single Booster Energy with Protosynthesis and Quark Drive boosts Defense once", s16 damage)
+{
+    enum Item item;
+    enum Ability passiveAb;
+
+    PARAMETRIZE { item = ITEM_NONE; passiveAb = ABILITY_TELEPATHY; }
+    PARAMETRIZE { item = ITEM_BOOSTER_ENERGY; passiveAb = ABILITY_TELEPATHY; }
+    PARAMETRIZE { item = ITEM_BOOSTER_ENERGY; passiveAb = ABILITY_QUARK_DRIVE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, passiveAb);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(200); Speed(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_PROTOSYNTHESIS); Item(item); Attack(80); Defense(200); SpAttack(80); SpDefense(80); Speed(80); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        if (item == ITEM_BOOSTER_ENERGY)
+            ABILITY_POPUP(opponent, ABILITY_PROTOSYNTHESIS);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } THEN {
+        if (item == ITEM_BOOSTER_ENERGY)
+            EXPECT_EQ((bool32)opponent->volatiles.boosterEnergyActivated, TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    } FINALLY {
+        EXPECT_LT(results[1].damage, results[0].damage);
+        EXPECT_EQ(results[2].damage, results[1].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Final Review Normal Corrosion with Passive Poison Touch poisons Steel target")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_POISON_TOUCH);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CORROSION); Speed(100); }
+        OPPONENT(SPECIES_REGISTEEL) { Ability(ABILITY_LIGHT_METAL); HP(400); MaxHP(400); Speed(50); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE, WITH_RNG(RNG_POISON_TOUCH, TRUE)); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        ABILITY_POPUP(player, ABILITY_POISON_TOUCH);
+        NOT ABILITY_POPUP(player, ABILITY_CORROSION);
+        STATUS_ICON(opponent, poison: TRUE);
+    } THEN {
+        EXPECT_EQ(opponent->status1, STATUS1_POISON);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Final Review passive Truant updates truantToggle via BS_TryActivateAbilityWithAbilityShield")
+{
+    GIVEN {
+        WITH_CONFIG(B_TRUANT, GEN_5);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TRUANT);
+        PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); Item(ITEM_ABILITY_SHIELD); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(ITEM_NONE); Speed(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_CELEBRATE); MOVE(player, MOVE_TRICK); }
+        TURN { MOVE(opponent, MOVE_SCRATCH); MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_NEUTRALIZING_GAS);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TRICK, player);
+        MESSAGE("The opposing Wobbuffet is loafing around!");
+        NOT ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+    } THEN {
+        EXPECT_EQ(opponent->item, ITEM_ABILITY_SHIELD);
+        EXPECT_EQ((bool32)opponent->volatiles.truantToggle, FALSE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}

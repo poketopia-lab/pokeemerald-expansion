@@ -6695,7 +6695,12 @@ void UpdateDaysPassedSinceFormChange(u16 days)
 
 enum Type CheckDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state, bool32 checkPassive)
 {
-    enum Type moveType = GetDynamicMoveTypeInternal(mon, move, battler, GetBattlerAbility(battler), GetBattlerHoldEffect(battler), state, checkPassive);
+    // Avoid passive Klutz leakage on AI paths while preserving live hold-effect resolution.
+    enum Ability ability = GetBattlerAbility(battler);
+    enum HoldEffect holdEffect = checkPassive
+        ? GetBattlerHoldEffect(battler)
+        : GetBattlerHoldEffectInternal(battler, ability);
+    enum Type moveType = GetDynamicMoveTypeInternal(mon, move, battler, ability, holdEffect, state, checkPassive);
     if (moveType != TYPE_NONE)
         return moveType;
     return GetMoveType(move);

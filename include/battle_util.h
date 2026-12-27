@@ -122,6 +122,19 @@ void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler);
 u32 IsAbilityOnSideInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive);
 u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability);
 u32 IsAbilityOnField(enum Ability ability);
+/*
+ * Checks whether an opposing battler's ability prevents `battler` from
+ * escaping or switching out.
+ *
+ * Params:
+ *   battler      - Battler attempting to escape or switch.
+ *   checkPassive - TRUE in live combat (includes passive trapping and
+ *                  groundedness/Klutz checks); FALSE in AI evaluation
+ *                  (normal abilities only, zero passive reads).
+ * Returns:
+ *   1-based opposing battler index (battlerDef + 1) trapping `battler`, or 0 if free.
+ */
+u32 IsAbilityPreventingEscapeInternal(enum BattlerId battler, bool32 checkPassive);
 u32 IsAbilityPreventingEscape(enum BattlerId battler);
 bool32 IsBattlerProtected(struct BattleCalcValues *cv);
 enum ProtectType GetProtectType(enum ProtectMethod method);
