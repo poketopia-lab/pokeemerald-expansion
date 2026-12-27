@@ -9,6 +9,7 @@
 #include "battle_ai_util.h"
 #include "item.h"
 #include "move.h"
+#include "custom/abilities.h"
 #include "custom/passive.h"
 
 // Stat change
@@ -765,6 +766,15 @@ static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange
             st->script = BattleScript_AbilityNoSpecificStatLoss;
         }
         break;
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_IRON_WILL:
+        if (!noSideEffects)
+        {
+            PREPARE_STAT_BUFFER(gBattleTextBuff1, st->stat);
+            st->script = BattleScript_AbilityNoSpecificStatLoss;
+        }
+        break;
+#endif
     case ABILITY_GUARD_DOG:
     {
         enum BattlerId flowerVeilBattler = StatChange_IsFlowerVeilProtected(cv, passiveOnly, checkPassive);

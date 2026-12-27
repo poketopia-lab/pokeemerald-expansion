@@ -21,6 +21,7 @@
 #include "constants/battle_move_effects.h"
 #include "constants/moves.h"
 #include "constants/items.h"
+#include "custom/abilities.h"
 
 static bool32 DoesAbilityBenefitFromWeather(enum Ability ability, u32 weather);
 static bool32 DoesAbilityBenefitFromTerrain(enum Ability ability, enum BattleTerrain terrain);
@@ -238,6 +239,9 @@ static bool32 DoesAbilityBenefitFromWeather(enum Ability ability, u32 weather)
     case ABILITY_ORICHALCUM_PULSE:
     case ABILITY_PROTOSYNTHESIS:
     case ABILITY_SOLAR_POWER:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_SOLAR_BLOOM:
+#endif
         return (weather & B_WEATHER_SUN);
     default:
         break;

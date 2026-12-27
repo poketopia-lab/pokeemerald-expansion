@@ -80,6 +80,7 @@
 #if CUSTOM_SHIFT_ASSIST
 #include "custom/battle_rules.h"
 #endif
+#include "custom/abilities.h"
 #include "custom/passive.h"
 #include "text.h"
 #include "trainer_util.h"
@@ -4515,6 +4516,10 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
         }
         else if (curAb == ABILITY_UNBURDEN && gBattleMons[battler].volatiles.unburdenActive)
             speed *= 2;
+#if CUSTOM_ABILITIES
+        else if (curAb == ABILITY_CUSTOM_CHRONO_STEP && CustomAbilities_IsChronoStepActive(battler))
+            speed = CustomAbilities_ApplyChronoStepSpeed(speed);
+#endif
         if (speed > 0xFFFFu)
             speed = 0xFFFFu;
 

@@ -20,6 +20,7 @@
 #include "constants/pokemon.h"
 #include "constants/songs.h"
 #include "constants/species.h"
+#include "custom/abilities.h"
 #include "custom/battle_hud.h"
 #if CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
@@ -314,7 +315,8 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
     publicUngroundedByEffect = defMon->volatiles.telekinesis
                             || (defMon->volatiles.magnetRiseTimer > 0)
                             || publicAirBalloon
-                            || (effDefAbility == ABILITY_LEVITATE || effDefAbility == ABILITY_EELEVATE);
+                            || (effDefAbility == ABILITY_LEVITATE || effDefAbility == ABILITY_EELEVATE
+                             || CustomAbilities_IsAirborne(effDefAbility));
     if (publicGroundedForced)
     {
         publicIsGrounded = TRUE;
@@ -350,6 +352,8 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
         if (moveType == TYPE_GRASS && effDefAbility == ABILITY_SAP_SIPPER)
             return CUSTOM_MGBA_EFF_IMMUNE;
         if (moveType == TYPE_GROUND && effDefAbility == ABILITY_EARTH_EATER)
+            return CUSTOM_MGBA_EFF_IMMUNE;
+        if (moveType == TYPE_POISON && CustomAbilities_AbsorbsPoison(effDefAbility))
             return CUSTOM_MGBA_EFF_IMMUNE;
         if (effDefAbility == ABILITY_SOUNDPROOF && IsSoundMove(move))
             return CUSTOM_MGBA_EFF_IMMUNE;

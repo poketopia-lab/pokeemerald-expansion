@@ -230,7 +230,7 @@ TEST("CustomPassive table lookup covers F..EX curated species, bounds, and zero 
             continue;
 
         activeCount++;
-        EXPECT_LT((u32)passive, (u32)ABILITIES_COUNT_GEN9);
+        EXPECT_LT((u32)passive, (u32)ABILITIES_COUNT);
         for (slot = 0; slot < NUM_ABILITY_SLOTS; slot++)
         {
             EXPECT_NE(passive, gSpeciesInfo[sp].abilities[slot]);

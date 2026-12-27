@@ -18,6 +18,7 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "custom/abilities.h"
 #include "custom/ai_battle.h"
 #include "custom/ai_team_select.h"
 #include "custom/mgba_ext.h"
@@ -859,6 +860,9 @@ static u32 ComputeSwitchHazardDamage(enum BattlerId battler, bool32 *outToxicSpi
          && gBattleMons[battler].status1 == STATUS1_NONE
          && !IS_BATTLER_ANY_TYPE(battler, TYPE_POISON, TYPE_STEEL)
          && !AI_HasAbility(battler, ABILITY_IMMUNITY)
+#if CUSTOM_ABILITIES
+         && !AI_HasAbility(battler, ABILITY_CUSTOM_VENOM_CLOAK)
+#endif
          && !AI_HasAbility(battler, ABILITY_POISON_HEAL)
          && !AI_HasAbility(battler, ABILITY_COMATOSE)
          && !AI_HasAbility(battler, ABILITY_PURIFYING_SALT)
@@ -919,9 +923,16 @@ static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBat
     {
     case TYPE_GROUND:
         if (defAbility == ABILITY_LEVITATE || defAbility == ABILITY_EARTH_EATER || defAbility == ABILITY_EELEVATE
-         || defPassive == ABILITY_LEVITATE || defPassive == ABILITY_EARTH_EATER || defPassive == ABILITY_EELEVATE)
+         || defPassive == ABILITY_LEVITATE || defPassive == ABILITY_EARTH_EATER || defPassive == ABILITY_EELEVATE
+         || CustomAbilities_IsAirborne(defAbility) || CustomAbilities_IsAirborne(defPassive))
             return UQ_4_12(0.0);
         break;
+#if CUSTOM_ABILITIES
+    case TYPE_POISON:
+        if (CustomAbilities_AbsorbsPoison(defAbility) || CustomAbilities_AbsorbsPoison(defPassive))
+            return UQ_4_12(0.0);
+        break;
+#endif
     case TYPE_WATER:
         if (defAbility == ABILITY_WATER_ABSORB || defAbility == ABILITY_STORM_DRAIN || defAbility == ABILITY_DRY_SKIN
          || defPassive == ABILITY_WATER_ABSORB || defPassive == ABILITY_STORM_DRAIN || defPassive == ABILITY_DRY_SKIN)
@@ -958,6 +969,13 @@ static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBat
         combined >>= 1;
     if (atkType == TYPE_FIRE && (defAbility == ABILITY_WATER_BUBBLE || defPassive == ABILITY_WATER_BUBBLE))
         combined >>= 1;
+#if CUSTOM_ABILITIES
+    if (atkType == TYPE_FLYING && (defAbility == ABILITY_CUSTOM_TEMPEST_VEIL || defPassive == ABILITY_CUSTOM_TEMPEST_VEIL))
+        combined >>= 1;
+    if ((atkType == TYPE_DARK || atkType == TYPE_GHOST)
+     && (defAbility == ABILITY_CUSTOM_LUNAR_GUARD || defPassive == ABILITY_CUSTOM_LUNAR_GUARD))
+        combined = ((u32)combined * (u32)UQ_4_12(0.65)) >> 12;
+#endif
 
     return (uq4_12_t)combined;
 }
@@ -984,6 +1002,9 @@ static bool32 CheckIntimidateVsFoe(enum BattlerId foe, bool32 *outBackfires)
      || AI_HasAbility(foe, ABILITY_FULL_METAL_BODY)
      || AI_HasAbility(foe, ABILITY_HYPER_CUTTER)
      || AI_HasAbility(foe, ABILITY_INNER_FOCUS)
+#if CUSTOM_ABILITIES
+     || AI_HasAbility(foe, ABILITY_CUSTOM_IRON_WILL)
+#endif
      || AI_HasAbility(foe, ABILITY_OWN_TEMPO)
      || AI_HasAbility(foe, ABILITY_OBLIVIOUS)
      || AI_HasAbility(foe, ABILITY_SCRAPPY))
@@ -1221,6 +1242,9 @@ static bool32 CanFakeOutImpactAnyFoe(enum BattlerId battler, u32 terrain)
             continue;
         if (!IS_BATTLER_OF_TYPE(foe, TYPE_GHOST)
          && !AI_HasAbility(foe, ABILITY_INNER_FOCUS)
+#if CUSTOM_ABILITIES
+         && !AI_HasAbility(foe, ABILITY_CUSTOM_IRON_WILL)
+#endif
          && !AI_HasAbility(foe, ABILITY_SHIELD_DUST))
             return TRUE;
     }
@@ -2234,7 +2258,11 @@ static bool32 IsBattlerVulnerableToFakeOut(enum BattlerId battler, u32 terrain)
         return FALSE;
 
     hold = gAiLogicData->holdEffects[battler];
-    if (AI_HasAbility(battler, ABILITY_INNER_FOCUS) || AI_HasAbility(battler, ABILITY_SHIELD_DUST))
+    if (AI_HasAbility(battler, ABILITY_INNER_FOCUS)
+#if CUSTOM_ABILITIES
+     || AI_HasAbility(battler, ABILITY_CUSTOM_IRON_WILL)
+#endif
+     || AI_HasAbility(battler, ABILITY_SHIELD_DUST))
         return FALSE;
     if (hold == HOLD_EFFECT_COVERT_CLOAK
      && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
@@ -2308,7 +2336,11 @@ static bool32 DoesBattlerBenefitFromWeather(enum BattlerId battler, u32 weather)
          || AI_HasAbility(battler, ABILITY_SOLAR_POWER)
          || AI_HasAbility(battler, ABILITY_ORICHALCUM_PULSE)
          || AI_HasAbility(battler, ABILITY_PROTOSYNTHESIS)
-         || AI_HasAbility(battler, ABILITY_FLOWER_GIFT))
+         || AI_HasAbility(battler, ABILITY_FLOWER_GIFT)
+#if CUSTOM_ABILITIES
+         || AI_HasAbility(battler, ABILITY_CUSTOM_SOLAR_BLOOM)
+#endif
+         )
             return TRUE;
     }
     else if (weather & B_WEATHER_SANDSTORM)
@@ -2596,6 +2628,9 @@ static void RecordPublicOppBenchAbility(struct DoublesBoardContext *ctx, enum Ab
     case ABILITY_LEVITATE:
     case ABILITY_EARTH_EATER:
     case ABILITY_EELEVATE:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_TEMPEST_VEIL:
+#endif
         ctx->oppBenchHasGroundImmune = TRUE;
         break;
     default:

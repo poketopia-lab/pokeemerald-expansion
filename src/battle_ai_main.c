@@ -23,6 +23,7 @@
 #include "random.h"
 #include "recorded_battle.h"
 #include "util.h"
+#include "custom/abilities.h"
 #include "custom/ai_battle.h"
 #include "script.h"
 #include "constants/abilities.h"
@@ -2585,7 +2586,11 @@ static s32 AI_CheckBadMove(enum BattlerId battlerAtk, enum BattlerId battlerDef,
         if (gBattleMons[battlerAtk].volatiles.laserFocusTimer > 0)
             ADJUST_SCORE(-10);
         else if (AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_SHELL_ARMOR)
-              || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_BATTLE_ARMOR))
+              || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_BATTLE_ARMOR)
+#if CUSTOM_ABILITIES
+              || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CUSTOM_LUNAR_GUARD)
+#endif
+              )
             ADJUST_SCORE(-8);
         break;
     case EFFECT_SKETCH:
@@ -3392,6 +3397,9 @@ static bool32 ShouldTriggerPartnerAbility(enum BattlerId battlerAtk, enum Move m
     case ABILITY_EARTH_EATER:
     case ABILITY_VOLT_ABSORB:
     case ABILITY_WATER_ABSORB:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_VENOM_CLOAK:
+#endif
         if (IsBattlerAlive(leftFoe) && ShouldRecover(partner, leftFoe, move, 25))
             return TRUE;
         if (IsBattlerAlive(rightFoe) && ShouldRecover(partner, rightFoe, move, 25))
@@ -3887,8 +3895,31 @@ static s32 AI_DoubleBattle(enum BattlerId battlerAtk, enum BattlerId battlerDef,
                         passAffected = FALSE;
                     }
                     break;  // handled in AI_HPAware
+#if CUSTOM_ABILITIES
+                case ABILITY_CUSTOM_VENOM_CLOAK:
+                    if (moveType == TYPE_POISON)
+                    {
+                        if (moveTarget == TARGET_FOES_AND_ALLY)
+                        {
+                            if (ShouldTriggerPartnerAbility(battlerAtk, move, curPartnerAbility))
+                                ADJUST_SCORE(DECENT_EFFECT);
+                        }
+                        else if (!(gAiThinkingStruct->aiFlags[battlerAtk] & AI_FLAG_HP_AWARE))
+                        {
+                            RETURN_SCORE_MINUS(10);
+                        }
+                    }
+                    else
+                    {
+                        passAffected = FALSE;
+                    }
+                    break;  // handled in AI_HPAware
+#endif
                 case ABILITY_LEVITATE:
                 case ABILITY_EELEVATE:
+#if CUSTOM_ABILITIES
+                case ABILITY_CUSTOM_TEMPEST_VEIL:
+#endif
                     if (moveType != TYPE_GROUND)
                         passAffected = FALSE;
                     break;
@@ -4339,6 +4370,9 @@ static bool32 DoesAbilityBenefitFromSunOrRain(enum BattlerId battler, enum Abili
     case ABILITY_LEAF_GUARD:
     case ABILITY_SOLAR_POWER:
     case ABILITY_ORICHALCUM_PULSE:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_SOLAR_BLOOM:
+#endif
         return (weather & B_WEATHER_SUN);
     default:
         break;
@@ -6735,6 +6769,9 @@ static s32 AI_HPAware(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum
         if ((effect == EFFECT_HEAL_PULSE || effect == EFFECT_HIT_ENEMY_HEAL_ALLY)
          || (moveType == TYPE_ELECTRIC && AI_HasAbility(partnerAtk, ABILITY_VOLT_ABSORB))
          || (moveType == TYPE_GROUND && AI_HasAbility(partnerAtk, ABILITY_EARTH_EATER))
+#if CUSTOM_ABILITIES
+         || (moveType == TYPE_POISON && AI_HasAbility(partnerAtk, ABILITY_CUSTOM_VENOM_CLOAK))
+#endif
          || (moveType == TYPE_WATER && (AI_HasAbility(partnerAtk, ABILITY_DRY_SKIN) || AI_HasAbility(partnerAtk, ABILITY_WATER_ABSORB))))
         {
             if (gBattleMons[battlerDef].volatiles.healBlockTimer)

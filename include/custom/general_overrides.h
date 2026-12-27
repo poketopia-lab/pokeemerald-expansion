@@ -171,4 +171,12 @@
 #define CUSTOM_SUMMARY_HD_UI TRUE
 #endif
 
+/*
+ * Enable Poketopia original abilities (ABILITY_CUSTOM_*) appended after
+ * ABILITIES_COUNT_GEN9 so upstream Gen 9/10 additions never collide.
+ */
+#ifndef CUSTOM_ABILITIES
+#define CUSTOM_ABILITIES TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

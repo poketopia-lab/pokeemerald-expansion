@@ -4,7 +4,7 @@
 #   Low tiers (F..C): high-impact competitive passives closing the power gap
 #   Mid tiers (B..A): synergistic mid-impact passives complementing existing roles
 #   High tiers (S..EX): restrained utility / minor resistance / flavor passives (aiRating <= 3)
-# Every row must use a valid active SPECIES_*, valid ABILITY_* (< ABILITIES_COUNT_GEN9),
+# Every row must use a valid active SPECIES_*, valid ABILITY_* (< ABILITIES_COUNT),
 # avoid all vanilla and Balance Mode abilities, and avoid forbidden always-banned abilities.
 species	passiveAbility	reason
 # --- F tier (cost 1..2) ---
@@ -63,6 +63,10 @@ SPECIES_TROPIUS	ABILITY_THICK_FAT	Cuts brutal 4x Ice weakness in half on bulky G
 SPECIES_CHIMECHO	ABILITY_REGENERATOR	Rewards Wish and Heal Bell pivoting for slow Psychic chime support
 SPECIES_DEWGONG	ABILITY_SNOW_WARNING	Activates Snow Defense boost, 100% Blizzard, and Ice Body recovery
 SPECIES_WOBBUFFET	ABILITY_REGENERATOR	Recovers HP after Counter and Mirror Coat trades on passive HP wall
+SPECIES_ALTARIA	ABILITY_CUSTOM_TEMPEST_VEIL	Grants airborne Ground immunity and Flying resistance for Dragon/Flying cloud guardian
+SPECIES_BASTIODON	ABILITY_CUSTOM_IRON_WILL	Blocks flinch and Intimidate while boosting Steel STAB on armored fortress wall
+SPECIES_BELLOSSOM	ABILITY_CUSTOM_SOLAR_BLOOM	Powers up Grass and Fire moves with 1/16 Sun recovery complementing Chlorophyll
+SPECIES_SWALOT	ABILITY_CUSTOM_VENOM_CLOAK	Absorbs Poison moves for 1/4 HP recovery and blocks poison on bulky stomach wall
 # --- B tier (cost 15..18) ---
 SPECIES_MEGANIUM	ABILITY_FILTER	Softens super-effective hits on bulky Grass cleric starter
 SPECIES_VENUSAUR	ABILITY_HEATPROOF	Mitigates Fire weakness cleanly on bulky Grass/Poison Kanto starter
@@ -97,6 +101,10 @@ SPECIES_WHIMSICOTT	ABILITY_WIND_RIDER	Thematic wind immunity complementing Prank
 SPECIES_SABLEYE	ABILITY_CURSED_BODY	Adds disruptive disable pressure to Prankster Ghost/Dark trickster
 SPECIES_AEGISLASH_SHIELD	ABILITY_CLEAR_BODY	Protects stance-switching Steel/Ghost sword from Intimidate drops
 SPECIES_MIMIKYU_DISGUISED	ABILITY_INFILTRATOR	Helps Swords Dance Play Rough and Shadow Sneak pierce Substitutes
+SPECIES_GLACEON	ABILITY_CUSTOM_FROST_AURA	Amplifies Ice STAB by 1.3x and grants freeze immunity for slow special Ice wallbreaker
+SPECIES_UMBREON	ABILITY_CUSTOM_LUNAR_GUARD	Cuts Dark and Ghost hits to 0.65x while blocking crits on moonlight defensive pivot
+SPECIES_KLINKLANG	ABILITY_CUSTOM_CHRONO_STEP	Boosts Speed 1.5x at half HP or less fitting clockwork gear striker
+SPECIES_DELPHOX	ABILITY_CUSTOM_ARCANE_LENS	Boosts accuracy 1.2x and Special Attack 1.15x for mystical Fire/Psychic mage
 # --- A tier (cost 19..22) ---
 SPECIES_GARCHOMP	ABILITY_SAND_FORCE	Modest sand-power synergy fitting land shark without Uber speed creep
 SPECIES_DRAGONITE	ABILITY_WIND_RIDER	Thematic Hurricane and Tailwind synergy complementing Multiscale

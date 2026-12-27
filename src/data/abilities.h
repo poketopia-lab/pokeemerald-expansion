@@ -2556,4 +2556,7 @@ const struct AbilityInfo gAbilitiesInfo[ABILITIES_COUNT] =
         .name = _("Aura Guard"),
         .description = COMPOUND_STRING("Halves damage from contact."),
     },
+#if CUSTOM_ABILITIES
+#include "custom/custom_abilities.h"
+#endif
 };
