@@ -152,4 +152,13 @@
 #define CUSTOM_BALANCE TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Japanese Pokemon Summary Screen (HPTI, 0x0012)
+ * intercepting player-facing ShowPokemonSummaryScreen() calls on Poketopia
+ * mGBA while preserving exact vanilla 240x160 behavior on stock mGBA.
+ */
+#ifndef CUSTOM_SUMMARY_HD_UI
+#define CUSTOM_SUMMARY_HD_UI TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
