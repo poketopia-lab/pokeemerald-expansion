@@ -1120,8 +1120,8 @@ static u32 EstimateFoeThreatPct(
     {
         enum Species foeSpecies = gBattleMons[foe].species;
         enum Ability defAbility = gAiLogicData->abilities[defBattler];
-        u32 baseAtk = gSpeciesInfo[foeSpecies].baseAttack;
-        u32 baseSpA = gSpeciesInfo[foeSpecies].baseSpAttack;
+        u32 baseAtk = GetSpeciesBaseAttack(foeSpecies);
+        u32 baseSpA = GetSpeciesBaseSpAttack(foeSpecies);
         bool32 foeIsPhys = (baseAtk > baseSpA && baseAtk >= 70u);
         u32 foeOffBase = (baseAtk >= baseSpA) ? baseAtk : baseSpA;
         u32 defBulk = (baseAtk >= baseSpA) ? gBattleMons[defBattler].defense : gBattleMons[defBattler].spDefense;
@@ -1310,8 +1310,8 @@ static void EvaluateLoadedDoublesPosition(
 
         if (hasIntimidate)
         {
-            u32 foeBaseAtk = gSpeciesInfo[gBattleMons[foe].species].baseAttack;
-            u32 foeBaseSpA = gSpeciesInfo[gBattleMons[foe].species].baseSpAttack;
+            u32 foeBaseAtk = GetSpeciesBaseAttack(gBattleMons[foe].species);
+            u32 foeBaseSpA = GetSpeciesBaseSpAttack(gBattleMons[foe].species);
 
             if (intimBackfires)
                 score -= 55;
@@ -2548,8 +2548,8 @@ static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Specie
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return;
 
-    t0 = gSpeciesInfo[species].types[0];
-    t1 = gSpeciesInfo[species].types[1];
+    t0 = GetSpeciesType(species, 0);
+    t1 = GetSpeciesType(species, 1);
 
     if (t0 == TYPE_GHOST || t1 == TYPE_GHOST)
         ctx->oppBenchHasGhost = TRUE;
@@ -2564,9 +2564,9 @@ static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Specie
     // only use a species' unique innate ability when it has no alternate abilities.
     if (publicAbility == ABILITY_NONE)
     {
-        enum Ability a0 = gSpeciesInfo[species].abilities[0];
-        enum Ability a1 = gSpeciesInfo[species].abilities[1];
-        enum Ability a2 = gSpeciesInfo[species].abilities[2];
+        enum Ability a0 = GetSpeciesAbility(species, 0);
+        enum Ability a1 = GetSpeciesAbility(species, 1);
+        enum Ability a2 = GetSpeciesAbility(species, 2);
 
         if (a0 != ABILITY_NONE
          && (a1 == ABILITY_NONE || a1 == a0)
@@ -2768,7 +2768,7 @@ static void ScanOwnBenchForContext(enum BattlerId battler, struct DoublesBoardCo
 
         if (ctx->selfGhostSlot == PARTY_SLOT_NONE
          && sp != SPECIES_NONE && sp < NUM_SPECIES
-         && (gSpeciesInfo[sp].types[0] == TYPE_GHOST || gSpeciesInfo[sp].types[1] == TYPE_GHOST))
+         && (GetSpeciesType(sp, 0) == TYPE_GHOST || GetSpeciesType(sp, 1) == TYPE_GHOST))
             ctx->selfGhostSlot = i;
     }
 }

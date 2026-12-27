@@ -16,6 +16,9 @@
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
 #include "custom/team_editor.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
@@ -990,5 +993,144 @@ TEST("HPT3 and HPT4 share one draft session for combined commit, shortfall prese
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE1), secondMove);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT, FALSE);
 }
+
+#if CUSTOM_BALANCE
+TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Rock Smash priority, and 1-button replace jump")
+{
+    static const u8 sExpectedReplacePrompt[] = {
+        0xE7, 0x84, 0xA1, 0xE5, 0x8A, 0xB9, 0xE3, 0x81, 0xAA, 0xE8, 0xBF, 0xBD,
+        0xE5, 0x8A, 0xA0, 0xE6, 0x8A, 0x80, 0xEF, 0xBC, 0x9A, 0x5B, 0x41, 0x5D,
+        0xE3, 0x81, 0xA7, 0xE4, 0xBB, 0xA3, 0xE6, 0x9B, 0xBF, 0xE6, 0x8A, 0x80,
+        0xE3, 0x81, 0xB8, 0x00,
+    };
+    static const enum Move sLedianMovesWithSmash[4] = { MOVE_VICTORY_DANCE, MOVE_ROCK_SMASH, MOVE_NONE, MOVE_NONE };
+    static const enum Move sLedianMovesNoSmash[4] = { MOVE_VICTORY_DANCE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE };
+    static const enum Move sUnownMoves[4] = { MOVE_ANCIENT_POWER, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomMgbaMoveEditorPacket pkt;
+    struct Pokemon *mon;
+    u8 origPp;
+    u32 page;
+    u32 i;
+    bool32 foundRockSmash;
+
+    ResetMoveUiTestState();
+    PutMovePartyMon(0, SPECIES_LEDIAN, 50, 0, NATURE_ADAMANT, ITEM_NONE, sLedianMovesWithSmash);
+    PutMovePartyMon(1, SPECIES_LEDIAN, 50, 0, NATURE_ADAMANT, ITEM_NONE, sLedianMovesNoSmash);
+    PutMovePartyMon(2, SPECIES_UNOWN, 50, 0, NATURE_MODEST, ITEM_NONE, sUnownMoves);
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    /* OFF state: balanceModeMask == 0, disallowed bonus flagged, Rock Smash priority == 0. */
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+    EXPECT_EQ(pkt.disallowedBonusMask, 1u);
+    EXPECT_NE(pkt.slots[0].flags & CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS, 0u);
+    EXPECT_EQ(pkt.slots[1].flags & CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS, 0u);
+    EXPECT_EQ(pkt.slots[1].move, MOVE_ROCK_SMASH);
+    EXPECT_EQ(pkt.slots[1].priority, 0);
+
+    /* Balance ON + Bonus OFF: balanceModeMask == 0x0F, Rock Smash slot priority == 1, bonus still disallowed. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+    EXPECT_EQ(pkt.disallowedBonusMask, 1u);
+    EXPECT_EQ(pkt.slots[1].priority, 1);
+
+    /* Balance ON + Bonus ON: balanceModeMask == 0x1F and disallowed bonus flag/mask clear immediately. */
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+    EXPECT_EQ(pkt.disallowedBonusMask, 0u);
+    EXPECT_EQ(pkt.slots[0].flags & CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS, 0u);
+
+    /* Verify visibleCandidates[].priority tracks MOVE_ROCK_SMASH (1 when ON, 0 when OFF). */
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(1), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    foundRockSmash = FALSE;
+    for (page = 0; page < 12u && !foundRockSmash; page++)
+    {
+        CustomMoveEditorUi_BuildPacket(&pkt);
+        for (i = 0; i < pkt.candidateVisibleCount; i++)
+        {
+            if (pkt.visibleCandidates[i].move == MOVE_ROCK_SMASH)
+            {
+                EXPECT_EQ(pkt.visibleCandidates[i].priority, 1);
+                foundRockSmash = TRUE;
+                break;
+            }
+        }
+        if (!foundRockSmash)
+            EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    }
+    EXPECT_EQ(foundRockSmash, TRUE);
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    foundRockSmash = FALSE;
+    for (i = 0; i < pkt.candidateVisibleCount; i++)
+    {
+        if (pkt.visibleCandidates[i].move == MOVE_ROCK_SMASH)
+        {
+            EXPECT_EQ(pkt.visibleCandidates[i].priority, 0);
+            foundRockSmash = TRUE;
+            break;
+        }
+    }
+    EXPECT_EQ(foundRockSmash, TRUE);
+
+    /* 1-button [A] replace jump on disallowed bonus slot resets empty filters and skips row-0 Forget. */
+    mon = &gParties[B_TRAINER_PLAYER][2];
+    origPp = (u8)GetMonData(mon, MON_DATA_PP1);
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(2), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE); /* Physical filter */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE); /* Jump straight to legal Hidden Power */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.activeFilter, CUSTOM_MOVE_FILTER_ALL);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
+    EXPECT_EQ(pkt.stabOnly, 0u);
+    EXPECT_EQ(pkt.hasForgetEntry, 1u);
+    EXPECT_EQ(pkt.candidateTotal, 2u);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+    EXPECT_EQ(pkt.visibleCandidates[1].move, MOVE_HIDDEN_POWER);
+    EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_OK);
+    EXPECT_EQ(memcmp(pkt.statusUtf8, sExpectedReplacePrompt, sizeof(sExpectedReplacePrompt)), 0);
+    /* Stored move/PP MUST remain untouched until user confirms replacement. */
+    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_ANCIENT_POWER);
+    EXPECT_EQ(GetMonData(mon, MON_DATA_PP1), origPp);
+
+    /* Test stabOnly == 1 + empty filter too via DPAD_RIGHT after returning to Slots. */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(SELECT_BUTTON, 0), TRUE); /* stabOnly = 1 */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(R_BUTTON, 0), TRUE);      /* Physical + stabOnly => 0 candidates */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.stabOnly, 1u);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_PHYSICAL);
+    EXPECT_EQ(pkt.candidateTotal, 0u);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(B_BUTTON, 0), TRUE);      /* Back to Slots */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);    /* Disallowed jump via DPAD_RIGHT */
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.stabOnly, 0u);
+    EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+    EXPECT_EQ(pkt.visibleCandidates[1].move, MOVE_HIDDEN_POWER);
+    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_ANCIENT_POWER);
+    EXPECT_EQ(GetMonData(mon, MON_DATA_PP1), origPp);
+
+    /* Confirming replacement with [A] replaces MOVE_ANCIENT_POWER and clears disallowedBonusMask. */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
+    EXPECT_EQ(pkt.slots[0].move, MOVE_HIDDEN_POWER);
+    EXPECT_EQ(pkt.disallowedBonusMask, 0u);
+    EXPECT_EQ(pkt.slots[0].flags & CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS, 0u);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+}
+#endif // CUSTOM_BALANCE
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

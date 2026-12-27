@@ -1269,6 +1269,20 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
     return FALSE;
 }
 
+/*
+ * Serializes the live HPT8 Battle Command UI state, balance mode mask, and
+ * per-move flags into a 464-byte host packet.
+ *
+ * Params:
+ *   outPkt  - Destination buffer; no-op when NULL.
+ *   battler - Acting battler ID (ignored when phase == LIVE).
+ *   phase   - Active HPT8 UI phase.
+ * Preconditions:
+ *   Battle globals and SaveBlock3 pointers are initialized.
+ * Postconditions:
+ *   Disallowed bonus moves set both NO_PP and DISALLOWED_BONUS while clearing
+ *   ZMOVE_OK and leaving stored PP intact.
+ */
 void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum BattlerId battler, enum CustomMgbaBattleUiPhase phase)
 {
     bool32 isDoubles;
@@ -1293,6 +1307,9 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
     outPkt->magic = CUSTOM_MGBA_EXT_BATTLE_UI_MAGIC;
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_BATTLE_UI_V1;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
     outPkt->active = (phase != CUSTOM_MGBA_BATTLE_UI_PHASE_NONE) ? 1u : 0u;
     outPkt->phase = (u8)phase;
     outPkt->isDoubles = isDoubles ? 1u : 0u;
@@ -1507,6 +1524,8 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
 #endif
             if (mon->pp[i] == 0 || disallowedBonus)
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+            if (disallowedBonus)
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS;
             if (!disallowedBonus
              && gBattleStruct != NULL
              && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))

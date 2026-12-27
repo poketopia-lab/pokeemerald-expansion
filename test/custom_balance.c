@@ -665,9 +665,12 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     gBattleStruct->zmove.possibleZMoves[B_BATTLER_0] = 0x03u;
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
     EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
 
@@ -686,9 +689,12 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
     EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
 

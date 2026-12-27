@@ -1636,8 +1636,8 @@ u32 CustomQuest_CheckMonoTypeParty(const struct Pokemon *party, u8 count)
          || GetMonData((struct Pokemon *)&party[i], MON_DATA_IS_EGG))
             return 0;
 
-        t1 = gSpeciesInfo[species].types[0];
-        t2 = gSpeciesInfo[species].types[1];
+        t1 = GetSpeciesType(species, 0);
+        t2 = GetSpeciesType(species, 1);
         if (t1 >= TYPE_NORMAL && t1 <= TYPE_FAIRY && t1 != TYPE_MYSTERY)
             monMask |= (1u << t1);
         if (t2 >= TYPE_NORMAL && t2 <= TYPE_FAIRY && t2 != TYPE_MYSTERY)

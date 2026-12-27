@@ -15,6 +15,10 @@
 #include "constants/species.h"
 #include "custom/battle_hud.h"
 #include "custom/mgba_ext.h"
+#include "custom/save_data.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
@@ -582,5 +586,35 @@ TEST("CustomBattleHud: Inverse Battle flag inverts public move effectiveness bad
 
     EndBattleHudFixture();
 }
+
+#if CUSTOM_BALANCE
+TEST("CustomBattleHud HPT5 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaBattleHudPacket pkt;
+
+    BeginBattleHudFixture(FALSE);
+    CustomSave_InitDefaults();
+    SeedBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_KORAIDON, 176, 176, ABILITY_ORICHALCUM_PULSE, ITEM_NONE, TYPE_FIRE, sMoves);
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_PELIPPER, 135, 135, ABILITY_DRIZZLE, ITEM_NONE, TYPE_WATER, sMoves);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+    EndBattleHudFixture();
+}
+#endif // CUSTOM_BALANCE
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD

@@ -17,6 +17,9 @@
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
 #include "custom/team_editor.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
@@ -596,5 +599,30 @@ TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks 
     EXPECT_NE(GetMonData(incin, MON_DATA_TERA_TYPE), origTera);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, FALSE);
 }
+
+#if CUSTOM_BALANCE
+TEST("CustomStateEditorUi HPT3 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
+{
+    struct CustomMgbaStatusEditorPacket pkt;
+
+    ResetStatusUiTestState();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+}
+#endif // CUSTOM_BALANCE
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

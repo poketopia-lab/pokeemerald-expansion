@@ -343,7 +343,8 @@ struct CustomMgbaStatusEditorPacket
     /*0x0BB*/ u8 movePendingBp;        /* Effective BP from move edits (clamped 0..255) */
     /*0x0BC*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
     /*0x0BD*/ u8 billingReserved[3];   /* Explicit 4-byte alignment padding (0) */
-    /*0x0C0*/ u8 reserved[272];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x0C0*/ u8 balanceModeMask;      /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x0C1*/ u8 reserved[271];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
@@ -381,6 +382,9 @@ enum CustomMgbaMoveCatFilter
     CUSTOM_MGBA_MOVE_CAT_COUNT = 4,
 };
 
+/* HPT4 per-slot display flags (CustomMgbaMoveSlotView.flags). */
+#define CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS (1u << 0)
+
 /*
  * 12-byte view of one active move slot in HPT4 (naturally 2-byte aligned).
  */
@@ -395,7 +399,7 @@ struct CustomMgbaMoveSlotView
     u8 maxPp;      /* Effective maximum PP including PP Up bonuses */
     u8 ppBonus;    /* PP Up count in [0..3] (3 = PP Max) */
     s8 priority;   /* Move priority in [-7..+5] */
-    u8 flags;      /* Reserved for future display flags (0) */
+    u8 flags;      /* CUSTOM_MGBA_MOVE_SLOT_FLAG_* */
 };
 
 /*
@@ -483,7 +487,9 @@ struct CustomMgbaMoveEditorPacket
     /*0x125*/ u8 movePendingBp;        /* Effective BP from move edits (clamped 0..255) */
     /*0x126*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
     /*0x127*/ u8 billingReserved;      /* Explicit alignment padding (0) */
-    /*0x128*/ u8 reserved[168];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x128*/ u8 balanceModeMask;      /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x129*/ u8 disallowedBonusMask;  /* Bit i == 1 if slots[i] is a disallowed bonus move */
+    /*0x12A*/ u8 reserved[166];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaMoveSlotView) == 12, CustomMgbaMoveSlotViewAbiSize);
@@ -673,7 +679,8 @@ struct CustomMgbaBattleHudPacket
     /*0x130*/ u16 oppKnownAbility[2];                      /* Strictly player-observed opponent ability (0=unrevealed) */
     /*0x134*/ u16 oppKnownMoves[2][4];                     /* Strictly player-observed opponent moves (0=unknown) */
     /*0x144*/ u8 oppKnownMoveTypes[2][4];                  /* Move types for oppKnownMoves[0..1][0..3] */
-    /*0x14C*/ u8 reserved[132];                            /* Explicit zero-filled padding to exact 464 B */
+    /*0x14C*/ u8 balanceModeMask;                          /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x14D*/ u8 reserved[131];                            /* Explicit zero-filled padding to exact 464 B */
 };
 
 /*
@@ -948,6 +955,7 @@ enum CustomMgbaPartyBallState
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP        (1u << 0)
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK     (1u << 1)
 #define CUSTOM_MGBA_BATTLE_MOVE_FLAG_STAB         (1u << 2)
+#define CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS (1u << 3)
 
 /* HPT8 HD Ability / Item popup slot constants (CustomMgbaBattlePopupSlot). */
 #define CUSTOM_MGBA_BATTLE_POPUP_NONE             0u
@@ -1092,7 +1100,8 @@ struct CustomMgbaBattleUiPacket
     /*0x14A*/ u8 cauldronLevel;                          /* Active Fiend's Cauldron level [0..4] (0 when off) */
     /*0x14B*/ u8 moveDetailOpen;                         /* 1 = [L] HD Japanese Move Detail panel open */
     /*0x14C*/ struct CustomMgbaBattlePopupSlot popups[4];/* [0..1] Player, [2..3] Opponent HD popups (32 B) */
-    /*0x16C*/ u8 reserved[100];                          /* Explicit zero-filled padding to exact 464 B */
+    /*0x16C*/ u8 balanceModeMask;                        /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x16D*/ u8 reserved[99];                           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
@@ -1750,7 +1759,7 @@ struct CustomMgbaAiSelectPacket
     /*0x013*/ u8 outCount;             /* Host write-back: number of selected slots */
     /*0x014*/ u8 outIndices[6];        /* Host write-back: selected indices into selfParty[] */
     /*0x01A*/ u8 allowedGimmickMask;   /* CUSTOM_MGBA_AI_GIMMICK_* bitmask */
-    /*0x01B*/ u8 reserved0;
+    /*0x01B*/ u8 balanceModeMask;      /* CustomBalance_GetActiveModeMask() (bits 0..5) */
     /*0x01C*/ u32 outDetectedSelfCombo;/* Host write-back: detected AI combo bitmask */
     /*0x020*/ u32 outDetectedOppCombo; /* Host write-back: inferred opponent combo bitmask */
     /*0x024*/ s32 outBestScore;        /* Host write-back: rank-1 blended score */
