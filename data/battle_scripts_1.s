@@ -3651,6 +3651,7 @@ BattleScript_OwnTempoPrevents::
 
 BattleScript_OwnTempoPreventsRet::
 	pause B_WAIT_TIME_SHORT
+	sethword sABILITY_OVERWRITE, ABILITY_OWN_TEMPO
 	call BattleScript_AbilityPopUp
 	copybyte sBATTLER, gBattlerTarget
 	printstring STRINGID_PKMNPREVENTSCONFUSIONWITH
@@ -4573,6 +4574,7 @@ BattleScript_PickpocketPrevented::
 	call BattleScript_AbilityPopUp
 	pause B_WAIT_TIME_SHORT
 	copybyte gBattlerAbility, gBattlerAttacker
+	sethword sABILITY_OVERWRITE, ABILITY_STICKY_HOLD
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_ITEMCANNOTBEREMOVED
 	waitmessage B_WAIT_TIME_LONG
@@ -4857,6 +4859,7 @@ BattleScript_BerserkGene_SafeguardProtected::
 	goto BattleScript_BerserkGene_End
 BattleScript_BerserkGene_OwnTempoPrevents:
 	pause B_WAIT_TIME_SHORT
+	sethword sABILITY_OVERWRITE, ABILITY_OWN_TEMPO
 	call BattleScript_AbilityPopUpScripting
 	printstring STRINGID_PKMNPREVENTSCONFUSIONWITH
 	waitmessage B_WAIT_TIME_LONG

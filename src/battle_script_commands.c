@@ -68,8 +68,8 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "constants/trainer_slide.h"
-#if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
+#if CUSTOM_PASSIVE_ABILITY
 
 #define PASS_SCRIPT_BIT_WINDRIDER  (1u << 0)
 #define PASS_SCRIPT_BIT_DEFIANT    (1u << 1)
@@ -1310,7 +1310,7 @@ void StealTargetItem(enum BattlerId battlerStealer, enum BattlerId itemBattler, 
     BtlController_EmitSetMonData(itemBattler, B_COMM_TO_CONTROLLER, REQUEST_HELDITEM_BATTLE, 0, sizeof(gBattleMons[itemBattler].item), &gBattleMons[itemBattler].item);  // remove target item
     MarkBattlerForControllerExec(itemBattler);
 
-    if (GetBattlerAbility(itemBattler) != ABILITY_GORILLA_TACTICS)
+    if (!CustomPassive_HasAbility(itemBattler, GetBattlerAbility(itemBattler), ABILITY_GORILLA_TACTICS))
         gBattleStruct->choicedMove[itemBattler] = MOVE_NONE;
 
     TrySaveExchangedItem(itemBattler, gLastUsedItem);
@@ -1322,7 +1322,7 @@ void TrySynchronizeActivation(enum BattlerId battlerAtk, enum BattlerId effectBa
         return;
 
     enum Ability effectAbility = GetBattlerAbility(effectBattler);
-    if (effectAbility != ABILITY_SYNCHRONIZE)
+    if (!CustomPassive_HasAbility(effectBattler, effectAbility, ABILITY_SYNCHRONIZE))
         return;
 
     if (effect == MOVE_EFFECT_POISON
@@ -3228,7 +3228,7 @@ static void UpdateSentMonFlags(enum BattlerId battler)
     // Gen 3 advances it before end of turn damage, which a battler replacing a Pokémon that
     // fainted to that damage misses out on, making it loaf first. Gen 4 advances it after,
     // so every battler acts first there.
-    if (GetBattlerAbility(battler) == ABILITY_TRUANT
+    if (CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_TRUANT)
      && GetConfig(B_TRUANT) <= GEN_4
      && !gBattleMons[battler].volatiles.truantSwitchInHack)
     {
@@ -3885,12 +3885,17 @@ static void Cmd_cancelallactions(void)
 static bool32 TryCheekPouch(enum BattlerId battler, enum Item itemId, const u8 *nextInstr)
 {
     if (GetItemPocket(itemId) == POCKET_BERRIES
-        && GetBattlerAbility(battler) == ABILITY_CHEEK_POUCH
+        && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_CHEEK_POUCH)
         && !gBattleMons[battler].volatiles.healBlockTimer
         && gSpecialStatuses[battler].ateBerry
         && !IsBattlerAtMaxHp(battler))
     {
         gBattlerAbility = battler;
+        gLastUsedAbility = ABILITY_CHEEK_POUCH;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, ABILITY_CHEEK_POUCH))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_CHEEK_POUCH;
+#endif
         SetHealAmount(battler, GetNonDynamaxMaxHP(battler) / 3);
         BattleScriptPush(nextInstr);
         gBattlescriptCurrInstr = BattleScript_CheekPouchActivates;
@@ -3926,7 +3931,7 @@ static void Cmd_removeitem(void)
      && GetMoveEffect(gCurrentMove) != EFFECT_CORROSIVE_GAS)
         GetBattlerPartyState(battler)->usedHeldItem = itemId; // Remember if switched out
 
-    if (GetItemPocket(itemId) == POCKET_BERRIES && GetBattlerAbility(battler) == ABILITY_CUD_CHEW)
+    if (GetItemPocket(itemId) == POCKET_BERRIES && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_CUD_CHEW))
     {
         gBattleMons[battler].volatiles.cudChewTimer = 2;
     }
@@ -4552,33 +4557,54 @@ bool32 TryTidyUpClear(bool32 clear)
     return clearFound;
 }
 
-u32 IsFlowerVeilProtected(enum BattlerId battler)
+u32 IsFlowerVeilProtectedInternal(enum BattlerId battler, bool32 checkPassive)
 {
     if (IS_BATTLER_OF_TYPE(battler, TYPE_GRASS))
-        return IsAbilityOnSide(battler, ABILITY_FLOWER_VEIL);
+        return IsAbilityOnSideInternal(battler, ABILITY_FLOWER_VEIL, checkPassive);
     else
         return 0;
+}
+
+u32 IsFlowerVeilProtected(enum BattlerId battler)
+{
+    return IsFlowerVeilProtectedInternal(battler, TRUE);
+}
+
+u32 IsLeafGuardProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+{
+    bool32 hasLeafGuard = checkPassive ? CustomPassive_HasAbility(battler, ability, ABILITY_LEAF_GUARD) : (ability == ABILITY_LEAF_GUARD);
+    if (!hasLeafGuard)
+        return 0;
+    return IsBattlerWeatherAffected(GetBattlerHoldEffect(battler), GetWeather(), B_WEATHER_SUN);
 }
 
 u32 IsLeafGuardProtected(enum BattlerId battler, enum Ability ability)
 {
-    if (IsBattlerWeatherAffected(GetBattlerHoldEffect(battler), GetWeather(), B_WEATHER_SUN))
-        return ability == ABILITY_LEAF_GUARD;
-    else
-        return 0;
+    return IsLeafGuardProtectedInternal(battler, ability, TRUE);
+}
+
+bool32 IsShieldsDownProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+{
+    bool32 hasShieldsDown = checkPassive ? CustomPassive_HasAbility(battler, ability, ABILITY_SHIELDS_DOWN) : (ability == ABILITY_SHIELDS_DOWN);
+    return (hasShieldsDown
+            && GetFormIdFromFormSpeciesId(gBattleMons[battler].species) < GetFormIdFromFormSpeciesId(SPECIES_MINIOR_CORE_RED)); // Minior is not in core form
 }
 
 bool32 IsShieldsDownProtected(enum BattlerId battler, enum Ability ability)
 {
-    return (ability == ABILITY_SHIELDS_DOWN
-            && GetFormIdFromFormSpeciesId(gBattleMons[battler].species) < GetFormIdFromFormSpeciesId(SPECIES_MINIOR_CORE_RED)); // Minior is not in core form
+    return IsShieldsDownProtectedInternal(battler, ability, TRUE);
+}
+
+u32 IsAbilityStatusProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+{
+    return IsLeafGuardProtectedInternal(battler, ability, checkPassive)
+        || IsShieldsDownProtectedInternal(battler, ability, checkPassive)
+        || IsFlowerVeilProtectedInternal(battler, checkPassive);
 }
 
 u32 IsAbilityStatusProtected(enum BattlerId battler, enum Ability ability)
 {
-    return IsLeafGuardProtected(battler, ability)
-        || IsShieldsDownProtected(battler, ability)
-        || IsFlowerVeilProtected(battler);
+    return IsAbilityStatusProtectedInternal(battler, ability, TRUE);
 }
 
 static void Cmd_tryexplosion(void)
@@ -4655,7 +4681,7 @@ static void Cmd_manipulatedamage(void)
 bool8 UproarWakeUpCheck(enum BattlerId battler)
 {
     enum BattlerId i;
-    bool32 hasSoundproof = (GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && GetBattlerAbility(battler) == ABILITY_SOUNDPROOF);
+    bool32 hasSoundproof = (GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SOUNDPROOF));
 
     for (i = 0; i < gBattlersCount; i++)
     {
@@ -4866,17 +4892,25 @@ static void Cmd_tryinfatuating(void)
         BattleScriptPush(cmd->failInstr);
         gBattlescriptCurrInstr = BattleScript_AromaVeilProtectsRet;
         gLastUsedAbility = ABILITY_AROMA_VEIL;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(gBattlerAbility, ABILITY_AROMA_VEIL))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
         RecordAbilityBattle(gBattlerAbility, ABILITY_AROMA_VEIL);
         return;
     }
 
-    if (GetBattlerAbility(gBattlerTarget) == ABILITY_OBLIVIOUS)
+    if (CustomPassive_HasAbility(gBattlerTarget, GetBattlerAbility(gBattlerTarget), ABILITY_OBLIVIOUS))
     {
         gEffectBattler = gBattlerTarget; // for message
         gBattlescriptCurrInstr = BattleScript_NotAffectedAbilityPopUp;
         AddBattlerMoveResultFlag(gBattlerTarget, MOVE_RESULT_DOESNT_AFFECT_FOE);
         gBattlerAbility = gBattlerTarget;
         gLastUsedAbility = ABILITY_OBLIVIOUS;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(gBattlerTarget, ABILITY_OBLIVIOUS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_OBLIVIOUS;
+#endif
         RecordAbilityBattle(gBattlerTarget, ABILITY_OBLIVIOUS);
     }
     else
@@ -5018,7 +5052,7 @@ static void Cmd_healpartystatus(void)
 
     if (GetConfig(B_HEAL_BELL_SOUNDPROOF) == GEN_5
      || GetConfig(B_HEAL_BELL_SOUNDPROOF) >= GEN_8
-     || !(isSoundMove && GetBattlerAbility(gBattlerAttacker) == ABILITY_SOUNDPROOF))
+     || !(isSoundMove && CustomPassive_HasAbility(gBattlerAttacker, GetBattlerAbility(gBattlerAttacker), ABILITY_SOUNDPROOF)))
     {
         if (isSoundMove)
             gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_BELL;
@@ -5029,7 +5063,7 @@ static void Cmd_healpartystatus(void)
     }
     else
     {
-        RecordAbilityBattle(gBattlerAttacker, gBattleMons[gBattlerAttacker].ability);
+        RecordAbilityBattle(gBattlerAttacker, ABILITY_SOUNDPROOF);
         gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_BELL_SOUNDPROOF_ATTACKER;
     }
 
@@ -5038,14 +5072,14 @@ static void Cmd_healpartystatus(void)
     if (IsBattlerAlive(partner))
     {
         if (GetConfig(B_HEAL_BELL_SOUNDPROOF) == GEN_5
-         || !(isSoundMove && GetBattlerAbility(partner) == ABILITY_SOUNDPROOF))
+         || !(isSoundMove && CustomPassive_HasAbility(partner, GetBattlerAbility(partner), ABILITY_SOUNDPROOF)))
         {
             gBattleMons[partner].status1 = 0;
             gBattleMons[partner].volatiles.nightmare = FALSE;
         }
         else
         {
-            RecordAbilityBattle(partner, gBattleMons[partner].ability);
+            RecordAbilityBattle(partner, ABILITY_SOUNDPROOF);
             gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_BELL_SOUNDPROOF_PARTNER;
         }
     }
@@ -5060,6 +5094,7 @@ static void Cmd_healpartystatus(void)
         if (species != SPECIES_NONE && species != SPECIES_EGG)
         {
             enum Ability ability;
+            bool32 hasSoundproof = FALSE;
             bool32 isAttacker = gBattlerPartyIndexes[gBattlerAttacker] == i;
             bool32 isDoublesPartner = gBattlerPartyIndexes[partner] == i && IsBattlerAlive(partner);
 
@@ -5069,9 +5104,15 @@ static void Cmd_healpartystatus(void)
             else if (GetConfig(B_HEAL_BELL_SOUNDPROOF) > GEN_5 && !isAttacker && !isDoublesPartner)
                 ability = ABILITY_NONE;
             else if (isAttacker)
+            {
                 ability = GetBattlerAbility(gBattlerAttacker);
+                hasSoundproof = CustomPassive_HasAbility(gBattlerAttacker, ability, ABILITY_SOUNDPROOF);
+            }
             else if (isDoublesPartner)
+            {
                 ability = GetBattlerAbility(partner);
+                hasSoundproof = CustomPassive_HasAbility(partner, ability, ABILITY_SOUNDPROOF);
+            }
             else
             {
                 ability = GetAbilityBySpecies(species, abilityNum);
@@ -5083,9 +5124,11 @@ static void Cmd_healpartystatus(void)
                         ability = TestRunner_Battle_GetForcedAbility(trainer, i);
                 }
                 #endif
+                hasSoundproof = (ability == ABILITY_SOUNDPROOF)
+                    || (CustomPassive_GetEffectiveSpeciesPassive(species, ability) == ABILITY_SOUNDPROOF);
             }
 
-            if (!(isSoundMove && ability == ABILITY_SOUNDPROOF))
+            if (!(isSoundMove && hasSoundproof))
             {
                 toHeal |= (1 << i);
                 TryDeactivateSleepClause(gBattlerAttacker, i);
@@ -5889,7 +5932,7 @@ static void ComputeBallData(u32 wildMonBattler, u32 playerBattler, struct BallDa
         }
         break;
     case BALL_DREAM:
-        if (B_DREAM_BALL_MODIFIER >= GEN_8 && (battleMon->status1 & STATUS1_SLEEP || (GetBattlerAbilityIgnoreMoldBreaker(wildMonBattler) == ABILITY_COMATOSE)))
+        if (B_DREAM_BALL_MODIFIER >= GEN_8 && (battleMon->status1 & STATUS1_SLEEP || CustomPassive_HasAbilityIgnoreMoldBreaker(wildMonBattler, GetBattlerAbilityIgnoreMoldBreaker(wildMonBattler), ABILITY_COMATOSE)))
             ball->multiplier = 400;
         break;
     case BALL_BEAST:
@@ -7219,9 +7262,14 @@ bool32 CanBurnHitThaw(enum Move move)
     return FALSE;
 }
 
+bool32 CanMoveThawTargetInternal(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Move move, bool32 checkPassive)
+{
+    return GetConfig(B_HIT_THAW) >= GEN_6 && !IsSheerForceAffectedInternal(battlerAtk, move, abilityAtk, checkPassive) && MoveThawsUser(move);
+}
+
 bool32 CanMoveThawTarget(enum Ability abilityAtk, enum Move move)
 {
-    return GetConfig(B_HIT_THAW) >= GEN_6 && !IsSheerForceAffected(move, abilityAtk) && MoveThawsUser(move);
+    return CanMoveThawTargetInternal(MAX_BATTLERS_COUNT, abilityAtk, move, FALSE);
 }
 
 bool32 CanFireMoveThawTarget(enum Move move, enum Type moveType)
@@ -7267,9 +7315,13 @@ void BS_TrySymbiosis(void)
     if (TryTriggerSymbiosis(battler, partner))
     {
         BestowItem(partner, battler);
-        gLastUsedAbility = gBattleMons[partner].ability;
+        gLastUsedAbility = ABILITY_SYMBIOSIS;
         gBattleScripting.battler = gBattlerAbility = partner;
         gEffectBattler = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(partner, ABILITY_SYMBIOSIS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_SYMBIOSIS;
+#endif
         BattleScriptCall(BattleScript_SymbiosisActivates);
         return;
     }
@@ -7680,7 +7732,7 @@ void BS_JumpIfBlockedBySoundproof(void)
 {
     NATIVE_ARGS(u8 battler, const u8 *jumpInstr);
     enum BattlerId battler = GetBattlerForBattleScript(cmd->battler);
-    if (IsSoundMove(gCurrentMove) && GetBattlerAbility(battler) == ABILITY_SOUNDPROOF)
+    if (IsSoundMove(gCurrentMove) && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SOUNDPROOF))
     {
         gLastUsedAbility = ABILITY_SOUNDPROOF;
         gBattlescriptCurrInstr = cmd->jumpInstr;
@@ -7937,9 +7989,12 @@ static void UpdatePokeFlutePartyStatus(struct Pokemon* party, enum BattlerPositi
         abilityNum = GetMonData(mon, MON_DATA_ABILITY_NUM);
         status = GetMonData(mon, MON_DATA_STATUS);
 
+        enum Species species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG);
+        enum Ability monAbility = GetAbilityBySpecies(species, abilityNum);
         if (IsMonValidForBattle(mon)
          && status & AILMENT_FNT
-         && GetAbilityBySpecies(GetMonData(mon, MON_DATA_SPECIES_OR_EGG), abilityNum) != ABILITY_SOUNDPROOF)
+         && monAbility != ABILITY_SOUNDPROOF
+         && CustomPassive_GetEffectiveSpeciesPassive(species, monAbility) != ABILITY_SOUNDPROOF)
         {
             monToCheck |= (1 << slot);
         }
@@ -7961,7 +8016,7 @@ void BS_CheckPokeFlute(void)
 
     for (enum BattlerId i = 0; i < gBattlersCount; i++)
     {
-        if (GetBattlerAbility(i) != ABILITY_SOUNDPROOF)
+        if (!CustomPassive_HasAbility(i, GetBattlerAbility(i), ABILITY_SOUNDPROOF))
         {
             gBattleMons[i].status1 &= ~STATUS1_SLEEP;
             gBattleMons[i].volatiles.nightmare = FALSE;
@@ -8046,8 +8101,8 @@ void BS_TryBoosterEnergy(void)
             continue;
 
         enum Ability ability = GetBattlerAbility(battler);
-        if (!(ability == ABILITY_PROTOSYNTHESIS && cmd->onFieldStatus != ON_TERRAIN)
-         && !(ability == ABILITY_QUARK_DRIVE && cmd->onFieldStatus != ON_WEATHER))
+        if (!(CustomPassive_HasAbility(battler, ability, ABILITY_PROTOSYNTHESIS) && cmd->onFieldStatus != ON_TERRAIN)
+         && !(CustomPassive_HasAbility(battler, ability, ABILITY_QUARK_DRIVE) && cmd->onFieldStatus != ON_WEATHER))
             continue;
 
         if (ItemBattleEffects(battler, 0, holdEffect, IsOnEffectActivation))
@@ -9449,7 +9504,7 @@ void BS_TryWakeBattlersUproar(void)
     while (gBattlerOrderIndex < gBattlersCount)
     {
         enum BattlerId battler = gBattlerOrderIndex++;
-        bool32 hasSoundproof = GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && GetBattlerAbility(battler) == ABILITY_SOUNDPROOF;
+        bool32 hasSoundproof = GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SOUNDPROOF);
 
         if (IsBattlerAlive(battler) && gBattleMons[battler].status1 & STATUS1_SLEEP && !hasSoundproof)
         {

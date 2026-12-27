@@ -626,7 +626,7 @@ bool32 IsDamageMoveUnusable(struct DamageContext *ctx)
             return TRUE;
         break;
     case EFFECT_FLING:
-        if (!CanFling(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk]))
+        if (!CanFlingInternal(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk], FALSE))
             return TRUE;
         break;
     case EFFECT_AURA_WHEEL:
@@ -634,7 +634,7 @@ bool32 IsDamageMoveUnusable(struct DamageContext *ctx)
             return TRUE;
         break;
     case EFFECT_DREAM_EATER:
-        if (!IsAsleepOrComatose(ctx->battlerDef, battlerDefAbility))
+        if (!IsAsleepOrComatoseInternal(ctx->battlerDef, battlerDefAbility, FALSE))
             return TRUE;
         break;
     case EFFECT_BELCH:
@@ -1141,7 +1141,7 @@ static bool32 AI_IsMoveEffectInPlus(enum BattlerId battlerAtk, enum BattlerId ba
                     return TRUE;
                 break;
             case MOVE_EFFECT_FREEZE_OR_FROSTBITE:
-                if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
+                if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE))
                     return TRUE;
                 break;
             case MOVE_EFFECT_PARALYSIS:
@@ -2186,7 +2186,7 @@ bool32 ShouldRaiseAnyStat(enum BattlerId battlerAtk, enum BattlerId battlerDef)
         return FALSE;
 
     // Don't increase stats if Yawn'd
-    if (gBattleMons[battlerAtk].volatiles.yawn && CanBeSlept(battlerDef, battlerDef, gAiLogicData->abilities[battlerDef], BLOCKED_BY_SLEEP_CLAUSE))
+    if (gBattleMons[battlerAtk].volatiles.yawn && CanBeSleptInternal(battlerDef, battlerDef, gAiLogicData->abilities[battlerDef], BLOCKED_BY_SLEEP_CLAUSE, FALSE))
         return FALSE;
 
     // Don't set up if AI is dead to residual damage from weather
@@ -2673,7 +2673,7 @@ bool32 ShouldBeatUpForRageFist(enum BattlerId battlerAtk, enum BattlerId battler
 
 static bool32 ShouldSelfInflictBurnForBenefit(enum BattlerId battler, enum Ability ability)
 {
-    if (!CanBeBurned(battler, battler, ability))
+    if (!CanBeBurnedInternal(battler, battler, ability, FALSE))
         return FALSE;
 
     return (ability == ABILITY_MARVEL_SCALE
@@ -2704,7 +2704,7 @@ bool32 ShouldTriggerSpicySprayForBurn(enum BattlerId battlerAtk, enum Move move,
         return FALSE;
 
     if ((holdEffect == HOLD_EFFECT_CURE_BRN || holdEffect == HOLD_EFFECT_CURE_STATUS)
-     && !IsUnnerveBlocked(battlerAtk, aiData->items[battlerAtk]))
+     && !IsUnnerveBlockedInternal(battlerAtk, aiData->items[battlerAtk], FALSE))
         return FALSE;
 
     return ShouldSelfInflictBurnForBenefit(battlerAtk, aiData->abilities[battlerAtk]);
@@ -3383,7 +3383,7 @@ static u32 GetNightmareDamage(enum BattlerId battlerId)
 {
     u32 damage = 0;
     if (gBattleMons[battlerId].volatiles.nightmare
-     && IsAsleepOrComatose(battlerId, gAiLogicData->abilities[battlerId]))
+     && IsAsleepOrComatoseInternal(battlerId, gAiLogicData->abilities[battlerId], FALSE))
     {
         damage = GetNonDynamaxMaxHP(battlerId) / 4;
         if (damage == 0)
@@ -3662,7 +3662,7 @@ bool32 IsBattlerIncapacitated(enum BattlerId battler, enum Ability ability)
 
 bool32 AI_CanPutToSleep(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeSlept(battlerAtk, battlerDef, defAbility, BLOCKED_BY_SLEEP_CLAUSE)
+    if (!CanBeSleptInternal(battlerAtk, battlerDef, defAbility, BLOCKED_BY_SLEEP_CLAUSE, FALSE)
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))   // shouldn't try to sleep mon that partner is trying to make sleep
         return FALSE;
@@ -3685,7 +3685,7 @@ bool32 ShouldPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef)
 {
     enum Ability abilityDef = gAiLogicData->abilities[battlerDef];
     // Battler can be poisoned and has move/ability that synergizes with being poisoned
-    if (CanBePoisoned(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], abilityDef) && (
+    if (CanBePoisonedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)
         || abilityDef == ABILITY_POISON_HEAL
         || (abilityDef == ABILITY_TOXIC_BOOST && HasMoveWithCategory(battlerDef, DAMAGE_CATEGORY_PHYSICAL))))
@@ -3704,7 +3704,7 @@ bool32 ShouldPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef)
 bool32 ShouldBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
     // Battler can be burned and has move/ability that synergizes with being burned
-    if (CanBeBurned(battlerAtk, battlerDef, abilityDef) && (
+    if (CanBeBurnedInternal(battlerAtk, battlerDef, abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)
         || abilityDef == ABILITY_HEATPROOF
         || (abilityDef == ABILITY_FLARE_BOOST && HasMoveWithCategory(battlerDef, DAMAGE_CATEGORY_SPECIAL))))
@@ -3725,7 +3725,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
 {
     if (!B_USE_FROSTBITE)
     {
-        if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
+        if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE))
         {
             if (battlerAtk == battlerDef) // Targeting self
                 return FALSE;
@@ -3737,7 +3737,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
     else
     {
         // Battler can be frostbitten and has move/ability that synergizes with being frostbitten
-        if (CanBeFrozen(battlerAtk, battlerDef, abilityDef)
+        if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE)
             && DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef))
         {
             if (battlerAtk == battlerDef) // Targeting self
@@ -3756,7 +3756,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
 bool32 ShouldParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
     // Battler can be paralyzed and has move/ability that synergizes with being paralyzed
-    if (CanBeParalyzed(battlerAtk, battlerDef, abilityDef) && (
+    if (CanBeParalyzedInternal(battlerAtk, battlerDef, abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)))
     {
         if (battlerAtk == battlerDef) // Targeting self
@@ -3772,7 +3772,7 @@ bool32 ShouldParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum
 
 bool32 AI_CanPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBePoisoned(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], defAbility)
+    if (!CanBePoisonedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))
@@ -3783,7 +3783,7 @@ bool32 AI_CanPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum A
 
 bool32 AI_CanParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeParalyzed(battlerAtk, battlerDef, defAbility)
+    if (!CanBeParalyzedInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))
@@ -3796,7 +3796,7 @@ bool32 AI_CanBeConfused(enum BattlerId battlerAtk, enum BattlerId battlerDef, en
     if (gBattleMons[battlerDef].volatiles.confusionTimer > 0
      || (abilityDef == ABILITY_OWN_TEMPO && !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move))
      || IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, gAiLogicData->holdEffects[battlerDef], B_TERRAIN_MISTY, gFieldTimers.terrain, FALSE)
-     || IsSafeguardProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk])
+     || IsSafeguardProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], FALSE)
      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE))
         return FALSE;
     return TRUE;
@@ -3818,7 +3818,7 @@ bool32 AI_CanConfuse(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum 
 
 bool32 AI_CanBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum BattlerId battlerAtkPartner, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeBurned(battlerAtk, battlerDef, defAbility)
+    if (!CanBeBurnedInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(battlerAtkPartner, battlerDef, partnerMove))
@@ -3830,7 +3830,7 @@ bool32 AI_CanBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Abi
 
 bool32 AI_CanGiveFrostbite(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum BattlerId battlerAtkPartner, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeFrozen(battlerAtk, battlerDef, defAbility)
+    if (!CanBeFrozenInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(battlerAtkPartner, battlerDef, partnerMove))
@@ -3920,7 +3920,7 @@ bool32 IsFlinchGuaranteed(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
     {
         const struct AdditionalEffect *additionalEffect = GetMoveAdditionalEffectById(move, effectIndex);
         // Only consider effects with a guaranteed chance to happen
-        if (!MoveEffectIsGuaranteed(battlerAtk, gAiLogicData->abilities[battlerAtk], additionalEffect, move))
+        if (!MoveEffectIsGuaranteedInternal(battlerAtk, gAiLogicData->abilities[battlerAtk], additionalEffect, move, FALSE))
             continue;
 
         if (additionalEffect->moveEffect == MOVE_EFFECT_FLINCH)
@@ -6562,7 +6562,7 @@ s32 GetAllyStatChangeScore(enum BattlerId battlerAtk, enum BattlerId partner, en
     if (AI_IsAbilityOnSide(foe, ABILITY_UNAWARE) || AI_IsAbilityOnSide(foe, ABILITY_OPPORTUNIST))
         return tempScore;
 
-    if (gBattleMons[partner].volatiles.yawn && CanBeSlept(partner, partner, gAiLogicData->abilities[partner], BLOCKED_BY_SLEEP_CLAUSE))
+    if (gBattleMons[partner].volatiles.yawn && CanBeSleptInternal(partner, partner, gAiLogicData->abilities[partner], BLOCKED_BY_SLEEP_CLAUSE, FALSE))
         return tempScore;
 
     if (GetBattlerSecondaryDamage(partner) >= gBattleMons[partner].hp)

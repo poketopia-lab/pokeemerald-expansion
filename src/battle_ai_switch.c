@@ -287,13 +287,13 @@ bool32 IsSwitchinTSpikesAffected(enum BattlerId battler)
         return FALSE;
     if (IsBattlerTerrainAffectedInternal(battler, ability, heldItemEffect, B_TERRAIN_MISTY, AI_GetSwitchinTerrain(battler), FALSE))
         return FALSE;
-    if (IsLeafGuardProtected(battler, ability))
+    if (IsLeafGuardProtectedInternal(battler, ability, FALSE))
         return FALSE;
-    if (IsShieldsDownProtected(battler, ability))
+    if (IsShieldsDownProtectedInternal(battler, ability, FALSE))
         return FALSE;
-    if (IsFlowerVeilProtected(battler))
+    if (IsFlowerVeilProtectedInternal(battler, FALSE))
         return FALSE;
-    if (IsSafeguardProtected(opposingBattler, battler, gAiLogicData->abilities[opposingBattler]))
+    if (IsSafeguardProtectedInternal(opposingBattler, battler, gAiLogicData->abilities[opposingBattler], FALSE))
         return FALSE;
     return TRUE;
 }
@@ -748,7 +748,7 @@ static bool32 ShouldSwitchIfBadlyStatused(struct SwitchAiContext *switchContext)
     {
         //Yawn
         if (gBattleMons[switchContext->battler].volatiles.yawn
-            && CanBeSlept(switchContext->battler, switchContext->battler, monAbility, BLOCKED_BY_SLEEP_CLAUSE)
+            && CanBeSleptInternal(switchContext->battler, switchContext->battler, monAbility, BLOCKED_BY_SLEEP_CLAUSE, FALSE)
             && gBattleMons[switchContext->battler].hp > gBattleMons[switchContext->battler].maxHP / 3
             && RandomPercentage(RNG_AI_SWITCH_YAWN, GetSwitchChance(SHOULD_SWITCH_YAWN)))
         {
@@ -1676,9 +1676,9 @@ static u32 GetSwitchinHazardsDamage(enum BattlerId battler)
             && ability != ABILITY_IMMUNITY && ability != ABILITY_POISON_HEAL && ability != ABILITY_COMATOSE
             && status == 0
             && !(gSideStatuses[GetBattlerSide(battler)] & SIDE_STATUS_SAFEGUARD)
-            && !IsAbilityOnSide(battler, ABILITY_PASTEL_VEIL)
+            && !IsAbilityOnSideInternal(battler, ABILITY_PASTEL_VEIL, FALSE)
             && !IsBattlerTerrainAffectedInternal(battler, ability, gAiLogicData->holdEffects[battler], B_TERRAIN_MISTY, AI_GetSwitchinTerrain(battler), FALSE)
-            && !IsAbilityStatusProtected(battler, ability)
+            && !IsAbilityStatusProtectedInternal(battler, ability, FALSE)
             && heldItemEffect != HOLD_EFFECT_CURE_PSN && heldItemEffect != HOLD_EFFECT_CURE_STATUS
             && AI_IsBattlerGrounded(battler)))
         {
@@ -2884,23 +2884,23 @@ static void SetBattlerStatStagesForSwitchin(enum BattlerId battler, enum Battler
         break;
     }
     case HOLD_EFFECT_ATTACK_UP:
-        if (HasEnoughHpToEatBerry(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem))
+        if (HasEnoughHpToEatBerryInternal(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem, FALSE))
             gBattleMons[battler].statStages[STAT_ATK] += 1;
         break;
     case HOLD_EFFECT_DEFENSE_UP:
-        if (HasEnoughHpToEatBerry(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem))
+        if (HasEnoughHpToEatBerryInternal(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem, FALSE))
             gBattleMons[battler].statStages[STAT_DEF] += 1;
         break;
     case HOLD_EFFECT_SPEED_UP:
-        if (HasEnoughHpToEatBerry(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem))
+        if (HasEnoughHpToEatBerryInternal(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem, FALSE))
             gBattleMons[battler].statStages[STAT_SPEED] += 1;
         break;
     case HOLD_EFFECT_SP_ATTACK_UP:
-        if (HasEnoughHpToEatBerry(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem))
+        if (HasEnoughHpToEatBerryInternal(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem, FALSE))
             gBattleMons[battler].statStages[STAT_SPATK] += 1;
         break;
     case HOLD_EFFECT_SP_DEFENSE_UP:
-        if (HasEnoughHpToEatBerry(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem))
+        if (HasEnoughHpToEatBerryInternal(battler, aiAbility, GetItemHoldEffectParam(aiItem), aiItem, FALSE))
             gBattleMons[battler].statStages[STAT_SPDEF] += 1;
         break;
     case HOLD_EFFECT_ROOM_SERVICE:

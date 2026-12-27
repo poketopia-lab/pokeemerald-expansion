@@ -75,7 +75,7 @@
 #include "test/battle.h"
 
 static bool32 TryRemoveScreens(enum BattlerId battler);
-static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler);
+static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler, bool32 checkPassive);
 static u32 GetFlingPowerFromItemId(enum Item itemId);
 static bool32 IsNonVolatileStatusBlocked(enum BattlerId battlerDef, enum Ability abilityDef, bool32 abilityAffected, const u8 *battleScript, enum ResultOption option);
 static bool32 CanSleepDueToSleepClause(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum ResultOption option);
@@ -460,7 +460,7 @@ bool32 ShouldTeraShellDistortTypeMatchups(struct DamageContext *ctx)
     return FALSE;
 }
 
-bool32 IsUnnerveBlocked(enum BattlerId battler, enum Item itemId)
+bool32 IsUnnerveBlockedInternal(enum BattlerId battler, enum Item itemId, bool32 checkPassive)
 {
     if (GetItemPocket(itemId) != POCKET_BERRIES)
         return FALSE;
@@ -468,13 +468,18 @@ bool32 IsUnnerveBlocked(enum BattlerId battler, enum Item itemId)
     if (gBattleScripting.overrideBerryRequirements > 0) // Berries that aren't eaten naturally ignore unnerve
         return FALSE;
 
-    if (IsUnnerveAbilityOnOpposingSide(battler))
+    if (IsUnnerveAbilityOnOpposingSide(battler, checkPassive))
         return TRUE;
 
     return FALSE;
 }
 
-static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler)
+bool32 IsUnnerveBlocked(enum BattlerId battler, enum Item itemId)
+{
+    return IsUnnerveBlockedInternal(battler, itemId, TRUE);
+}
+
+static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler, bool32 checkPassive)
 {
     for (enum BattlerId battlerDef = 0; battlerDef < gBattlersCount; battlerDef++)
     {
@@ -492,7 +497,7 @@ static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler)
             break;
         }
 #if CUSTOM_PASSIVE_ABILITY
-        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
         {
             switch (CustomPassive_GetSecondAbility(battlerDef, ability))
             {
@@ -4018,7 +4023,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 if (CanBattlerAvoidContactEffects(gBattlerAttacker, battler, cv.abilities[gBattlerAttacker], cv.holdEffects[gBattlerAttacker], move))
                     break;
 
-                if (TryStatChange(&cv, &st) == STAT_CHANGE_WORKED || cv.abilities[gBattlerAttacker] == ABILITY_MIRROR_ARMOR)
+                if (TryStatChange(&cv, &st) == STAT_CHANGE_WORKED || CustomPassive_HasAbility(gBattlerAttacker, cv.abilities[gBattlerAttacker], ABILITY_MIRROR_ARMOR))
                 {
                     gEffectBattler = gBattlerAbility = battler;
                     SetStatChange(gBattlerAttacker, STAT_SPEED, -1);
@@ -4341,7 +4346,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         {
         case ABILITY_POISON_TOUCH:
             if (IsBattlerAlive(battler)
-             && !IsMoveEffectBlockedByTarget(GetBattlerAbility(battler))
+             && !IsMoveEffectBlockedByTargetInternal(battler, GetBattlerAbility(battler), TRUE)
              && CanBePoisoned(gBattlerAttacker, battler, gLastUsedAbility, GetBattlerAbility(battler))
              && IsMoveMakingContact(gBattlerAttacker, battler, GetBattlerAbility(gBattlerAttacker), GetBattlerHoldEffect(gBattlerAttacker), move)
              && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES) // Need to actually hit the target
@@ -4359,7 +4364,7 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
             if (gBattleStruct->battlerState[battler].toxicChainActivates)
             {
                 gBattleStruct->battlerState[battler].toxicChainActivates = FALSE;
-                if (!IsMoveEffectBlockedByTarget(GetBattlerAbility(battler)))
+                if (!IsMoveEffectBlockedByTargetInternal(battler, GetBattlerAbility(battler), TRUE))
                 {
                     gEffectBattler = battler;
                     gBattleScripting.battler = gBattlerAttacker;
@@ -5097,7 +5102,7 @@ enum Ability GetBattlerAbilityInternal(enum BattlerId battler, bool32 ignoreMold
 
 bool32 IsBattlerLoafing(enum BattlerId battler)
 {
-    return GetBattlerAbility(battler) == ABILITY_TRUANT
+    return CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_TRUANT)
         && gBattleMons[battler].volatiles.truantToggle;
 }
 
@@ -5184,7 +5189,9 @@ void OverwriteBattlerAbility(enum BattlerId battler, enum Ability ability)
 
 void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler)
 {
-    if (GetConfig(B_TRUANT) >= GEN_4 && gBattleMons[battler].ability == ABILITY_TRUANT)
+    if (GetConfig(B_TRUANT) >= GEN_4
+     && (gBattleMons[battler].ability == ABILITY_TRUANT
+      || (CUSTOM_PASSIVE_IS_MAYBE_ON() && gBattleMons[battler].volatiles.truantToggle)))
         gBattleMons[battler].volatiles.truantToggle = 0;
 }
 
@@ -5196,7 +5203,8 @@ void UpdateTruantTogglesOnNeutralizingGasEnd(void)
     for (enum BattlerId battler = B_BATTLER_0; battler < gBattlersCount; battler++)
     {
         if (IsBattlerAlive(battler)
-         && gBattleMons[battler].ability == ABILITY_TRUANT
+         && (gBattleMons[battler].ability == ABILITY_TRUANT
+          || CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_TRUANT))
          && !gBattleMons[battler].volatiles.gastroAcid
          && GetBattlerHoldEffectIgnoreAbility(battler) != HOLD_EFFECT_ABILITY_SHIELD)
             UpdateTruantToggle(battler);
@@ -5265,14 +5273,14 @@ bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability
     return FALSE;
 }
 
-u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability)
+u32 IsAbilityOnSideInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
 {
     if (IsBattlerAlive(battler) && GetBattlerAbility(battler) == ability)
         return battler + 1;
     else if (IsBattlerAlive(GetPartnerBattler(battler)) && GetBattlerAbility(GetPartnerBattler(battler)) == ability)
         return GetPartnerBattler(battler) + 1;
 #if CUSTOM_PASSIVE_ABILITY
-    else if (ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    else if (checkPassive && ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
         if (IsBattlerAlive(battler) && CustomPassive_GetBattlerPassive(battler) == ability)
             return battler + 1;
@@ -5281,6 +5289,11 @@ u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability)
     }
 #endif
     return 0;
+}
+
+u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability)
+{
+    return IsAbilityOnSideInternal(battler, ability, TRUE);
 }
 
 u32 IsAbilityOnField(enum Ability ability)
@@ -5560,7 +5573,7 @@ enum Stat GetParadoxBoostedStatId(enum BattlerId battler)
     return gBattleMons[battler].volatiles.paradoxBoostedStat;
 }
 
-bool32 CanBeSlept(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, enum SleepClauseBlock isBlockedBySleepClause)
+bool32 CanBeSleptInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, enum SleepClauseBlock isBlockedBySleepClause, bool32 checkPassive)
 {
     if (IsSleepClauseActiveForSide(GetBattlerSide(battlerDef)) && isBlockedBySleepClause != NOT_BLOCKED_BY_SLEEP_CLAUSE)
         return FALSE;
@@ -5569,88 +5582,133 @@ bool32 CanBeSlept(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Abi
         gBattleStruct->sleepClauseNotBlocked = TRUE;
 
     bool32 effect = FALSE;
-    if (CanSetNonVolatileStatus(
+    if (CanSetNonVolatileStatusInternal(
             battlerAtk,
             battlerDef,
             ABILITY_NONE, // attacker ability does not matter
             abilityDef,
             MOVE_EFFECT_SLEEP, // also covers yawn
-            CHECK_TRIGGER))
+            CHECK_TRIGGER,
+            checkPassive))
         effect = TRUE;
 
     gBattleStruct->sleepClauseNotBlocked = FALSE;
     return effect;
 }
 
-bool32 CanBePoisoned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef)
+bool32 CanBeSlept(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, enum SleepClauseBlock isBlockedBySleepClause)
 {
-    if (CanSetNonVolatileStatus(
+    return CanBeSleptInternal(battlerAtk, battlerDef, abilityDef, isBlockedBySleepClause, TRUE);
+}
+
+bool32 CanBePoisonedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, bool32 checkPassive)
+{
+    if (CanSetNonVolatileStatusInternal(
             battlerAtk,
             battlerDef,
             abilityAtk,
             abilityDef,
             MOVE_EFFECT_TOXIC, // also covers poison
-            CHECK_TRIGGER))
+            CHECK_TRIGGER,
+            checkPassive))
         return TRUE;
     return FALSE;
 }
 
-// TODO: check order of battlerAtk and battlerDef
-bool32 CanBeBurned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
+bool32 CanBePoisoned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef)
 {
-    if (CanSetNonVolatileStatus(
+    return CanBePoisonedInternal(battlerAtk, battlerDef, abilityAtk, abilityDef, TRUE);
+}
+
+// TODO: check order of battlerAtk and battlerDef
+bool32 CanBeBurnedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive)
+{
+    if (CanSetNonVolatileStatusInternal(
             battlerAtk,
             battlerDef,
             ABILITY_NONE, // attacker ability does not matter
             abilityDef,
             MOVE_EFFECT_BURN,
-            CHECK_TRIGGER))
+            CHECK_TRIGGER,
+            checkPassive))
+        return TRUE;
+    return FALSE;
+}
+
+bool32 CanBeBurned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
+{
+    return CanBeBurnedInternal(battlerAtk, battlerDef, abilityDef, TRUE);
+}
+
+bool32 CanBeParalyzedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive)
+{
+    if (CanSetNonVolatileStatusInternal(
+            battlerAtk,
+            battlerDef,
+            ABILITY_NONE, // attacker ability does not matter
+            abilityDef,
+            MOVE_EFFECT_PARALYSIS,
+            CHECK_TRIGGER,
+            checkPassive))
         return TRUE;
     return FALSE;
 }
 
 bool32 CanBeParalyzed(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
-    if (CanSetNonVolatileStatus(
+    return CanBeParalyzedInternal(battlerAtk, battlerDef, abilityDef, TRUE);
+}
+
+bool32 CanBeFrozenInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive)
+{
+    if (CanSetNonVolatileStatusInternal(
             battlerAtk,
             battlerDef,
             ABILITY_NONE, // attacker ability does not matter
             abilityDef,
-            MOVE_EFFECT_PARALYSIS,
-            CHECK_TRIGGER))
+            MOVE_EFFECT_FREEZE,
+            CHECK_TRIGGER,
+            checkPassive))
         return TRUE;
     return FALSE;
 }
 
 bool32 CanBeFrozen(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
-    if (CanSetNonVolatileStatus(
-            battlerAtk,
-            battlerDef,
-            ABILITY_NONE, // attacker ability does not matter
-            abilityDef,
-            MOVE_EFFECT_FREEZE,
-            CHECK_TRIGGER))
-        return TRUE;
-    return FALSE;
+    return CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, TRUE);
 }
 
-bool32 IsSafeguardProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk)
+bool32 IsSafeguardProtectedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, bool32 checkPassive)
 {
     if (!(gSideStatuses[GetBattlerSide(battlerDef)] & SIDE_STATUS_SAFEGUARD))
         return FALSE;
     if (IsBattlerAlly(battlerAtk, battlerDef))
         return TRUE;
-    if (abilityAtk == ABILITY_INFILTRATOR)
+    if (abilityAtk == ABILITY_INFILTRATOR
+     || (checkPassive && abilityAtk != ABILITY_NONE && CustomPassive_HasAbility(battlerAtk, abilityAtk, ABILITY_INFILTRATOR)))
         return FALSE;
     return TRUE;
 }
 
-bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect effect, enum ResultOption option)
+bool32 IsSafeguardProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk)
+{
+    return IsSafeguardProtectedInternal(battlerAtk, battlerDef, abilityAtk, TRUE);
+}
+
+static bool32 IsNormalGeneralStatusImmune(enum BattlerId battlerDef, enum Ability abilityDef)
+{
+    return abilityDef == ABILITY_COMATOSE
+        || abilityDef == ABILITY_PURIFYING_SALT
+        || IsLeafGuardProtectedInternal(battlerDef, abilityDef, FALSE)
+        || IsShieldsDownProtectedInternal(battlerDef, abilityDef, FALSE);
+}
+
+bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect effect, enum ResultOption option, bool32 checkPassive)
 {
     const u8 *battleScript = NULL;
     u32 sideBattler = 0;
     bool32 abilityAffected = FALSE;
+    enum Ability passiveDef = (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON()) ? CustomPassive_GetSecondAbility(battlerDef, abilityDef) : ABILITY_NONE;
     gBattlerAbility = battlerDef;
 
     // Move specific checks
@@ -5662,11 +5720,13 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         {
             battleScript = BattleScript_AlreadyPoisoned;
         }
-        else if (abilityAtk != ABILITY_CORROSION && IS_BATTLER_ANY_TYPE(battlerDef, TYPE_POISON, TYPE_STEEL))
+        else if (!(abilityAtk == ABILITY_CORROSION
+                 || (checkPassive && abilityAtk != ABILITY_NONE && CustomPassive_HasAbility(battlerAtk, abilityAtk, ABILITY_CORROSION)))
+              && IS_BATTLER_ANY_TYPE(battlerDef, TYPE_POISON, TYPE_STEEL))
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if ((sideBattler = IsAbilityOnSide(battlerDef, ABILITY_PASTEL_VEIL)))
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, checkPassive)))
         {
             abilityAffected = TRUE;
             gBattlerAbility = sideBattler - 1;
@@ -5676,6 +5736,12 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         else if (abilityDef == ABILITY_IMMUNITY)
         {
             abilityAffected = TRUE;
+            battleScript = BattleScript_AbilityProtectedTarget;
+        }
+        else if (passiveDef == ABILITY_IMMUNITY && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        {
+            abilityAffected = TRUE;
+            abilityDef = ABILITY_IMMUNITY;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
         break;
@@ -5691,6 +5757,12 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         else if (abilityDef == ABILITY_LIMBER)
         {
             abilityAffected = TRUE;
+            battleScript = BattleScript_AbilityProtectedTarget;
+        }
+        else if (passiveDef == ABILITY_LIMBER && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        {
+            abilityAffected = TRUE;
+            abilityDef = ABILITY_LIMBER;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
         break;
@@ -5713,6 +5785,13 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
+        else if ((passiveDef == ABILITY_WATER_VEIL || passiveDef == ABILITY_WATER_BUBBLE || passiveDef == ABILITY_THERMAL_EXCHANGE)
+              && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        {
+            abilityAffected = TRUE;
+            abilityDef = passiveDef;
+            battleScript = BattleScript_AbilityProtectedTarget;
+        }
         break;
     case MOVE_EFFECT_SLEEP:
         if (gBattleMons[battlerDef].status1 & STATUS1_SLEEP)
@@ -5727,11 +5806,11 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         {
             battleScript = BattleScript_SleepClauseBlocked;
         }
-        else if (IsElectricTerrainAffected(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), gFieldTimers.terrain))
+        else if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), B_TERRAIN_ELECTRIC, gFieldTimers.terrain, checkPassive))
         {
             battleScript = BattleScript_ElectricTerrainPrevents;
         }
-        else if ((sideBattler = IsAbilityOnSide(battlerDef, ABILITY_SWEET_VEIL)))
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, checkPassive)))
         {
             abilityAffected = TRUE;
             gBattlerAbility = sideBattler - 1;
@@ -5741,6 +5820,13 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         else if (abilityDef == ABILITY_VITAL_SPIRIT || abilityDef == ABILITY_INSOMNIA)
         {
             abilityAffected = TRUE;
+            battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
+        }
+        else if ((passiveDef == ABILITY_VITAL_SPIRIT || passiveDef == ABILITY_INSOMNIA)
+              && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        {
+            abilityAffected = TRUE;
+            abilityDef = passiveDef;
             battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
         }
         break;
@@ -5759,6 +5845,12 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
             abilityAffected = TRUE;
             battleScript = BattleScript_DoesntAffectScripting;
         }
+        else if (passiveDef == ABILITY_MAGMA_ARMOR && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        {
+            abilityAffected = TRUE;
+            abilityDef = ABILITY_MAGMA_ARMOR;
+            battleScript = BattleScript_DoesntAffectScripting;
+        }
         break;
     default:
         break;
@@ -5773,28 +5865,46 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
         abilityAffected = TRUE;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (IsMistyTerrainAffected(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), gFieldTimers.terrain))
+    else if (passiveDef == ABILITY_COMATOSE || passiveDef == ABILITY_PURIFYING_SALT)
+    {
+        abilityAffected = TRUE;
+        abilityDef = passiveDef;
+        battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), B_TERRAIN_MISTY, gFieldTimers.terrain, checkPassive))
     {
         battleScript = BattleScript_MistyTerrainPrevents;
     }
-    else if (IsLeafGuardProtected(battlerDef, abilityDef))
+    else if (IsLeafGuardProtectedInternal(battlerDef, abilityDef, FALSE))
     {
         abilityAffected = TRUE;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (IsShieldsDownProtected(battlerDef, abilityDef))
+    else if (checkPassive && IsLeafGuardProtectedInternal(battlerDef, passiveDef, FALSE))
+    {
+        abilityAffected = TRUE;
+        abilityDef = ABILITY_LEAF_GUARD;
+        battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (IsShieldsDownProtectedInternal(battlerDef, abilityDef, FALSE))
     {
         abilityAffected = TRUE;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (!gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtected(battlerDef)))
+    else if (checkPassive && IsShieldsDownProtectedInternal(battlerDef, passiveDef, FALSE))
+    {
+        abilityAffected = TRUE;
+        abilityDef = ABILITY_SHIELDS_DOWN;
+        battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (!gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, checkPassive)))
     {
         abilityAffected = TRUE;
         gBattlerAbility = sideBattler - 1;
         abilityDef = ABILITY_FLOWER_VEIL;
         battleScript = BattleScript_FlowerVeilProtects;
     }
-    else if (!gBattleStruct->ignoreOrbFailure && IsSafeguardProtected(battlerAtk, battlerDef, abilityAtk))
+    else if (!gBattleStruct->ignoreOrbFailure && IsSafeguardProtectedInternal(battlerAtk, battlerDef, abilityAtk, checkPassive))
     {
         battleScript = BattleScript_SafeguardProtectedRet;
     }
@@ -5809,6 +5919,11 @@ bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battler
     return TRUE;
 }
 
+bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect effect, enum ResultOption option)
+{
+    return CanSetNonVolatileStatusInternal(battlerAtk, battlerDef, abilityAtk, abilityDef, effect, option, TRUE);
+}
+
 static bool32 IsNonVolatileStatusBlocked(enum BattlerId battlerDef, enum Ability abilityDef, bool32 abilityAffected, const u8 *battleScript, enum ResultOption option)
 {
     if (battleScript != NULL)
@@ -5820,6 +5935,11 @@ static bool32 IsNonVolatileStatusBlocked(enum BattlerId battlerDef, enum Ability
             {
                 gLastUsedAbility = abilityDef;
                 RecordAbilityBattle(gBattlerAbility, abilityDef);
+#if CUSTOM_PASSIVE_ABILITY
+                if (battleScript != BattleScript_DoesntAffectScripting
+                 && CustomPassive_IsPassiveTrigger(gBattlerAbility, abilityDef))
+                    gBattleScripting.abilityPopupOverwrite = abilityDef;
+#endif
             }
             gBattlescriptCurrInstr = battleScript;
         }
@@ -5863,7 +5983,7 @@ bool32 CanBeConfused(enum BattlerId battlerAtk, enum BattlerId effectBattler)
 }
 
 // second argument is 1/X of current hp compared to max hp
-bool32 HasEnoughHpToEatBerry(enum BattlerId battler, enum Ability ability, u32 hpFraction, enum Item itemId)
+bool32 HasEnoughHpToEatBerryInternal(enum BattlerId battler, enum Ability ability, u32 hpFraction, enum Item itemId, bool32 checkPassive)
 {
     if (!IsBattlerAlive(battler))
         return FALSE;
@@ -5874,10 +5994,16 @@ bool32 HasEnoughHpToEatBerry(enum BattlerId battler, enum Ability ability, u32 h
 
     if (hpFraction <= 4 && GetItemPocket(itemId) == POCKET_BERRIES
          && gBattleMons[battler].hp <= gBattleMons[battler].maxHP / 2
-         && IsAbilityAndRecord(battler, GetBattlerAbility(battler), ABILITY_GLUTTONY))
+         && (checkPassive ? IsAbilityAndRecord(battler, GetBattlerAbility(battler), ABILITY_GLUTTONY)
+                          : (ability == ABILITY_GLUTTONY)))
         return TRUE;
 
     return FALSE;
+}
+
+bool32 HasEnoughHpToEatBerry(enum BattlerId battler, enum Ability ability, u32 hpFraction, enum Item itemId)
+{
+    return HasEnoughHpToEatBerryInternal(battler, ability, hpFraction, itemId, TRUE);
 }
 
 void ClearVariousBattlerFlags(enum BattlerId battler)
@@ -6080,7 +6206,14 @@ enum Obedience GetAttackerObedienceForAction(void)
 
 enum HoldEffect GetBattlerHoldEffect(enum BattlerId battler)
 {
-    return GetBattlerHoldEffectInternal(battler, GetBattlerAbility(battler));
+    enum Ability ability = GetBattlerAbility(battler);
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON()
+     && ability != ABILITY_KLUTZ
+     && CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE) == ABILITY_KLUTZ)
+        ability = ABILITY_KLUTZ;
+#endif
+    return GetBattlerHoldEffectInternal(battler, ability);
 }
 
 enum HoldEffect GetBattlerHoldEffectIgnoreAbility(enum BattlerId battler)
@@ -8161,7 +8294,7 @@ static inline uq4_12_t GetDefenderItemsModifier(struct DamageContext *ctx)
     switch (ctx->holdEffects[ctx->battlerDef])
     {
     case HOLD_EFFECT_RESIST_BERRY:
-        if (IsUnnerveBlocked(ctx->battlerDef, gBattleMons[ctx->battlerDef].item))
+        if (IsUnnerveBlockedInternal(ctx->battlerDef, gBattleMons[ctx->battlerDef].item, !ctx->aiCalc))
             return UQ_4_12(1.0);
         if (ctx->moveType == GetBattlerHoldEffectParam(ctx->battlerDef) && (ctx->moveType == TYPE_NORMAL || ctx->typeEffectivenessModifier >= UQ_4_12(2.0)))
         {
@@ -9577,7 +9710,25 @@ void SetIllusionMon(struct Pokemon *mon, enum BattlerId battler)
 
 enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatus(enum BattlerId battler)
 {
-    return TryImmunityAbilityHealStatusForAbility(battler, GetBattlerAbilityIgnoreMoldBreaker(battler));
+    enum Ability normalAbility = GetBattlerAbilityIgnoreMoldBreaker(battler);
+    enum ImmunityHealStatusOutcome outcome = TryImmunityAbilityHealStatusForAbility(battler, normalAbility);
+#if CUSTOM_PASSIVE_ABILITY
+    if (outcome == IMMUNITY_NO_EFFECT && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+        if (passive != ABILITY_NONE && passive != normalAbility)
+        {
+            outcome = TryImmunityAbilityHealStatusForAbility(battler, passive);
+            if (outcome != IMMUNITY_NO_EFFECT)
+            {
+                gLastUsedAbility = passive;
+                gBattleScripting.abilityPopupOverwrite = passive;
+                RecordAbilityBattle(battler, passive);
+            }
+        }
+    }
+#endif
+    return outcome;
 }
 
 static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enum BattlerId battler, enum Ability ability)
@@ -9862,12 +10013,13 @@ static u32 GetFlingPowerFromItemId(enum Item itemId)
         return GetItemFlingPower(itemId);
 }
 
-bool32 CanFling(enum BattlerId battlerAtk, enum Ability abilityAtk)
+bool32 CanFlingInternal(enum BattlerId battlerAtk, enum Ability abilityAtk, bool32 checkPassive)
 {
     enum Item item = gBattleMons[battlerAtk].item;
 
     if (item == ITEM_NONE
-      || (GetConfig(B_KLUTZ_FLING_INTERACTION) >= GEN_5 && abilityAtk == ABILITY_KLUTZ)
+      || (GetConfig(B_KLUTZ_FLING_INTERACTION) >= GEN_5
+       && (abilityAtk == ABILITY_KLUTZ || (checkPassive && CustomPassive_HasAbility(battlerAtk, abilityAtk, ABILITY_KLUTZ))))
       || gFieldStatuses & STATUS_FIELD_MAGIC_ROOM
       || gBattleMons[battlerAtk].volatiles.embargoTimer
       || (GetItemTMHMIndex(item) != 0 && GetItemImportance(item) == 1) // don't fling reusable TMs
@@ -9876,6 +10028,11 @@ bool32 CanFling(enum BattlerId battlerAtk, enum Ability abilityAtk)
         return FALSE;
 
     return TRUE;
+}
+
+bool32 CanFling(enum BattlerId battlerAtk, enum Ability abilityAtk)
+{
+    return CanFlingInternal(battlerAtk, abilityAtk, TRUE);
 }
 
 void SortBattlersByRawSpeed(enum BattlerId battlers[])
@@ -10079,6 +10236,13 @@ bool32 IsBattlerAffectedByHazards(enum BattlerId battler, enum HoldEffect holdEf
         RecordItemEffectBattle(battler, holdEffect);
     }
     return ret;
+}
+
+bool32 IsSheerForceAffectedInternal(enum BattlerId battlerAtk, enum Move move, enum Ability ability, bool32 checkPassive)
+{
+    return (ability == ABILITY_SHEER_FORCE
+         || (checkPassive && CustomPassive_HasAbility(battlerAtk, ability, ABILITY_SHEER_FORCE)))
+        && MoveIsAffectedBySheerForce(move);
 }
 
 bool32 IsSheerForceAffected(enum Move move, enum Ability ability)
@@ -10288,9 +10452,10 @@ bool32 AreBattlersOfSameGender(enum BattlerId battler1, enum BattlerId battler2)
     return (gender1 != MON_GENDERLESS && gender2 != MON_GENDERLESS && gender1 == gender2);
 }
 
-u32 CalcSecondaryEffectChance(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move)
+u32 CalcSecondaryEffectChanceInternal(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move, bool32 checkPassive)
 {
-    bool8 hasSereneGrace = (battlerAbility == ABILITY_SERENE_GRACE);
+    bool8 hasSereneGrace = (battlerAbility == ABILITY_SERENE_GRACE)
+                        || (checkPassive && CustomPassive_HasAbility(battler, battlerAbility, ABILITY_SERENE_GRACE));
     bool8 hasRainbow = (gSideStatuses[GetBattlerSide(battler)] & SIDE_STATUS_RAINBOW) != 0;
     u16 secondaryEffectChance = additionalEffect->chance;
 
@@ -10308,9 +10473,19 @@ u32 CalcSecondaryEffectChance(enum BattlerId battler, enum Ability battlerAbilit
     return secondaryEffectChance;
 }
 
+u32 CalcSecondaryEffectChance(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move)
+{
+    return CalcSecondaryEffectChanceInternal(battler, battlerAbility, additionalEffect, move, TRUE);
+}
+
+bool32 MoveEffectIsGuaranteedInternal(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move, bool32 checkPassive)
+{
+    return additionalEffect->chance == 0 || CalcSecondaryEffectChanceInternal(battler, battlerAbility, additionalEffect, move, checkPassive) >= 100;
+}
+
 bool32 MoveEffectIsGuaranteed(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move)
 {
-    return additionalEffect->chance == 0 || CalcSecondaryEffectChance(battler, battlerAbility, additionalEffect, move) >= 100;
+    return MoveEffectIsGuaranteedInternal(battler, battlerAbility, additionalEffect, move, TRUE);
 }
 
 bool32 IsGen6ExpShareEnabled(void)
@@ -10746,20 +10921,32 @@ bool32 DoesDestinyBondFail(enum BattlerId battler)
 }
 
 // This check has always to be the last in a condtion statement because of the recording of AI data.
-bool32 IsMoveEffectBlockedByTarget(enum Ability ability)
+bool32 IsMoveEffectBlockedByTargetInternal(enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive)
 {
-    if (ability == ABILITY_SHIELD_DUST)
+    if (abilityDef == ABILITY_SHIELD_DUST)
     {
-        RecordAbilityBattle(gBattlerTarget, ability);
+        RecordAbilityBattle(battlerDef, abilityDef);
         return TRUE;
     }
-    else if (GetBattlerHoldEffect(gBattlerTarget) == HOLD_EFFECT_COVERT_CLOAK)
+#if CUSTOM_PASSIVE_ABILITY
+    else if (checkPassive && CustomPassive_HasAbility(battlerDef, abilityDef, ABILITY_SHIELD_DUST))
     {
-        RecordItemEffectBattle(gBattlerTarget, HOLD_EFFECT_COVERT_CLOAK);
+        RecordAbilityBattle(battlerDef, ABILITY_SHIELD_DUST);
+        return TRUE;
+    }
+#endif
+    else if (GetBattlerHoldEffect(battlerDef) == HOLD_EFFECT_COVERT_CLOAK)
+    {
+        RecordItemEffectBattle(battlerDef, HOLD_EFFECT_COVERT_CLOAK);
         return TRUE;
     }
 
     return FALSE;
+}
+
+bool32 IsMoveEffectBlockedByTarget(enum Ability ability)
+{
+    return IsMoveEffectBlockedByTargetInternal(gBattlerTarget, ability, TRUE);
 }
 
 bool32 SetTargetToNextPursuiter(enum BattlerId battlerDef)
@@ -10918,7 +11105,7 @@ bool32 EmergencyExitCanBeTriggered(enum BattlerId battler, enum Ability ability)
 
 bool32 TryTriggerSymbiosis(enum BattlerId battler, u32 ally)
 {
-    return GetBattlerAbility(ally) == ABILITY_SYMBIOSIS
+    return CustomPassive_HasAbility(ally, GetBattlerAbility(ally), ABILITY_SYMBIOSIS)
         && gBattleMons[battler].item == ITEM_NONE
         && gBattleMons[ally].item != ITEM_NONE
         && CanBattlerGetOrLoseItem(battler, ally, gBattleMons[ally].item)
@@ -10936,10 +11123,15 @@ bool32 TrySymbiosis(enum BattlerId battler, enum Item itemId, const u8 *nextInst
      && !gSpecialStatuses[battler].berryReduced //Fling and damage-reducing berries are handled separately.
      && TryTriggerSymbiosis(battler, GetPartnerBattler(battler)))
     {
-        BestowItem(GetPartnerBattler(battler), battler);
-        gLastUsedAbility = gBattleMons[GetPartnerBattler(battler)].ability;
+        enum BattlerId partner = GetPartnerBattler(battler);
+        BestowItem(partner, battler);
+        gLastUsedAbility = ABILITY_SYMBIOSIS;
         gEffectBattler = battler;
-        gBattleScripting.battler = gBattlerAbility = GetPartnerBattler(battler);
+        gBattleScripting.battler = gBattlerAbility = partner;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(partner, ABILITY_SYMBIOSIS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_SYMBIOSIS;
+#endif
         if (nextInstr == NULL)
             BattleScriptPushCursor();
         else
@@ -12074,10 +12266,10 @@ const u8 *GetRestFailureScript(enum BattlerId battler, enum Ability ability)
 {
     if (IsAsleepOrComatose(battler, ability))
     {
-        if (ability == ABILITY_COMATOSE)
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_COMATOSE))
         {
             gBattlerAbility = battler;
-            gLastUsedAbility = ability;
+            gLastUsedAbility = ABILITY_COMATOSE;
         }
         return BattleScript_RestIsAlreadyAsleep;
     }
@@ -12093,12 +12285,33 @@ const u8 *GetRestFailureScript(enum BattlerId battler, enum Ability ability)
         gLastUsedAbility = ability;
         return BattleScript_InsomniaProtects;
     }
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+        if (passive == ABILITY_INSOMNIA
+         || passive == ABILITY_VITAL_SPIRIT
+         || passive == ABILITY_PURIFYING_SALT)
+        {
+            gBattlerAbility = battler;
+            gLastUsedAbility = passive;
+            return BattleScript_InsomniaProtects;
+        }
+    }
+#endif
     return NULL;
+}
+
+bool32 IsAsleepOrComatoseInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+{
+    return (gBattleMons[battler].status1 & STATUS1_SLEEP)
+        || ability == ABILITY_COMATOSE
+        || (checkPassive && CustomPassive_HasAbility(battler, ability, ABILITY_COMATOSE));
 }
 
 bool32 IsAsleepOrComatose(enum BattlerId battler, enum Ability ability)
 {
-    return (gBattleMons[battler].status1 & STATUS1_SLEEP) || ability == ABILITY_COMATOSE;
+    return IsAsleepOrComatoseInternal(battler, ability, TRUE);
 }
 
 u32 GetWeatherFromOverworldWeather(u32 owWeather)

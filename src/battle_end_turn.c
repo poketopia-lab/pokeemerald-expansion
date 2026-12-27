@@ -14,8 +14,8 @@
 #include "constants/abilities.h"
 #include "constants/items.h"
 #include "constants/moves.h"
-#if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
+#if CUSTOM_PASSIVE_ABILITY
 
 static bool32 IsEndTurnFirstBlockAbility(enum Ability ability)
 {
@@ -1099,8 +1099,10 @@ static bool32 HandleEndTurnYawn(struct BattleCalcValues *cv, enum BattlerId batt
         gBattleMons[battler].volatiles.yawn--;
         if (!gBattleMons[battler].volatiles.yawn
          && !(gBattleMons[battler].status1 & STATUS1_ANY)
-         && ability != ABILITY_VITAL_SPIRIT
-         && ability != ABILITY_INSOMNIA
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_VITAL_SPIRIT)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_INSOMNIA)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_COMATOSE)
+         && !CustomPassive_HasAbility(battler, ability, ABILITY_PURIFYING_SALT)
          && !UproarWakeUpCheck(battler)
          && !IsLeafGuardProtected(battler, ability))
         {
@@ -1125,6 +1127,10 @@ static bool32 HandleEndTurnYawn(struct BattleCalcValues *cv, enum BattlerId batt
                 gBattleScripting.battler--;
                 gLastUsedAbility = ABILITY_SWEET_VEIL;
                 gBattlerAbility = gBattleScripting.battler;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(gBattlerAbility, ABILITY_SWEET_VEIL))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_SWEET_VEIL;
+#endif
                 RecordAbilityBattle(gBattleScripting.battler, ABILITY_SWEET_VEIL);
                 BattleScriptCall(BattleScript_AbilityProtectedTarget);
             }
@@ -1455,7 +1461,7 @@ static bool32 HandleEndTurnThirdEventBlock(struct BattleCalcValues *cv, enum Bat
                 if (GetConfig(B_UPROAR) >= GEN_5) // This effect is only present in pre-Gen 5 Uproar
                     break;
 
-                bool32 hasSoundproof = GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && cv->abilities[gEffectBattler] == ABILITY_SOUNDPROOF;
+                bool32 hasSoundproof = GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && CustomPassive_HasAbility(gEffectBattler, cv->abilities[gEffectBattler], ABILITY_SOUNDPROOF);
 
                 if ((gBattleMons[gEffectBattler].status1 & STATUS1_SLEEP)
                  && !hasSoundproof)
