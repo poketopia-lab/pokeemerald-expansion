@@ -2327,7 +2327,11 @@ bool32 CanAbilityAbsorbMove(struct DamageContext *ctx)
 #if CUSTOM_ABILITIES
         case ABILITY_CUSTOM_VENOM_CLOAK:
             if (ctx->moveType == TYPE_POISON)
-                battleScript = AbsorbedByDrainHpAbility(ctx->battlerDef);
+            {
+                enum MoveTarget target = GetBattlerMoveTargetType(ctx->battlerAtk, ctx->move);
+                if (target != TARGET_OPPONENTS_FIELD && target != TARGET_ALL_BATTLERS)
+                    battleScript = AbsorbedByDrainHpAbility(ctx->battlerDef);
+            }
             break;
 #endif
         case ABILITY_MOTOR_DRIVE:

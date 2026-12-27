@@ -443,6 +443,10 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
             totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
         else if (effDefAbility == ABILITY_PURIFYING_SALT && moveType == TYPE_GHOST)
             totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
+#if CUSTOM_ABILITIES
+        else if (effDefAbility == ABILITY_CUSTOM_TEMPEST_VEIL && moveType == TYPE_FLYING)
+            totalMod = uq4_12_multiply(totalMod, UQ_4_12(0.5));
+#endif
         else if (effDefAbility == ABILITY_FLUFFY && moveType == TYPE_FIRE)
             totalMod = uq4_12_multiply(totalMod, UQ_4_12(2.0));
         else if (effDefAbility == ABILITY_TERA_SHELL && totalMod > UQ_4_12(0.0)

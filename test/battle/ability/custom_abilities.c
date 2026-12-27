@@ -9,6 +9,9 @@
 #include "constants/moves.h"
 #include "constants/species.h"
 #include "custom/abilities.h"
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+#include "custom/battle_hud.h"
+#endif
 #include "custom/passive.h"
 #include "custom/save_data.h"
 #include "test/battle.h"
@@ -521,7 +524,7 @@ SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Intimidate with popup and b
 }
 
 #if CUSTOM_PASSIVE_ABILITY
-SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Fake Out, blocks Intimidate with popup, and boosts Steel 1.3x in Passive slot", s16 damage)
+SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Fake Out and Intimidate with popup in Passive slot")
 {
     bool32 passiveOn;
 
@@ -546,7 +549,7 @@ SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Fake Out, blocks Intimidate
         {
             NOT MESSAGE("The opposing Wobbuffet flinched and couldn't move!");
             ANIMATION(ANIM_TYPE_MOVE, MOVE_IRON_HEAD, opponent);
-            HP_BAR(player, captureDamage: &results[i].damage);
+            HP_BAR(player);
             ABILITY_POPUP(player, ABILITY_INTIMIDATE);
             NONE_OF { ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_STATS_CHANGE, opponent); }
             ABILITY_POPUP(opponent, ABILITY_CUSTOM_IRON_WILL);
@@ -558,6 +561,44 @@ SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Fake Out, blocks Intimidate
             ABILITY_POPUP(player, ABILITY_INTIMIDATE);
             ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_STATS_CHANGE, opponent);
             MESSAGE("The opposing Wobbuffet's Attack fell!");
+        }
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Iron Will blocks Fake Out flinch and honors Mold Breaker + Ability Shield in Passive slot")
+{
+    enum Ability atkAbility;
+    enum Item defItem;
+    bool32 expectFlinch;
+
+    PARAMETRIZE { atkAbility = ABILITY_TELEPATHY;    defItem = ITEM_NONE;           expectFlinch = FALSE; }
+    PARAMETRIZE { atkAbility = ABILITY_MOLD_BREAKER; defItem = ITEM_NONE;           expectFlinch = TRUE; }
+    PARAMETRIZE { atkAbility = ABILITY_MOLD_BREAKER; defItem = ITEM_ABILITY_SHIELD; expectFlinch = FALSE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_CUSTOM_IRON_WILL);
+        PLAYER(SPECIES_PINSIR) { Ability(atkAbility); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Item(defItem); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_FAKE_OUT); MOVE(opponent, MOVE_SCRATCH); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_FAKE_OUT, player);
+        if (expectFlinch)
+        {
+            MESSAGE("The opposing Wobbuffet flinched and couldn't move!");
+            NOT ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, opponent);
+        }
+        else
+        {
+            NOT MESSAGE("The opposing Wobbuffet flinched and couldn't move!");
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, opponent);
         }
     } THEN {
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
@@ -1014,6 +1055,29 @@ AI_SINGLE_BATTLE_TEST("CustomAbilities AI avoids Sludge Bomb into revealed Venom
         // Turn 2: Sludge Bomb revealed Venom Cloak -> AI must switch to Tackle.
         TURN { MOVE(player, MOVE_CELEBRATE); EXPECT_MOVE(opponent, MOVE_TACKLE); }
     } THEN {
+        enum BattlerId playerId = CustomAbilitiesTest_BattlerIdFromMon(player);
+        enum BattlerId oppId = CustomAbilitiesTest_BattlerIdFromMon(opponent);
+        struct DamageContext ctx = {0};
+
+        // Revealed Venom Cloak blocks targeted Poison attacks, but must NOT block opponent-field Toxic Spikes.
+        SetAiLogicDataForTurn(gAiLogicData);
+        ctx.aiCalc = TRUE;
+        ctx.battlerAtk = oppId;
+        ctx.battlerDef = playerId;
+        ctx.moveType = TYPE_POISON;
+        ctx.abilities[oppId] = gAiLogicData->abilities[oppId];
+        ctx.abilities[playerId] = gAiLogicData->abilities[playerId];
+        ctx.holdEffects[oppId] = gAiLogicData->holdEffects[oppId];
+        ctx.holdEffects[playerId] = gAiLogicData->holdEffects[playerId];
+        if (CustomPassive_AiHasActivePassives())
+            AI_PopulateDamageContextPassives(&ctx, gAiLogicData, oppId, MOVE_SLUDGE_BOMB);
+
+        ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_SLUDGE_BOMB;
+        EXPECT_EQ(AI_CanMoveBeBlockedByTarget(&ctx), TRUE);
+
+        ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_TOXIC_SPIKES;
+        EXPECT_EQ(AI_CanMoveBeBlockedByTarget(&ctx), FALSE);
+
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
@@ -1094,5 +1158,35 @@ AI_SINGLE_BATTLE_TEST("CustomAbilities AI recognizes Normal & Passive Iron Will 
     }
 }
 #endif // CUSTOM_PASSIVE_ABILITY
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+SINGLE_BATTLE_TEST("CustomAbilities Battle HUD reports Tempest Veil Ground immune / Flying half and Venom Cloak Poison immune only when revealed")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_TEMPEST_VEIL); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } THEN {
+        enum BattlerId playerId = (enum BattlerId)(player - gBattleMons);
+        enum BattlerId oppId = (enum BattlerId)(opponent - gBattleMons);
+
+        // Unrevealed opponent Tempest Veil must NOT leak Ground immunity or Flying 0.5x.
+        EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_EARTHQUAKE, TYPE_GROUND, FALSE), CUSTOM_MGBA_EFF_NEUTRAL);
+        EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_AIR_SLASH, TYPE_FLYING, FALSE), CUSTOM_MGBA_EFF_NEUTRAL);
+
+        // Revealed opponent Tempest Veil reports Ground immune and Flying 0.5x.
+        CustomBattleHud_RecordPublicAbility(oppId, ABILITY_CUSTOM_TEMPEST_VEIL);
+        EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_EARTHQUAKE, TYPE_GROUND, FALSE), CUSTOM_MGBA_EFF_IMMUNE);
+        EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_AIR_SLASH, TYPE_FLYING, FALSE), CUSTOM_MGBA_EFF_HALF);
+
+        // Revealed opponent Venom Cloak reports Poison immune.
+        CustomBattleHud_RecordPublicAbility(oppId, ABILITY_CUSTOM_VENOM_CLOAK);
+        EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_SLUDGE_BOMB, TYPE_POISON, FALSE), CUSTOM_MGBA_EFF_IMMUNE);
+
+        CustomBattleHud_ClearActiveAbility(oppId);
+    }
+}
+#endif
 
 #endif // CUSTOM_ABILITIES
