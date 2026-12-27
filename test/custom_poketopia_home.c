@@ -151,12 +151,18 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_TOP);
     EXPECT_EQ(st->cursor, CUSTOM_HOME_TOP_OTHER);
 
-    /* [X] shortcut opens Save Confirm defaulting to YES (0). */
+    /* [X] shortcut opens Report Sheet Confirm defaulting to YES (0); A enters SAVE_WRITING. */
     CustomHome_StepInput(0, CUSTOM_MGBA_VKEY_X);
     EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_CONFIRM);
     EXPECT_EQ(st->modalCursor, 0u);
     CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_WRITING);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_SAVE);
+    /* Complete save and dismiss SAVE_DONE so subsequent shortcuts run on TOP. */
+    CustomHome_ApplySaveResult(TRUE);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_DONE);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_NONE);
 
     /* [Y] heals injured party Pokemon in place. */
     {
@@ -322,6 +328,74 @@ TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and ve
     EXPECT_EQ(pkt.cupsUnlockedMask, 0xFFu);
     EXPECT_NE(pkt.cupsClearedStdMask & (1u << CUSTOM_COLOSSEUM_REVERSE), 0u);
     EXPECT_NE(pkt.cupsClearedMasterMask & (1u << CUSTOM_COLOSSEUM_NEON), 0u);
+
+    ResetHomeTestEnv();
+}
+
+TEST("CustomHome Report Sheet toggles Red/Blue protagonist, locks while writing, and snapshots live party")
+{
+    struct CustomMgbaHomePacket pkt;
+    const struct CustomHomeState *st;
+
+    ResetHomeTestEnv();
+    CustomHome_InitNewGameData();
+    CustomHome_Init();
+    st = CustomHome_GetState();
+
+    /* Switch Home preview to empty Battle Team 1 (previewSource == 1) before opening Report. */
+    CustomHome_StepInput(R_BUTTON, 0);
+    EXPECT_EQ(st->previewSource, 1u);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.previewCount, 0u);
+    EXPECT_EQ(pkt.trainerGender, 0u); /* Default Quick Start = MALE (Red) */
+
+    /* Opening Report via [X] snapshots actual 6-mon player party without mutating previewSource. */
+    CustomHome_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_CONFIRM);
+    EXPECT_EQ(st->previewSource, 1u);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.previewCount, 6u);
+    EXPECT_NE(pkt.previewMons[0].species, SPECIES_NONE);
+
+    /* [L]/[R] on SAVE_CONFIRM toggles protagonist gender (Red <-> Blue/Leaf) immediately. */
+    CustomHome_StepInput(R_BUTTON, 0);
+    EXPECT_EQ(gSaveBlock2Ptr->playerGender, FEMALE);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.trainerGender, 1u);
+    CustomHome_StepInput(L_BUTTON, 0);
+    EXPECT_EQ(gSaveBlock2Ptr->playerGender, MALE);
+    CustomHome_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.trainerGender, 0u);
+    CustomHome_StepInput(R_BUTTON, 0); /* Leave as Blue (FEMALE) for save verification */
+
+    /* Confirming enters SAVE_WRITING and ignores all key inputs until Flash write finishes. */
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_WRITING);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_SAVE);
+    CustomHome_StepInput(B_BUTTON | A_BUTTON | R_BUTTON | DPAD_RIGHT, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_WRITING);
+    EXPECT_EQ(gSaveBlock2Ptr->playerGender, FEMALE);
+
+    /* Flash error transitions to SAVE_ERROR, ignores L/R, and closes on [B]. */
+    CustomHome_ApplySaveResult(FALSE);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_ERROR);
+    CustomHome_StepInput(L_BUTTON, 0);
+    EXPECT_EQ(gSaveBlock2Ptr->playerGender, FEMALE);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_ERROR);
+    CustomHome_StepInput(B_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_NONE);
+    EXPECT_EQ(st->previewSource, 1u); /* Preview source restored intact after closing Report */
+
+    /* Flash success transitions to SAVE_DONE, ignores L/R, and closes on [A]. */
+    CustomHome_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_SAVE);
+    CustomHome_ApplySaveResult(TRUE);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_DONE);
+    CustomHome_StepInput(R_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_SAVE_DONE);
+    CustomHome_StepInput(A_BUTTON, 0);
+    EXPECT_EQ(st->modalKind, CUSTOM_HOME_MODAL_NONE);
 
     ResetHomeTestEnv();
 }

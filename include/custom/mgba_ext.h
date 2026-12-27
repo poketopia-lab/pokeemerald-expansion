@@ -1896,9 +1896,12 @@ enum CustomMgbaHomeOtherSlot
 enum CustomMgbaHomeModal
 {
     CUSTOM_HOME_MODAL_NONE          = 0,
-    CUSTOM_HOME_MODAL_SAVE_CONFIRM  = 1, /* 0 = YES (default), 1 = NO */
+    CUSTOM_HOME_MODAL_SAVE_CONFIRM  = 1, /* 0 = YES (default), 1 = NO; L/R toggles Red/Blue */
     CUSTOM_HOME_MODAL_ORGANIZE_PICK = 2, /* 0 = Party (HPT9), 1 = PC Box */
     CUSTOM_HOME_MODAL_FIELD_CONFIRM = 3, /* 0 = NO (safe default), 1 = YES */
+    CUSTOM_HOME_MODAL_SAVE_WRITING  = 4, /* Flash write in progress (inputs locked) */
+    CUSTOM_HOME_MODAL_SAVE_DONE     = 5, /* Save succeeded on Report Sheet; A/B returns */
+    CUSTOM_HOME_MODAL_SAVE_ERROR    = 6, /* Save failed on Report Sheet; A/B returns */
 };
 
 /* HPT8 Phase B.5 / Phase C banner flags (offset 0x149). */

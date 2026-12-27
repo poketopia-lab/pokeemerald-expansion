@@ -222,6 +222,19 @@ void CustomHome_Init(void);
 bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys);
 void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt);
 void CustomHome_Publish(void);
+/*
+ * Transitions the Report Sheet modal from SAVE_WRITING to SAVE_DONE or
+ * SAVE_ERROR with corresponding SE/status updates.
+ *
+ * Params:
+ *   saveOk - TRUE when TrySavingData() returned SAVE_STATUS_OK; FALSE on Flash error.
+ * Preconditions:
+ *   CustomHome_Init() has initialized sHomeState.
+ * Postconditions:
+ *   sHomeState.modalKind is SAVE_DONE (on TRUE) or SAVE_ERROR (on FALSE) and
+ *   sHomeState.modalCursor is reset to 0.
+ */
+void CustomHome_ApplySaveResult(bool32 saveOk);
 const struct CustomHomeState *CustomHome_GetState(void);
 u8 CustomHome_ConsumePendingAction(void);
 

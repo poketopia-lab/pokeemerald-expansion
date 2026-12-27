@@ -919,8 +919,63 @@ static void OpenModal(enum CustomMgbaHomeModal kind)
     PlaySE(SE_SELECT);
 }
 
+/*
+ * Returns TRUE when modalKind belongs to the full-size Sword & Shield Report Sheet flow.
+ */
+static bool32 IsSaveReportModal(u8 modalKind)
+{
+    return (modalKind == CUSTOM_HOME_MODAL_SAVE_CONFIRM
+        || modalKind == CUSTOM_HOME_MODAL_SAVE_WRITING
+        || modalKind == CUSTOM_HOME_MODAL_SAVE_DONE
+        || modalKind == CUSTOM_HOME_MODAL_SAVE_ERROR);
+}
+
+void CustomHome_ApplySaveResult(bool32 saveOk)
+{
+    sHomeState.modalCursor = 0;
+    if (saveOk)
+    {
+        PlaySE(SE_SAVE);
+        ClearStatus();
+        sHomeState.modalKind = CUSTOM_HOME_MODAL_SAVE_DONE;
+    }
+    else
+    {
+        PlaySE(SE_BOO);
+        SetStatus(CUSTOM_HOME_STATUS_ERR, "レポートの書きこみに失敗しました（Flash保存エラー）");
+        sHomeState.modalKind = CUSTOM_HOME_MODAL_SAVE_ERROR;
+    }
+}
+
 static bool32 StepModalInput(u16 newKeys)
 {
+    // Lock all button input while the Report Sheet is waiting on the 128 KiB Flash write.
+    if (sHomeState.modalKind == CUSTOM_HOME_MODAL_SAVE_WRITING)
+        return FALSE;
+
+    // On Report completion/error, only A or B dismisses the sheet cleanly back to Home.
+    if (sHomeState.modalKind == CUSTOM_HOME_MODAL_SAVE_DONE
+        || sHomeState.modalKind == CUSTOM_HOME_MODAL_SAVE_ERROR)
+    {
+        if (newKeys & (A_BUTTON | B_BUTTON))
+        {
+            sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
+            sHomeState.modalCursor = 0;
+            PlaySE((newKeys & A_BUTTON) ? SE_SELECT : SE_PC_OFF);
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    // In Report confirmation, L/R toggles the FRLG protagonist portrait (Red <-> Blue/Leaf).
+    if (sHomeState.modalKind == CUSTOM_HOME_MODAL_SAVE_CONFIRM
+        && (newKeys & (L_BUTTON | R_BUTTON)))
+    {
+        gSaveBlock2Ptr->playerGender = (gSaveBlock2Ptr->playerGender == FEMALE) ? MALE : FEMALE;
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+
     if (newKeys & (DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
     {
         sHomeState.modalCursor ^= 1u;
@@ -948,6 +1003,8 @@ static bool32 StepModalInput(u16 newKeys)
         {
             if (choice == 0)
             {
+                // Keep the Report Sheet open in WRITING state until ExecuteSaveFromHome completes.
+                sHomeState.modalKind = CUSTOM_HOME_MODAL_SAVE_WRITING;
                 PlaySE(SE_SELECT);
                 sHomeState.pendingAction = CUSTOM_HOME_ACTION_SAVE;
             }
@@ -1286,7 +1343,8 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
     CopyGbaPlayerNameUtf8(outPkt->trainerNameUtf8, sizeof(outPkt->trainerNameUtf8));
     CopyUtf8(outPkt->statusUtf8, (const char *)sHomeState.statusUtf8, sizeof(outPkt->statusUtf8));
 
-    if (sHomeState.previewSource == 0)
+    // Report Sheet always snapshots the live player party even when Home previews a Battle Team.
+    if (sHomeState.previewSource == 0 || IsSaveReportModal(sHomeState.modalKind))
     {
         u8 partyCount = CalculatePlayerPartyCount();
         for (i = 0; i < partyCount && i < PARTY_SIZE; i++)
@@ -1435,16 +1493,7 @@ static void ExecuteSaveFromHome(void)
         saveStatus = TrySavingData(SAVE_NORMAL);
     }
 
-    if (saveStatus == SAVE_STATUS_OK)
-    {
-        PlaySE(SE_SAVE);
-        SetStatus(CUSTOM_HOME_STATUS_OK, "レポートに しっかり かきこんだ！");
-    }
-    else
-    {
-        PlaySE(SE_BOO);
-        SetStatus(CUSTOM_HOME_STATUS_ERR, "レポートの書きこみに失敗しました（Flash保存エラー）");
-    }
+    CustomHome_ApplySaveResult(saveStatus == SAVE_STATUS_OK);
     CustomHome_Publish();
 }
 
@@ -1527,8 +1576,10 @@ static void DispatchPendingAction(u8 taskId, u8 action)
         SetMainCallback2(CB2_InitOptionMenu);
         break;
     case CUSTOM_HOME_ACTION_SAVE:
-        // Show "Saving..." toast for 2 frames before blocking on 128 KiB Flash write.
-        SetStatus(CUSTOM_HOME_STATUS_OK, "レポートに 書きこんでいます…");
+        // Render SAVE_WRITING on the Report Sheet for 2 frames before blocking on 128 KiB Flash write.
+        sHomeState.modalKind = CUSTOM_HOME_MODAL_SAVE_WRITING;
+        sHomeState.modalCursor = 0;
+        ClearStatus();
         CustomHome_Publish();
         gTasks[taskId].data[1] = 2;
         break;
