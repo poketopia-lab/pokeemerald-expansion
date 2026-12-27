@@ -1425,4 +1425,159 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Illusion auto-reveals passive cleanly af
     }
 }
 
+/* ============================================================================
+ * 6. Doubles Multi-Battler Synergy, Fair-Play AI Adaptation & Timing Budget
+ * ============================================================================ */
+
+DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles 2-pass multi-battler synergy with ally Earthquake avoidance and dual switch-in")
+{
+    enum Ability partnerPassive;
+
+    PARAMETRIZE { partnerPassive = ABILITY_TELEPATHY; }
+    PARAMETRIZE { partnerPassive = ABILITY_LEVITATE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        // OpponentLeft (Arcanine): Normal Intimidate + Passive Drought dual switch-in across both player slots.
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_DROUGHT);
+        if (partnerPassive == ABILITY_TELEPATHY)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_2, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_DONPHAN) { Ability(ABILITY_STURDY); Attack(120); Speed(100); }
+        if (partnerPassive == ABILITY_TELEPATHY)
+            PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); MaxHP(400); HP(400); Speed(60); }
+        else
+            // Raichu's curated passive is Levitate; no override needed on B_BATTLER_2.
+            PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(60); }
+        OPPONENT(SPECIES_ARCANINE) { Ability(ABILITY_INTIMIDATE); MaxHP(400); HP(400); Speed(150); }
+        // Pikachu's curated passive is Electric Surge; fires alongside Arcanine's dual switch-in.
+        OPPONENT(SPECIES_PIKACHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(50); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_EARTHQUAKE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            MOVE(opponentLeft, MOVE_CELEBRATE);
+            MOVE(opponentRight, MOVE_CELEBRATE);
+        }
+    } SCENE {
+        // Dual switch-in on opponentLeft fires Normal Intimidate first, then Passive Drought; opponentRight fires Passive Electric Surge.
+        ABILITY_POPUP(opponentLeft, ABILITY_INTIMIDATE);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_STATS_CHANGE, playerLeft);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_STATS_CHANGE, playerRight);
+        ABILITY_POPUP(opponentLeft, ABILITY_DROUGHT);
+        ABILITY_POPUP(opponentRight, ABILITY_ELECTRIC_SURGE);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_EARTHQUAKE, playerLeft);
+        NONE_OF {
+            HP_BAR(playerRight);
+        }
+        HP_BAR(opponentLeft);
+        HP_BAR(opponentRight);
+    } THEN {
+        enum BattlerId oppLeftId = PassiveEngine_BattlerIdFromMon(opponentLeft);
+        enum BattlerId oppRightId = PassiveEngine_BattlerIdFromMon(opponentRight);
+        // Partner takes 0 damage from ally Earthquake while both grounded opponents take damage.
+        EXPECT_EQ(playerRight->hp, playerRight->maxHP);
+        EXPECT_LT(opponentLeft->hp, opponentLeft->maxHP);
+        EXPECT_LT(opponentRight->hp, opponentRight->maxHP);
+        // All switch-in effects (Normal Intimidate + Passive Drought + Passive Electric Surge) applied cleanly.
+        EXPECT_EQ(playerLeft->statStages[STAT_ATK], DEFAULT_STAT_STAGE - 1);
+        EXPECT_EQ(playerRight->statStages[STAT_ATK], DEFAULT_STAT_STAGE - 1);
+        EXPECT_NE(gBattleWeather & B_WEATHER_SUN, 0u);
+        EXPECT_EQ((u32)gFieldTimers.terrain, (u32)B_TERRAIN_ELECTRIC);
+        // Passive reveal does not clobber opponentLeft's normal Intimidate history.
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppLeftId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppLeftId), ABILITY_DROUGHT);
+        EXPECT_EQ(gBattleHistory->abilities[oppLeftId], ABILITY_INTIMIDATE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppRightId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppRightId), ABILITY_ELECTRIC_SURGE);
+        PassiveEngine_CleanupToggle();
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles AI fair-play honors own and ally passive synergy then adapts after player passive reveal")
+{
+    GIVEN {
+        // Use the full AI_FLAG_SMART_TRAINER heuristic bundle minus AI_FLAG_OMNISCIENT so fair-play disclosure is enforced.
+        AI_FLAGS(AI_FLAG_SMART_TRAINER & ~AI_FLAG_OMNISCIENT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        // PlayerLeft (Raichu) has unrevealed curated passive Levitate; PlayerRight (Pidgeot) is visibly Flying.
+        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Defense(100); SpDefense(100); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_PIDGEOT) { Ability(ABILITY_KEEN_EYE); MaxHP(400); HP(400); Defense(100); SpDefense(100); Speed(50); Moves(MOVE_CELEBRATE); }
+        // OpponentLeft (Ledian) has curated passive Huge Power (effective 200 Atk > 120 SpA);
+        // OpponentRight (Raichu) has ally passive Levitate so Earthquake never harms its fragile Electric partner.
+        OPPONENT(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); MaxHP(400); HP(400); Attack(100); SpAttack(120); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM, MOVE_PSYCHIC); }
+        OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(100); Defense(50); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            // Turn 1: AI trusts ally passive Levitate and does not telepathically dodge playerLeft's unrevealed passive Levitate.
+            EXPECT_MOVE(opponentLeft, MOVE_EARTHQUAKE);
+        }
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            // Turn 2: Once playerLeft's passive Levitate is revealed, AI drops Earthquake and picks Huge-Power-boosted Body Slam over Psychic.
+            SCORE_GT(opponentLeft, MOVE_BODY_SLAM, MOVE_PSYCHIC, target: playerLeft);
+            EXPECT_MOVE(opponentLeft, MOVE_BODY_SLAM);
+        }
+    } SCENE {
+        MESSAGE("It doesn't affect Raichu…");
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_BODY_SLAM, opponentLeft);
+    } THEN {
+        enum BattlerId playerLeftId = PassiveEngine_BattlerIdFromMon(playerLeft);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(playerLeftId), TRUE);
+        EXPECT_EQ(opponentRight->hp, 100u);
+        PassiveEngine_CleanupToggle();
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles smart AI thinking time stays within frame budget with PASSIVE ABILITY ON")
+{
+    bool32 enabled;
+
+    PARAMETRIZE { enabled = FALSE; }
+    PARAMETRIZE { enabled = TRUE; }
+
+    GIVEN {
+        // Mirror ai_thinking_time.c (doubles, smart) for OFF vs ON so all 4 active Zigzagoon slots populate passive Intimidate in gCustomPassiveAi when ON.
+        AI_FLAGS(AI_FLAG_SMART_TRAINER);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(enabled);
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_CELEBRATE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_CELEBRATE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        PLAYER(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_CELEBRATE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_CELEBRATE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+        OPPONENT(SPECIES_ZIGZAGOON) { Moves(MOVE_DOUBLE_EDGE, MOVE_BELLY_DRUM, MOVE_FLAIL, MOVE_FLING); }
+    } WHEN {
+        TURN { }
+    } THEN {
+        if (enabled)
+        {
+            EXPECT_EQ(CustomPassive_AiHasActivePassives(), TRUE);
+            EXPECT_EQ(gCustomPassiveAi.activeMask, 0xFu);
+            // Observed 24 frames with all 4 active + 8 bench Zigzagoons running passive Intimidate 2-ability scoring & switch evaluation.
+            EXPECT_LE(gBattleStruct->aiDelayFrames, 26u);
+        }
+        else
+        {
+            EXPECT_EQ(CustomPassive_AiHasActivePassives(), FALSE);
+            EXPECT_EQ(gCustomPassiveAi.activeMask, 0u);
+            EXPECT_LE(gBattleStruct->aiDelayFrames, 18u);
+        }
+        PassiveEngine_CleanupToggle();
+    }
+}
+
 #endif // CUSTOM_PASSIVE_ABILITY
