@@ -26,6 +26,9 @@
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
 
@@ -1312,6 +1315,21 @@ void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys)
     sUiState.prevVkeys = vkeys;
 }
 
+/*
+ * Serializes the live HPT3 Status Editor view and active balance mode mask
+ * into a 464-byte host packet.
+ *
+ * Params:
+ *   outPkt - Destination buffer; no-op when NULL.
+ * Preconditions:
+ *   EWRAM and SaveBlock3 pointers are initialized.
+ * Postconditions:
+ *   outPkt is zero-filled before writing header, billing, mode, and (when a
+ *   target mon loads) Pokemon fields.
+ * Edge cases:
+ *   If LoadActiveMon fails, header/mode/billing fields are still populated and
+ *   species remains 0.
+ */
 void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt)
 {
     struct Pokemon mon;
@@ -1329,6 +1347,9 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     outPkt->magic = CUSTOM_MGBA_EXT_STATUS_PKT_MAGIC;
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_STATUS_EDITOR_V1;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
 
     // Always fill active mode & cursor metadata even if target lookup fails.
     outPkt->evMode = (u8)CustomStateEditor_GetEvMode();

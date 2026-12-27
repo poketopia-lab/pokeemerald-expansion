@@ -13,6 +13,9 @@
 #include "custom/mgba_ext.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "battle_util.h"
 #include "item.h"
 #include "test/test.h"
@@ -437,3 +440,42 @@ TEST("CustomTeamPreview opponent selection trims 5-mon Singles trainer to 3 and 
     gPartiesCount[B_TRAINER_OPPONENT_A] = savedEnemyCount;
     gBattleTypeFlags = savedFlags;
 }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BALANCE
+TEST("CustomAiTeamSelect HPTB syncs balanceModeMask and balanced Ledian types")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomSave_InitDefaults();
+    SeedMon(&selfParty[0], SPECIES_LEDIAN, ITEM_NONE, MOVE_BUG_BUZZ, MOVE_ROCK_SMASH, MOVE_PROTECT, MOVE_TAILWIND);
+    SeedMon(&oppParty[0], SPECIES_LEDIAN, ITEM_NONE, MOVE_BUG_BUZZ, MOVE_ROCK_SMASH, MOVE_PROTECT, MOVE_TAILWIND);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+    EXPECT_EQ(pkt.selfParty[0].type1, TYPE_BUG);
+    EXPECT_EQ(pkt.selfParty[0].type2, TYPE_FLYING);
+    EXPECT_EQ(pkt.oppParty[0].type1, TYPE_BUG);
+    EXPECT_EQ(pkt.oppParty[0].type2, TYPE_FLYING);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+    EXPECT_EQ(pkt.selfParty[0].type1, TYPE_BUG);
+    EXPECT_EQ(pkt.selfParty[0].type2, TYPE_FIGHTING);
+    EXPECT_EQ(pkt.oppParty[0].type1, TYPE_BUG);
+    EXPECT_EQ(pkt.oppParty[0].type2, TYPE_FIGHTING);
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_MGBA_EXT && CUSTOM_BALANCE

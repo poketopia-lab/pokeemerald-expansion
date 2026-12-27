@@ -12,6 +12,9 @@
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
 #include "custom/colosseum.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 static EWRAM_DATA struct CustomAiBattlePlan sActiveBattlePlan = {0};
 static EWRAM_DATA struct Pokemon sApplySnapshot[PARTY_SIZE] = {0};
@@ -266,14 +269,15 @@ static void ExtractPublicOppInfo(const struct Pokemon *mon, u16 *outSpecies, u8 
     {
         enum Species baseSpecies = GetBaseSpecies(species);
         *outSpecies = (u16)baseSpecies;
-        *outType1 = gSpeciesInfo[baseSpecies].types[0];
-        *outType2 = gSpeciesInfo[baseSpecies].types[1];
+        // Use balance-aware type getters so host/fallback previews match battle types.
+        *outType1 = GetSpeciesType(baseSpecies, 0);
+        *outType2 = GetSpeciesType(baseSpecies, 1);
     }
     else
     {
         *outSpecies = (u16)species;
-        *outType1 = gSpeciesInfo[species].types[0];
-        *outType2 = gSpeciesInfo[species].types[1];
+        *outType1 = GetSpeciesType(species, 0);
+        *outType2 = GetSpeciesType(species, 1);
     }
 }
 
@@ -315,8 +319,9 @@ static s32 ScoreSelfCandidateFallback(
     baseSpecies = GetBaseSpecies(selfSpecies);
     heldItem = (enum Item)GetMonData(&selfCopy, MON_DATA_HELD_ITEM);
     holdEffect = (heldItem != ITEM_NONE) ? GetItemHoldEffect(heldItem) : HOLD_EFFECT_NONE;
-    selfType1 = gSpeciesInfo[selfSpecies].types[0];
-    selfType2 = gSpeciesInfo[selfSpecies].types[1];
+    // Resolve active balance-aware species types for matchup scoring.
+    selfType1 = GetSpeciesType(selfSpecies, 0);
+    selfType2 = GetSpeciesType(selfSpecies, 1);
 
     // Modest BST tier bonus (+0..25) above 520 BST.
     bst = GetSpeciesBst(selfSpecies);
@@ -386,10 +391,10 @@ static s32 ScoreSelfCandidateFallback(
 
         if (oppPolicy != TYPE_DISPLAY_HIDDEN && oppType1 != TYPE_NONE)
         {
-            defEff = ComputeTypeEffAgainstTypes(oppType1, gSpeciesInfo[selfSpecies].types[0], gSpeciesInfo[selfSpecies].types[1]);
+            defEff = ComputeTypeEffAgainstTypes(oppType1, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
             if (oppType2 != oppType1 && oppType2 != TYPE_NONE)
             {
-                u32 defEff2 = ComputeTypeEffAgainstTypes(oppType2, gSpeciesInfo[selfSpecies].types[0], gSpeciesInfo[selfSpecies].types[1]);
+                u32 defEff2 = ComputeTypeEffAgainstTypes(oppType2, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
                 if (defEff2 > defEff)
                     defEff = defEff2;
             }
@@ -575,6 +580,28 @@ bool32 CustomAiTeamSelect_ValidateIndices(const u8 *indices, u8 count, u8 exactC
 }
 
 #if CUSTOM_MGBA_EXT
+/*
+ * Builds a 464-byte HPTB v1.1 AI team-selection RPC request packet with
+ * balance-aware species types and active balanceModeMask.
+ *
+ * Params:
+ *   selfRoster     - AI-side candidate party array (must be non-NULL).
+ *   selfCount      - Number of entries in selfRoster (clamped to PARTY_SIZE).
+ *   oppRoster      - Optional opponent Team Preview roster (public fields only).
+ *   oppCount       - Number of entries in oppRoster (clamped to PARTY_SIZE).
+ *   isDoubles      - Non-zero for Doubles format, zero for Singles.
+ *   pickCount      - Desired selection count (clamped to [1..clampedSelf]).
+ *   hintCoreMask   - Soft core hint bitmask for Doubles openings.
+ *   aceReserveLast - Non-zero to reserve the top Singles closer last.
+ *   outPkt         - Destination 464-byte packet buffer (must be non-NULL).
+ * Returns:
+ *   TRUE when outPkt is populated; FALSE on NULL pointers or selfCount == 0.
+ * Preconditions:
+ *   SaveBlock3 pointers are initialized when reading balance mode flags.
+ * Postconditions:
+ *   outPkt carries zeroed tail padding, active balanceModeMask, balance-aware
+ *   self/opponent types, and strictly public opponent preview metadata.
+ */
 bool32 CustomAiTeamSelect_BuildPacket(
     const struct Pokemon *selfRoster,
     u8 selfCount,
@@ -610,6 +637,9 @@ bool32 CustomAiTeamSelect_BuildPacket(
     outPkt->hintCoreMask = hintCoreMask;
     outPkt->aceReserveLast = aceReserveLast ? 1u : 0u;
     outPkt->allowedGimmickMask = ComputeActiveAllowedGimmickMask();
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
 
     // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).
     for (i = 0; i < clampedSelf; i++)
@@ -631,8 +661,8 @@ bool32 CustomAiTeamSelect_BuildPacket(
         dst->moves[3] = (u16)GetMonData(&copy, MON_DATA_MOVE4);
         dst->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
         dst->level = (u8)GetMonData(&copy, MON_DATA_LEVEL);
-        dst->type1 = gSpeciesInfo[species].types[0];
-        dst->type2 = gSpeciesInfo[species].types[1];
+        dst->type1 = GetSpeciesType(species, 0);
+        dst->type2 = GetSpeciesType(species, 1);
         dst->stats[0] = (u16)GetMonData(&copy, MON_DATA_MAX_HP);
         dst->stats[1] = (u16)GetMonData(&copy, MON_DATA_ATK);
         dst->stats[2] = (u16)GetMonData(&copy, MON_DATA_DEF);

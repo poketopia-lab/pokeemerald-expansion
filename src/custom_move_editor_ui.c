@@ -22,6 +22,9 @@
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
 
@@ -78,6 +81,16 @@ static const u8 sMsgMoveCatStat[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 
 static const u8 sMsgStabOn[] = { 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE4, 0xB8, 0x80, 0xE8, 0x87, 0xB4, 0x28, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xA9, 0xE3, 0x82, 0xB9, 0xE5, 0x90, 0xAB, 0xE3, 0x82, 0x80, 0x29, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
 /* 全タイプの技を表示 (28 B) */
 static const u8 sMsgStabOff[] = { 0xE5, 0x85, 0xA8, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE3, 0x81, 0xAE, 0xE6, 0x8A, 0x80, 0xE3, 0x82, 0x92, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
+#if CUSTOM_BALANCE
+/* 無効な追加技：[A]で代替技へ (40 B incl. NUL) */
+static const u8 sMsgReplaceDisallowedBonus[] = {
+    0xE7, 0x84, 0xA1, 0xE5, 0x8A, 0xB9, 0xE3, 0x81, 0xAA, 0xE8, 0xBF, 0xBD,
+    0xE5, 0x8A, 0xA0, 0xE6, 0x8A, 0x80, 0xEF, 0xBC, 0x9A, 0x5B, 0x41, 0x5D,
+    0xE3, 0x81, 0xA7, 0xE4, 0xBB, 0xA3, 0xE6, 0x9B, 0xBF, 0xE6, 0x8A, 0x80,
+    0xE3, 0x81, 0xB8, 0x00,
+};
+STATIC_ASSERT(sizeof(sMsgReplaceDisallowedBonus) <= sizeof(((struct CustomMgbaMoveEditorPacket *)0)->statusUtf8), ReplaceDisallowedBonusMsgFitsStatusUtf8);
+#endif
 
 static const u8 sNextSortMode[CUSTOM_MGBA_MOVE_SORT_COUNT] =
 {
@@ -742,6 +755,22 @@ static void SyncSlotForgetEntry(void)
 
 static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action);
 
+/*
+ * Handles button and virtual-key input while the active move-slots pane has focus.
+ *
+ * Params:
+ *   newKeys           - Newly pressed or repeated GBA keypad bits.
+ *   newlyPressedVkeys - Rising-edge virtual host key bits (CUSTOM_MGBA_VKEY_*).
+ * Preconditions:
+ *   sMoveUiState.active is TRUE and pane == CUSTOM_MGBA_MOVE_PANE_SLOTS.
+ * Postconditions:
+ *   Updates cursor, filters, swap state, detail modal, or pane and publishes HPT4.
+ *   When [A] or [Right] targets a disallowed bonus move without swapping, resets
+ *   filters only if no legal non-Forget candidate is visible, jumps to Candidates
+ *   skipping row-0 Forget, and never mutates the Pokemon's moves or PP.
+ * Returns:
+ *   TRUE while the editor remains open; FALSE when exiting the session.
+ */
 static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 {
     // B cancels pending swap if active; otherwise prompts commit/discard if dirty or exits cleanly.
@@ -859,6 +888,66 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
             CustomMoveEditorUi_Publish();
             return TRUE;
         }
+#if CUSTOM_BALANCE
+        // Offer a non-destructive 1-button jump to legal replacements for disallowed bonus moves.
+        {
+            struct Pokemon mon;
+
+            if (LoadActiveMon(&mon))
+            {
+                enum Species species = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+                enum Move curMove = (enum Move)GetMonData(&mon, MON_DATA_MOVE1 + sMoveUiState.slotCursor);
+
+                if (CustomBalance_IsDisallowedBonusMove(species, curMove))
+                {
+                    bool32 hasLegalReplacement = FALSE;
+                    u32 i;
+
+                    // Verify at least one non-Forget legal move exists under active filters.
+                    for (i = 0; i < sMoveUiState.candidateCount; i++)
+                    {
+                        if (sMoveCandidates[i].move != MOVE_NONE)
+                        {
+                            hasLegalReplacement = TRUE;
+                            break;
+                        }
+                    }
+
+                    // Reset restrictive filters if they hide every legal replacement.
+                    if (!hasLegalReplacement)
+                    {
+                        sMoveUiState.activeFilter = CUSTOM_MOVE_FILTER_ALL;
+                        sMoveUiState.categoryFilter = CUSTOM_MGBA_MOVE_CAT_ALL;
+                        sMoveUiState.stabOnly = 0;
+                        RebuildCandidateCache(TRUE);
+                    }
+
+                    // Abort gracefully if even the unfiltered pool yields zero entries.
+                    if (sMoveUiState.candidateCount == 0)
+                    {
+                        SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_OUT_OF_RANGE, sMsgErrNoCandidates);
+                        PlaySE(SE_BOO);
+                        CustomMoveEditorUi_Publish();
+                        return TRUE;
+                    }
+
+                    // Focus the first legal candidate so a second [A] replaces instead of forgetting.
+                    sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_CANDIDATES;
+                    ResetCandidateCursorDefault();
+                    if (sMoveUiState.candidateCount > 1u
+                     && sMoveCandidates[sMoveUiState.candidateCursor].move == MOVE_NONE)
+                    {
+                        sMoveUiState.candidateCursor = 1u;
+                        NormalizeCandidateScroll();
+                    }
+                    SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, sMsgReplaceDisallowedBonus);
+                    PlaySE(SE_SELECT);
+                    CustomMoveEditorUi_Publish();
+                    return TRUE;
+                }
+            }
+        }
+#endif
         if (sMoveUiState.candidateCount == 0)
         {
             SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_OUT_OF_RANGE, sMsgErrNoCandidates);
@@ -1189,6 +1278,21 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
     return TRUE;
 }
 
+/*
+ * Populates one 12-byte active move slot view using balance-aware move getters
+ * and marks disallowed bonus moves non-destructively.
+ *
+ * Params:
+ *   outView - Destination view struct (zeroed first; must be non-NULL).
+ *   mon     - Active Pokemon draft; empty/NULL leaves outView zeroed.
+ *   slot    - Move slot index in [0..MAX_MON_MOVES-1].
+ * Preconditions:
+ *   outView points to writable storage.
+ * Postconditions:
+ *   outView reflects dynamic power/type/accuracy/priority and active PP state.
+ * Edge cases:
+ *   MOVE_NONE or out-of-range move IDs leave outView zeroed.
+ */
 static void FillMoveSlotView(struct CustomMgbaMoveSlotView *outView, struct Pokemon *mon, u8 slot)
 {
     enum Move move;
@@ -1211,10 +1315,28 @@ static void FillMoveSlotView(struct CustomMgbaMoveSlotView *outView, struct Poke
     outView->pp = (u8)GetMonData(mon, MON_DATA_PP1 + slot);
     outView->maxPp = CustomMoveEditor_GetSlotMaxPp(mon, slot);
     outView->ppBonus = CustomMoveEditor_GetSlotPpBonus(mon, slot);
-    outView->priority = (s8)gMovesInfo[SanitizeMoveId(move)].priority;
+    outView->priority = (s8)GetMovePriority(move);
     outView->flags = 0;
+#if CUSTOM_BALANCE
+    // Flag bonus moves currently locked by BONUS MOVES == OFF without deleting them.
+    if (CustomBalance_IsDisallowedBonusMove((enum Species)GetMonData(mon, MON_DATA_SPECIES), move))
+        outView->flags |= CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS;
+#endif
 }
 
+/*
+ * Populates one 12-byte learnable candidate view using balance-aware move getters.
+ *
+ * Params:
+ *   outView - Destination view struct (zeroed first; must be non-NULL).
+ *   cand    - Source candidate record; NULL or MOVE_NONE encodes Forget row.
+ * Preconditions:
+ *   outView points to writable storage.
+ * Postconditions:
+ *   outView holds move metadata, source flags, known slot, and signed priority.
+ * Edge cases:
+ *   Out-of-range move IDs leave outView zeroed.
+ */
 static void FillMoveCandidateView(struct CustomMgbaMoveCandidateView *outView, const struct CustomMoveCandidate *cand)
 {
     enum Move move;
@@ -1240,7 +1362,7 @@ static void FillMoveCandidateView(struct CustomMgbaMoveCandidateView *outView, c
     outView->basePp = (u8)GetMovePP(move);
     outView->sourceMask = cand->sourceMask;
     outView->knownSlot = cand->knownSlot;
-    outView->priority = (s8)gMovesInfo[SanitizeMoveId(move)].priority;
+    outView->priority = (s8)GetMovePriority(move);
     outView->reserved = 0;
 }
 
@@ -1373,6 +1495,21 @@ void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys)
     sMoveUiState.prevVkeys = vkeys;
 }
 
+/*
+ * Serializes the live HPT4 Move Editor view, active balance mode mask, and
+ * per-slot disallowed bonus mask into a 464-byte host packet.
+ *
+ * Params:
+ *   outPkt - Destination buffer; no-op when NULL.
+ * Preconditions:
+ *   EWRAM and SaveBlock3 pointers are initialized.
+ * Postconditions:
+ *   outPkt is zero-filled before populating header, navigation, billing, mode,
+ *   slot views, disallowedBonusMask, and visible candidates.
+ * Edge cases:
+ *   If LoadActiveMon fails, header/mode/filter/billing fields are still written
+ *   and species/disallowedBonusMask remain 0.
+ */
 void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
 {
     struct Pokemon mon;
@@ -1391,6 +1528,9 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->magic = CUSTOM_MGBA_EXT_MOVE_PKT_MAGIC;
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
 
     // Populate editor navigation, filter, and toast state regardless of mon lookup.
     outPkt->candidateTotal = sMoveUiState.candidateCount;
@@ -1463,9 +1603,13 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->stats[4] = (u16)GetMonData(&mon, MON_DATA_SPDEF);
     outPkt->stats[5] = (u16)GetMonData(&mon, MON_DATA_SPEED);
 
-    // Populate the 4 active move slot views.
+    // Populate the 4 active move slot views and aggregate disallowed bonus bitmask.
     for (i = 0; i < MAX_MON_MOVES; i++)
+    {
         FillMoveSlotView(&outPkt->slots[i], &mon, (u8)i);
+        if ((outPkt->slots[i].flags & CUSTOM_MGBA_MOVE_SLOT_FLAG_DISALLOWED_BONUS) != 0u)
+            outPkt->disallowedBonusMask |= (u8)(1u << i);
+    }
 
     // Populate up to 10 visible learnable candidate rows starting at candidateScroll.
     for (i = 0; i < CUSTOM_MGBA_MOVE_VISIBLE; i++)

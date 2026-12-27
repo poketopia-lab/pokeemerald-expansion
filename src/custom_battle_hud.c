@@ -24,6 +24,9 @@
 #if CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 
@@ -1117,6 +1120,18 @@ void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys)
     CustomBattleHud_Publish();
 }
 
+/*
+ * Serializes the live HPT5 Battle Field HUD state and active balance mode mask
+ * into a 464-byte host packet with fair-play opponent redaction.
+ *
+ * Params:
+ *   outPkt - Destination buffer; no-op when NULL.
+ * Preconditions:
+ *   Active battle globals and SaveBlock3 pointers are initialized.
+ * Postconditions:
+ *   outPkt is zero-filled before populating header, field timers, battlers,
+ *   public type matchups, side states, and balanceModeMask.
+ */
 void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
 {
     bool32 isDoubles;
@@ -1134,6 +1149,9 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
     outPkt->magic = CUSTOM_MGBA_EXT_BATTLE_HUD_MAGIC;
     outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
     outPkt->screenId = CUSTOM_MGBA_CMD_BATTLE_HUD_V1;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
     outPkt->turnNumber = (u16)gBattleResults.battleTurnCounter + 1u;
     outPkt->isDoubles = isDoubles ? 1u : 0u;
     outPkt->actingSlot = sBattleHud.actingSlot;

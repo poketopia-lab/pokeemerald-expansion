@@ -16,6 +16,9 @@
 #include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
 #include "custom/save_data.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
@@ -939,5 +942,35 @@ TEST("CustomBattleUi: HD Ability/Item popups track slide-in, SE, live update, fi
 
     EndBattleUiFixture();
 }
+
+#if CUSTOM_BALANCE
+TEST("CustomBattleUi HPT8 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
+{
+    static const enum Move sMoves[4] = { MOVE_PROTECT, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaBattleUiPacket pkt;
+
+    BeginBattleUiFixture(FALSE, FALSE);
+    CustomSave_InitDefaults();
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_CHARIZARD, 153, 153, ABILITY_BLAZE, ITEM_NONE, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_BLASTOISE, 154, 154, ABILITY_TORRENT, ITEM_NONE, TYPE_WATER, sMoves);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+    EndBattleUiFixture();
+}
+#endif // CUSTOM_BALANCE
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
