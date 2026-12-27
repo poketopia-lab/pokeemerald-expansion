@@ -437,6 +437,7 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent, bool32
         if (GetBattlerTeraType(battler) == TYPE_FIRE
          && !IS_BATTLER_OF_TYPE(battler, TYPE_FIRE)
          && !IsBurnImmuneAbility(gAiLogicData->abilities[battler])
+         && !IsBurnImmuneAbility(CustomPassive_AiGetPassive(battler))
          && isPhysical
          && gBattleMons[battler].status1 == STATUS1_NONE
          && DoesFoeHaveBurnStatusMove(foe))
@@ -465,7 +466,7 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent, bool32
                     canKoWithTera = TRUE;
                     if (dmgNo.median < foeHp)
                     {
-                        s32 prio = GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, FALSE);
+                        s32 prio = GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, CUSTOM_PASSIVE_AI_QUERY());
                         if (koUnlockMove == MOVE_NONE || prio > koUnlockPriority)
                         {
                             koUnlockMove = move;
@@ -732,11 +733,13 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
         return score;
     baseScore = (score >= AI_SCORE_DEFAULT - 15 && score < AI_SCORE_DEFAULT) ? AI_SCORE_DEFAULT : score;
 
-    // 2c. Simple Beam -> ally setup / Stored Power sweeper (skip protected abilities and Substitute).
+    // 2c. Simple Beam -> ally setup / Stored Power sweeper (normal-only overwrite; skip protected abilities, existing Simple, Good as Gold, and Substitute).
     if (effect == EFFECT_OVERWRITE_ABILITY && GetMoveOverwriteAbility(move) == ABILITY_SIMPLE)
     {
         if (!gBattleMons[battlerDef].volatiles.substitute
          && !IsProtectedAllyAbility(partnerAbility)
+         && !AI_HasAbility(battlerDef, ABILITY_SIMPLE)
+         && !AI_HasAbility(battlerDef, ABILITY_GOOD_AS_GOLD)
          && PartnerHasSimpleSynergyMove(battlerDef))
             return baseScore + GOOD_EFFECT + DECENT_EFFECT;
         return score;
@@ -750,7 +753,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     // 2b. Beat Up -> Stamina / Rattled / Weak Armor.
     // Upstream CalcDynamicMoveDamage() (src/battle_ai_util.c:733) overwrites its summed
     // Beat Up median with a single-hit value, so scale conservatively by alive non-statused hits.
-    if (effect == EFFECT_BEAT_UP && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, FALSE))
+    if (effect == EFFECT_BEAT_UP && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, CUSTOM_PASSIVE_AI_QUERY()))
     {
         u32 aliveHits = CountBeatUpHits(battlerAtk);
         if (aliveHits > 0
@@ -758,9 +761,9 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
          && dmgToPartner * aliveHits < (partnerHp * 45u) / 100u
          && !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move))
         {
-            if ((partnerAbility == ABILITY_STAMINA && gBattleMons[battlerDef].statStages[STAT_DEF] < MAX_STAT_STAGE)
-             || (partnerAbility == ABILITY_RATTLED && gBattleMons[battlerDef].statStages[STAT_SPEED] < MAX_STAT_STAGE)
-             || (partnerAbility == ABILITY_WEAK_ARMOR
+            if ((AI_HasAbility(battlerDef, ABILITY_STAMINA) && gBattleMons[battlerDef].statStages[STAT_DEF] < MAX_STAT_STAGE)
+             || (AI_HasAbility(battlerDef, ABILITY_RATTLED) && gBattleMons[battlerDef].statStages[STAT_SPEED] < MAX_STAT_STAGE)
+             || (AI_HasAbility(battlerDef, ABILITY_WEAK_ARMOR)
               && gBattleMons[battlerDef].statStages[STAT_SPEED] < MAX_STAT_STAGE
               && partnerHp > gBattleMons[battlerDef].maxHP / 2))
             {
@@ -773,10 +776,10 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     // 2a. Single-target ally Weakness Policy / Steam Engine / Water Compaction triggers.
     // Spread moves are already scored by upstream AI_DoubleBattle.
     if (!IsSpreadMove(moveTarget) && dmgToPartner < (partnerHp * 35u) / 100u
-     && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, FALSE)
+     && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, CUSTOM_PASSIVE_AI_QUERY())
      && (dmgToPartner > 0 || GetMovePower(move) <= 65))
     {
-        SetTypeBeforeUsingMoveInternal(move, battlerAtk, gAiLogicData->abilities[battlerAtk], gAiLogicData->holdEffects[battlerAtk], FALSE);
+        SetTypeBeforeUsingMoveInternal(move, battlerAtk, gAiLogicData->abilities[battlerAtk], gAiLogicData->holdEffects[battlerAtk], CUSTOM_PASSIVE_AI_QUERY());
         moveType = GetBattleMoveType(move);
 
         if (partnerHold == HOLD_EFFECT_WEAKNESS_POLICY
@@ -790,7 +793,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
 
         if (!DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move))
         {
-            if (partnerAbility == ABILITY_STEAM_ENGINE
+            if (AI_HasAbility(battlerDef, ABILITY_STEAM_ENGINE)
              && (moveType == TYPE_WATER || moveType == TYPE_FIRE)
              && effectiveness > UQ_4_12(0.0)
              && gBattleMons[battlerDef].statStages[STAT_SPEED] < MAX_STAT_STAGE)
@@ -798,7 +801,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
                 return baseScore + GOOD_EFFECT + DECENT_EFFECT;
             }
 
-            if (partnerAbility == ABILITY_WATER_COMPACTION
+            if (AI_HasAbility(battlerDef, ABILITY_WATER_COMPACTION)
              && moveType == TYPE_WATER
              && effectiveness > UQ_4_12(0.0)
              && gBattleMons[battlerDef].statStages[STAT_DEF] < MAX_STAT_STAGE)
@@ -817,10 +820,9 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
  */
 static u32 ComputeSwitchHazardDamage(enum BattlerId battler, bool32 *outToxicSpikes)
 {
-    enum Ability ability = gAiLogicData->abilities[battler];
     enum HoldEffect holdEffect = gAiLogicData->holdEffects[battler];
     enum BattleSide side = GetBattlerSide(battler);
-    bool32 ignoreItem = ((gFieldStatuses & STATUS_FIELD_MAGIC_ROOM) || ability == ABILITY_KLUTZ);
+    bool32 ignoreItem = ((gFieldStatuses & STATUS_FIELD_MAGIC_ROOM) || AI_HasAbility(battler, ABILITY_KLUTZ));
     bool32 hasBoots = (!ignoreItem && holdEffect == HOLD_EFFECT_HEAVY_DUTY_BOOTS);
     u32 maxHp = gBattleMons[battler].maxHP;
     u32 dmg = 0;
@@ -828,7 +830,7 @@ static u32 ComputeSwitchHazardDamage(enum BattlerId battler, bool32 *outToxicSpi
     if (outToxicSpikes != NULL)
         *outToxicSpikes = FALSE;
 
-    if (ability == ABILITY_MAGIC_GUARD || hasBoots)
+    if (AI_HasAbility(battler, ABILITY_MAGIC_GUARD) || hasBoots)
         return 0;
 
     if (!IsHazardOnSide(side, HAZARDS_STEALTH_ROCK)
@@ -856,10 +858,10 @@ static u32 ComputeSwitchHazardDamage(enum BattlerId battler, bool32 *outToxicSpi
          && IsHazardOnSide(side, HAZARDS_TOXIC_SPIKES)
          && gBattleMons[battler].status1 == STATUS1_NONE
          && !IS_BATTLER_ANY_TYPE(battler, TYPE_POISON, TYPE_STEEL)
-         && ability != ABILITY_IMMUNITY
-         && ability != ABILITY_POISON_HEAL
-         && ability != ABILITY_COMATOSE
-         && ability != ABILITY_PURIFYING_SALT
+         && !AI_HasAbility(battler, ABILITY_IMMUNITY)
+         && !AI_HasAbility(battler, ABILITY_POISON_HEAL)
+         && !AI_HasAbility(battler, ABILITY_COMATOSE)
+         && !AI_HasAbility(battler, ABILITY_PURIFYING_SALT)
          && !(gSideStatuses[side] & SIDE_STATUS_SAFEGUARD))
         {
             *outToxicSpikes = TRUE;
@@ -876,15 +878,14 @@ static u32 ComputeSwitchHazardDamage(enum BattlerId battler, bool32 *outToxicSpi
  */
 static bool32 IsDoublesMoveFaster(enum BattlerId atk, enum BattlerId def, enum Move move)
 {
-    enum Ability atkAb = gAiLogicData->abilities[atk];
     s8 prio;
 
-    if (atkAb == ABILITY_PRANKSTER
-     || atkAb == ABILITY_GALE_WINGS
-     || atkAb == ABILITY_TRIAGE
-     || atkAb == ABILITY_STALL
-     || atkAb == ABILITY_MYCELIUM_MIGHT
-     || gAiLogicData->abilities[def] == ABILITY_STALL
+    if (AI_HasAbility(atk, ABILITY_PRANKSTER)
+     || AI_HasAbility(atk, ABILITY_GALE_WINGS)
+     || AI_HasAbility(atk, ABILITY_TRIAGE)
+     || AI_HasAbility(atk, ABILITY_STALL)
+     || AI_HasAbility(atk, ABILITY_MYCELIUM_MIGHT)
+     || AI_HasAbility(def, ABILITY_STALL)
      || gAiLogicData->holdEffects[atk] == HOLD_EFFECT_QUICK_CLAW
      || gAiLogicData->holdEffects[def] == HOLD_EFFECT_QUICK_CLAW)
     {
@@ -902,12 +903,14 @@ static bool32 IsDoublesMoveFaster(enum BattlerId atk, enum BattlerId def, enum M
 
 /*
  * Computes dual-type effectiveness of atkType against defBattler, accounting for
- * defensive type-absorbing/immunity abilities without peeking hidden info.
+ * defensive type-absorbing/immunity abilities (normal and AI-known passive) without
+ * peeking hidden info.
  */
 static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBattler, enum Ability defAbility)
 {
     uq4_12_t mod1, mod2;
     u32 combined;
+    enum Ability defPassive = CustomPassive_AiGetPassive(defBattler);
 
     if (atkType == TYPE_NONE || atkType >= NUMBER_OF_MON_TYPES)
         return UQ_4_12(1.0);
@@ -915,23 +918,27 @@ static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBat
     switch (atkType)
     {
     case TYPE_GROUND:
-        if (defAbility == ABILITY_LEVITATE || defAbility == ABILITY_EARTH_EATER)
+        if (defAbility == ABILITY_LEVITATE || defAbility == ABILITY_EARTH_EATER || defAbility == ABILITY_EELEVATE
+         || defPassive == ABILITY_LEVITATE || defPassive == ABILITY_EARTH_EATER || defPassive == ABILITY_EELEVATE)
             return UQ_4_12(0.0);
         break;
     case TYPE_WATER:
-        if (defAbility == ABILITY_WATER_ABSORB || defAbility == ABILITY_STORM_DRAIN || defAbility == ABILITY_DRY_SKIN)
+        if (defAbility == ABILITY_WATER_ABSORB || defAbility == ABILITY_STORM_DRAIN || defAbility == ABILITY_DRY_SKIN
+         || defPassive == ABILITY_WATER_ABSORB || defPassive == ABILITY_STORM_DRAIN || defPassive == ABILITY_DRY_SKIN)
             return UQ_4_12(0.0);
         break;
     case TYPE_FIRE:
-        if (defAbility == ABILITY_FLASH_FIRE || defAbility == ABILITY_WELL_BAKED_BODY)
+        if (defAbility == ABILITY_FLASH_FIRE || defAbility == ABILITY_WELL_BAKED_BODY
+         || defPassive == ABILITY_FLASH_FIRE || defPassive == ABILITY_WELL_BAKED_BODY)
             return UQ_4_12(0.0);
         break;
     case TYPE_ELECTRIC:
-        if (defAbility == ABILITY_VOLT_ABSORB || defAbility == ABILITY_LIGHTNING_ROD || defAbility == ABILITY_MOTOR_DRIVE)
+        if (defAbility == ABILITY_VOLT_ABSORB || defAbility == ABILITY_LIGHTNING_ROD || defAbility == ABILITY_MOTOR_DRIVE
+         || defPassive == ABILITY_VOLT_ABSORB || defPassive == ABILITY_LIGHTNING_ROD || defPassive == ABILITY_MOTOR_DRIVE)
             return UQ_4_12(0.0);
         break;
     case TYPE_GRASS:
-        if (defAbility == ABILITY_SAP_SIPPER)
+        if (defAbility == ABILITY_SAP_SIPPER || defPassive == ABILITY_SAP_SIPPER)
             return UQ_4_12(0.0);
         break;
     default:
@@ -945,9 +952,11 @@ static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBat
         mod2 = UQ_4_12(1.0);
 
     combined = ((u32)mod1 * (u32)mod2) >> 12;
-    if ((atkType == TYPE_FIRE || atkType == TYPE_ICE) && defAbility == ABILITY_THICK_FAT)
+    if (combined < UQ_4_12(2.0) && (defAbility == ABILITY_WONDER_GUARD || defPassive == ABILITY_WONDER_GUARD))
+        return UQ_4_12(0.0);
+    if ((atkType == TYPE_FIRE || atkType == TYPE_ICE) && (defAbility == ABILITY_THICK_FAT || defPassive == ABILITY_THICK_FAT))
         combined >>= 1;
-    if (atkType == TYPE_FIRE && defAbility == ABILITY_WATER_BUBBLE)
+    if (atkType == TYPE_FIRE && (defAbility == ABILITY_WATER_BUBBLE || defPassive == ABILITY_WATER_BUBBLE))
         combined >>= 1;
 
     return (uq4_12_t)combined;
@@ -959,7 +968,6 @@ static uq4_12_t GetFairPlayTypeEffOnDef(enum Type atkType, enum BattlerId defBat
  */
 static bool32 CheckIntimidateVsFoe(enum BattlerId foe, bool32 *outBackfires)
 {
-    enum Ability foeAbility = gAiLogicData->abilities[foe];
     enum HoldEffect foeHold = gAiLogicData->holdEffects[foe];
 
     if (outBackfires != NULL)
@@ -971,20 +979,20 @@ static bool32 CheckIntimidateVsFoe(enum BattlerId foe, bool32 *outBackfires)
      || (gSideStatuses[GetBattlerSide(foe)] & SIDE_STATUS_MIST))
         return FALSE;
 
-    if (foeAbility == ABILITY_CLEAR_BODY
-     || foeAbility == ABILITY_WHITE_SMOKE
-     || foeAbility == ABILITY_FULL_METAL_BODY
-     || foeAbility == ABILITY_HYPER_CUTTER
-     || foeAbility == ABILITY_INNER_FOCUS
-     || foeAbility == ABILITY_OWN_TEMPO
-     || foeAbility == ABILITY_OBLIVIOUS
-     || foeAbility == ABILITY_SCRAPPY)
+    if (AI_HasAbility(foe, ABILITY_CLEAR_BODY)
+     || AI_HasAbility(foe, ABILITY_WHITE_SMOKE)
+     || AI_HasAbility(foe, ABILITY_FULL_METAL_BODY)
+     || AI_HasAbility(foe, ABILITY_HYPER_CUTTER)
+     || AI_HasAbility(foe, ABILITY_INNER_FOCUS)
+     || AI_HasAbility(foe, ABILITY_OWN_TEMPO)
+     || AI_HasAbility(foe, ABILITY_OBLIVIOUS)
+     || AI_HasAbility(foe, ABILITY_SCRAPPY))
         return FALSE;
 
-    if (foeAbility == ABILITY_DEFIANT
-     || foeAbility == ABILITY_COMPETITIVE
-     || foeAbility == ABILITY_CONTRARY
-     || foeAbility == ABILITY_MIRROR_ARMOR)
+    if (AI_HasAbility(foe, ABILITY_DEFIANT)
+     || AI_HasAbility(foe, ABILITY_COMPETITIVE)
+     || AI_HasAbility(foe, ABILITY_CONTRARY)
+     || AI_HasAbility(foe, ABILITY_MIRROR_ARMOR))
     {
         if (outBackfires != NULL)
             *outBackfires = TRUE;
@@ -1060,7 +1068,7 @@ static u32 EstimateFoeThreatPct(
             struct AiCalcValues calc = {0};
             struct SimulatedDamage dmg;
 
-            if (!IsMoldBreakerTypeAbility(foe, gAiLogicData->abilities[foe], move)
+            if (!DoesBattlerIgnoreAbilityChecks(foe, gAiLogicData->abilities[foe], move)
              && GetFairPlayTypeEffOnDef(GetMoveType(move), defBattler, gAiLogicData->abilities[defBattler]) == UQ_4_12(0.0))
             {
                 anyBlockedImmune = TRUE;
@@ -1197,25 +1205,21 @@ static bool32 CanFakeOutImpactAnyFoe(enum BattlerId battler, u32 terrain)
 
     for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
     {
-        enum Ability foeAb;
-
         if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
             continue;
-        foeAb = gAiLogicData->abilities[foe];
-        if (foeAb == ABILITY_ARMOR_TAIL || foeAb == ABILITY_DAZZLING || foeAb == ABILITY_QUEENLY_MAJESTY)
+        if (AI_HasAbility(foe, ABILITY_ARMOR_TAIL)
+         || AI_HasAbility(foe, ABILITY_DAZZLING)
+         || AI_HasAbility(foe, ABILITY_QUEENLY_MAJESTY))
             return FALSE;
     }
 
     for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
     {
-        enum Ability foeAb;
-
         if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
             continue;
-        foeAb = gAiLogicData->abilities[foe];
         if (!IS_BATTLER_OF_TYPE(foe, TYPE_GHOST)
-         && foeAb != ABILITY_INNER_FOCUS
-         && foeAb != ABILITY_SHIELD_DUST)
+         && !AI_HasAbility(foe, ABILITY_INNER_FOCUS)
+         && !AI_HasAbility(foe, ABILITY_SHIELD_DUST))
             return TRUE;
     }
 
@@ -1240,10 +1244,9 @@ static void EvaluateLoadedDoublesPosition(
     u32 maxHp = gBattleMons[battler].maxHP;
     u32 hazardDmg = 0;
     bool32 toxicSpikes = FALSE;
-    enum Ability ability = gAiLogicData->abilities[battler];
     enum HoldEffect holdEffect = gAiLogicData->holdEffects[battler];
     u32 limitations = isSwitchInCandidate ? 0u : gAiLogicData->moveLimitations[battler];
-    bool32 hasIntimidate = (isSwitchInCandidate && ability == ABILITY_INTIMIDATE);
+    bool32 hasIntimidate = (isSwitchInCandidate && AI_HasAbility(battler, ABILITY_INTIMIDATE));
     bool32 usePrecomputed = (!isSwitchInCandidate && weather == AI_GetWeather() && terrain == gFieldTimers.terrain);
     bool32 isFreeSwitch = (isSwitchInCandidate && switchType == SWITCH_AFTER_KO);
     bool32 anyFoeThreatEval = FALSE;
@@ -1279,10 +1282,10 @@ static void EvaluateLoadedDoublesPosition(
     outEval->canSurviveEntry = TRUE;
 
     sashOrSturdy = (outEval->entryHp == maxHp
-        && (ability == ABILITY_STURDY
+        && (AI_HasAbility(battler, ABILITY_STURDY)
          || (holdEffect == HOLD_EFFECT_FOCUS_SASH
              && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
-             && ability != ABILITY_KLUTZ)));
+             && !AI_HasAbility(battler, ABILITY_KLUTZ))));
 
     // 1. Defensive threat from BOTH alive foes.
     for (enum BattlerId foe = 0; foe < gBattlersCount; foe++)
@@ -1469,7 +1472,7 @@ static void EvaluateLoadedDoublesPosition(
                 continue;
 
             foeSash = (gBattleMons[foe].hp == gBattleMons[foe].maxHP
-                && (gAiLogicData->abilities[foe] == ABILITY_STURDY
+                && (AI_HasAbility(foe, ABILITY_STURDY)
                  || gAiLogicData->holdEffects[foe] == HOLD_EFFECT_FOCUS_SASH));
 
             if (foeFastKoBySelf[foe] && !foeSash)
@@ -1695,12 +1698,16 @@ static void EvaluateStagedBenchDoublesCandidate(
     gAiLogicData->items[battler] = dst->item;
     gAiLogicData->holdEffects[battler] = GetItemHoldEffect(dst->item);
     gAiLogicData->moveLimitations[battler] = 0u;
-    gAiLogicData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(
-        battler, ability, gAiLogicData->holdEffects[battler], FALSE);
-    gAiLogicData->switchInCalc = TRUE;
+    {
+        enum Ability passive = CustomPassive_AiResolveSimulatedPassive(battler, dst->species, ability, gAiLogicData->holdEffects[battler]);
+        CustomPassive_AiSetBattlerPassive(battler, passive);
+        gAiLogicData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(
+            battler, ability, gAiLogicData->holdEffects[battler], CUSTOM_PASSIVE_AI_QUERY());
+        gAiLogicData->switchInCalc = TRUE;
 
-    weather = IsSwitchinWeatherAbility(ability) ? AI_GetSwitchinWeather(battler) : baseWeather;
-    terrain = IsSwitchinTerrainAbility(ability) ? AI_GetSwitchinTerrain(battler) : baseTerrain;
+        weather = (IsSwitchinWeatherAbility(ability) || IsSwitchinWeatherAbility(passive)) ? AI_GetSwitchinWeather(battler) : baseWeather;
+        terrain = (IsSwitchinTerrainAbility(ability) || IsSwitchinTerrainAbility(passive)) ? AI_GetSwitchinTerrain(battler) : baseTerrain;
+    }
     EvaluateLoadedDoublesPosition(battler, TRUE, switchType, mon, weather, terrain, outEval);
 }
 
@@ -1731,6 +1738,7 @@ static enum PartySlot FindBestDoublesSwitchIn(
     u32 savedAiCalc = gAiLogicData->aiCalcInProgress;
     u32 savedSwitchInCalc = gAiLogicData->switchInCalc;
     enum Ability savedAbility = gAiLogicData->abilities[battler];
+    enum Ability savedPassive = CustomPassive_AiGetPassive(battler);
     enum Item savedItem = gAiLogicData->items[battler];
     enum HoldEffect savedHoldEffect = gAiLogicData->holdEffects[battler];
     u32 savedMoveLimits = gAiLogicData->moveLimitations[battler];
@@ -1818,6 +1826,7 @@ static enum PartySlot FindBestDoublesSwitchIn(
         gBattlerPartyIndexes[battler] = savedPartyIndex;
         gBattleStruct->battlerState[battler].notOnField = savedNotOnField;
         gAiLogicData->abilities[battler] = savedAbility;
+        CustomPassive_AiSetBattlerPassive(battler, savedPassive);
         gAiLogicData->items[battler] = savedItem;
         gAiLogicData->holdEffects[battler] = savedHoldEffect;
         gAiLogicData->moveLimitations[battler] = savedMoveLimits;
@@ -1853,13 +1862,12 @@ static bool32 ShouldStayInForDoublesUtilityOrProtect(
     enum BattlerId partner = GetPartnerBattler(battler);
     enum BattlerId threatFoe = curEval->primaryThreatFoe;
     bool32 partnerThreatensKo = FALSE;
-    enum Ability ability = gAiLogicData->abilities[battler];
     enum HoldEffect holdEffect = gAiLogicData->holdEffects[battler];
     bool32 sashOrSturdy = (gBattleMons[battler].hp == gBattleMons[battler].maxHP
-        && (ability == ABILITY_STURDY
+        && (AI_HasAbility(battler, ABILITY_STURDY)
          || (holdEffect == HOLD_EFFECT_FOCUS_SASH
              && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
-             && ability != ABILITY_KLUTZ)));
+             && !AI_HasAbility(battler, ABILITY_KLUTZ))));
 
     if (IsBattlerAlive(partner) && threatFoe < gBattlersCount && IsBattlerAlive(threatFoe))
     {
@@ -1944,7 +1952,7 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
     struct DoublesSlotEval switchEval;
     u32 curHp = gBattleMons[battler].hp;
     u32 maxHp = gBattleMons[battler].maxHP;
-    enum Ability ability = gAiLogicData->abilities[battler];
+    bool32 hasRegenerator = AI_HasAbility(battler, ABILITY_REGENERATOR);
     bool32 caseABad;
     bool32 caseBBad;
     bool32 caseCBad;
@@ -1971,7 +1979,7 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
         return FALSE;
 
     // Only preserve mons with meaningful HP left (>=50%, or >=25% with Regenerator).
-    if (curHp < maxHp / 2u && !(ability == ABILITY_REGENERATOR && curHp >= maxHp / 4u))
+    if (curHp < maxHp / 2u && !(hasRegenerator && curHp >= maxHp / 4u))
         return FALSE;
 
     // Do not throw away active stat boosts.
@@ -2011,7 +2019,7 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
          || curEval.worstTypeMatchup >= UQ_4_12(4.0))
         && curEval.bestSelfPct < 42u);
     caseCBad = (!caseABad && !caseBBad
-        && ability == ABILITY_REGENERATOR
+        && hasRegenerator
         && curHp <= (maxHp * 65u) / 100u
         && (curEval.maxFoePct >= 60u || curEval.sumFoePct >= 95u));
     caseDBad = (!caseABad && !caseBBad && !caseCBad
@@ -2024,7 +2032,7 @@ static bool32 ShouldSwitchForDoublesBadPosition(enum BattlerId battler)
     // Do not switch out if battler itself would die to own hazards on re-entry.
     {
         u32 ownHazard = ComputeSwitchHazardDamage(battler, NULL);
-        u32 effectiveReentryHp = (ability == ABILITY_REGENERATOR) ? ((curHp * 4u) / 3u) : curHp;
+        u32 effectiveReentryHp = hasRegenerator ? ((curHp * 4u) / 3u) : curHp;
         if (ownHazard >= effectiveReentryHp)
             return FALSE;
     }
@@ -2166,21 +2174,19 @@ static u32 GetAbilityTerrainId(enum Ability ability)
 static s32 GetEffectiveMovePriorityFast(enum BattlerId battlerAtk, enum Move move, u32 terrain)
 {
     s32 prio;
-    enum Ability ability;
 
     if (move == MOVE_NONE)
         return 0;
 
     prio = GetMovePriority(move);
-    ability = gAiLogicData->abilities[battlerAtk];
 
-    if (ability == ABILITY_PRANKSTER && IsBattleMoveStatus(move))
+    if (AI_HasAbility(battlerAtk, ABILITY_PRANKSTER) && IsBattleMoveStatus(move))
         prio += 1;
-    else if (ability == ABILITY_GALE_WINGS
-          && GetMoveType(move) == TYPE_FLYING
-          && gBattleMons[battlerAtk].hp == gBattleMons[battlerAtk].maxHP)
+    if (AI_HasAbility(battlerAtk, ABILITY_GALE_WINGS)
+     && GetMoveType(move) == TYPE_FLYING
+     && gBattleMons[battlerAtk].hp == gBattleMons[battlerAtk].maxHP)
         prio += 1;
-    else if (ability == ABILITY_TRIAGE && IsHealingMove(move))
+    if (AI_HasAbility(battlerAtk, ABILITY_TRIAGE) && IsHealingMove(move))
         prio += 3;
 
     if (move == MOVE_GRASSY_GLIDE && terrain == B_TERRAIN_GRASSY && AI_IsBattlerGrounded(battlerAtk))
@@ -2202,7 +2208,8 @@ static bool32 IsSideProtectedFromPriority(enum BattlerId battler, u32 terrain)
     {
         if (!IsBattlerAlly(ally, battler) || !IsBattlerAlive(ally))
             continue;
-        if (IsPriorityBlockingAbility(gAiLogicData->abilities[ally]))
+        if (IsPriorityBlockingAbility(gAiLogicData->abilities[ally])
+         || IsPriorityBlockingAbility(CustomPassive_AiGetPassive(ally)))
             return TRUE;
     }
 
@@ -2215,7 +2222,6 @@ static bool32 IsSideProtectedFromPriority(enum BattlerId battler, u32 terrain)
  */
 static bool32 IsBattlerVulnerableToFakeOut(enum BattlerId battler, u32 terrain)
 {
-    enum Ability ab;
     enum HoldEffect hold;
 
     if (!IsBattlerAlive(battler))
@@ -2225,13 +2231,12 @@ static bool32 IsBattlerVulnerableToFakeOut(enum BattlerId battler, u32 terrain)
     if (gBattleMons[battler].volatiles.substitute)
         return FALSE;
 
-    ab = gAiLogicData->abilities[battler];
     hold = gAiLogicData->holdEffects[battler];
-    if (ab == ABILITY_INNER_FOCUS || ab == ABILITY_SHIELD_DUST)
+    if (AI_HasAbility(battler, ABILITY_INNER_FOCUS) || AI_HasAbility(battler, ABILITY_SHIELD_DUST))
         return FALSE;
     if (hold == HOLD_EFFECT_COVERT_CLOAK
      && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
-     && ab != ABILITY_KLUTZ)
+     && !AI_HasAbility(battler, ABILITY_KLUTZ))
         return FALSE;
     if (IsSideProtectedFromPriority(battler, terrain))
         return FALSE;
@@ -2281,33 +2286,41 @@ static bool32 IsHighImpactStatusMove(enum Move move)
  */
 static bool32 DoesBattlerBenefitFromWeather(enum BattlerId battler, u32 weather)
 {
-    enum Ability ab;
     enum Move *moves;
     u32 limitations;
 
     if (weather == B_WEATHER_NONE || !IsBattlerAlive(battler))
         return FALSE;
 
-    ab = gAiLogicData->abilities[battler];
     if (weather & B_WEATHER_RAIN)
     {
-        if (ab == ABILITY_SWIFT_SWIM || ab == ABILITY_RAIN_DISH || ab == ABILITY_DRY_SKIN || ab == ABILITY_HYDRATION)
+        if (AI_HasAbility(battler, ABILITY_SWIFT_SWIM)
+         || AI_HasAbility(battler, ABILITY_RAIN_DISH)
+         || AI_HasAbility(battler, ABILITY_DRY_SKIN)
+         || AI_HasAbility(battler, ABILITY_HYDRATION))
             return TRUE;
     }
     else if (weather & B_WEATHER_SUN)
     {
-        if (ab == ABILITY_CHLOROPHYLL || ab == ABILITY_SOLAR_POWER || ab == ABILITY_ORICHALCUM_PULSE
-         || ab == ABILITY_PROTOSYNTHESIS || ab == ABILITY_FLOWER_GIFT)
+        if (AI_HasAbility(battler, ABILITY_CHLOROPHYLL)
+         || AI_HasAbility(battler, ABILITY_SOLAR_POWER)
+         || AI_HasAbility(battler, ABILITY_ORICHALCUM_PULSE)
+         || AI_HasAbility(battler, ABILITY_PROTOSYNTHESIS)
+         || AI_HasAbility(battler, ABILITY_FLOWER_GIFT))
             return TRUE;
     }
     else if (weather & B_WEATHER_SANDSTORM)
     {
-        if (ab == ABILITY_SAND_RUSH || ab == ABILITY_SAND_FORCE || ab == ABILITY_SAND_VEIL)
+        if (AI_HasAbility(battler, ABILITY_SAND_RUSH)
+         || AI_HasAbility(battler, ABILITY_SAND_FORCE)
+         || AI_HasAbility(battler, ABILITY_SAND_VEIL))
             return TRUE;
     }
     else if (weather & B_WEATHER_ICY_ANY)
     {
-        if (ab == ABILITY_SLUSH_RUSH || ab == ABILITY_ICE_BODY || ab == ABILITY_SNOW_CLOAK)
+        if (AI_HasAbility(battler, ABILITY_SLUSH_RUSH)
+         || AI_HasAbility(battler, ABILITY_ICE_BODY)
+         || AI_HasAbility(battler, ABILITY_SNOW_CLOAK))
             return TRUE;
     }
 
@@ -2341,15 +2354,16 @@ static bool32 DoesBattlerBenefitFromWeather(enum BattlerId battler, u32 weather)
  */
 static bool32 DoesBattlerBenefitFromTerrain(enum BattlerId battler, u32 terrain)
 {
-    enum Ability ab;
     enum Move *moves;
     u32 limitations;
 
     if (terrain == B_TERRAIN_NONE || !IsBattlerAlive(battler))
         return FALSE;
 
-    ab = gAiLogicData->abilities[battler];
-    if (terrain == B_TERRAIN_ELECTRIC && (ab == ABILITY_QUARK_DRIVE || ab == ABILITY_HADRON_ENGINE || ab == ABILITY_SURGE_SURFER))
+    if (terrain == B_TERRAIN_ELECTRIC
+     && (AI_HasAbility(battler, ABILITY_QUARK_DRIVE)
+      || AI_HasAbility(battler, ABILITY_HADRON_ENGINE)
+      || AI_HasAbility(battler, ABILITY_SURGE_SURFER)))
         return TRUE;
 
     if (!AI_IsBattlerGrounded(battler))
@@ -2408,6 +2422,7 @@ static bool32 EvaluateSingleBenchDoublesSlot(
     u32 savedAiCalc;
     u32 savedSwitchInCalc;
     enum Ability savedAbility;
+    enum Ability savedPassive;
     enum Item savedItem;
     enum HoldEffect savedHoldEffect;
     u32 savedMoveLimits;
@@ -2433,6 +2448,7 @@ static bool32 EvaluateSingleBenchDoublesSlot(
     savedAiCalc = gAiLogicData->aiCalcInProgress;
     savedSwitchInCalc = gAiLogicData->switchInCalc;
     savedAbility = gAiLogicData->abilities[battler];
+    savedPassive = CustomPassive_AiGetPassive(battler);
     savedItem = gAiLogicData->items[battler];
     savedHoldEffect = gAiLogicData->holdEffects[battler];
     savedMoveLimits = gAiLogicData->moveLimitations[battler];
@@ -2447,6 +2463,7 @@ static bool32 EvaluateSingleBenchDoublesSlot(
     gBattlerPartyIndexes[battler] = savedPartyIndex;
     gBattleStruct->battlerState[battler].notOnField = savedNotOnField;
     gAiLogicData->abilities[battler] = savedAbility;
+    CustomPassive_AiSetBattlerPassive(battler, savedPassive);
     gAiLogicData->items[battler] = savedItem;
     gAiLogicData->holdEffects[battler] = savedHoldEffect;
     gAiLogicData->moveLimitations[battler] = savedMoveLimits;
@@ -2535,44 +2552,13 @@ struct DoublesBoardContext
 };
 
 /*
- * Classifies public ability/type tags of an opposing bench mon into ctx.
- * Only inspects revealed abilities (gAiPartyData / omniscient) or public species types;
- * never peeks hidden abilities or moves of unseen non-omniscient opponent mons.
+ * Applies one publicly known opponent bench ability (normal or revealed passive)
+ * into DoublesBoardContext threat flags.
  */
-static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Species species, enum Ability publicAbility)
+static void RecordPublicOppBenchAbility(struct DoublesBoardContext *ctx, enum Ability publicAbility)
 {
-    enum Type t0, t1;
     u32 wBit;
     u32 tId;
-
-    if (species == SPECIES_NONE || species >= NUM_SPECIES)
-        return;
-
-    t0 = GetSpeciesType(species, 0);
-    t1 = GetSpeciesType(species, 1);
-
-    if (t0 == TYPE_GHOST || t1 == TYPE_GHOST)
-        ctx->oppBenchHasGhost = TRUE;
-    if (t0 == TYPE_FAIRY || t1 == TYPE_FAIRY)
-        ctx->oppBenchHasFairy = TRUE;
-    if (t0 == TYPE_GROUND || t1 == TYPE_GROUND)
-        ctx->oppBenchHasElectricAbsorb = TRUE;
-    if (t0 == TYPE_FLYING || t1 == TYPE_FLYING)
-        ctx->oppBenchHasGroundImmune = TRUE;
-
-    // If ability is unrevealed (e.g. unseen Team Preview mon in non-omniscient mode),
-    // only use a species' unique innate ability when it has no alternate abilities.
-    if (publicAbility == ABILITY_NONE)
-    {
-        enum Ability a0 = GetSpeciesAbility(species, 0);
-        enum Ability a1 = GetSpeciesAbility(species, 1);
-        enum Ability a2 = GetSpeciesAbility(species, 2);
-
-        if (a0 != ABILITY_NONE
-         && (a1 == ABILITY_NONE || a1 == a0)
-         && (a2 == ABILITY_NONE || a2 == a0))
-            publicAbility = a0;
-    }
 
     if (publicAbility == ABILITY_NONE)
         return;
@@ -2607,11 +2593,54 @@ static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Specie
         break;
     case ABILITY_LEVITATE:
     case ABILITY_EARTH_EATER:
+    case ABILITY_EELEVATE:
         ctx->oppBenchHasGroundImmune = TRUE;
         break;
     default:
         break;
     }
+}
+
+/*
+ * Classifies public ability/type tags of an opposing bench mon into ctx.
+ * Only inspects revealed abilities (gAiPartyData / omniscient) or public species types;
+ * never peeks hidden abilities or moves of unseen non-omniscient opponent mons.
+ */
+static void RecordPublicOppBenchMon(struct DoublesBoardContext *ctx, enum Species species, enum Ability publicAbility, enum Ability publicPassive)
+{
+    enum Type t0, t1;
+
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return;
+
+    t0 = GetSpeciesType(species, 0);
+    t1 = GetSpeciesType(species, 1);
+
+    if (t0 == TYPE_GHOST || t1 == TYPE_GHOST)
+        ctx->oppBenchHasGhost = TRUE;
+    if (t0 == TYPE_FAIRY || t1 == TYPE_FAIRY)
+        ctx->oppBenchHasFairy = TRUE;
+    if (t0 == TYPE_GROUND || t1 == TYPE_GROUND)
+        ctx->oppBenchHasElectricAbsorb = TRUE;
+    if (t0 == TYPE_FLYING || t1 == TYPE_FLYING)
+        ctx->oppBenchHasGroundImmune = TRUE;
+
+    // If ability is unrevealed (e.g. unseen Team Preview mon in non-omniscient mode),
+    // only use a species' unique innate ability when it has no alternate abilities.
+    if (publicAbility == ABILITY_NONE)
+    {
+        enum Ability a0 = GetSpeciesAbility(species, 0);
+        enum Ability a1 = GetSpeciesAbility(species, 1);
+        enum Ability a2 = GetSpeciesAbility(species, 2);
+
+        if (a0 != ABILITY_NONE
+         && (a1 == ABILITY_NONE || a1 == a0)
+         && (a2 == ABILITY_NONE || a2 == a0))
+            publicAbility = a0;
+    }
+
+    RecordPublicOppBenchAbility(ctx, publicAbility);
+    RecordPublicOppBenchAbility(ctx, publicPassive);
 }
 
 /*
@@ -2741,30 +2770,47 @@ static void ScanOwnBenchForContext(enum BattlerId battler, struct DoublesBoardCo
 
         ab = GetMonAbility(&party[i]);
         sp = GetMonData(&party[i], MON_DATA_SPECIES);
+        {
+            enum Ability curAb = ab;
+            enum Ability passive = ABILITY_NONE;
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            {
+                enum Item item = (enum Item)GetMonData(&party[i], MON_DATA_HELD_ITEM);
+                enum HoldEffect holdEffect = (item != ITEM_NONE) ? GetItemHoldEffect(item) : HOLD_EFFECT_NONE;
+                passive = CustomPassive_AiResolveSimulatedPassive(battler, sp, ab, holdEffect);
+            }
 
-        if (ctx->selfPriorityBlockSlot == PARTY_SLOT_NONE && IsPriorityBlockingAbility(ab))
-            ctx->selfPriorityBlockSlot = i;
-        if (ctx->selfPsychicSurgeSlot == PARTY_SLOT_NONE && ab == ABILITY_PSYCHIC_SURGE)
-            ctx->selfPsychicSurgeSlot = i;
+            for (u32 pass = 0; ; pass++)
+            {
+                if (ctx->selfPriorityBlockSlot == PARTY_SLOT_NONE && IsPriorityBlockingAbility(curAb))
+                    ctx->selfPriorityBlockSlot = i;
+                if (ctx->selfPsychicSurgeSlot == PARTY_SLOT_NONE && curAb == ABILITY_PSYCHIC_SURGE)
+                    ctx->selfPsychicSurgeSlot = i;
 
-        wBit = GetAbilityWeatherBit(ab);
-        if (ctx->selfWeatherCounterSlot == PARTY_SLOT_NONE
-         && wBit != B_WEATHER_NONE
-         && weather != B_WEATHER_NONE
-         && (wBit & weather) == 0)
-            ctx->selfWeatherCounterSlot = i;
+                wBit = GetAbilityWeatherBit(curAb);
+                if (ctx->selfWeatherCounterSlot == PARTY_SLOT_NONE
+                 && wBit != B_WEATHER_NONE
+                 && weather != B_WEATHER_NONE
+                 && (wBit & weather) == 0)
+                    ctx->selfWeatherCounterSlot = i;
 
-        tId = GetAbilityTerrainId(ab);
-        if (ctx->selfTerrainCounterSlot == PARTY_SLOT_NONE
-         && tId != B_TERRAIN_NONE
-         && terrain != B_TERRAIN_NONE
-         && tId != terrain)
-            ctx->selfTerrainCounterSlot = i;
+                tId = GetAbilityTerrainId(curAb);
+                if (ctx->selfTerrainCounterSlot == PARTY_SLOT_NONE
+                 && tId != B_TERRAIN_NONE
+                 && terrain != B_TERRAIN_NONE
+                 && tId != terrain)
+                    ctx->selfTerrainCounterSlot = i;
 
-        if (ctx->selfStormDrainSlot == PARTY_SLOT_NONE && ab == ABILITY_STORM_DRAIN)
-            ctx->selfStormDrainSlot = i;
-        if (ctx->selfLightningRodSlot == PARTY_SLOT_NONE && ab == ABILITY_LIGHTNING_ROD)
-            ctx->selfLightningRodSlot = i;
+                if (ctx->selfStormDrainSlot == PARTY_SLOT_NONE && curAb == ABILITY_STORM_DRAIN)
+                    ctx->selfStormDrainSlot = i;
+                if (ctx->selfLightningRodSlot == PARTY_SLOT_NONE && curAb == ABILITY_LIGHTNING_ROD)
+                    ctx->selfLightningRodSlot = i;
+
+                if (pass != 0 || passive == ABILITY_NONE)
+                    break;
+                curAb = passive;
+            }
+        }
 
         if (ctx->selfGhostSlot == PARTY_SLOT_NONE
          && sp != SPECIES_NONE && sp < NUM_SPECIES
@@ -2815,6 +2861,7 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
         struct AiPartyMon *rec;
         enum Species sp = SPECIES_NONE;
         enum Ability pubAb = ABILITY_NONE;
+        enum Ability pubPassive = ABILITY_NONE;
 
         if (oppParty[i].hp == 0 || oppParty[i].maxHP == 0)
             continue;
@@ -2828,6 +2875,13 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
         {
             sp = rec->species;
             pubAb = rec->ability;
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            {
+                if (isOmniscient || isAbilityOmni)
+                    pubPassive = CustomPassive_GetEffectiveSpeciesPassive(sp, pubAb);
+                else
+                    pubPassive = CustomPassive_GetPublicOppPartyPassive(oppTrainer, i, sp, pubAb);
+            }
         }
         else if (isOmniscient || isAbilityOmni)
         {
@@ -2838,6 +2892,8 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
                 sp = GetMonData(&oppParty[i], MON_DATA_SPECIES);
                 pubAb = GetMonAbility(&oppParty[i]);
             }
+            if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                pubPassive = CustomPassive_GetEffectiveSpeciesPassive(sp, pubAb);
         }
         else if (previewPublic || rec->species != SPECIES_NONE)
         {
@@ -2846,7 +2902,7 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
         }
 
         if (sp != SPECIES_NONE)
-            RecordPublicOppBenchMon(ctx, sp, pubAb);
+            RecordPublicOppBenchMon(ctx, sp, pubAb, pubPassive);
     }
 }
 
@@ -3038,7 +3094,7 @@ static struct DoublesBoardContext *GetDoublesBoardContext(
 
         foeAb = gAiLogicData->abilities[foe];
         foeIncap = IsBattlerIncapacitated(foe, foeAb);
-        foeHasRedirectBypass = (foeAb == ABILITY_STALWART || foeAb == ABILITY_PROPELLER_TAIL);
+        foeHasRedirectBypass = (AI_HasAbility(foe, ABILITY_STALWART) || AI_HasAbility(foe, ABILITY_PROPELLER_TAIL));
 
         if (weather != B_WEATHER_NONE && DoesBattlerBenefitFromWeather(foe, weather))
         {
@@ -3106,7 +3162,7 @@ static struct DoublesBoardContext *GetDoublesBoardContext(
                     }
                 }
 
-                if (foeAb == ABILITY_PRANKSTER)
+                if (AI_HasAbility(foe, ABILITY_PRANKSTER))
                 {
                     tgt = GetMoveTarget(mv);
                     if (tgt != TARGET_USER && tgt != TARGET_USER_AND_ALLY && tgt != TARGET_ALLY)
@@ -3263,15 +3319,20 @@ static bool32 HasUsableQuickGuard(enum BattlerId battler)
 static bool32 HasBacklineReloadValue(enum BattlerId battler)
 {
     enum Ability ab = gAiLogicData->abilities[battler];
+    enum Ability passive = CustomPassive_AiGetPassive(battler);
     u32 maxHp = gBattleMons[battler].maxHP;
 
     if (ab == ABILITY_INTIMIDATE
+     || passive == ABILITY_INTIMIDATE
      || IsSwitchinWeatherAbility(ab)
+     || IsSwitchinWeatherAbility(passive)
      || IsSwitchinTerrainAbility(ab)
-     || IsPriorityBlockingAbility(ab))
+     || IsSwitchinTerrainAbility(passive)
+     || IsPriorityBlockingAbility(ab)
+     || IsPriorityBlockingAbility(passive))
         return TRUE;
 
-    if (ab == ABILITY_REGENERATOR && maxHp > 0 && gBattleMons[battler].hp * 4u <= maxHp * 3u)
+    if (AI_HasAbility(battler, ABILITY_REGENERATOR) && maxHp > 0 && gBattleMons[battler].hp * 4u <= maxHp * 3u)
         return TRUE;
 
     // A mon that already spent its Turn-1 Fake Out reloads Fake Out by pivoting out.
@@ -3358,7 +3419,7 @@ static __attribute__((noinline)) bool32 ShouldSwitchForDoublesDisruption(enum Ba
             u32 foeLim;
             if (IsBattlerAlly(foe, battler) || !IsBattlerAlive(foe))
                 continue;
-            if (gAiLogicData->abilities[foe] == ABILITY_PRANKSTER)
+            if (AI_HasAbility(foe, ABILITY_PRANKSTER))
             {
                 anyPotentialTrigger = TRUE;
                 break;
@@ -3825,7 +3886,7 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
             if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
                 continue;
             if (!IsPowderMove(move)
-             || IsAffectedByPowderMoveInternal(foe, gAiLogicData->abilities[foe], gAiLogicData->holdEffects[foe], FALSE))
+             || IsAffectedByPowderMoveInternal(foe, gAiLogicData->abilities[foe], gAiLogicData->holdEffects[foe], CUSTOM_PASSIVE_AI_QUERY()))
                 anyFoeAffectedByPowder = TRUE;
             if (ctx->foeMaxSingleDmgOnPartner[foe] > maxSingleDmgOnPartner)
                 maxSingleDmgOnPartner = ctx->foeMaxSingleDmgOnPartner[foe];
@@ -3908,11 +3969,15 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
 
         if (effect == EFFECT_PARTING_SHOT)
         {
-            enum Ability defAb = gAiLogicData->abilities[battlerDef];
             enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
-            if (defAb == ABILITY_DEFIANT || defAb == ABILITY_COMPETITIVE || defAb == ABILITY_CONTRARY
-             || defAb == ABILITY_MIRROR_ARMOR || defAb == ABILITY_GOOD_AS_GOLD
-             || defAb == ABILITY_CLEAR_BODY || defAb == ABILITY_WHITE_SMOKE || defAb == ABILITY_FULL_METAL_BODY
+            if (AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_DEFIANT)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_COMPETITIVE)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CONTRARY)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_MIRROR_ARMOR)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_GOOD_AS_GOLD)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CLEAR_BODY)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_WHITE_SMOKE)
+             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_FULL_METAL_BODY)
              || defHold == HOLD_EFFECT_CLEAR_AMULET
              || gBattleMons[battlerDef].volatiles.substitute)
                 safeTarget = FALSE;
@@ -3972,11 +4037,12 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
      && !hasSelfFastKillOnField
      && IsDoublesMoveFaster(battlerAtk, battlerDef, move))
     {
-        enum Ability defAb = gAiLogicData->abilities[battlerDef];
         enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
-        bool32 blocked = (defAb == ABILITY_OBLIVIOUS || defAb == ABILITY_AROMA_VEIL || defAb == ABILITY_GOOD_AS_GOLD
+        bool32 blocked = (AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_OBLIVIOUS)
+            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_AROMA_VEIL)
+            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_GOOD_AS_GOLD)
             || defHold == HOLD_EFFECT_MENTAL_HERB
-            || (gAiLogicData->abilities[battlerAtk] == ABILITY_PRANKSTER && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
+            || (AI_HasAbility(battlerAtk, ABILITY_PRANKSTER) && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
         bool32 preferOwnTailwind = FALSE;
 
         // Do not delay setting our own Tailwind just to Taunt a non-Trick-Room status move.
@@ -4013,11 +4079,11 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
     {
         enum Move lastMv = gAiLogicData->lastUsedMove[battlerDef];
         enum BattleMoveEffects lastEff = (lastMv != MOVE_NONE) ? GetMoveEffect(lastMv) : EFFECT_HIT;
-        enum Ability defAb = gAiLogicData->abilities[battlerDef];
         enum HoldEffect defHold = gAiLogicData->holdEffects[battlerDef];
-        bool32 blocked = (defAb == ABILITY_AROMA_VEIL || defAb == ABILITY_GOOD_AS_GOLD
+        bool32 blocked = (AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_AROMA_VEIL)
+            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_GOOD_AS_GOLD)
             || defHold == HOLD_EFFECT_MENTAL_HERB
-            || (gAiLogicData->abilities[battlerAtk] == ABILITY_PRANKSTER && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
+            || (AI_HasAbility(battlerAtk, ABILITY_PRANKSTER) && IS_BATTLER_OF_TYPE(battlerDef, TYPE_DARK)));
         bool32 preferOwnTailwind = FALSE;
 
         if (!blocked && gSideTimers[GetBattlerSide(battlerAtk)].tailwindTimer == 0)
@@ -4414,7 +4480,7 @@ bool32 CustomAiBattle_ShouldSwitchForTactics(enum BattlerId battler)
     // switch out deterministically so the foe faints while our mon survives.
     if (gBattleMons[battler].volatiles.perishSong
      && gBattleMons[battler].volatiles.perishSongTimer == 0
-     && gAiLogicData->abilities[battler] != ABILITY_SOUNDPROOF
+     && !AI_HasAbility(battler, ABILITY_SOUNDPROOF)
      && IsAnyFoePerishTrapped(battler)
      && HasHealthyBenchMon(battler))
     {
@@ -4462,8 +4528,13 @@ enum PartySlot CustomAiBattle_GetPrioritySwitchIn(enum BattlerId battler, enum S
                     continue;
                 if (IsPartyMonPlannedToBeSwitchedInByPartner(i, battler))
                     continue;
-                if (GetMonAbility(&party[i]) == ABILITY_COMMANDER)
-                    return i;
+                {
+                    enum Ability ab = GetMonAbility(&party[i]);
+                    if (ab == ABILITY_COMMANDER
+                     || (CUSTOM_PASSIVE_IS_MAYBE_ON()
+                      && CustomPassive_GetEffectiveSpeciesPassive(GetMonData(&party[i], MON_DATA_SPECIES), ab) == ABILITY_COMMANDER))
+                        return i;
+                }
             }
         }
     }

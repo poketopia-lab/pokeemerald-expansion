@@ -5,6 +5,16 @@
 #include "pokemon.h"
 #include "custom/ai_team_select.h"
 #include "custom/colosseum.h"
+#include "custom/passive.h"
+#include "custom/save_data.h"
+
+/*
+ * Returns the battler slot index for a battle test mon pointer within gBattleMons.
+ */
+static inline enum BattlerId BattlerIdFromMon(const struct BattlePokemon *mon)
+{
+    return (enum BattlerId)(mon - gBattleMons);
+}
 
 AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera holds Tera on Turn 1 for a passive support mon")
 {
@@ -724,5 +734,444 @@ AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles avoids overkill double-target whe
             EXPECT_MOVE(opponentRight, MOVE_CRUNCH, target: playerLeft);
             EXPECT_MOVE(opponentLeft, MOVE_DRAGON_CLAW, target: playerRight);
         }
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: avoids Water move after player passive Water Absorb is revealed")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(300); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); Speed(100); Moves(MOVE_WATER_GUN, MOVE_SHADOW_BALL); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_WATER_GUN);
+        }
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_SHADOW_BALL);
+        }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_WATER_ABSORB);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SHADOW_BALL, opponent);
+    } THEN {
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(player)), TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: avoids Stealth Rock against revealed passive Magic Bounce")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_MAGIC_BOUNCE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Defense(300); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(20); Speed(100); Moves(MOVE_STEALTH_ROCK, MOVE_SCRATCH); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_STEALTH_ROCK);
+        }
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_SCRATCH);
+        }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_MAGIC_BOUNCE);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, opponent);
+    } THEN {
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(player)), TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: avoids Hyper Voice against revealed passive Soundproof")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_STARMIE) { Ability(ABILITY_NATURAL_CURE); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); Speed(100); Moves(MOVE_HYPER_VOICE, MOVE_SWIFT); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_HYPER_VOICE);
+        }
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_SWIFT);
+        }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_SOUNDPROOF);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SWIFT, opponent);
+    } THEN {
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(player)), TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: non-omniscient AI does not telepathically dodge unrevealed player passive Levitate")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(100); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_EARTHQUAKE);
+        }
+        TURN {
+            MOVE(player, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponent, MOVE_BODY_SLAM);
+        }
+    } SCENE {
+        MESSAGE("It doesn't affect Raichu…");
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_BODY_SLAM, opponent);
+    } THEN {
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(player)), TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: exploits own passive Contrary with Superpower and Leaf Storm")
+{
+    bool32 contraryOn;
+
+    PARAMETRIZE { contraryOn = FALSE; }
+    PARAMETRIZE { contraryOn = TRUE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, contraryOn ? ABILITY_CONTRARY : ABILITY_TELEPATHY);
+        PLAYER(SPECIES_ARCANINE) { Ability(ABILITY_FLASH_FIRE); MaxHP(500); HP(500); Defense(200); SpDefense(200); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(100); SpAttack(100); Speed(100); Moves(MOVE_SUPERPOWER, MOVE_MULTI_ATTACK, MOVE_LEAF_STORM); }
+    } WHEN {
+        if (contraryOn)
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                SCORE_GT(opponent, MOVE_SUPERPOWER, MOVE_MULTI_ATTACK);
+                EXPECT_MOVE(opponent, MOVE_SUPERPOWER);
+            }
+        }
+        else
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                SCORE_GT(opponent, MOVE_MULTI_ATTACK, MOVE_SUPERPOWER);
+                EXPECT_MOVE(opponent, MOVE_MULTI_ATTACK);
+            }
+        }
+    } THEN {
+        if (contraryOn)
+            EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE + 1);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: exploits own passive Pixilate against Dragon target")
+{
+    bool32 pixilateOn;
+
+    PARAMETRIZE { pixilateOn = FALSE; }
+    PARAMETRIZE { pixilateOn = TRUE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, pixilateOn ? ABILITY_PIXILATE : ABILITY_TELEPATHY);
+        PLAYER(SPECIES_DRATINI) { Ability(ABILITY_SHED_SKIN); MaxHP(400); HP(400); SpDefense(150); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); Speed(100); Moves(MOVE_HYPER_VOICE, MOVE_PSYCHIC); }
+    } WHEN {
+        if (pixilateOn)
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                EXPECT_MOVE(opponent, MOVE_HYPER_VOICE);
+            }
+        }
+        else
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                EXPECT_MOVE(opponent, MOVE_PSYCHIC);
+            }
+        }
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: exploits own passive Prankster Dark immunity")
+{
+    bool32 pranksterOn;
+
+    PARAMETRIZE { pranksterOn = FALSE; }
+    PARAMETRIZE { pranksterOn = TRUE; }
+
+    GIVEN {
+        WITH_CONFIG(B_PRANKSTER_DARK_TYPES, GEN_7);
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, pranksterOn ? ABILITY_PRANKSTER : ABILITY_TELEPATHY);
+        PLAYER(SPECIES_UMBREON) { Ability(ABILITY_INNER_FOCUS); MaxHP(400); HP(400); Attack(100); Defense(300); Speed(150); Moves(MOVE_TACKLE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Attack(10); Speed(50); Moves(MOVE_TOXIC, MOVE_SCRATCH); }
+    } WHEN {
+        if (pranksterOn)
+        {
+            TURN {
+                MOVE(player, MOVE_TACKLE);
+                EXPECT_MOVE(opponent, MOVE_SCRATCH);
+            }
+        }
+        else
+        {
+            TURN {
+                MOVE(player, MOVE_TACKLE);
+                EXPECT_MOVE(opponent, MOVE_TOXIC);
+            }
+        }
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        SetAiLogicDataForTurn(gAiLogicData);
+        if (pranksterOn)
+            EXPECT_EQ(AI_WhoStrikesFirst(oppId, playerId, MOVE_TOXIC, MOVE_TACKLE, CONSIDER_PRIORITY), AI_IS_FASTER);
+        else
+            EXPECT_EQ(AI_WhoStrikesFirst(oppId, playerId, MOVE_TOXIC, MOVE_TACKLE, CONSIDER_PRIORITY), AI_IS_SLOWER);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: exploits own passive Prankster priority for fast Destiny Bond")
+{
+    bool32 pranksterOn;
+
+    PARAMETRIZE { pranksterOn = FALSE; }
+    PARAMETRIZE { pranksterOn = TRUE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, pranksterOn ? ABILITY_PRANKSTER : ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Attack(200); Defense(200); Speed(150); Moves(MOVE_CRUNCH); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(10); Attack(20); Defense(50); Speed(50); Moves(MOVE_DESTINY_BOND, MOVE_SCRATCH); }
+    } WHEN {
+        if (pranksterOn)
+        {
+            TURN {
+                MOVE(player, MOVE_CRUNCH);
+                EXPECT_MOVE(opponent, MOVE_DESTINY_BOND);
+            }
+        }
+        else
+        {
+            TURN {
+                MOVE(player, MOVE_CRUNCH);
+                EXPECT_MOVE(opponent, MOVE_SCRATCH);
+            }
+        }
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: switches into benched passive Water Absorb mon via FindMonThatAbsorbsOpponentsMove")
+{
+    PASSES_RANDOMLY(SHOULD_SWITCH_ABSORBS_MOVE_PERCENTAGE, 100, RNG_AI_SWITCH_ABSORBING);
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_OMNISCIENT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_BLASTOISE) { Ability(ABILITY_TORRENT); SpAttack(100); Speed(150); Moves(MOVE_SURF); }
+        OPPONENT(SPECIES_ARCANINE) { Ability(ABILITY_FLASH_FIRE); MaxHP(400); HP(400); SpDefense(250); Speed(50); Moves(MOVE_TACKLE); }
+        OPPONENT(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+    } WHEN {
+        TURN {
+            MOVE(player, MOVE_SURF);
+            EXPECT_MOVE(opponent, MOVE_TACKLE);
+        }
+        TURN {
+            MOVE(player, MOVE_SURF);
+            EXPECT_SWITCH(opponent, 1);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_WATER_ABSORB);
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_SINGLE_BATTLE_TEST("CustomPassive AI: cannot switch out when player has unrevealed passive Arena Trap")
+{
+    bool32 trapPassive;
+
+    PARAMETRIZE { trapPassive = FALSE; }
+    PARAMETRIZE { trapPassive = TRUE; }
+
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, trapPassive ? ABILITY_ARENA_TRAP : ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_DUGTRIO) { Ability(ABILITY_SAND_VEIL); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_PIKACHU) { Ability(ABILITY_STATIC); MaxHP(300); HP(300); Speed(100); Moves(MOVE_THUNDERBOLT); }
+        OPPONENT(SPECIES_PELIPPER) { Ability(ABILITY_KEEN_EYE); MaxHP(300); HP(300); Speed(100); Moves(MOVE_SURF); }
+    } WHEN {
+        if (trapPassive)
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                EXPECT_MOVE(opponent, MOVE_THUNDERBOLT);
+            }
+        }
+        else
+        {
+            TURN {
+                MOVE(player, MOVE_CELEBRATE);
+                EXPECT_SWITCH(opponent, 1);
+            }
+        }
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles Beat Up targets ally with passive Stamina")
+{
+    GIVEN {
+        ASSUME(GetMoveEffect(MOVE_BEAT_UP) == EFFECT_BEAT_UP);
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_2, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_WOBBUFFET) { Level(100); Ability(ABILITY_TELEPATHY); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(100); Ability(ABILITY_TELEPATHY); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WEAVILE) { Level(10); Attack(10); Speed(200); Moves(MOVE_BEAT_UP, MOVE_SCRATCH); }
+        OPPONENT(SPECIES_MACHAMP) { Level(100); HP(400); Defense(300); Speed(50); Ability(ABILITY_GUTS); Moves(MOVE_BODY_PRESS); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(300); Speed(30); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_TYRANITAR) { Level(50); HP(300); Speed(40); Moves(MOVE_ROCK_SLIDE); }
+    } WHEN {
+        TURN {
+            EXPECT_MOVE(opponentLeft, MOVE_BEAT_UP, target: opponentRight);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentRight, ABILITY_STAMINA);
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles switches partner into benched passive Storm Drain mon to save ally from Water OHKO")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT | AI_FLAG_SMART_SWITCHING | AI_FLAG_SMART_MON_CHOICES | AI_FLAG_OMNISCIENT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_2, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_3, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_URSHIFU_RAPID_STRIKE) { Level(50); Speed(163); Moves(MOVE_SURGING_STRIKES); }
+        PLAYER(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_EXCADRILL) { Level(50); Speed(140); Moves(MOVE_IRON_HEAD, MOVE_HIGH_HORSEPOWER); }
+        OPPONENT(SPECIES_SNORLAX) { Level(50); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_WHISCASH) { Level(50); Ability(ABILITY_OBLIVIOUS); Speed(60); Moves(MOVE_EARTH_POWER, MOVE_ICE_BEAM); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_SURGING_STRIKES, target: opponentLeft);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_SWITCH(opponentRight, 2);
+        }
+    } SCENE {
+        ABILITY_POPUP(opponentRight, ABILITY_STORM_DRAIN);
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles avoids priority move into revealed passive Dazzling")
+{
+    GIVEN {
+        AI_FLAGS(AI_FLAG_CHECK_BAD_MOVE | AI_FLAG_CHECK_VIABILITY | AI_FLAG_TRY_TO_FAINT);
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_2, ABILITY_TELEPATHY);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_3, ABILITY_TELEPATHY);
+        PLAYER(SPECIES_SLOWBRO) { Level(50); Ability(ABILITY_OBLIVIOUS); MaxHP(400); HP(400); Speed(30); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(30); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); Attack(100); Speed(100); Moves(MOVE_EXTREME_SPEED, MOVE_TACKLE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_EXTREME_SPEED);
+        }
+        TURN {
+            MOVE(playerLeft, MOVE_CELEBRATE);
+            MOVE(playerRight, MOVE_CELEBRATE);
+            EXPECT_MOVE(opponentLeft, MOVE_TACKLE);
+        }
+    } SCENE {
+        ABILITY_POPUP(playerLeft, ABILITY_DAZZLING);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponentLeft);
+    } THEN {
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(playerLeft)), TRUE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
     }
 }

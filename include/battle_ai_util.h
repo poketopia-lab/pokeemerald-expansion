@@ -1,8 +1,10 @@
 #ifndef GUARD_BATTLE_AI_UTIL_H
 #define GUARD_BATTLE_AI_UTIL_H
 
+#include "battle.h"
 #include "battle_ai_main.h"
 #include "battle_ai_field_statuses.h"
+#include "custom/passive.h"
 
 // Roll boundaries used by AI when scoring. Doesn't affect actual damage dealt.
 #define MAX_ROLL_PERCENTAGE DMG_ROLL_PERCENT_HI
@@ -104,6 +106,81 @@ bool32 AI_RandLessThan(u32 val);
 bool32 AI_IsBattlerGrounded(enum BattlerId battler);
 enum MoveTarget AI_GetBattlerMoveTargetType(enum BattlerId battler, enum Move move);
 enum Ability AI_GetMoldBreakerSanitizedAbility(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Ability abilityDef, enum HoldEffect holdEffectDef, enum Move move);
+bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move);
+
+/*
+ * Checks whether `battler` has `targetAbility` in either its AI-known normal
+ * ability slot (gAiLogicData->abilities[]) or its O(1) AI-known passive cache.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   targetAbility - Ability ID to match (ABILITY_NONE always returns FALSE).
+ * Returns:
+ *   TRUE when normal or AI-known passive ability matches targetAbility; FALSE otherwise.
+ */
+static inline bool32 AI_HasAbility(enum BattlerId battler, enum Ability targetAbility)
+{
+    enum Ability normalAbility = gAiLogicData->abilities[battler];
+
+    // Fast-path normal ability hit (never matches ABILITY_NONE).
+    if (normalAbility == targetAbility)
+        return targetAbility != ABILITY_NONE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    // O(1) leaf cache check; activeMask == 0 fast-exits when passive mode is OFF.
+    return CustomPassive_AiHasAbility(battler, normalAbility, targetAbility);
+#else
+    return FALSE;
+#endif
+}
+
+/*
+ * Checks whether `battlerDef` has `targetAbility` in either its AI-known normal
+ * or passive slot after applying attacker Mold Breaker family abilities,
+ * MoveIgnoresTargetAbility(), and defender Ability Shield sanitization.
+ *
+ * Params:
+ *   battlerAtk    - Attacking battler whose Mold Breaker / move may break targetAbility.
+ *   battlerDef    - Defending battler slot to query.
+ *   move          - Move being evaluated (or MOVE_NONE for move-agnostic checks).
+ *   targetAbility - Ability ID to match (ABILITY_NONE always returns FALSE).
+ * Returns:
+ *   TRUE when battlerDef holds targetAbility unsuppressed against battlerAtk; FALSE otherwise.
+ */
+static inline bool32 AI_HasSanitizedAbility(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, enum Ability targetAbility)
+{
+    enum Ability normalDef;
+
+    // Never match ABILITY_NONE.
+    if (targetAbility == ABILITY_NONE)
+        return FALSE;
+
+    // Check normal ability first so non-matching checks avoid cross-TU calls in OFF mode.
+    normalDef = gAiLogicData->abilities[battlerDef];
+    if (normalDef == targetAbility)
+    {
+        if (battlerAtk == battlerDef || !gAbilitiesInfo[targetAbility].breakable)
+            return TRUE;
+        if (AI_GetMoldBreakerSanitizedAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], normalDef, gAiLogicData->holdEffects[battlerDef], move) == targetAbility)
+            return TRUE;
+    }
+
+#if CUSTOM_PASSIVE_ABILITY
+    // Check AI-known passive slot only when active passives are cached this turn.
+    if (__builtin_expect(CustomPassive_AiHasActivePassives(), 0)
+     && CustomPassive_AiGetPassive(battlerDef) == targetAbility)
+    {
+        if (battlerAtk == battlerDef || !gAbilitiesInfo[targetAbility].breakable)
+            return TRUE;
+        if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_ABILITY_SHIELD
+         && !MoveIgnoresTargetAbility(move))
+            return TRUE;
+        return !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move);
+    }
+#endif
+
+    return FALSE;
+}
 u32 AI_GetDamage(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveIndex, enum DamageCalcContext calcContext, struct AiLogicData *aiData);
 bool32 IsAiFlagPresent(u64 flag);
 bool32 IsAiBattlerAware(enum BattlerId battlerId);
@@ -159,7 +236,6 @@ enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability
  */
 void AI_PopulateDamageContextPassives(struct DamageContext *ctx, struct AiLogicData *aiData, enum BattlerId battlerAtk, enum Move move);
 enum HoldEffect AI_DecideHoldEffectForTurn(enum BattlerId battlerId);
-bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move);
 u32 AI_GetWeather(void);
 u32 AI_GetSwitchinWeather(enum BattlerId battler);
 u32 AI_GetSwitchinTerrain(enum BattlerId battler);

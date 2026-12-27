@@ -11,6 +11,7 @@
 #include "custom/battle_rules.h"
 #include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
 #if CUSTOM_BALANCE
@@ -481,3 +482,107 @@ TEST("CustomAiTeamSelect HPTB syncs balanceModeMask and balanced Ledian types")
     gSaveBlock3Ptr->custom = savedCustom;
 }
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BALANCE
+
+#if CUSTOM_MGBA_EXT && CUSTOM_PASSIVE_ABILITY
+TEST("CustomAiTeamSelect HPTB sets balanceModeMask bit 5 iff CustomPassive is enabled")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomSave_InitDefaults();
+    SeedMon(&selfParty[0], SPECIES_RAICHU, ITEM_NONE, MOVE_THUNDERBOLT, MOVE_GRASS_KNOT, MOVE_PROTECT, MOVE_FAKE_OUT);
+    SeedMon(&oppParty[0], SPECIES_DUGTRIO, ITEM_NONE, MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_SUCKER_PUNCH, MOVE_PROTECT);
+
+#if CUSTOM_BALANCE
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+#endif
+    CustomPassive_SetEnabled(FALSE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask & 0x20u, 0u);
+
+    CustomPassive_SetEnabled(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask & 0x20u, 0x20u);
+
+#if CUSTOM_BALANCE
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x3Fu);
+#endif
+
+    CustomPassive_SetEnabled(FALSE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask & 0x20u, 0u);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_MGBA_EXT && CUSTOM_PASSIVE_ABILITY
+
+#if CUSTOM_PASSIVE_ABILITY
+TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter, and immunity when ON and matches vanilla when OFF")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    u8 count;
+
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+#if CUSTOM_BALANCE
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+#endif
+
+    // Case 1: Passive Levitate flips Ground-weak Raichu ahead of higher-BST Arcanine vs Dugtrio only when ON.
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    SeedMon(&selfParty[0], SPECIES_ARCANINE, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_RAICHU, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&oppParty[0], SPECIES_DUGTRIO, ITEM_NONE, MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_SUCKER_PUNCH, MOVE_PROTECT);
+
+    CustomPassive_SetEnabled(FALSE);
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 2, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_ARCANINE);
+
+    memset(selfParty, 0, sizeof(selfParty));
+    SeedMon(&selfParty[0], SPECIES_ARCANINE, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_RAICHU, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    CustomPassive_SetEnabled(TRUE);
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 2, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_RAICHU);
+
+    // Case 2: Passive Huge Power (Ledian, +14) and Drought (Magmar, +10) beat lead Furret (+6) when ON, while OFF picks Furret first.
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    SeedMon(&selfParty[0], SPECIES_FURRET, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_LEDIAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[2], SPECIES_MAGMAR, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&oppParty[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_CURSE, MOVE_REST, MOVE_EARTHQUAKE);
+
+    CustomPassive_SetEnabled(FALSE);
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 3, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_FURRET);
+
+    memset(selfParty, 0, sizeof(selfParty));
+    SeedMon(&selfParty[0], SPECIES_FURRET, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_LEDIAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[2], SPECIES_MAGMAR, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    CustomPassive_SetEnabled(TRUE);
+    count = CustomAiTeamSelect_ApplyToParty(selfParty, 3, oppParty, 1, FALSE, 2, 0u, FALSE, NULL);
+    EXPECT_EQ(count, 2u);
+    EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_LEDIAN);
+    EXPECT_EQ(GetMonData(&selfParty[1], MON_DATA_SPECIES), SPECIES_MAGMAR);
+
+    CustomPassive_SetEnabled(FALSE);
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_PASSIVE_ABILITY
