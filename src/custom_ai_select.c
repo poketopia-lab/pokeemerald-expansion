@@ -10,6 +10,7 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "custom/abilities.h"
 #include "custom/ai_team_select.h"
 #include "custom/colosseum.h"
 #include "custom/passive.h"
@@ -294,6 +295,9 @@ static void ExtractPublicOppInfo(const struct Pokemon *mon, u16 *outSpecies, u8 
  */
 static bool32 DoesPassiveGrantTypeImmunity(enum Ability passive, u8 atkType)
 {
+    if (CustomAbilities_DoesPassiveGrantTypeImmunity(passive, atkType))
+        return TRUE;
+
     switch (atkType)
     {
     case TYPE_GROUND:
@@ -356,7 +360,7 @@ static s32 ScoreSelfPassiveTraitBonus(enum Ability passive)
     case ABILITY_HADRON_ENGINE:
         return 8;
     default:
-        return 0;
+        return CustomAbilities_GetTeamSelectPassiveBonus(passive);
     }
 }
 

@@ -36,6 +36,7 @@
 #include "event_data.h"
 #include "config/battle.h"
 #include "constants/game_stat.h"
+#include "custom/abilities.h"
 #include "custom/passive.h"
 
 #define SetEffectFail(failScript, ...) \
@@ -160,6 +161,23 @@ static void HandleSetEffectConfusion(struct BattleCalcValues *cv, struct SetEffe
 
 static void HandleSetEffectFlinch(struct BattleCalcValues *cv, struct SetEffect *se)
 {
+#if CUSTOM_ABILITIES
+    enum Ability flinchBlockAbility = CustomAbilities_GetFlinchBlockAbility(se->effectBattler, cv->abilities[se->effectBattler]);
+    if (flinchBlockAbility != ABILITY_NONE)
+    {
+        if (se->primary || se->certain)
+        {
+            gLastUsedAbility = flinchBlockAbility;
+            gBattlerAbility = se->effectBattler;
+            RecordAbilityBattle(se->effectBattler, flinchBlockAbility);
+            gBattlescriptCurrInstr = se->script;
+        }
+        else
+        {
+            gBattlescriptCurrInstr = se->script;
+        }
+    }
+#else
     if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_INNER_FOCUS))
     {
         if (se->primary || se->certain)
@@ -174,6 +192,7 @@ static void HandleSetEffectFlinch(struct BattleCalcValues *cv, struct SetEffect 
             gBattlescriptCurrInstr = se->script;
         }
     }
+#endif
     else if (gBattleMons[se->effectBattler].volatiles.flinched)
     {
         gBattlescriptCurrInstr = se->script;
@@ -1704,6 +1723,9 @@ static bool32 ShouldGroundAirborneBattler(enum BattlerId battler, enum Ability a
     if (IS_BATTLER_OF_TYPE(battler, TYPE_FLYING)
      || CustomPassive_HasAbility(battler, ability, ABILITY_LEVITATE)
      || CustomPassive_HasAbility(battler, ability, ABILITY_EELEVATE)
+#if CUSTOM_ABILITIES
+     || CustomPassive_HasAbility(battler, ability, ABILITY_CUSTOM_TEMPEST_VEIL)
+#endif
      || state == STATE_ON_AIR
      || state == STATE_SKY_DROP_ATTACKER
      || state == STATE_SKY_DROP_TARGET

@@ -24,6 +24,7 @@
 #include "constants/battle_move_effects.h"
 #include "constants/moves.h"
 #include "constants/items.h"
+#include "custom/abilities.h"
 
 static u32 GetAIEffectGroup(enum BattleMoveEffects effect);
 static u32 GetAIEffectGroupFromMove(enum BattlerId battler, enum Move move);
@@ -4335,9 +4336,12 @@ bool32 AI_CanBeInfatuated(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
 bool32 ShouldTryToFlinch(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability atkAbility, enum Ability defAbility, enum Move move)
 {
     enum Move predictedMove = GetPredictedMove(battlerAtk, battlerDef, gAiLogicData);
-    if (((!DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move) && (defAbility == ABILITY_SHIELD_DUST || defAbility == ABILITY_INNER_FOCUS))
+    if (((!DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move) && (defAbility == ABILITY_SHIELD_DUST || defAbility == ABILITY_INNER_FOCUS || CustomAbilities_BlocksFlinch(defAbility)))
       || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_SHIELD_DUST)
       || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_INNER_FOCUS)
+#if CUSTOM_ABILITIES
+      || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CUSTOM_IRON_WILL)
+#endif
       || gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
       || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, CUSTOM_PASSIVE_AI_QUERY())
       || AI_IsSlower(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY))) // Opponent goes first
@@ -4412,7 +4416,11 @@ bool32 IsFlinchGuaranteed(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
             if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
             || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, CUSTOM_PASSIVE_AI_QUERY())
             || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_SHIELD_DUST)
-            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_INNER_FOCUS))
+            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_INNER_FOCUS)
+#if CUSTOM_ABILITIES
+            || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CUSTOM_IRON_WILL)
+#endif
+            )
                 return FALSE;
             else
                 return TRUE;
@@ -6371,6 +6379,9 @@ bool32 ShouldTriggerAbility(enum BattlerId battlerAtk, enum BattlerId battlerDef
         case ABILITY_DRY_SKIN:
         case ABILITY_VOLT_ABSORB:
         case ABILITY_WATER_ABSORB:
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_VENOM_CLOAK:
+#endif
             return (gAiThinkingStruct->aiFlags[battlerDef] & AI_FLAG_HP_AWARE);
 
         case ABILITY_RATTLED:
@@ -6620,6 +6631,9 @@ enum AIScore BattlerBenefitsFromAbilityScore(enum BattlerId battler, enum Abilit
         return GOOD_EFFECT;
     // Conditional ability logic goes here.
     case ABILITY_COMPOUND_EYES:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_ARCANE_LENS:
+#endif
         if (HasMoveWithLowAccuracy(battler, GetBattlerLeftFoe(battler), 90, FALSE)
          || HasMoveWithLowAccuracy(battler, GetBattlerRightFoe(battler), 90, FALSE))
             return GOOD_EFFECT;

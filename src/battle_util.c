@@ -64,6 +64,7 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#include "custom/abilities.h"
 #include "custom/passive.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
@@ -2323,6 +2324,16 @@ bool32 CanAbilityAbsorbMove(struct DamageContext *ctx)
             if (ctx->moveType == TYPE_GROUND)
                 battleScript = AbsorbedByDrainHpAbility(ctx->battlerDef);
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_VENOM_CLOAK:
+            if (ctx->moveType == TYPE_POISON)
+            {
+                enum MoveTarget target = GetBattlerMoveTargetType(ctx->battlerAtk, ctx->move);
+                if (target != TARGET_OPPONENTS_FIELD && target != TARGET_ALL_BATTLERS)
+                    battleScript = AbsorbedByDrainHpAbility(ctx->battlerDef);
+            }
+            break;
+#endif
         case ABILITY_MOTOR_DRIVE:
             if (ctx->moveType == TYPE_ELECTRIC)
                 battleScript = AbsorbedByStatIncreaseAbility(ctx, STAT_SPEED, 1);
@@ -3668,6 +3679,16 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                     effect++;
                 }
                 break;
+#if CUSTOM_ABILITIES
+            case ABILITY_CUSTOM_SOLAR_BLOOM:
+                if (CustomAbilities_CanSolarBloomHeal(battler))
+                {
+                    SetHealAmount(battler, GetNonDynamaxMaxHP(battler) / 16);
+                    BattleScriptCall(BattleScript_AbilityHpHeal);
+                    effect++;
+                }
+                break;
+#endif
             case ABILITY_HYDRATION:
                 if (IsBattlerWeatherAffected(GetBattlerHoldEffect(battler), GetWeather(), B_WEATHER_RAIN)
                  && gBattleMons[battler].status1 & STATUS1_ANY)
@@ -5956,10 +5977,16 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
                 abilityDef = ABILITY_PASTEL_VEIL;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
-            else if (origAbilityDef == ABILITY_IMMUNITY || passiveDef == ABILITY_IMMUNITY)
+            else if (origAbilityDef == ABILITY_IMMUNITY || CustomAbilities_BlocksPoison(origAbilityDef))
             {
                 abilityAffected = TRUE;
-                abilityDef = ABILITY_IMMUNITY;
+                abilityDef = origAbilityDef;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+            else if (passiveDef == ABILITY_IMMUNITY || CustomAbilities_BlocksPoison(passiveDef))
+            {
+                abilityAffected = TRUE;
+                abilityDef = passiveDef;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
         }
@@ -5971,7 +5998,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
             abilityDef = ABILITY_PASTEL_VEIL;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (origAbilityDef == ABILITY_IMMUNITY)
+        else if (origAbilityDef == ABILITY_IMMUNITY || CustomAbilities_BlocksPoison(origAbilityDef))
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
@@ -5985,10 +6012,10 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
                 abilityDef = ABILITY_PASTEL_VEIL;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
-            else if (passiveDef == ABILITY_IMMUNITY)
+            else if (passiveDef == ABILITY_IMMUNITY || CustomAbilities_BlocksPoison(passiveDef))
             {
                 abilityAffected = TRUE;
-                abilityDef = ABILITY_IMMUNITY;
+                abilityDef = passiveDef;
                 battleScript = BattleScript_AbilityProtectedTarget;
             }
         }
@@ -6119,16 +6146,16 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (origAbilityDef == ABILITY_MAGMA_ARMOR)
+        else if (origAbilityDef == ABILITY_MAGMA_ARMOR || CustomAbilities_BlocksFreeze(origAbilityDef))
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (passiveDef == ABILITY_MAGMA_ARMOR
+        else if ((passiveDef == ABILITY_MAGMA_ARMOR || CustomAbilities_BlocksFreeze(passiveDef))
               && (!isLive || !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive)))
         {
             abilityAffected = TRUE;
-            abilityDef = ABILITY_MAGMA_ARMOR;
+            abilityDef = passiveDef;
             battleScript = BattleScript_DoesntAffectScripting;
         }
         break;
@@ -6772,13 +6799,13 @@ static bool32 IsBattlerUngroundedByAbilityItemOrEffect(enum BattlerId battler, e
         return TRUE;
     if (holdEffect == HOLD_EFFECT_AIR_BALLOON)
         return TRUE;
-    if (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE)
+    if (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE || CustomAbilities_IsAirborne(ability))
         return TRUE;
 #if CUSTOM_PASSIVE_ABILITY
     if (checkPassive != PASSIVE_QUERY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
         enum Ability passive = CustomPassive_GetQueryPassive(battler, ability, checkPassive);
-        if (passive == ABILITY_LEVITATE || passive == ABILITY_EELEVATE)
+        if (passive == ABILITY_LEVITATE || passive == ABILITY_EELEVATE || CustomAbilities_IsAirborne(passive))
             return TRUE;
     }
 #else
@@ -7517,6 +7544,11 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
         case ABILITY_SUPREME_OVERLORD:
             modifier = CustomPassive_SafeUq412Multiply(modifier, GetSupremeOverlordModifier(battlerAtk));
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_SOLAR_BLOOM:
+            modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetBasePowerModifier(curAb, moveType, ctx->weather, ctx->holdEffects[battlerAtk]));
+            break;
+#endif
         default:
             break;
         }
@@ -7927,6 +7959,13 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
             if (moveType == TYPE_FIRE)
                 modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.5));
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_FROST_AURA:
+        case ABILITY_CUSTOM_IRON_WILL:
+        case ABILITY_CUSTOM_ARCANE_LENS:
+            modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetAttackerStatModifier(curAb, moveType, IsBattleMoveSpecial(move)));
+            break;
+#endif
         default:
             break;
         }
@@ -7959,6 +7998,16 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
                     RecordAbilityBattle(battlerDef, ABILITY_PURIFYING_SALT);
             }
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_TEMPEST_VEIL:
+            if (moveType == TYPE_FLYING)
+            {
+                modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, CustomAbilities_GetDefenderStatModifier(curAb, moveType));
+                if (ctx->updateFlags)
+                    RecordAbilityBattle(battlerDef, ABILITY_CUSTOM_TEMPEST_VEIL);
+            }
+            break;
+#endif
         default:
             break;
         }
@@ -8543,6 +8592,15 @@ static uq4_12_t GetDefenderAbilitiesModifier(struct DamageContext *ctx)
                 recordAbility = TRUE;
             }
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_LUNAR_GUARD:
+            if (ctx->moveType == TYPE_DARK || ctx->moveType == TYPE_GHOST)
+            {
+                modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetDefenderDamageModifier(curAb, ctx->moveType));
+                recordAbility = TRUE;
+            }
+            break;
+#endif
         default:
             break;
         }
@@ -8970,14 +9028,18 @@ s32 CalcCritChanceStage(struct DamageContext *ctx)
     }
 
     enum Ability critBlockAb = ABILITY_NONE;
-    if (ctx->abilities[ctx->battlerDef] == ABILITY_BATTLE_ARMOR || ctx->abilities[ctx->battlerDef] == ABILITY_SHELL_ARMOR)
+    if (ctx->abilities[ctx->battlerDef] == ABILITY_BATTLE_ARMOR
+     || ctx->abilities[ctx->battlerDef] == ABILITY_SHELL_ARMOR
+     || CustomAbilities_BlocksCrit(ctx->abilities[ctx->battlerDef]))
     {
         critBlockAb = ctx->abilities[ctx->battlerDef];
     }
     else
     {
         enum Ability passiveDef = CustomPassive_GetCalcPassive(ctx, ctx->battlerDef);
-        if (passiveDef == ABILITY_BATTLE_ARMOR || passiveDef == ABILITY_SHELL_ARMOR)
+        if (passiveDef == ABILITY_BATTLE_ARMOR
+         || passiveDef == ABILITY_SHELL_ARMOR
+         || CustomAbilities_BlocksCrit(passiveDef))
             critBlockAb = passiveDef;
     }
 
@@ -9034,14 +9096,18 @@ s32 CalcCritChanceStageGen1(struct DamageContext *ctx)
         critChance = 255;
 
     enum Ability critBlockAb = ABILITY_NONE;
-    if (ctx->abilities[ctx->battlerDef] == ABILITY_BATTLE_ARMOR || ctx->abilities[ctx->battlerDef] == ABILITY_SHELL_ARMOR)
+    if (ctx->abilities[ctx->battlerDef] == ABILITY_BATTLE_ARMOR
+     || ctx->abilities[ctx->battlerDef] == ABILITY_SHELL_ARMOR
+     || CustomAbilities_BlocksCrit(ctx->abilities[ctx->battlerDef]))
     {
         critBlockAb = ctx->abilities[ctx->battlerDef];
     }
     else
     {
         enum Ability passiveDef = CustomPassive_GetCalcPassive(ctx, ctx->battlerDef);
-        if (passiveDef == ABILITY_BATTLE_ARMOR || passiveDef == ABILITY_SHELL_ARMOR)
+        if (passiveDef == ABILITY_BATTLE_ARMOR
+         || passiveDef == ABILITY_SHELL_ARMOR
+         || CustomAbilities_BlocksCrit(passiveDef))
             critBlockAb = passiveDef;
     }
 
@@ -9336,14 +9402,18 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
     {
         enum Ability levitateAb = ABILITY_NONE;
         modifier = UQ_4_12(0.0);
-        if (ctx->abilities[ctx->battlerDef] == ABILITY_LEVITATE || ctx->abilities[ctx->battlerDef] == ABILITY_EELEVATE)
+        if (ctx->abilities[ctx->battlerDef] == ABILITY_LEVITATE
+         || ctx->abilities[ctx->battlerDef] == ABILITY_EELEVATE
+         || CustomAbilities_IsAirborne(ctx->abilities[ctx->battlerDef]))
         {
             levitateAb = ctx->abilities[ctx->battlerDef];
         }
         else
         {
             enum Ability passiveDef = CustomPassive_GetCalcPassive(ctx, ctx->battlerDef);
-            if (passiveDef == ABILITY_LEVITATE || passiveDef == ABILITY_EELEVATE)
+            if (passiveDef == ABILITY_LEVITATE
+             || passiveDef == ABILITY_EELEVATE
+             || CustomAbilities_IsAirborne(passiveDef))
                 levitateAb = passiveDef;
         }
         if (ctx->updateFlags && levitateAb != ABILITY_NONE)
@@ -9478,7 +9548,7 @@ uq4_12_t CalcPartyMonTypeEffectivenessMultiplier(enum Move move, enum Species sp
             MulByTypeEffectiveness(&ctx, &modifier, GetSpeciesType(speciesDef, 1));
 
         if (ctx.moveType == TYPE_GROUND
-         && (abilityDef == ABILITY_LEVITATE || abilityDef == ABILITY_EELEVATE)
+         && (abilityDef == ABILITY_LEVITATE || abilityDef == ABILITY_EELEVATE || CustomAbilities_IsAirborne(abilityDef))
          && !(gFieldStatuses & STATUS_FIELD_GRAVITY))
             modifier = UQ_4_12(0.0);
         if (abilityDef == ABILITY_WONDER_GUARD && modifier <= UQ_4_12(1.0) && GetMovePower(move) != 0)
@@ -10059,6 +10129,9 @@ static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enu
     {
     case ABILITY_IMMUNITY:
     case ABILITY_PASTEL_VEIL:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_VENOM_CLOAK:
+#endif
         if (gBattleMons[battler].status1 & (STATUS1_POISON | STATUS1_TOXIC_POISON | STATUS1_TOXIC_COUNTER))
         {
             gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_CURED_POISON;
@@ -10099,6 +10172,9 @@ static enum ImmunityHealStatusOutcome TryImmunityAbilityHealStatusForAbility(enu
         }
         break;
     case ABILITY_MAGMA_ARMOR:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_FROST_AURA:
+#endif
         if (gBattleMons[battler].status1 & STATUS1_FREEZE)
         {
             gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_CURED_FREEZE;
@@ -10921,7 +10997,7 @@ bool32 CanMonParticipateInSkyBattle(struct Pokemon *mon)
     u32 monAbilityNum = GetMonData(mon, MON_DATA_ABILITY_NUM);
     enum Ability ability = GetSpeciesAbility(species, monAbilityNum);
 
-    bool32 hasLevitateAbility = (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE);
+    bool32 hasLevitateAbility = (ability == ABILITY_LEVITATE || ability == ABILITY_EELEVATE || CustomAbilities_IsAirborne(ability));
     bool32 isFlyingType = GetSpeciesType(species, 0) == TYPE_FLYING || GetSpeciesType(species, 1) == TYPE_FLYING;
     bool32 monIsValidAndNotEgg = GetMonData(mon, MON_DATA_SANITY_HAS_SPECIES) && !GetMonData(mon, MON_DATA_IS_EGG);
 
@@ -11881,6 +11957,11 @@ u32 GetTotalAccuracyInternal(struct BattleCalcValues *cv, u32 weather, u32 check
             if (IsBattleMovePhysical(cv->move))
                 calc = (calc * 80) / 100; // 1.2 hustle loss
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_ARCANE_LENS:
+            calc = CustomAbilities_ApplyAccuracyModifier(curAb, calc);
+            break;
+#endif
         default:
             break;
         }

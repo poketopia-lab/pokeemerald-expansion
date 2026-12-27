@@ -14,6 +14,7 @@
 #include "constants/abilities.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "custom/abilities.h"
 #include "custom/passive.h"
 #if CUSTOM_PASSIVE_ABILITY
 
@@ -208,7 +209,8 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         if (CUSTOM_PASSIVE_IS_MAYBE_ON())
         {
             enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
-            bool32 passiveMatches = (passive == ABILITY_DRY_SKIN || passive == ABILITY_SOLAR_POWER);
+            bool32 passiveMatches = (passive == ABILITY_DRY_SKIN || passive == ABILITY_SOLAR_POWER
+                                  || CustomAbilities_IsSunHealAbility(passive));
             if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_ENDTURN) == 0)
             {
                 if (passiveMatches)
@@ -216,7 +218,8 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
                 else
                     gBattleStruct->eventState.endTurnBattler++;
 
-                if ((ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER)
+                if ((ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER
+                  || CustomAbilities_IsSunHealAbility(ability))
                  && AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
                     effect = TRUE;
             }
@@ -232,7 +235,8 @@ static bool32 HandleEndTurnWeatherDamage(struct BattleCalcValues *cv, enum Battl
         }
 #endif
         gBattleStruct->eventState.endTurnBattler++;
-        if (ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER)
+        if (ability == ABILITY_DRY_SKIN || ability == ABILITY_SOLAR_POWER
+         || CustomAbilities_IsSunHealAbility(ability))
         {
             if (AbilityBattleEffects(ABILITYEFFECT_ENDTURN, battler, ability, MOVE_NONE, TRUE))
                 effect = TRUE;

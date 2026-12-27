@@ -20,6 +20,7 @@
 #include "constants/battle_move_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "custom/abilities.h"
 #include "custom/ai_battle.h"
 
 // this file's functions
@@ -281,7 +282,11 @@ bool32 IsSwitchinTSpikesAffected(enum BattlerId battler)
         return FALSE;
     if (IS_BATTLER_ANY_TYPE(battler, TYPE_POISON, TYPE_STEEL))
         return FALSE;
-    if (AI_HasAbility(battler, ABILITY_IMMUNITY) || AI_IsAbilityOnSide(battler, ABILITY_PASTEL_VEIL))
+    if (AI_HasAbility(battler, ABILITY_IMMUNITY)
+#if CUSTOM_ABILITIES
+     || AI_HasAbility(battler, ABILITY_CUSTOM_VENOM_CLOAK)
+#endif
+     || AI_IsAbilityOnSide(battler, ABILITY_PASTEL_VEIL))
         return FALSE;
     if ((heldItemEffect == HOLD_EFFECT_HEAVY_DUTY_BOOTS || heldItemEffect == HOLD_EFFECT_CURE_PSN || heldItemEffect == HOLD_EFFECT_CURE_STATUS) && !ignoreItem)
         return FALSE;
@@ -573,7 +578,7 @@ static bool32 ShouldSwitchIfWonderGuard(struct SwitchAiContext *switchContext)
 static bool32 FindMonThatAbsorbsOpponentsMove(struct SwitchAiContext *switchContext)
 {
     u8 numAbsorbingAbilities = 0;
-    enum Ability absorbingTypeAbilities[8]; // Max needed for type + move property absorbers
+    enum Ability absorbingTypeAbilities[10]; // Max needed for type + move property absorbers
     enum Ability partyMonAbility;
 
     enum Type incomingType  = GetDynamicMoveTypeInternal(
@@ -633,7 +638,16 @@ static bool32 FindMonThatAbsorbsOpponentsMove(struct SwitchAiContext *switchCont
         absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_EARTH_EATER;
         absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_LEVITATE;
         absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_EELEVATE;
+#if CUSTOM_ABILITIES
+        absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_CUSTOM_TEMPEST_VEIL;
+#endif
     }
+#if CUSTOM_ABILITIES
+    if (incomingType == TYPE_POISON)
+    {
+        absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_CUSTOM_VENOM_CLOAK;
+    }
+#endif
     if (IsSoundMove(switchContext->incomingMove))
     {
         absorbingTypeAbilities[numAbsorbingAbilities++] = ABILITY_SOUNDPROOF;
@@ -973,6 +987,9 @@ static bool32 CanIntimidateLowerOpponentAtk(enum BattlerId battler, enum Battler
         case ABILITY_CLEAR_BODY:
         case ABILITY_FULL_METAL_BODY:
         case ABILITY_WHITE_SMOKE:
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_IRON_WILL:
+#endif
             return FALSE;
         default:
             break;
@@ -1727,7 +1744,11 @@ static u32 GetSwitchinHazardsDamage(enum BattlerId battler)
         }
 
         if (IsHazardOnSide(side, HAZARDS_TOXIC_SPIKES) && (!IS_BATTLER_ANY_TYPE(battler, TYPE_POISON, TYPE_STEEL)
-            && !AI_HasAbility(battler, ABILITY_IMMUNITY) && !AI_HasAbility(battler, ABILITY_POISON_HEAL) && !AI_HasAbility(battler, ABILITY_COMATOSE)
+            && !AI_HasAbility(battler, ABILITY_IMMUNITY)
+#if CUSTOM_ABILITIES
+            && !AI_HasAbility(battler, ABILITY_CUSTOM_VENOM_CLOAK)
+#endif
+            && !AI_HasAbility(battler, ABILITY_POISON_HEAL) && !AI_HasAbility(battler, ABILITY_COMATOSE)
             && status == 0
             && !(gSideStatuses[GetBattlerSide(battler)] & SIDE_STATUS_SAFEGUARD)
             && !IsAbilityOnSideInternal(battler, ABILITY_PASTEL_VEIL, CUSTOM_PASSIVE_AI_QUERY())
@@ -1812,6 +1833,14 @@ static s32 GetSwitchinWeatherImpact(enum BattlerId battler)
         if (weatherImpact == 0)
             weatherImpact = -1;
     }
+#if CUSTOM_ABILITIES
+    if ((weather & B_WEATHER_SUN) && holdEffect != HOLD_EFFECT_UTILITY_UMBRELLA
+     && AI_HasAbility(battler, ABILITY_CUSTOM_SOLAR_BLOOM))
+    {
+        s32 sunHeal = maxHP / 16;
+        weatherImpact -= (sunHeal > 0) ? sunHeal : 1;
+    }
+#endif
 
     return weatherImpact;
 }

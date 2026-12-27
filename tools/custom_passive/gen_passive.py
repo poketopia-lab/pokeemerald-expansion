@@ -133,9 +133,10 @@ FORBIDDEN_ALWAYS_ABILITIES: frozenset[str] = frozenset({
     "ABILITY_PRIMORDIAL_SEA",
     "ABILITY_DESOLATE_LAND",
     "ABILITY_DELTA_STREAM",
-    # Unimplemented placeholder slots in abilities.h
+    # Unimplemented placeholder slots and range-start aliases in abilities.h
     "ABILITY_314",
     "ABILITY_317",
+    "ABILITY_CUSTOM_FIRST",
 })
 
 # Extreme multiplier / Uber-signature abilities permitted ONLY in explicit LOW-tier curated overrides,
@@ -365,6 +366,7 @@ class PassiveRepoMetadata:
     alias_map: dict[str, str]
     ability_ids: dict[str, int]
     abilities_count_gen9: int
+    abilities_count: int
     ability_ratings: dict[str, int]
     rank_by_id: dict[int, gsr.SpeciesRankResult]
     records: dict[int, gsr.SpeciesRecord]
@@ -382,6 +384,7 @@ class PassiveAssignment:
     passive_ability_symbol: str
     tier: str
     source: str
+    fallback_ability_symbol: str | None = None
 
 
 def tier_to_band(tier: str) -> str:
@@ -739,6 +742,7 @@ def load_repo_metadata(repo_root: pathlib.Path) -> PassiveRepoMetadata:
     if "ABILITIES_COUNT_GEN9" not in ab_counts:
         raise ValueError("ABILITIES_COUNT_GEN9 not found in include/constants/abilities.h")
     abilities_count_gen9 = ab_counts["ABILITIES_COUNT_GEN9"]
+    abilities_count = ab_counts.get("ABILITIES_COUNT", abilities_count_gen9)
 
     _, alias_map = gsr.parse_species_aliases(repo_root / "include" / "constants" / "species.h")
     ability_ratings = gsr.parse_ability_ratings(cpp, repo_root, STR_DEFS)
@@ -770,6 +774,7 @@ def load_repo_metadata(repo_root: pathlib.Path) -> PassiveRepoMetadata:
         alias_map=alias_map,
         ability_ids=ability_ids,
         abilities_count_gen9=abilities_count_gen9,
+        abilities_count=abilities_count,
         ability_ratings=ability_ratings,
         rank_by_id=rank_by_id,
         records=records,
@@ -843,13 +848,13 @@ def load_passive_overrides(
         if sid in overrides:
             raise ValueError(f"{ctx}: duplicate passive override for canonical species ID {sid} ('{sp_tok}')")
 
-        # Guard: validate ability enum bounds and always-forbidden list.
+        # Guard: validate ability enum bounds (accepting ABILITY_CUSTOM_* < ABILITIES_COUNT) and always-forbidden list.
         ab_id = meta.ability_ids.get(ab_tok)
         if ab_id is None:
             raise ValueError(f"{ctx}: unknown ability symbol '{ab_tok}'")
-        if ab_id <= 0 or ab_id >= meta.abilities_count_gen9:
+        if ab_id <= 0 or ab_id >= meta.abilities_count:
             raise ValueError(
-                f"{ctx}: ability '{ab_tok}' (id={ab_id}) outside [1..{meta.abilities_count_gen9 - 1}]"
+                f"{ctx}: ability '{ab_tok}' (id={ab_id}) outside [1..{meta.abilities_count - 1}]"
             )
         if ab_tok in FORBIDDEN_ALWAYS_ABILITIES:
             raise ValueError(f"{ctx}: ability '{ab_tok}' is in FORBIDDEN_ALWAYS_ABILITIES")
@@ -1023,10 +1028,11 @@ def assign_all_passives(
         # Fallback to deterministic auto-assigner when inheritance collides or violates band caps.
         assigned[sid] = (auto_assign_passive(sid, meta), "auto")
 
-    # Materialize strictly ID-sorted assignment rows.
+    # Materialize strictly ID-sorted assignment rows with vanilla compile-out fallbacks for ABILITY_CUSTOM_*.
     results: list[PassiveAssignment] = []
     for sid in sorted(meta.records.keys()):
         ab_sym, source = assigned[sid]
+        fallback_sym = auto_assign_passive(sid, meta) if ab_sym.startswith("ABILITY_CUSTOM_") else None
         results.append(
             PassiveAssignment(
                 species_id=sid,
@@ -1035,6 +1041,7 @@ def assign_all_passives(
                 passive_ability_symbol=ab_sym,
                 tier=meta.rank_by_id[sid].tier,
                 source=source,
+                fallback_ability_symbol=fallback_sym,
             )
         )
     return results
@@ -1073,7 +1080,20 @@ def render_header(assignments: list[PassiveAssignment]) -> str:
         seen_syms.add(row.species_symbol)
         if row.source == "curated":
             curated_count += 1
-        entry_lines.append(f"    [{row.species_symbol}] = {row.passive_ability_symbol},")
+        if row.passive_ability_symbol.startswith("ABILITY_CUSTOM_"):
+            if not row.fallback_ability_symbol or row.fallback_ability_symbol.startswith("ABILITY_CUSTOM_"):
+                raise ValueError(
+                    f"Missing valid vanilla fallback for custom passive {row.species_symbol} -> {row.passive_ability_symbol}"
+                )
+            entry_lines.extend([
+                "#if CUSTOM_ABILITIES",
+                f"    [{row.species_symbol}] = {row.passive_ability_symbol},",
+                "#else",
+                f"    [{row.species_symbol}] = {row.fallback_ability_symbol},",
+                "#endif",
+            ])
+        else:
+            entry_lines.append(f"    [{row.species_symbol}] = {row.passive_ability_symbol},")
 
     lines = [
         "/* AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.",
@@ -1215,19 +1235,42 @@ def run_self_test(repo_root: pathlib.Path, overrides_path: pathlib.Path) -> int:
     assert "[SPECIES_NONE]" not in header1, "SPECIES_NONE must be omitted from generated header"
     assert "[SPECIES_EGG]" not in header1, "SPECIES_EGG must be omitted from generated header"
 
-    # Check 2 & 3: zero vanilla/Balance collisions and zero forbidden abilities.
+    # Check 2 & 3: zero vanilla/Balance collisions, valid bounds, and zero forbidden abilities.
     curated_tiers: set[str] = set()
     source_counts = {"curated": 0, "auto": 0, "inherited": 0}
+    custom_rows: list[PassiveAssignment] = []
     for row in assignments1:
-        assert 0 < row.passive_ability_id < meta1.abilities_count_gen9, (
+        assert 0 < row.passive_ability_id < meta1.abilities_count, (
             f"Ability ID out of range for {row.species_symbol}: {row.passive_ability_id}"
         )
         assert row.passive_ability_symbol not in FORBIDDEN_ALWAYS_ABILITIES, (
             f"FORBIDDEN_ALWAYS_ABILITIES assigned to {row.species_symbol}: {row.passive_ability_symbol}"
         )
         if row.source == "auto":
+            assert row.passive_ability_id < meta1.abilities_count_gen9, (
+                f"Auto-assigner selected non-vanilla ability for {row.species_symbol}: {row.passive_ability_symbol}"
+            )
             assert row.passive_ability_symbol not in FORBIDDEN_AUTO_ONLY_ABILITIES, (
                 f"FORBIDDEN_AUTO_ONLY_ABILITIES auto-assigned to {row.species_symbol}: {row.passive_ability_symbol}"
+            )
+        if row.passive_ability_symbol.startswith("ABILITY_CUSTOM_"):
+            custom_rows.append(row)
+            assert row.fallback_ability_symbol is not None, (
+                f"Missing vanilla fallback for {row.species_symbol} ({row.passive_ability_symbol})"
+            )
+            fb_id = meta1.ability_ids.get(row.fallback_ability_symbol, 0)
+            assert 0 < fb_id < meta1.abilities_count_gen9, (
+                f"Invalid vanilla fallback {row.fallback_ability_symbol} (id={fb_id}) for {row.species_symbol}"
+            )
+            expected_guard = (
+                "#if CUSTOM_ABILITIES\n"
+                f"    [{row.species_symbol}] = {row.passive_ability_symbol},\n"
+                "#else\n"
+                f"    [{row.species_symbol}] = {row.fallback_ability_symbol},\n"
+                "#endif"
+            )
+            assert expected_guard in header1, (
+                f"Missing #if CUSTOM_ABILITIES fallback block for {row.species_symbol} in generated header"
             )
         excluded = get_excluded_abilities_for_species(row.species_id, meta1)
         assert row.passive_ability_symbol not in excluded, (
@@ -1242,6 +1285,10 @@ def run_self_test(repo_root: pathlib.Path, overrides_path: pathlib.Path) -> int:
         source_counts[row.source] += 1
         if row.source == "curated":
             curated_tiers.add(row.tier)
+
+    # Verify CUSTOM_ABILITIES curated integration when custom abilities are enabled in enum.
+    if meta1.abilities_count > meta1.abilities_count_gen9:
+        assert len(custom_rows) >= 8, f"Expected >= 8 ABILITY_CUSTOM_* rows, got {len(custom_rows)}"
 
     # Verify curated overrides span all 9 Phase A tiers (F..EX).
     all_tiers = {label for _, _, label in gsr.TIER_BOUNDS}
@@ -1378,15 +1425,23 @@ def run_self_test(repo_root: pathlib.Path, overrides_path: pathlib.Path) -> int:
                 meta1,
             ),
         )
+        if meta1.abilities_count > meta1.abilities_count_gen9:
+            _expect_value_error(
+                "HIGH-tier aiRating > 3 rejected for ABILITY_CUSTOM_* override",
+                lambda: load_passive_overrides(
+                    write_fixture("high_tier_custom.tsv", "SPECIES_KYOGRE\tABILITY_CUSTOM_FROST_AURA\tbad"),
+                    meta1,
+                ),
+            )
 
     print(
         "gen_passive --self-test PASSED: "
         f"active={len(assignments1)}, curated={source_counts['curated']}, "
-        f"inherited={source_counts['inherited']}, auto={source_counts['auto']}, "
+        f"custom={len(custom_rows)}, inherited={source_counts['inherited']}, auto={source_counts['auto']}, "
         f"mean_aiRating[F..C]={band_means[BAND_LOW]:.3f}, "
         f"mean_aiRating[B..A]={band_means[BAND_MID]:.3f}, "
         f"mean_aiRating[S..EX]={band_means[BAND_HIGH]:.3f}, "
-        "negative_fixtures=11"
+        f"negative_fixtures={12 if meta1.abilities_count > meta1.abilities_count_gen9 else 11}"
     )
     return 0
 
