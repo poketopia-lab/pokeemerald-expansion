@@ -20,6 +20,9 @@
 #include "constants/species.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/scout.h"
@@ -260,17 +263,34 @@ static const char *DescribeScoutError(enum CustomScoutResult err, u8 requiredTie
     }
 }
 
+/*
+ * Resolves the default display ability for a Direct Scout catalog entry,
+ * honoring Balance Mode ability overrides when ON and exact vanilla abilities
+ * when OFF.
+ *
+ * Params:
+ *   entry - Catalog entry descriptor (returns 0 if NULL or species out of range).
+ * Returns:
+ *   Effective ability ID for entry->abilitySlot, falling back to slot 0 if empty.
+ */
 static u16 ResolveEntryDefaultAbility(const struct CustomScoutEntry *entry)
 {
-    const struct SpeciesInfo *info;
+    enum Ability ability;
 
+    // Guard NULL entries and sentinel/out-of-range species IDs.
     if (entry == NULL || entry->species == SPECIES_NONE || entry->species >= NUM_SPECIES)
         return 0;
 
-    info = &gSpeciesInfo[entry->species];
-    if (entry->abilitySlot < NUM_ABILITY_SLOTS && info->abilities[entry->abilitySlot] != ABILITY_NONE)
-        return (u16)info->abilities[entry->abilitySlot];
-    return (u16)info->abilities[0];
+    // Prefer the entry's configured ability slot through the balance-aware getter.
+    if (entry->abilitySlot < NUM_ABILITY_SLOTS)
+    {
+        ability = GetSpeciesAbility(entry->species, entry->abilitySlot);
+        if (ability != ABILITY_NONE)
+            return (u16)ability;
+    }
+
+    // Fall back to slot 0 when the requested ability slot is empty or invalid.
+    return (u16)GetSpeciesAbility(entry->species, 0);
 }
 
 static void FillCardFromSession(struct CustomMgbaScoutCard *outCard, u8 idx)
@@ -405,6 +425,9 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
     outPkt->confirmCursor = sScoutUi.confirmCursor;
     outPkt->directSortMode = sScoutUi.directSortMode;
     outPkt->directRankFilter = sScoutUi.directRankFilter;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
     outPkt->resultRarity = sScoutUi.resultRarity;
     outPkt->resultDest = sScoutUi.resultDest;
     outPkt->resultBoxId = sScoutUi.resultBoxId;

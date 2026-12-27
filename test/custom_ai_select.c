@@ -586,3 +586,90 @@ TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter,
     gSaveBlock3Ptr->custom = savedCustom;
 }
 #endif // CUSTOM_PASSIVE_ABILITY
+
+#if CUSTOM_BALANCE
+TEST("CustomAiTeamSelect ROM fallback GetSpeciesBst reacts to Balance Mode OFF -> ON -> OFF")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    const struct CustomAiBattlePlan *plan;
+    u8 indices[PARTY_SIZE];
+    u8 count;
+    u8 teraType = TYPE_NORMAL;
+    u8 dmaxOk = 10;
+    bool32 hadOmniRing = CheckBagHasItem(ITEM_OMNI_RING, 1);
+
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetEnabled(FALSE);
+#endif
+    if (!hadOmniRing)
+        EXPECT_EQ(AddBagItem(ITEM_OMNI_RING, 1), TRUE);
+
+    /* Case 1 (ScoreSelfCandidateFallback): Same-type Grass/Psychic pair in Doubles.
+     * Exeggutor BST = 530 (+1), Calyrex vanilla BST = 500 (+0) -> Balance BST = 570 (+6). */
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    SeedMon(&selfParty[0], SPECIES_EXEGGUTOR, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_CALYREX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&oppParty[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_CURSE, MOVE_REST, MOVE_EARTHQUAKE);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, oppParty, 1, TRUE, 1, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(indices[0], 0u); /* Exeggutor (530 > 500) */
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, oppParty, 1, TRUE, 1, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(indices[0], 1u); /* Calyrex (570 > 530) */
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, oppParty, 1, TRUE, 1, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ(indices[0], 0u); /* Back to vanilla Exeggutor */
+
+    /* Case 2 (PopulateFallbackBattlePlan): Golbat (BST 455) vs Parasect (vanilla 405 -> Balance 510).
+     * Pass NULL oppRoster so deterministic order [0, 1] isolates PopulateFallbackBattlePlan's BST comparison. */
+    memset(selfParty, 0, sizeof(selfParty));
+    SeedMon(&selfParty[0], SPECIES_GOLBAT, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_PARASECT, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SetMonData(&selfParty[0], MON_DATA_TERA_TYPE, &teraType);
+    SetMonData(&selfParty[1], MON_DATA_TERA_TYPE, &teraType);
+    SetMonData(&selfParty[0], MON_DATA_DYNAMAX_LEVEL, &dmaxOk);
+    SetMonData(&selfParty[1], MON_DATA_DYNAMAX_LEVEL, &dmaxOk);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, NULL, 0, TRUE, 2, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 2u);
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->valid, TRUE);
+    EXPECT_EQ(plan->recTeraSlot, 0u);
+    EXPECT_EQ(plan->recDmaxSlot, 0u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, NULL, 0, TRUE, 2, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 2u);
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->valid, TRUE);
+    EXPECT_EQ(plan->recTeraSlot, 1u);
+    EXPECT_EQ(plan->recDmaxSlot, 1u);
+
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    count = CustomAiTeamSelect_ChooseIndices(selfParty, 2, NULL, 0, TRUE, 2, 0u, FALSE, indices, PARTY_SIZE, NULL);
+    EXPECT_EQ(count, 2u);
+    plan = CustomAiTeamSelect_GetBattlePlan();
+    EXPECT_EQ(plan->valid, TRUE);
+    EXPECT_EQ(plan->recTeraSlot, 0u);
+    EXPECT_EQ(plan->recDmaxSlot, 0u);
+
+    if (!hadOmniRing)
+        RemoveBagItem(ITEM_OMNI_RING, 1);
+    CustomAiTeamSelect_ResetBattlePlan();
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_BALANCE

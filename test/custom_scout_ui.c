@@ -3,10 +3,17 @@
 #include "money.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
+#include "constants/abilities.h"
 #include "constants/species.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "custom/colosseum.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -37,8 +44,9 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(sizeof(struct CustomMgbaScoutCatalogRow), 16u);
     EXPECT_EQ(sizeof(struct CustomMgbaScoutPacket), 464u);
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directRankFilter), 0x188u);
-    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x189u);
-    EXPECT_EQ(sizeof(pkt.reserved), 71u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, balanceModeMask), 0x189u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x18Au);
+    EXPECT_EQ(sizeof(pkt.reserved), 70u);
 
     CustomScoutUi_Init();
     CustomScoutUi_BuildPacket(&pkt);
@@ -326,6 +334,144 @@ TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump opera
     EXPECT_EQ(CustomScoutUi_GetState()->resultSpecies, boughtSpecies);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), boughtSpecies);
 }
+
+#if CUSTOM_BALANCE
+static bool32 FindDirectScoutRowForSpecies(enum Species targetSpecies, struct CustomMgbaScoutCatalogRow *outRow, u8 *outModeMask)
+{
+    const u16 *tierOrder = CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_TIER);
+    u16 total = CustomScout_GetCatalogCount();
+    u16 pos;
+    u16 cur;
+    struct CustomMgbaScoutPacket pkt;
+    u32 i;
+
+    if (tierOrder == NULL || outRow == NULL)
+        return FALSE;
+
+    // Locate targetSpecies inside the deterministic Tier-sorted Direct Scout list.
+    for (pos = 0; pos < total; pos++)
+    {
+        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(tierOrder[pos]);
+        if (entry != NULL && entry->species == targetSpecies)
+            break;
+    }
+    if (pos >= total)
+        return FALSE;
+
+    // Reset Direct Scout to index 0, then page + step cursor onto pos so it is visible.
+    CustomScoutUi_Init();
+    CustomScoutUi_StepInput(R_BUTTON, 0);
+    cur = 0;
+    while (cur + 40u <= pos)
+    {
+        CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR);
+        CustomScoutUi_StepInput(0, 0);
+        cur = (u16)(cur + 40u);
+    }
+    while (cur + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE <= pos)
+    {
+        CustomScoutUi_StepInput(DPAD_RIGHT, 0);
+        cur = (u16)(cur + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
+    }
+    while (cur < pos)
+    {
+        CustomScoutUi_StepInput(DPAD_DOWN, 0);
+        cur++;
+    }
+
+    CustomScoutUi_BuildPacket(&pkt);
+    if (outModeMask != NULL)
+        *outModeMask = pkt.balanceModeMask;
+    for (i = 0; i < pkt.directVisibleCount; i++)
+    {
+        if (pkt.directRows[i].species == targetSpecies)
+        {
+            *outRow = pkt.directRows[i];
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+TEST("CustomScoutUi Direct Scout HPTA reflects Balance Mode OFF -> ON -> OFF ability/type parity and balanceModeMask")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaScoutCatalogRow row;
+    u8 mask = 0xFFu;
+
+    ResetScoutUiTestEnv();
+
+    /* OFF: vanilla abilities, vanilla types, and balanceModeMask == 0. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetEnabled(FALSE);
+#endif
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_IRON_FIST);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_FLYING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_FARFETCHD, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_DEFIANT);
+    EXPECT_EQ(row.type1, TYPE_NORMAL);
+    EXPECT_EQ(row.type2, TYPE_FLYING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_PARASECT, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_DRY_SKIN);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_GRASS);
+
+    /* ON: Balance abilities, Balance types, and balanceModeMask == 0x0F. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x0Fu);
+    EXPECT_EQ(row.ability, ABILITY_TINTED_LENS);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_FIGHTING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_FARFETCHD, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x0Fu);
+    EXPECT_EQ(row.ability, ABILITY_DEFIANT);
+    EXPECT_EQ(row.type1, TYPE_FIGHTING);
+    EXPECT_EQ(row.type2, TYPE_FLYING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_PARASECT, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x0Fu);
+    EXPECT_EQ(row.ability, ABILITY_DRY_SKIN);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_GHOST);
+
+    CustomScoutUi_Publish();
+    EXPECT_EQ(CustomMgbaExt_GetLastScoutPacket()->balanceModeMask, 0x0Fu);
+
+    /* Back OFF: exact vanilla restoration and balanceModeMask == 0. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_IRON_FIST);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_FLYING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_FARFETCHD, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_DEFIANT);
+    EXPECT_EQ(row.type1, TYPE_NORMAL);
+    EXPECT_EQ(row.type2, TYPE_FLYING);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_PARASECT, &row, &mask), TRUE);
+    EXPECT_EQ(mask, 0x00u);
+    EXPECT_EQ(row.ability, ABILITY_DRY_SKIN);
+    EXPECT_EQ(row.type1, TYPE_BUG);
+    EXPECT_EQ(row.type2, TYPE_GRASS);
+
+    ResetScoutUiTestEnv();
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_BALANCE
 
 TEST("CustomScoutUi ScriptLaunch safely bypasses on stock mGBA without HD host")
 {

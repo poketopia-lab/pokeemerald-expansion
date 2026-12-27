@@ -15,6 +15,9 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "custom/box_ui.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
@@ -1902,6 +1905,9 @@ void CustomBoxUi_BuildPacket(struct CustomMgbaBoxUiPacket *outPkt)
     outPkt->filterType = GetActiveFilterType();
     outPkt->filterAttr = sBoxUi.filterAttr;
     outPkt->filterRank = sBoxUi.filterRank;
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
     outPkt->sortMode = sBoxUi.sortMode;
     outPkt->statusCode = sBoxUi.statusCode;
 

@@ -8,9 +8,15 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "custom/box_ui.h"
 #include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #include "custom/save_data.h"
 #include "test/test.h"
 
@@ -524,5 +530,60 @@ TEST("CustomBoxUi Assist modal supports balanced/BST Auto-Party with team sync, 
 
     ResetBoxUiTestEnv();
 }
+
+#if CUSTOM_BALANCE && CUSTOM_PASSIVE_ABILITY
+TEST("CustomBoxUi HPTD syncs balanceModeMask 0x00 -> 0x0F -> 0x2F -> 0x00 and focused mon parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaBoxUiPacket pkt;
+    u16 vanillaParasectHp;
+
+    ResetBoxUiTestEnv();
+    EXPECT_EQ(sizeof(struct CustomMgbaBoxUiPacket), 464u);
+    EXPECT_EQ(offsetof(struct CustomMgbaBoxUiPacket, balanceModeMask), 0x1C0u);
+    EXPECT_EQ(offsetof(struct CustomMgbaBoxUiPacket, reserved), 0x1C1u);
+    EXPECT_EQ(sizeof(pkt.reserved), 15u);
+
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    SeedBoxMon(0, 0, SPECIES_PARASECT, 50, ITEM_NONE, TYPE_BUG, FALSE);
+    CustomBoxUi_Init(0);
+
+    /* OFF: balanceModeMask == 0x00 and Parasect shows vanilla Bug/Grass stats. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomPassive_SetEnabled(FALSE);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x00u);
+    EXPECT_EQ(pkt.focusedMon.species, SPECIES_PARASECT);
+    EXPECT_EQ(pkt.focusedMon.type1, TYPE_BUG);
+    EXPECT_EQ(pkt.focusedMon.type2, TYPE_GRASS);
+    vanillaParasectHp = pkt.focusedMon.stats[0];
+
+    /* Balance ON: balanceModeMask == 0x0F and Parasect reflects Bug/Ghost + buffed HP. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x0Fu);
+    EXPECT_EQ(pkt.focusedMon.type1, TYPE_BUG);
+    EXPECT_EQ(pkt.focusedMon.type2, TYPE_GHOST);
+    EXPECT_GT(pkt.focusedMon.stats[0], vanillaParasectHp);
+
+    /* Balance ON + Passive ON: balanceModeMask == 0x2F (including published EWRAM packet). */
+    CustomPassive_SetEnabled(TRUE);
+    CustomBoxUi_Publish();
+    EXPECT_EQ(CustomMgbaExt_GetLastBoxUiPacket()->balanceModeMask, 0x2Fu);
+
+    /* All OFF again: balanceModeMask == 0x00 and vanilla Parasect restored cleanly. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomPassive_SetEnabled(FALSE);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x00u);
+    EXPECT_EQ(pkt.focusedMon.type1, TYPE_BUG);
+    EXPECT_EQ(pkt.focusedMon.type2, TYPE_GRASS);
+    EXPECT_EQ(pkt.focusedMon.stats[0], vanillaParasectHp);
+
+    ResetBoxUiTestEnv();
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_BALANCE && CUSTOM_PASSIVE_ABILITY
 
 #endif // CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT
