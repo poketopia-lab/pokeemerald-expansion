@@ -8675,9 +8675,12 @@ s32 GetAdjustedDamage(struct DamageContext *ctx, s32 damage)
           && IsBattlerAtMaxHp(ctx->battlerDef))
     {
         enduredHit = TRUE;
-        RecordAbilityBattle(ctx->battlerDef, ABILITY_STURDY);
-        gLastUsedAbility = ABILITY_STURDY;
-        AddBattlerMoveResultFlag(ctx->battlerDef, MOVE_RESULT_STURDIED);
+        if (ctx->updateFlags)
+        {
+            RecordAbilityBattle(ctx->battlerDef, ABILITY_STURDY);
+            gLastUsedAbility = ABILITY_STURDY;
+            AddBattlerMoveResultFlag(ctx->battlerDef, MOVE_RESULT_STURDIED);
+        }
     }
     else if (ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_FOCUS_BAND && rand < GetBattlerHoldEffectParam(ctx->battlerDef))
     {
@@ -8925,7 +8928,7 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
         modifier = UQ_4_12(1.0);
     }
 
-    if (GetMovePower(ctx->move) != 0)
+    if (GetMovePower(ctx->move) != 0 && !ctx->abilityBlocked)
     {
         enum Ability defAb = ctx->abilities[ctx->battlerDef];
         enum Ability blockAb = ABILITY_NONE;

@@ -2912,6 +2912,11 @@ static enum CancelerResult CancelerPreAnimActivations(struct BattleCalcValues *c
             {
                 gSpecialStatuses[battlerDef].teraShellAbilityDone = FALSE;
                 gBattleScripting.battler = battlerDef;
+                gLastUsedAbility = ABILITY_TERA_SHELL;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_TERA_SHELL))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_TERA_SHELL;
+#endif
                 BattleScriptCall(BattleScript_TeraShellDistortingTypeMatchups);
                 return CANCELER_RESULT_RUN_SCRIPT;
             }

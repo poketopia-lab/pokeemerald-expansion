@@ -4501,8 +4501,8 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
             speed *= 2;
         else if (curAb == ABILITY_SLOW_START && gBattleMons[battler].volatiles.slowStartTimer != 0)
             speed /= 2;
-        else if ((curAb == ABILITY_PROTOSYNTHESIS && !gBattleMons[battler].volatiles.transformed && weather & B_WEATHER_SUN)
-              || (!paradoxBoostApplied && pass == 0 && gBattleMons[battler].volatiles.boosterEnergyActivated))
+        else if (curAb == ABILITY_PROTOSYNTHESIS && !gBattleMons[battler].volatiles.transformed
+              && ((weather & B_WEATHER_SUN) || (!paradoxBoostApplied && gBattleMons[battler].volatiles.boosterEnergyActivated)))
         {
             paradoxBoostApplied = TRUE;
             speed = (GetParadoxBoostedStatId(battler) == STAT_SPEED) ? (speed * 150) / 100 : speed;
@@ -4523,6 +4523,13 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
         curAb = CustomPassive_GetSecondAbility(battler, ability);
         if (curAb == ABILITY_NONE)
             break;
+    }
+
+    if (!paradoxBoostApplied && gBattleMons[battler].volatiles.boosterEnergyActivated)
+    {
+        speed = (GetParadoxBoostedStatId(battler) == STAT_SPEED) ? (speed * 150) / 100 : speed;
+        if (speed > 0xFFFFu)
+            speed = 0xFFFFu;
     }
 
     // player's badge boost

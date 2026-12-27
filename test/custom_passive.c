@@ -2202,3 +2202,127 @@ SINGLE_BATTLE_TEST("CustomPassive passive Unseen Fist bypasses Protect on contac
         CustomPassive_SetEnabled(FALSE);
     }
 }
+
+SINGLE_BATTLE_TEST("CustomPassive passive Tera Shell distorts type matchups with Tera Shell popup without ledger corruption")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TERA_SHELL);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); }
+        OPPONENT(SPECIES_TERAPAGOS_TERASTAL) { Ability(ABILITY_SHELL_ARMOR); Defense(100); MaxHP(300); HP(300); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_TERA_SHELL);
+        NOT ABILITY_POPUP(opponent, ABILITY_SHELL_ARMOR);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        HP_BAR(opponent);
+        MESSAGE("It's not very effective…");
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_TERA_SHELL);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+        EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
+#endif
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Normal Levitate takes precedence over passive Wonder Guard against Earthquake")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_WONDER_GUARD);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
+        OPPONENT(SPECIES_WEEZING) { Ability(ABILITY_LEVITATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_EARTHQUAKE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_LEVITATE);
+        NONE_OF {
+            ABILITY_POPUP(opponent, ABILITY_WONDER_GUARD);
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_EARTHQUAKE, player);
+            HP_BAR(opponent);
+        }
+    } THEN {
+        enum BattlerId oppId = BattlerIdFromMon(opponent);
+        EXPECT_EQ(opponent->hp, opponent->maxHP);
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
+        EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_LEVITATE);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+TEST("CustomPassive Quick Feet + passive Protosynthesis Booster Energy stacks Speed and speculative Sturdy does not leak reveal")
+{
+    struct PassiveBattleFixture *fx = AllocZeroed(sizeof(*fx));
+    struct DamageContext ctx = {0};
+    u32 savedWeather = gBattleWeather;
+
+    EXPECT(fx != NULL);
+    BeginPassiveBattleFixture(fx, FALSE);
+
+    CustomPassive_SetEnabled(TRUE);
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_WOBBUFFET, 0x6201u, ITEM_NONE, ABILITY_QUICK_FEET);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_WOBBUFFET, 0x6202u, ITEM_NONE, ABILITY_SHADOW_TAG);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    // 1. Quick Feet (statused) + passive Protosynthesis with Booster Energy (no Sun) stacks both 1.5x Speed boosts cleanly.
+    gBattleWeather = B_WEATHER_NONE;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_PROTOSYNTHESIS);
+    gBattleMons[B_BATTLER_0].attack = 50;
+    gBattleMons[B_BATTLER_0].defense = 50;
+    gBattleMons[B_BATTLER_0].spAttack = 50;
+    gBattleMons[B_BATTLER_0].spDefense = 50;
+    gBattleMons[B_BATTLER_0].speed = 100;
+    gBattleMons[B_BATTLER_0].status1 = STATUS1_BURN;
+    gBattleMons[B_BATTLER_0].volatiles.paradoxBoostedStat = 0;
+    gBattleMons[B_BATTLER_0].volatiles.boosterEnergyActivated = TRUE;
+    EXPECT_EQ(GetBattlerTotalSpeedStat(B_BATTLER_0, ABILITY_QUICK_FEET, HOLD_EFFECT_NONE), 225u);
+    gBattleMons[B_BATTLER_0].volatiles.boosterEnergyActivated = FALSE;
+    gBattleWeather = B_WEATHER_SUN;
+    EXPECT_EQ(GetBattlerTotalSpeedStat(B_BATTLER_0, ABILITY_QUICK_FEET, HOLD_EFFECT_NONE), 225u);
+    EXPECT_EQ(GetBattlerTotalSpeedStatInternal(B_BATTLER_0, ABILITY_QUICK_FEET, HOLD_EFFECT_NONE, FALSE), 150u);
+
+    // 2. Speculative CalculateMoveDamage with updateFlags=FALSE must not reveal passive Sturdy or set MOVE_RESULT_STURDIED.
+    gBattleWeather = B_WEATHER_NONE;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_1, ABILITY_STURDY);
+    gBattleMons[B_BATTLER_0].level = 100;
+    gBattleMons[B_BATTLER_1].maxHP = 50;
+    gBattleMons[B_BATTLER_1].hp = 50;
+    gBattleStruct->moveResultFlags[B_BATTLER_1] = 0;
+    gLastUsedAbility = ABILITY_NONE;
+
+    ctx.battlerAtk = B_BATTLER_0;
+    ctx.battlerDef = B_BATTLER_1;
+    ctx.move = ctx.chosenMove = ctx.baseMove = MOVE_SEISMIC_TOSS;
+    ctx.moveType = TYPE_FIGHTING;
+    ctx.updateFlags = FALSE;
+    ctx.aiCalc = FALSE;
+    ctx.abilities[B_BATTLER_0] = ABILITY_QUICK_FEET;
+    ctx.abilities[B_BATTLER_1] = ABILITY_SHADOW_TAG;
+    EXPECT_EQ(CalculateMoveDamage(&ctx), 49);
+    EXPECT_EQ(gLastUsedAbility, ABILITY_NONE);
+    EXPECT_EQ(IsBattlerMoveResultSet(B_BATTLER_1, MOVE_RESULT_STURDIED), FALSE);
+    EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_1), FALSE);
+    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_NONE);
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(B_BATTLER_1), ABILITY_NONE);
+#endif
+
+    gBattleWeather = savedWeather;
+    EndPassiveBattleFixture(fx);
+    Free(fx);
+}
