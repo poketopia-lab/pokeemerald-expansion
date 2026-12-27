@@ -22,6 +22,12 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #if CUSTOM_SPECIES_RANK
 #include "custom/species_rank.h"
 #endif
@@ -425,6 +431,13 @@ void CustomSummaryUi_BuildPacket(struct CustomMgbaSummaryPacket *outPkt)
 #if CUSTOM_SPECIES_RANK
     outPkt->speciesRankTier = (u8)CustomSpeciesRank_GetTier(species);
     outPkt->speciesCostQuarter = CustomSpeciesRank_GetCostQuarter(species);
+#endif
+#if CUSTOM_BALANCE
+    outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+    if (!(flags & CUSTOM_MGBA_SUMMARY_FLAG_IS_EGG))
+        outPkt->passiveAbility = (u16)CustomPassive_GetEffectiveSpeciesPassive(species, (enum Ability)outPkt->abilityId);
 #endif
 
     outPkt->stats[0] = (u16)GetMonData(&mon, MON_DATA_MAX_HP);

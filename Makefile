@@ -474,6 +474,8 @@ $(C_BUILDDIR)/custom_species_rank.o: $(C_SUBDIR)/custom_species_rank.c $(DATA_SR
 $(C_BUILDDIR)/custom_species_rank.d: $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 $(C_BUILDDIR)/custom_scout.o: $(C_SUBDIR)/custom_scout.c $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 $(C_BUILDDIR)/custom_scout.d: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
+$(C_BUILDDIR)/custom_passive.o: $(C_SUBDIR)/custom_passive.c $(DATA_SRC_SUBDIR)/custom/generated_passive.h
+$(C_BUILDDIR)/custom_passive.d: $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 $(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.

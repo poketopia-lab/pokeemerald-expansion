@@ -64,6 +64,9 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #if CUSTOM_QUEST
@@ -8926,6 +8929,10 @@ bool32 TryBattleFormChange(enum BattlerId battler, enum FormChanges method, enum
             gBattleMons[battler].volatiles.autotomizeCount = 0;
         RecalcBattlerStats(battler, mon, method == FORM_CHANGE_BATTLE_GIGANTAMAX);
         UpdateTruantToggleForAbilityChange(battler, oldAbility);
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON() && method != FORM_CHANGE_FAINT && method != FORM_CHANGE_END_BATTLE)
+            CustomPassive_SyncBattlerFromBattleMon(battler);
+#endif
         return TRUE;
     }
 

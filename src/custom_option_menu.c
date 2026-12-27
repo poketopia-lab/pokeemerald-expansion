@@ -22,6 +22,7 @@
 #include "custom/economy.h"
 #include "custom/field_qol.h"
 #include "custom/option_menu.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/team_preview.h"
@@ -217,6 +218,8 @@ static const u8 sText_ArrowLeft[]       = _("<");
 static const u8 sText_ArrowRight[]      = _(">");
 static const u8 sText_CloseHint[]       = _("A/B");
 static const u8 sText_FramePrefix[]     = _("TYPE ");
+static const u8 sText_OptPassiveAbility[] = _("PASSIVE ABILITY");
+static const u8 sText_DescPassiveAbility[] = _("Enable 2nd species passive ability.");
 
 static const u8 *const sTextSpeedChoices[4] =
 {
@@ -442,6 +445,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_PASSIVE_ABILITY,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = sText_OptPassiveAbility,
+        .description = sText_DescPassiveAbility,
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_CLOSE,
         .category = CUSTOM_OPTION_CAT_ALL,
         .label = COMPOUND_STRING("SAVE & EXIT"),
@@ -645,6 +655,11 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->balanceMode = FALSE;
     draft->bonusMoves = FALSE;
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+    draft->passiveAbility = CustomPassive_IsEnabled() ? TRUE : FALSE;
+#else
+    draft->passiveAbility = FALSE;
+#endif
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -724,6 +739,9 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
             CustomBalance_OnModeChanged();
     }
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetEnabled(draft->passiveAbility != FALSE);
+#endif
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -783,6 +801,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->balanceMode ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BONUS_MOVES:
         return draft->bonusMoves ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_PASSIVE_ABILITY:
+        return draft->passiveAbility ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -869,6 +889,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_BONUS_MOVES:
         draft->bonusMoves = (choice == 0);
+        break;
+    case CUSTOM_OPT_PASSIVE_ABILITY:
+        draft->passiveAbility = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -1049,6 +1072,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_ITEM_PACK_FREE:
     case CUSTOM_OPT_BALANCE_MODE:
     case CUSTOM_OPT_BONUS_MOVES:
+    case CUSTOM_OPT_PASSIVE_ABILITY:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:

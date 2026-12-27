@@ -68,6 +68,9 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "constants/trainer_slide.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #include "constants/trainers.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
@@ -2812,6 +2815,10 @@ static void Cmd_switchindataupdate(void)
     }
 
     SwitchInClearSetData(battler, &oldData.volatiles);
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_SyncBattlerFromBattleMon(battler);
+#endif
 
     if (HasAnyBattleFlags(BATTLE_TYPE_PALACE)
         && gBattleMons[battler].maxHP / 2 >= gBattleMons[battler].hp

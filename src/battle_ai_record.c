@@ -10,6 +10,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 void RecordLastUsedMoveBy(enum BattlerId battlerId, enum Move move)
 {
@@ -62,6 +65,10 @@ void ClearBattlerAbilityHistory(enum BattlerId battlerId)
     gBattleHistory->abilities[battlerId] = ABILITY_NONE;
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_ClearActiveAbility(battlerId);
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_ClearBattler(battlerId);
 #endif
 }
 

@@ -29,6 +29,9 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
 
@@ -1419,6 +1422,9 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     outPkt->species = (u16)species;
     outPkt->heldItem = (u16)GetMonData(&mon, MON_DATA_HELD_ITEM);
     outPkt->ability = (u16)GetMonAbility(&mon);
+#if CUSTOM_PASSIVE_ABILITY
+    outPkt->passiveAbility = (u16)CustomPassive_GetEffectiveSpeciesPassive(species, (enum Ability)outPkt->ability);
+#endif
     outPkt->abilitySlot = (u8)GetMonData(&mon, MON_DATA_ABILITY_NUM);
     for (i = 0; i < NUM_ABILITY_SLOTS; i++)
         outPkt->speciesAbilities[i] = (u16)GetSpeciesAbility(species, i);

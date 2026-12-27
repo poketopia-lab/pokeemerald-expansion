@@ -36,6 +36,9 @@
 #include "event_data.h"
 #include "config/battle.h"
 #include "constants/game_stat.h"
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 #define SetEffectFail(failScript, ...) \
     do \
@@ -2731,6 +2734,10 @@ void TryTransformBattler(enum BattlerId battlerAtk, enum BattlerId battlerDef)
     gBattleMons[battlerAtk].volatiles.overwrittenAbility = GetBattlerAbility(battlerDef);
 
     UpdateTruantToggleForAbilityChange(battlerAtk, oldAbility);
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        CustomPassive_CopyBattler(battlerAtk, battlerDef);
+#endif
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
         gBattleMons[battlerAtk].pp[i] = min(GetMovePP(gBattleMons[battlerAtk].moves[i]), 5);
 

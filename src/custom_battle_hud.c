@@ -27,6 +27,9 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 
@@ -1247,7 +1250,12 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
     {
         enum BattlerId battler = B_BATTLER_0;
         if (TryResolveSlotBattler(slot, isDoubles, &battler))
+        {
             PopulateBattlerView(outPkt, slot, battler);
+#if CUSTOM_PASSIVE_ABILITY
+            outPkt->battlerPassiveAbilities[slot] = (u16)CustomPassive_GetPublicBattlerPassive(battler);
+#endif
+        }
     }
 
     // Compute public matchups for player moves using the unified fair-play engine.

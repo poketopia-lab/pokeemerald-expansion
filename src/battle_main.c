@@ -80,6 +80,9 @@
 #if CUSTOM_SHIFT_ASSIST
 #include "custom/battle_rules.h"
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -1797,6 +1800,9 @@ static void FreeRestoreBattleData(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_Reset();
 #endif
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_ResetBattleState();
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
 #endif
@@ -3198,6 +3204,9 @@ static void DoBattleIntro(void)
             gBattleStruct->eventState.battleIntro++;
         break;
     case BATTLE_INTRO_STATE_DRAW_SPRITES:
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_ResetBattleState();
+#endif
         for (battler = 0; battler < gBattlersCount; battler++)
         {
             if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI) && IsOnPlayerSide(battler))
@@ -3224,6 +3233,10 @@ static void DoBattleIntro(void)
                         gBattleMons[battler].ability = TestRunner_Battle_GetForcedAbility(trainer, partyIndex);
                 }
                 #endif
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                    CustomPassive_SyncBattlerFromBattleMon(battler);
+#endif
             }
 
             // Draw sprite.
@@ -5557,6 +5570,9 @@ static void ReturnFromBattleToOverworld(void)
     m4aSongNumStop(SE_LOW_HEALTH);
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_Reset();
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_ResetBattleState();
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
