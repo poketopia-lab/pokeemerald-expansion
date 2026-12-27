@@ -645,7 +645,9 @@ void CustomHome_Init(void)
 {
     memset(&sHomeState, 0, sizeof(sHomeState));
     sHomeState.active = TRUE;
-    sHomeState.cursor = CUSTOM_HOME_ITEM_COLOSSEUM;
+    sHomeState.cursor = CUSTOM_HOME_TOP_COLOSSEUM;
+    sHomeState.pageMode = CUSTOM_HOME_PAGE_TOP;
+    sHomeState.subCursor = 0;
     sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
     sHomeState.modalCursor = 0;
     sHomeState.previewSource = 0;
@@ -664,84 +666,248 @@ u8 CustomHome_ConsumePendingAction(void)
 }
 
 /*
- * Applies 2D directional navigation across the Champions-style dashboard:
- *   Left column : [0] Colosseum (hero card)
- *   Right grid  : [1] Scout    [2] Training
- *                 [3] Teams    [4] Organize
- *                 [5] BP Shop  [6] Records
- *   Sub bar     : [7] Options  [8] Save     [9] Field
+ * Maps the active sub-page slot (PREP 0..4 or OTHER 0..3) onto the canonical
+ * enum CustomMgbaHomeItem bit index used by unlockedItemsMask and dispatch.
+ *
+ * Preconditions:
+ *   pageMode is CUSTOM_HOME_PAGE_PREP or CUSTOM_HOME_PAGE_OTHER.
+ * Returns:
+ *   Canonical item ID in [0..9], or CUSTOM_HOME_ITEM_COUNT if out of range.
+ */
+static u8 ResolveSubPageHomeItem(u8 pageMode, u8 subCursor)
+{
+    static const u8 sPrepItems[CUSTOM_HOME_PREP_COUNT] =
+    {
+        CUSTOM_HOME_ITEM_SCOUT,
+        CUSTOM_HOME_ITEM_TRAINING,
+        CUSTOM_HOME_ITEM_TEAMS,
+        CUSTOM_HOME_ITEM_ORGANIZE,
+        CUSTOM_HOME_ITEM_SHOP,
+    };
+    static const u8 sOtherItems[CUSTOM_HOME_OTHER_COUNT] =
+    {
+        CUSTOM_HOME_ITEM_RECORDS,
+        CUSTOM_HOME_ITEM_OPTIONS,
+        CUSTOM_HOME_ITEM_SAVE,
+        CUSTOM_HOME_ITEM_FIELD,
+    };
+
+    // Guard invalid sub-page or slot bounds before table indexing.
+    if (pageMode == CUSTOM_HOME_PAGE_PREP)
+        return (subCursor < CUSTOM_HOME_PREP_COUNT) ? sPrepItems[subCursor] : CUSTOM_HOME_ITEM_COUNT;
+    if (pageMode == CUSTOM_HOME_PAGE_OTHER)
+        return (subCursor < CUSTOM_HOME_OTHER_COUNT) ? sOtherItems[subCursor] : CUSTOM_HOME_ITEM_COUNT;
+
+    // TOP page does not resolve through sub-page lookup tables.
+    return CUSTOM_HOME_ITEM_COUNT;
+}
+
+/*
+ * Applies directional navigation matching the active 2-tier Home Hub layout:
+ *   TOP   : Left hero [0] Colosseum <-> Right vertical stack [1] Prep / [2] Quest / [3] Other
+ *   PREP  : 5-row vertical list [0..4] (Scout, Training, Battle Teams, Organize, BP Shop)
+ *   OTHER : 2x2 grid [0] Records [1] Options / [2] Save [3] Field
+ *
+ * Preconditions:
+ *   sHomeState.active == TRUE and no modal overlay is active.
+ * Returns:
+ *   TRUE when cursor/subCursor changed (caller must republish HPTC); FALSE otherwise.
  */
 static bool32 StepDashboardNavigation(u16 newKeys)
 {
-    u8 cur = sHomeState.cursor;
-    u8 next = cur;
+    if (sHomeState.pageMode == CUSTOM_HOME_PAGE_TOP)
+    {
+        u8 cur = (sHomeState.cursor < CUSTOM_HOME_TOP_COUNT)
+            ? sHomeState.cursor
+            : CUSTOM_HOME_TOP_COLOSSEUM;
+        u8 next = cur;
 
-    if (newKeys & DPAD_RIGHT)
-    {
-        switch (cur)
+        // Left hero card steps right onto the top right-column slot; right column steps left back to hero.
+        if (newKeys & DPAD_RIGHT)
         {
-        case CUSTOM_HOME_ITEM_COLOSSEUM: next = CUSTOM_HOME_ITEM_SCOUT; break;
-        case CUSTOM_HOME_ITEM_SCOUT:     next = CUSTOM_HOME_ITEM_TRAINING; break;
-        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_ORGANIZE; break;
-        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_RECORDS; break;
-        case CUSTOM_HOME_ITEM_OPTIONS:   next = CUSTOM_HOME_ITEM_SAVE; break;
-        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_FIELD; break;
-        default: break;
+            if (cur == CUSTOM_HOME_TOP_COLOSSEUM)
+                next = CUSTOM_HOME_TOP_PREP;
         }
-    }
-    else if (newKeys & DPAD_LEFT)
-    {
-        switch (cur)
+        else if (newKeys & DPAD_LEFT)
         {
-        case CUSTOM_HOME_ITEM_SCOUT:
-        case CUSTOM_HOME_ITEM_TEAMS:
-        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_COLOSSEUM; break;
-        case CUSTOM_HOME_ITEM_TRAINING:  next = CUSTOM_HOME_ITEM_SCOUT; break;
-        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_TEAMS; break;
-        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_SHOP; break;
-        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_OPTIONS; break;
-        case CUSTOM_HOME_ITEM_FIELD:     next = CUSTOM_HOME_ITEM_SAVE; break;
-        default: break;
+            if (cur != CUSTOM_HOME_TOP_COLOSSEUM)
+                next = CUSTOM_HOME_TOP_COLOSSEUM;
         }
-    }
-    else if (newKeys & DPAD_DOWN)
-    {
-        switch (cur)
+        else if (newKeys & DPAD_DOWN)
         {
-        case CUSTOM_HOME_ITEM_COLOSSEUM: next = CUSTOM_HOME_ITEM_OPTIONS; break;
-        case CUSTOM_HOME_ITEM_SCOUT:     next = CUSTOM_HOME_ITEM_TEAMS; break;
-        case CUSTOM_HOME_ITEM_TRAINING:  next = CUSTOM_HOME_ITEM_ORGANIZE; break;
-        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_SHOP; break;
-        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_RECORDS; break;
-        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_SAVE; break;
-        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_FIELD; break;
-        default: break;
+            if (cur == CUSTOM_HOME_TOP_PREP)
+                next = CUSTOM_HOME_TOP_QUEST;
+            else if (cur == CUSTOM_HOME_TOP_QUEST)
+                next = CUSTOM_HOME_TOP_OTHER;
         }
-    }
-    else if (newKeys & DPAD_UP)
-    {
-        switch (cur)
+        else if (newKeys & DPAD_UP)
         {
-        case CUSTOM_HOME_ITEM_TEAMS:     next = CUSTOM_HOME_ITEM_SCOUT; break;
-        case CUSTOM_HOME_ITEM_ORGANIZE:  next = CUSTOM_HOME_ITEM_TRAINING; break;
-        case CUSTOM_HOME_ITEM_SHOP:      next = CUSTOM_HOME_ITEM_TEAMS; break;
-        case CUSTOM_HOME_ITEM_RECORDS:   next = CUSTOM_HOME_ITEM_ORGANIZE; break;
-        case CUSTOM_HOME_ITEM_OPTIONS:   next = CUSTOM_HOME_ITEM_COLOSSEUM; break;
-        case CUSTOM_HOME_ITEM_SAVE:      next = CUSTOM_HOME_ITEM_SHOP; break;
-        case CUSTOM_HOME_ITEM_FIELD:     next = CUSTOM_HOME_ITEM_RECORDS; break;
-        default: break;
+            if (cur == CUSTOM_HOME_TOP_OTHER)
+                next = CUSTOM_HOME_TOP_QUEST;
+            else if (cur == CUSTOM_HOME_TOP_QUEST)
+                next = CUSTOM_HOME_TOP_PREP;
         }
+
+        if (next != cur)
+        {
+            sHomeState.cursor = next;
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        return FALSE;
     }
 
-    if (next != cur)
+    if (sHomeState.pageMode == CUSTOM_HOME_PAGE_PREP)
     {
-        sHomeState.cursor = next;
-        ClearStatus();
-        PlaySE(SE_SELECT);
-        return TRUE;
+        u8 cur = (sHomeState.subCursor < CUSTOM_HOME_PREP_COUNT) ? sHomeState.subCursor : 0u;
+        u8 next = cur;
+
+        // Equal-value 5-row vertical list clamps cleanly at top and bottom.
+        if ((newKeys & DPAD_DOWN) && cur + 1u < CUSTOM_HOME_PREP_COUNT)
+            next = (u8)(cur + 1u);
+        else if ((newKeys & DPAD_UP) && cur > 0u)
+            next = (u8)(cur - 1u);
+
+        if (next != cur)
+        {
+            sHomeState.subCursor = next;
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    if (sHomeState.pageMode == CUSTOM_HOME_PAGE_OTHER)
+    {
+        u8 cur = (sHomeState.subCursor < CUSTOM_HOME_OTHER_COUNT) ? sHomeState.subCursor : 0u;
+        u8 next = cur;
+
+        // 2x2 grid: [0] Records [1] Options / [2] Save [3] Field.
+        if (newKeys & DPAD_RIGHT)
+        {
+            if (cur == CUSTOM_HOME_OTHER_RECORDS)
+                next = CUSTOM_HOME_OTHER_OPTIONS;
+            else if (cur == CUSTOM_HOME_OTHER_SAVE)
+                next = CUSTOM_HOME_OTHER_FIELD;
+        }
+        else if (newKeys & DPAD_LEFT)
+        {
+            if (cur == CUSTOM_HOME_OTHER_OPTIONS)
+                next = CUSTOM_HOME_OTHER_RECORDS;
+            else if (cur == CUSTOM_HOME_OTHER_FIELD)
+                next = CUSTOM_HOME_OTHER_SAVE;
+        }
+        else if (newKeys & DPAD_DOWN)
+        {
+            if (cur == CUSTOM_HOME_OTHER_RECORDS)
+                next = CUSTOM_HOME_OTHER_SAVE;
+            else if (cur == CUSTOM_HOME_OTHER_OPTIONS)
+                next = CUSTOM_HOME_OTHER_FIELD;
+        }
+        else if (newKeys & DPAD_UP)
+        {
+            if (cur == CUSTOM_HOME_OTHER_SAVE)
+                next = CUSTOM_HOME_OTHER_RECORDS;
+            else if (cur == CUSTOM_HOME_OTHER_FIELD)
+                next = CUSTOM_HOME_OTHER_OPTIONS;
+        }
+
+        if (next != cur)
+        {
+            sHomeState.subCursor = next;
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        return FALSE;
     }
 
     return FALSE;
+}
+
+/*
+ * Queues the runtime action (or modal/error toast) for one canonical Home Hub
+ * item after verifying staged unlock and party-presence preconditions.
+ *
+ * Params:
+ *   itemId - Canonical enum CustomMgbaHomeItem index [0..9].
+ * Postconditions:
+ *   Updates sHomeState.pendingAction, modalKind, or error toast as appropriate.
+ */
+static void OpenModal(enum CustomMgbaHomeModal kind);
+
+static void ActivateCanonicalHomeItem(u8 itemId)
+{
+    u16 unlockedMask = 0;
+
+    // Guard invalid item IDs before shift/dispatch.
+    if (itemId >= CUSTOM_HOME_ITEM_COUNT)
+        return;
+
+    CustomHome_ComputeProgression(&unlockedMask, NULL, NULL, NULL, NULL);
+    if ((unlockedMask & (1u << itemId)) == 0)
+    {
+        PlaySE(SE_BOO);
+        if (itemId == CUSTOM_HOME_ITEM_TEAMS || itemId == CUSTOM_HOME_ITEM_FIELD)
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム3勝/初制覇で解放（設定で即開放）");
+        else
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム1勝で解放（設定で即開放可）");
+        return;
+    }
+
+    switch (itemId)
+    {
+    case CUSTOM_HOME_ITEM_COLOSSEUM:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_CUPS;
+        break;
+    case CUSTOM_HOME_ITEM_SCOUT:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_SCOUT;
+        break;
+    case CUSTOM_HOME_ITEM_TRAINING:
+        if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
+        {
+            PlaySE(SE_BOO);
+            SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで獲得）");
+        }
+        else
+        {
+            PlaySE(SE_SELECT);
+            sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+        }
+        break;
+    case CUSTOM_HOME_ITEM_TEAMS:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
+        break;
+    case CUSTOM_HOME_ITEM_ORGANIZE:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_BOX_HPTD;
+        break;
+    case CUSTOM_HOME_ITEM_SHOP:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
+        break;
+    case CUSTOM_HOME_ITEM_RECORDS:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS;
+        break;
+    case CUSTOM_HOME_ITEM_OPTIONS:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
+        break;
+    case CUSTOM_HOME_ITEM_SAVE:
+        OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
+        break;
+    case CUSTOM_HOME_ITEM_FIELD:
+        OpenModal(CUSTOM_HOME_MODAL_FIELD_CONFIRM);
+        break;
+    default:
+        break;
+    }
 }
 
 static void OpenModal(enum CustomMgbaHomeModal kind)
@@ -922,73 +1088,65 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
         sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
         dirty = TRUE;
     }
-    else if (newKeys & A_BUTTON)
+    else if (newKeys & B_BUTTON)
     {
-        u16 unlockedMask = 0;
-        CustomHome_ComputeProgression(&unlockedMask, NULL, NULL, NULL, NULL);
-
-        if ((unlockedMask & (1u << sHomeState.cursor)) == 0)
+        // Step back from PREP/OTHER sub-pages to TOP while keeping parent cursor focused.
+        if (sHomeState.pageMode == CUSTOM_HOME_PAGE_PREP)
         {
-            PlaySE(SE_BOO);
-            if (sHomeState.cursor == CUSTOM_HOME_ITEM_TEAMS || sHomeState.cursor == CUSTOM_HOME_ITEM_FIELD)
-                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム3勝/初制覇で解放（設定で即開放）");
-            else
-                SetStatus(CUSTOM_HOME_STATUS_ERR, "コロシアム1勝で解放（設定で即開放可）");
+            sHomeState.pageMode = CUSTOM_HOME_PAGE_TOP;
+            sHomeState.cursor = CUSTOM_HOME_TOP_PREP;
+            ClearStatus();
+            PlaySE(SE_PC_OFF);
             dirty = TRUE;
         }
-        else
+        else if (sHomeState.pageMode == CUSTOM_HOME_PAGE_OTHER)
+        {
+            sHomeState.pageMode = CUSTOM_HOME_PAGE_TOP;
+            sHomeState.cursor = CUSTOM_HOME_TOP_OTHER;
+            ClearStatus();
+            PlaySE(SE_PC_OFF);
+            dirty = TRUE;
+        }
+    }
+    else if (newKeys & A_BUTTON)
+    {
+        if (sHomeState.pageMode == CUSTOM_HOME_PAGE_TOP)
         {
             switch (sHomeState.cursor)
             {
-            case CUSTOM_HOME_ITEM_COLOSSEUM:
+            case CUSTOM_HOME_TOP_COLOSSEUM:
+                ActivateCanonicalHomeItem(CUSTOM_HOME_ITEM_COLOSSEUM);
+                break;
+            case CUSTOM_HOME_TOP_PREP:
+                sHomeState.pageMode = CUSTOM_HOME_PAGE_PREP;
+                sHomeState.subCursor = CUSTOM_HOME_PREP_SCOUT;
+                ClearStatus();
                 PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_CUPS;
                 break;
-            case CUSTOM_HOME_ITEM_SCOUT:
+            case CUSTOM_HOME_TOP_QUEST:
+#if CUSTOM_QUEST
                 PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_SCOUT;
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_QUESTS;
+#else
+                PlaySE(SE_BOO);
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "クエスト機能は無効です");
+#endif
                 break;
-            case CUSTOM_HOME_ITEM_TRAINING:
-                if (CalculatePlayerPartyCount() == 0 && CountStoredPcMons() == 0)
-                {
-                    PlaySE(SE_BOO);
-                    SetStatus(CUSTOM_HOME_STATUS_ERR, "育成できるポケモンがいません（スカウトで獲得）");
-                }
-                else
-                {
-                    PlaySE(SE_SELECT);
-                    sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
-                }
-                break;
-            case CUSTOM_HOME_ITEM_TEAMS:
+            case CUSTOM_HOME_TOP_OTHER:
+                sHomeState.pageMode = CUSTOM_HOME_PAGE_OTHER;
+                sHomeState.subCursor = CUSTOM_HOME_OTHER_RECORDS;
+                ClearStatus();
                 PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TEAMS;
-                break;
-            case CUSTOM_HOME_ITEM_ORGANIZE:
-                PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_BOX_HPTD;
-                break;
-            case CUSTOM_HOME_ITEM_SHOP:
-                PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
-                break;
-            case CUSTOM_HOME_ITEM_RECORDS:
-                PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_RECORDS;
-                break;
-            case CUSTOM_HOME_ITEM_OPTIONS:
-                PlaySE(SE_SELECT);
-                sHomeState.pendingAction = CUSTOM_HOME_ACTION_OPTIONS;
-                break;
-            case CUSTOM_HOME_ITEM_SAVE:
-                OpenModal(CUSTOM_HOME_MODAL_SAVE_CONFIRM);
-                break;
-            case CUSTOM_HOME_ITEM_FIELD:
-                OpenModal(CUSTOM_HOME_MODAL_FIELD_CONFIRM);
                 break;
             default:
                 break;
             }
+            dirty = TRUE;
+        }
+        else
+        {
+            u8 itemId = ResolveSubPageHomeItem(sHomeState.pageMode, sHomeState.subCursor);
+            ActivateCanonicalHomeItem(itemId);
             dirty = TRUE;
         }
     }
@@ -1076,6 +1234,8 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
     outPkt->screenId = CUSTOM_MGBA_CMD_HOME_V1;
 
     outPkt->cursor = sHomeState.cursor;
+    outPkt->pageMode = sHomeState.pageMode;
+    outPkt->subCursor = sHomeState.subCursor;
     outPkt->modalKind = sHomeState.modalKind;
     outPkt->modalCursor = sHomeState.modalCursor;
     outPkt->previewSource = sHomeState.previewSource;
@@ -1283,7 +1443,7 @@ static void ExecuteSaveFromHome(void)
     else
     {
         PlaySE(SE_BOO);
-        SetStatus(CUSTOM_HOME_STATUS_ERR, "セーブに失敗しました（Flash保存エラー）");
+        SetStatus(CUSTOM_HOME_STATUS_ERR, "レポートの書きこみに失敗しました（Flash保存エラー）");
     }
     CustomHome_Publish();
 }

@@ -60,7 +60,9 @@ struct CustomHomeState
     bool8 subOverlayActive;
     bool8 returningFromStorage;
     bool8 returnToColosseumSetup;
-    u8 cursor;         /* enum CustomMgbaHomeItem (0..9) */
+    u8 cursor;         /* enum CustomMgbaHomeTopSlot (0..3); preserved across sub-pages */
+    u8 pageMode;       /* enum CustomMgbaHomePageMode (0=TOP, 1=PREP, 2=OTHER) */
+    u8 subCursor;      /* Cursor index inside PREP (0..4) or OTHER (0..3) */
     u8 modalKind;      /* enum CustomMgbaHomeModal (0..3) */
     u8 modalCursor;    /* 0 or 1 */
     u8 previewSource;  /* 0 = Party, 1..6 = Battle Team 1..6 */
