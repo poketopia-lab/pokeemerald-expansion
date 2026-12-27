@@ -985,7 +985,7 @@ static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum Batt
 
             if (defPassive != ABILITY_NONE
              && gAbilitiesInfo[defPassive].breakable
-             && (ctx.holdEffects[ctx.battlerDef] != HOLD_EFFECT_ABILITY_SHIELD || MoveIgnoresTargetAbility(move))
+             && ctx.holdEffects[ctx.battlerDef] != HOLD_EFFECT_ABILITY_SHIELD
              && DoesBattlerIgnoreAbilityChecks(battlerAtk, ctx.abilities[ctx.battlerAtk], move))
                 defPassive = ABILITY_NONE;
 

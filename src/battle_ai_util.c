@@ -45,22 +45,22 @@ static u32 GetAIEffectGroupFromMove(enum BattlerId battler, enum Move move);
  */
 static NOINLINE enum Ability AI_GetMoldBreakerSanitizedAbilityWithPassives(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Ability abilityDef, enum HoldEffect holdEffectDef, enum Move move)
 {
+    enum Ability passiveAtk;
+
+    if (holdEffectDef == HOLD_EFFECT_ABILITY_SHIELD)
+        return abilityDef;
+
     if (MoveIgnoresTargetAbility(move))
         return ABILITY_NONE;
 
-    if (holdEffectDef != HOLD_EFFECT_ABILITY_SHIELD)
-    {
-        enum Ability passiveAtk;
+    if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
+        return ABILITY_NONE;
 
-        if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
-            return ABILITY_NONE;
-
-        passiveAtk = CustomPassive_AiGetPassive(battlerAtk);
-        if (passiveAtk != ABILITY_NONE
-         && gAbilitiesInfo[abilityDef].breakable
-         && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, passiveAtk, move))
-            return ABILITY_NONE;
-    }
+    passiveAtk = CustomPassive_AiGetPassive(battlerAtk);
+    if (passiveAtk != ABILITY_NONE
+     && gAbilitiesInfo[abilityDef].breakable
+     && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, passiveAtk, move))
+        return ABILITY_NONE;
 
     return abilityDef;
 }
@@ -239,10 +239,13 @@ enum Ability AI_GetMoldBreakerSanitizedAbility(enum BattlerId battlerAtk, enum A
     if (__builtin_expect(CustomPassive_AiHasActivePassives(), 0))
         return AI_GetMoldBreakerSanitizedAbilityWithPassives(battlerAtk, abilityAtk, abilityDef, holdEffectDef, move);
 #endif
+    if (holdEffectDef == HOLD_EFFECT_ABILITY_SHIELD)
+        return abilityDef;
+
     if (MoveIgnoresTargetAbility(move))
         return ABILITY_NONE;
 
-    if (holdEffectDef != HOLD_EFFECT_ABILITY_SHIELD && IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
+    if (IsMoldBreakerTypeAbilityNoRecord(battlerAtk, abilityAtk, move))
         return ABILITY_NONE;
 
     return abilityDef;
@@ -1223,12 +1226,11 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
             enum Ability ab = aiData->abilities[battler];
             enum HoldEffect he = aiData->holdEffects[battler];
 
-            if (battler != battlerAtk)
+            if (battler != battlerAtk && he != HOLD_EFFECT_ABILITY_SHIELD)
             {
-                if (moveIgnoresAbility)
-                    ab = ABILITY_NONE;
-                else if (he != HOLD_EFFECT_ABILITY_SHIELD
-                      && (atkMoldBreaker || (atkPassiveMoldBreaker && gAbilitiesInfo[ab].breakable)))
+                if (moveIgnoresAbility
+                 || atkMoldBreaker
+                 || (atkPassiveMoldBreaker && gAbilitiesInfo[ab].breakable))
                     ab = ABILITY_NONE;
             }
             ctx.abilities[battler] = ab;
@@ -2146,10 +2148,10 @@ enum Ability AI_ResolveBenchPassive(enum BattlerId battler,
      && CustomPassive_GetPublicOppPartyPassive(GetBattlerTrainer(battler), monIndex, species, normalAbility) == ABILITY_NONE)
         return ABILITY_NONE;
 
-    // Resolve held-item Shield state: AI-aware slots use true item; player slots use only recorded AI memory.
+    // Resolve held-item Shield state: AI-aware / item-omniscient slots use true item; otherwise use recorded AI memory.
     if (!(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM))
     {
-        if (aware)
+        if (aware || IsAiFlagPresent(AI_FLAG_ITEM_OMNISCIENCE))
         {
             if (mon != NULL)
             {
@@ -2167,6 +2169,7 @@ enum Ability AI_ResolveBenchPassive(enum BattlerId battler,
         }
         else if (gAiPartyData != NULL)
         {
+            // Upstream RecordItemEffectBattle()/GetRecordedPartyMonData() indexes gAiPartyData->mons by GetBattlerSide().
             holdEffect = gAiPartyData->mons[GetBattlerSide(battler)][monIndex].holdEffect;
         }
     }

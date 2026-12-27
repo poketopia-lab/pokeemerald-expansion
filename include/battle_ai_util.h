@@ -172,8 +172,7 @@ static inline bool32 AI_HasSanitizedAbility(enum BattlerId battlerAtk, enum Batt
     {
         if (battlerAtk == battlerDef || !gAbilitiesInfo[targetAbility].breakable)
             return TRUE;
-        if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_ABILITY_SHIELD
-         && !MoveIgnoresTargetAbility(move))
+        if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_ABILITY_SHIELD)
             return TRUE;
         return !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move);
     }

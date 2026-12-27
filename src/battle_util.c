@@ -516,7 +516,9 @@ static bool32 IsUnnerveAbilityOnOpposingSide(enum BattlerId battler, u32 checkPa
 {
     for (enum BattlerId battlerDef = 0; battlerDef < gBattlersCount; battlerDef++)
     {
-        if (battler == battlerDef || IsBattlerAlly(battler, battlerDef))
+        if (battler == battlerDef
+         || IsBattlerAlly(battler, battlerDef)
+         || (checkPassive == PASSIVE_QUERY_AI && !IsBattlerAlive(battlerDef)))
             continue;
 
         enum Ability ability = (checkPassive == PASSIVE_QUERY_AI && gAiLogicData != NULL)

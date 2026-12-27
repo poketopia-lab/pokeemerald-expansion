@@ -595,15 +595,16 @@ enum Ability CustomPassive_AiResolveSimulatedPassive(enum BattlerId battler,
         if (other == battler || !IsBattlerAlive(other))
             continue;
 
-        // Check AI-known normal and passive Neutralizing Gas.
-        if (gAiLogicData != NULL
-         && (gAiLogicData->abilities[other] == ABILITY_NEUTRALIZING_GAS
-          || CustomPassive_AiGetPassive(other) == ABILITY_NEUTRALIZING_GAS))
-            return ABILITY_NONE;
-
-        // Check live field normal and passive Neutralizing Gas (with safe NULL gBattleStruct fallback).
-        if (gBattleStruct != NULL)
+        if (gAiLogicData != NULL)
         {
+            // During active AI turns, rely exclusively on AI-known normal and passive state.
+            if (gAiLogicData->abilities[other] == ABILITY_NEUTRALIZING_GAS
+             || CustomPassive_AiGetPassive(other) == ABILITY_NEUTRALIZING_GAS)
+                return ABILITY_NONE;
+        }
+        else if (gBattleStruct != NULL)
+        {
+            // Fallback outside active AI turns: check live field normal and passive Neutralizing Gas.
             if (GetBattlerAbilityIgnoreMoldBreaker(other) == ABILITY_NEUTRALIZING_GAS
              || CustomPassive_GetBattlerPassiveInternal(other, TRUE, FALSE) == ABILITY_NEUTRALIZING_GAS)
                 return ABILITY_NONE;
