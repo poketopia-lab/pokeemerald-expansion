@@ -220,15 +220,16 @@ static bool32 IsSpecialSpecies(u16 species)
         || info->isParadox;
 }
 
+/*
+ * Returns the effective Base Stat Total for species (respecting Balance Mode
+ * stat overrides), or 0 for SPECIES_NONE / out-of-range IDs.
+ */
 static u16 ComputeSpeciesBst(u16 species)
 {
-    const struct SpeciesInfo *info;
-
+    // Reject sentinel and out-of-range species IDs before delegating.
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
-        return 0;
-    info = &gSpeciesInfo[species];
-    return (u16)(info->baseHP + info->baseAttack + info->baseDefense
-        + info->baseSpAttack + info->baseSpDefense + info->baseSpeed);
+        return 0u;
+    return (u16)GetSpeciesBaseStatTotal((enum Species)species);
 }
 
 static u8 GetActiveFilterType(void)

@@ -532,8 +532,8 @@ bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
     if (!CustomBalance_SpeciesHasBonusMovesFast(species))
         return FALSE;
 
-    // Never lock moves when save header is invalid or BONUS MOVES is ON (single validity check).
-    if (!CustomSave_IsValid() || CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON))
+    // Never lock moves when save header is invalid or BONUS MOVES is ON (both via gSaveBlock3Ptr).
+    if (!CustomSave_IsValid() || CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON))
         return FALSE;
 
     // Only moves listed in this species' ROM bonus table can be locked.

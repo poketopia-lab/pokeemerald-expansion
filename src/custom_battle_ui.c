@@ -1467,6 +1467,7 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             u8 maxPp;
             enum MoveTarget mTarget;
             u8 mvFlags = 0;
+            bool32 disallowedBonus = FALSE;
 
             if (baseMove == MOVE_NONE)
                 continue;
@@ -1502,14 +1503,13 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             }
 
 #if CUSTOM_BALANCE
-            if (mon->pp[i] == 0
-             || CustomBalance_IsDisallowedBonusMove(mon->species, baseMove))
-                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
-#else
-            if (mon->pp[i] == 0)
-                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+            disallowedBonus = CustomBalance_IsDisallowedBonusMove(mon->species, baseMove);
 #endif
-            if (gBattleStruct != NULL && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
+            if (mon->pp[i] == 0 || disallowedBonus)
+                mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
+            if (!disallowedBonus
+             && gBattleStruct != NULL
+             && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK;
             if (cat != DAMAGE_CATEGORY_STATUS
              && (mvType == outPkt->battlers[actingSlot].type1

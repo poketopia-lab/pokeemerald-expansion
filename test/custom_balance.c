@@ -663,9 +663,12 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
     EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 1u);
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    gBattleStruct->zmove.possibleZMoves[B_BATTLER_0] = 0x03u;
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
     EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
 
     // Verify stored Pokemon and BoxPokemon move IDs and PP were never altered.
@@ -684,7 +687,9 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
     EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
+    EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
 
     for (i = 0; i < MAX_BATTLERS_COUNT; i++)
