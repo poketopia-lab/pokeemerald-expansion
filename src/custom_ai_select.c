@@ -56,20 +56,23 @@ static u8 ComputeActiveAllowedGimmickMask(void)
     return mask;
 }
 
+/*
+ * Returns the effective Base Stat Total for species, respecting Balance Mode
+ * base-stat overrides when ON and exact vanilla BST when OFF.
+ *
+ * Params:
+ *   species - Species enum ID to query.
+ * Returns:
+ *   Sum of all six effective base stats, or 0 for SPECIES_NONE / out of range.
+ */
 static u32 GetSpeciesBst(enum Species species)
 {
-    const struct SpeciesInfo *info;
-
+    // Reject sentinel and out-of-range species IDs before delegating.
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return 0;
 
-    info = &gSpeciesInfo[species];
-    return (u32)info->baseHP
-         + (u32)info->baseAttack
-         + (u32)info->baseDefense
-         + (u32)info->baseSpAttack
-         + (u32)info->baseSpDefense
-         + (u32)info->baseSpeed;
+    // Delegate to the balance-aware BST helper so fallback AI matches active stats.
+    return GetSpeciesBaseStatTotal(species);
 }
 
 /*

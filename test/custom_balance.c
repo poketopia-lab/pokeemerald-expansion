@@ -2,11 +2,14 @@
 #include "global.h"
 #include "battle.h"
 #include "battle_util.h"
+#include "custom/abilities.h"
 #include "custom/balance.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor.h"
+#include "custom/option_menu.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "item.h"
 #include "malloc.h"
@@ -752,4 +755,347 @@ SINGLE_BATTLE_TEST("CustomBalance allows bonus move in battle when ON")
     } THEN {
         CustomBalance_SetBonusMovesEnabled(FALSE);
     }
+}
+
+TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, types, abilities, party recalc, and bonus moves")
+{
+    struct LowTierWaveCase
+    {
+        enum Species species;
+        u8 baseStats[6];
+        u8 type1;
+        u8 type2;
+        enum Ability abilities[NUM_ABILITY_SLOTS];
+        enum Move bonusMoves[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+    };
+    static const struct LowTierWaveCase sCases[] = {
+        {
+            .species = SPECIES_PARASECT,
+            .baseStats = { 85, 115, 95, 60, 105, 50 },
+            .type1 = TYPE_BUG,
+            .type2 = TYPE_GHOST,
+            .abilities = { ABILITY_EFFECT_SPORE, ABILITY_DRY_SKIN, ABILITY_POISON_HEAL },
+            .bonusMoves = { MOVE_POLTERGEIST, MOVE_FIRST_IMPRESSION, MOVE_STRENGTH_SAP, MOVE_SHADOW_SNEAK },
+        },
+        {
+            .species = SPECIES_FARFETCHD,
+            .baseStats = { 72, 115, 75, 58, 77, 105 },
+            .type1 = TYPE_FIGHTING,
+            .type2 = TYPE_FLYING,
+            .abilities = { ABILITY_SHARPNESS, ABILITY_INNER_FOCUS, ABILITY_DEFIANT },
+            .bonusMoves = { MOVE_SACRED_SWORD, MOVE_AQUA_CUTTER, MOVE_PSYCHO_CUT, MOVE_MACH_PUNCH },
+        },
+        {
+            .species = SPECIES_PACHIRISU,
+            .baseStats = { 85, 50, 90, 75, 105, 100 },
+            .type1 = TYPE_ELECTRIC,
+            .type2 = TYPE_FAIRY,
+            .abilities = { ABILITY_PRANKSTER, ABILITY_CHEEK_POUCH, ABILITY_VOLT_ABSORB },
+            .bonusMoves = { MOVE_PARABOLIC_CHARGE, MOVE_DAZZLING_GLEAM, MOVE_PARTING_SHOT, MOVE_WISH },
+        },
+        {
+            .species = SPECIES_DELCATTY,
+            .baseStats = { 80, 85, 75, 85, 75, 100 },
+            .type1 = TYPE_NORMAL,
+            .type2 = TYPE_FAIRY,
+            .abilities = { ABILITY_FUR_COAT, ABILITY_NORMALIZE, ABILITY_WONDER_SKIN },
+            .bonusMoves = { MOVE_MOONBLAST, MOVE_PARTING_SHOT, MOVE_ALLURING_VOICE, MOVE_SLACK_OFF },
+        },
+        {
+            .species = SPECIES_SPIDOPS,
+            .baseStats = { 80, 105, 107, 52, 100, 60 },
+            .type1 = TYPE_BUG,
+            .type2 = TYPE_DARK,
+            .abilities = { ABILITY_PRANKSTER, ABILITY_INSOMNIA, ABILITY_STAKEOUT },
+            .bonusMoves = { MOVE_PARTING_SHOT, MOVE_CRUNCH, MOVE_GLARE, MOVE_GUNK_SHOT },
+        },
+        {
+            .species = SPECIES_CHATOT,
+            .baseStats = { 80, 65, 65, 115, 65, 116 },
+            .type1 = TYPE_NORMAL,
+            .type2 = TYPE_FLYING,
+            .abilities = { ABILITY_PUNK_ROCK, ABILITY_TANGLED_FEET, ABILITY_SCRAPPY },
+            .bonusMoves = { MOVE_TORCH_SONG, MOVE_SPARKLING_ARIA, MOVE_OVERDRIVE, MOVE_EARTH_POWER },
+        },
+        {
+            .species = SPECIES_WIGGLYTUFF,
+            .baseStats = { 145, 70, 70, 105, 75, 50 },
+            .type1 = TYPE_NORMAL,
+            .type2 = TYPE_FAIRY,
+            .abilities = { ABILITY_CUTE_CHARM, ABILITY_COMPETITIVE, ABILITY_FUR_COAT },
+            .bonusMoves = { MOVE_EARTH_POWER, MOVE_BOOMBURST, MOVE_PARTING_SHOT, MOVE_MOONLIGHT },
+        },
+        {
+            .species = SPECIES_BIBAREL,
+            .baseStats = { 94, 105, 80, 55, 80, 91 },
+            .type1 = TYPE_NORMAL,
+            .type2 = TYPE_WATER,
+            .abilities = { ABILITY_SIMPLE, ABILITY_UNAWARE, ABILITY_MOODY },
+            .bonusMoves = { MOVE_WAVE_CRASH, MOVE_CLOSE_COMBAT, MOVE_EXTREME_SPEED, MOVE_SLACK_OFF },
+        },
+    };
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon savedParty[PARTY_SIZE];
+    const u16 dummyMoves[MAX_MON_MOVES] = { MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    const u8 dummyPps[MAX_MON_MOVES] = { 35, 0, 0, 0 };
+    u32 c;
+    u32 m;
+    u32 s;
+
+    memcpy(savedParty, gParties[B_TRAINER_PLAYER], sizeof(savedParty));
+    memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
+    CustomSave_InitDefaults();
+
+    for (c = 0; c < ARRAY_COUNT(sCases); c++)
+    {
+        const struct LowTierWaveCase *tc = &sCases[c];
+        const struct SpeciesInfo *van = &gSpeciesInfo[tc->species];
+        u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+        u16 vanHp, vanAtk, vanDef, vanSpA, vanSpD, vanSpe;
+        u32 expectedBst = (u32)tc->baseStats[0] + tc->baseStats[1] + tc->baseStats[2]
+                        + tc->baseStats[3] + tc->baseStats[4] + tc->baseStats[5];
+        u32 vanillaBst = (u32)van->baseHP + van->baseAttack + van->baseDefense
+                       + van->baseSpAttack + van->baseSpDefense + van->baseSpeed;
+
+        /* Phase 1: OFF -> exact vanilla stats, types, abilities, and locked bonus moves. */
+        CustomBalance_SetBalanceModeEnabled(FALSE);
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        EXPECT_EQ(GetSpeciesBaseHP(tc->species), van->baseHP);
+        EXPECT_EQ(GetSpeciesBaseAttack(tc->species), van->baseAttack);
+        EXPECT_EQ(GetSpeciesBaseDefense(tc->species), van->baseDefense);
+        EXPECT_EQ(GetSpeciesBaseSpAttack(tc->species), van->baseSpAttack);
+        EXPECT_EQ(GetSpeciesBaseSpDefense(tc->species), van->baseSpDefense);
+        EXPECT_EQ(GetSpeciesBaseSpeed(tc->species), van->baseSpeed);
+        EXPECT_EQ(GetSpeciesBaseStatTotal(tc->species), vanillaBst);
+        EXPECT_EQ(GetSpeciesType(tc->species, 0), van->types[0]);
+        EXPECT_EQ(GetSpeciesType(tc->species, 1), van->types[1]);
+        for (s = 0; s < NUM_ABILITY_SLOTS; s++)
+            EXPECT_EQ(GetSpeciesAbility(tc->species, (u8)s), van->abilities[s]);
+
+        SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], tc->species, 50, dummyMoves, dummyPps, 0x00);
+        vanHp = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP);
+        vanAtk = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_ATK);
+        vanDef = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_DEF);
+        vanSpA = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK);
+        vanSpD = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPDEF);
+        vanSpe = (u16)GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED);
+
+        EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(tc->species, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+        for (m = 0; m < CUSTOM_BALANCE_MAX_BONUS_MOVES; m++)
+        {
+            EXPECT_EQ(movesOut[m], tc->bonusMoves[m]);
+            EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(tc->species, tc->bonusMoves[m]), TRUE);
+            EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(tc->species, tc->bonusMoves[m]), TRUE);
+            EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(tc->species, tc->bonusMoves[m]), FALSE);
+        }
+
+        /* Phase 2: ON -> exact buffed base stats, types, abilities, party recalc, and unlocked bonus moves. */
+        CustomBalance_SetBalanceModeEnabled(TRUE);
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        CustomBalance_OnModeChanged();
+
+        EXPECT_EQ(GetSpeciesBaseHP(tc->species), tc->baseStats[0]);
+        EXPECT_EQ(GetSpeciesBaseAttack(tc->species), tc->baseStats[1]);
+        EXPECT_EQ(GetSpeciesBaseDefense(tc->species), tc->baseStats[2]);
+        EXPECT_EQ(GetSpeciesBaseSpAttack(tc->species), tc->baseStats[3]);
+        EXPECT_EQ(GetSpeciesBaseSpDefense(tc->species), tc->baseStats[4]);
+        EXPECT_EQ(GetSpeciesBaseSpeed(tc->species), tc->baseStats[5]);
+        EXPECT_EQ(GetSpeciesBaseStatTotal(tc->species), expectedBst);
+        EXPECT_EQ(GetSpeciesType(tc->species, 0), tc->type1);
+        EXPECT_EQ(GetSpeciesType(tc->species, 1), tc->type2);
+        for (s = 0; s < NUM_ABILITY_SLOTS; s++)
+            EXPECT_EQ(GetSpeciesAbility(tc->species, (u8)s), tc->abilities[s]);
+
+        EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanHp);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP),
+                  GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP));
+        EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanSpe);
+
+        for (m = 0; m < CUSTOM_BALANCE_MAX_BONUS_MOVES; m++)
+        {
+            EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(tc->species, tc->bonusMoves[m]), FALSE);
+            EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(tc->species, tc->bonusMoves[m]), TRUE);
+        }
+
+        /* Phase 3: Back OFF -> exact vanilla restoration with zero residual drift. */
+        CustomBalance_SetBalanceModeEnabled(FALSE);
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        CustomBalance_OnModeChanged();
+
+        EXPECT_EQ(GetSpeciesBaseHP(tc->species), van->baseHP);
+        EXPECT_EQ(GetSpeciesBaseAttack(tc->species), van->baseAttack);
+        EXPECT_EQ(GetSpeciesBaseDefense(tc->species), van->baseDefense);
+        EXPECT_EQ(GetSpeciesBaseSpAttack(tc->species), van->baseSpAttack);
+        EXPECT_EQ(GetSpeciesBaseSpDefense(tc->species), van->baseSpDefense);
+        EXPECT_EQ(GetSpeciesBaseSpeed(tc->species), van->baseSpeed);
+        EXPECT_EQ(GetSpeciesBaseStatTotal(tc->species), vanillaBst);
+        EXPECT_EQ(GetSpeciesType(tc->species, 0), van->types[0]);
+        EXPECT_EQ(GetSpeciesType(tc->species, 1), van->types[1]);
+        for (s = 0; s < NUM_ABILITY_SLOTS; s++)
+            EXPECT_EQ(GetSpeciesAbility(tc->species, (u8)s), van->abilities[s]);
+
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanHp);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP), vanHp);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_ATK), vanAtk);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_DEF), vanDef);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK), vanSpA);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPDEF), vanSpD);
+        EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanSpe);
+
+        for (m = 0; m < CUSTOM_BALANCE_MAX_BONUS_MOVES; m++)
+        {
+            EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(tc->species, tc->bonusMoves[m]), TRUE);
+            EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(tc->species, tc->bonusMoves[m]), FALSE);
+        }
+    }
+
+    memcpy(gParties[B_TRAINER_PLAYER], savedParty, sizeof(savedParty));
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance independent 3-toggle matrix via CustomOptionMenu_CommitDraft restores 100% vanilla when OFF")
+{
+    static const struct
+    {
+        bool8 bal;
+        bool8 bonus;
+        bool8 passive;
+        u8 expectedMask;
+    } sMatrix[] = {
+        { FALSE, FALSE, FALSE, 0x00u },
+        { TRUE,  FALSE, FALSE, 0x0Fu },
+        { FALSE, TRUE,  FALSE, 0x10u },
+        { FALSE, FALSE, TRUE,  0x20u },
+        { TRUE,  TRUE,  FALSE, 0x1Fu },
+        { TRUE,  FALSE, TRUE,  0x2Fu },
+        { FALSE, TRUE,  TRUE,  0x30u },
+        { TRUE,  TRUE,  TRUE,  0x3Fu },
+        { FALSE, FALSE, FALSE, 0x00u },
+    };
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomOptionDraft draft;
+    u32 i;
+
+    CustomSave_InitDefaults();
+
+    for (i = 0; i < ARRAY_COUNT(sMatrix); i++)
+    {
+        bool32 bal = sMatrix[i].bal;
+        bool32 bonus = sMatrix[i].bonus;
+        bool32 passive = sMatrix[i].passive;
+
+        CustomOptionMenu_LoadDraft(&draft);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE, bal ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES, bonus ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ABILITY, passive ? 0u : 1u);
+        CustomOptionMenu_CommitDraft(&draft);
+
+        /* Verify exact SaveBlock3 flags (bits 24..27, bit 28, bit 29) without cross-toggling. */
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON), bal);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON), bal);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON), bal);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON), bal);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON), bonus);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), passive);
+        EXPECT_EQ(CustomBalance_GetActiveModeMask(), sMatrix[i].expectedMask);
+
+        /* Core Balance getters obey ONLY balanceMode. */
+        EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PARASECT), bal ? 115u : gSpeciesInfo[SPECIES_PARASECT].baseAttack);
+        EXPECT_EQ(GetSpeciesType(SPECIES_PARASECT, 1), bal ? TYPE_GHOST : gSpeciesInfo[SPECIES_PARASECT].types[1]);
+        EXPECT_EQ(GetSpeciesAbility(SPECIES_FARFETCHD, 0), bal ? ABILITY_SHARPNESS : gSpeciesInfo[SPECIES_FARFETCHD].abilities[0]);
+        EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), bal ? 15u : gItemsInfo[ITEM_MUSCLE_BAND].holdEffectParam);
+        EXPECT_EQ(GetMovePower(MOVE_CUT), bal ? 70u : gMovesInfo[MOVE_CUT].power);
+
+        /* Bonus learnables obey ONLY bonusMoves. */
+        EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_PARASECT, MOVE_POLTERGEIST), bonus);
+        EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PARASECT, MOVE_POLTERGEIST), !bonus);
+
+        /* Passive abilities (standard + ABILITY_CUSTOM_*) obey ONLY passiveAbility. */
+#if CUSTOM_PASSIVE_ABILITY
+        EXPECT_EQ(CustomPassive_IsEnabled(), passive);
+        EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_STATIC),
+                  passive ? ABILITY_LEVITATE : ABILITY_NONE);
+#if CUSTOM_ABILITIES
+        EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_ALTARIA, ABILITY_NATURAL_CURE),
+                  passive ? ABILITY_CUSTOM_TEMPEST_VEIL : ABILITY_NONE);
+        EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_GLACEON, ABILITY_SNOW_CLOAK),
+                  passive ? ABILITY_CUSTOM_FROST_AURA : ABILITY_NONE);
+#endif
+#endif
+    }
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with live party PP clamping")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon savedParty[PARTY_SIZE];
+    const u16 sporeMoves[MAX_MON_MOVES] = { MOVE_SPORE, MOVE_CUT, MOVE_ROCK_SMASH, MOVE_NONE };
+    const u8 sporePps[MAX_MON_MOVES] = { 15, 30, 15, 0 };
+
+    memcpy(savedParty, gParties[B_TRAINER_PLAYER], sizeof(savedParty));
+    memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
+    CustomSave_InitDefaults();
+
+    /* Step 1: OFF -> exact vanilla held items, moves, and Spore PP = 15. */
+    EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 10u);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), gItemsInfo[ITEM_LUCK_INCENSE].holdEffectParam);
+
+    EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_NORMAL);
+    EXPECT_EQ(GetMovePower(MOVE_CUT), 50u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 95u);
+    EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 40u);
+    EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 0);
+    EXPECT_EQ(GetMovePP(MOVE_SPORE), 15u);
+
+    SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_PARASECT, 50, sporeMoves, sporePps, 0x00);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 15u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 15u);
+
+    /* Step 2: ON -> Balance overrides active and live party Spore PP safely clamps 15 -> 10. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_OnModeChanged();
+
+    EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 15u);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_SCOPE_LENS);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), 0u);
+
+    EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_GRASS);
+    EXPECT_EQ(GetMovePower(MOVE_CUT), 70u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 100u);
+    EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 60u);
+    EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 1);
+    EXPECT_EQ(GetMovePP(MOVE_SPORE), 10u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 10u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_SPORE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+
+    /* Step 3: Back OFF -> exact vanilla item/move values and Spore max PP = 15 restored cleanly. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_OnModeChanged();
+
+    EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 10u);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), gItemsInfo[ITEM_LUCK_INCENSE].holdEffectParam);
+
+    EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_NORMAL);
+    EXPECT_EQ(GetMovePower(MOVE_CUT), 50u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 95u);
+    EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 40u);
+    EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 0);
+    EXPECT_EQ(GetMovePP(MOVE_SPORE), 15u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 15u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_SPORE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+
+    HealPokemon(&gParties[B_TRAINER_PLAYER][0]);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 15u);
+
+    memcpy(gParties[B_TRAINER_PLAYER], savedParty, sizeof(savedParty));
+    gSaveBlock3Ptr->custom = savedCustom;
 }

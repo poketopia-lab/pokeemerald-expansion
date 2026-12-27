@@ -5,6 +5,7 @@
 #include "constants/moves.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
+#include "custom/balance.h"
 #include "custom/mgba_ext.h"
 
 #if CUSTOM_MGBA_EXT
@@ -168,11 +169,33 @@ static void CopyUtf8Bounded(u8 *dst, const u8 *src, u32 maxBytes)
     dst[i] = 0;
 }
 
+/*
+ * Synchronizes the live Balance/Bonus/Passive mode bitmask into the host-visible
+ * extension register immediately before ringing the CTRL doorbell.
+ *
+ * Preconditions:
+ *   SaveBlock3 pointers are initialized when CUSTOM_BALANCE is enabled.
+ * Postconditions:
+ *   REG_CUSTOM_MGBA_EXT_MODE holds bits 0..5 of CustomBalance_GetActiveModeMask()
+ *   (or 0 when CUSTOM_BALANCE is compiled out or save data is invalid).
+ */
+static void SyncHostModeMask(void)
+{
+#if CUSTOM_BALANCE
+    // Publish active runtime mode bits before CTRL snapshots EWRAM on the host.
+    *REG_CUSTOM_MGBA_EXT_MODE = (u16)CustomBalance_GetActiveModeMask();
+#else
+    // Compiled-out Balance Mode always reports 0 so host tables stay vanilla.
+    *REG_CUSTOM_MGBA_EXT_MODE = 0u;
+#endif
+}
+
 static void CommitPacketToIo(u16 cmd)
 {
-    // Publish EWRAM address and sequence before ringing the CTRL doorbell register.
+    // Publish EWRAM address, sequence, and live mode mask before ringing CTRL.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaExtPacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(sCustomMgbaExtPacket.sequence & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = cmd;
 }
 
@@ -524,6 +547,7 @@ void CustomMgbaExt_PublishTeamEditor(const struct CustomMgbaTeamEditorPacket *pk
 
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.editor;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_TEAM_EDITOR_V1;
 }
 
@@ -551,6 +575,7 @@ void CustomMgbaExt_PublishStatusEditor(const struct CustomMgbaStatusEditorPacket
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.status;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_STATUS_EDITOR_V1;
 }
 
@@ -579,6 +604,7 @@ void CustomMgbaExt_PublishMoveEditor(const struct CustomMgbaMoveEditorPacket *pk
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.move;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_MOVE_EDITOR_V1;
 }
 
@@ -607,6 +633,7 @@ void CustomMgbaExt_PublishBattleHud(const struct CustomMgbaBattleHudPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleHudPacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_HUD_V1;
 }
 
@@ -635,6 +662,7 @@ void CustomMgbaExt_PublishBattleLive(const struct CustomMgbaBattleLivePacket *pk
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleLivePacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_LIVE_V1;
 }
 
@@ -663,6 +691,7 @@ void CustomMgbaExt_PublishColosseum(const struct CustomMgbaColosseumPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.colosseum;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_COLOSSEUM_V1;
 }
 
@@ -691,6 +720,7 @@ void CustomMgbaExt_PublishBattleUi(const struct CustomMgbaBattleUiPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleUiPacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_UI_V1;
 }
 
@@ -719,6 +749,7 @@ void CustomMgbaExt_PublishPartyUi(const struct CustomMgbaPartyUiPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.partyUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_PARTY_UI_V1;
 }
 
@@ -747,6 +778,7 @@ void CustomMgbaExt_PublishScout(const struct CustomMgbaScoutPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.scout;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_SCOUT_V1;
 }
 
@@ -790,6 +822,7 @@ bool32 CustomMgbaExt_RequestAiTeamSelect(const struct CustomMgbaAiSelectPacket *
     __asm__ volatile("" ::: "memory");
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.aiSelect;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_AI_SELECT_V1;
     __asm__ volatile("" ::: "memory");
 
@@ -826,6 +859,7 @@ void CustomMgbaExt_PublishHome(const struct CustomMgbaHomePacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.home;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_HOME_V1;
 }
 
@@ -854,6 +888,7 @@ void CustomMgbaExt_PublishBoxUi(const struct CustomMgbaBoxUiPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.boxUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BOX_UI_V1;
 }
 
@@ -882,6 +917,7 @@ void CustomMgbaExt_PublishQuestUi(const struct CustomMgbaQuestUiPacket *pkt)
     // Write EWRAM address and sequence before ringing the CTRL doorbell register.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.questUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_QUEST_UI_V1;
 }
 
@@ -908,6 +944,7 @@ void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pk
     // Ring non-modal HPTF doorbell so host appends batch without altering activeScreen.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaQuestToastPacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = sCustomMgbaQuestToastPacket.batchSeq;
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_QUEST_TOAST_V1;
 }
 
@@ -936,6 +973,7 @@ void CustomMgbaExt_PublishBattleMsg(const struct CustomMgbaBattleMsgPacket *pkt)
     // Ring non-modal HPTG doorbell so host renders Japanese battle narration cleanly.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaBattleMsgPacket;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_BATTLE_MSG_V1;
 }
 
@@ -964,6 +1002,7 @@ void CustomMgbaExt_PublishOptionMenu(const struct CustomMgbaOptionPacket *pkt)
     // Write EWRAM address and sequence before ringing the HPTH CTRL doorbell.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.optionMenu;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_OPTION_MENU_V1;
 }
 
@@ -992,6 +1031,7 @@ void CustomMgbaExt_PublishSummaryUi(const struct CustomMgbaSummaryPacket *pkt)
     // Write EWRAM address and sequence before ringing the HPTI CTRL doorbell.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.summaryUi;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_SUMMARY_UI_V1;
 }
 
@@ -1031,6 +1071,7 @@ void CustomMgbaExt_PublishPartyPicker(const struct CustomMgbaPartyPickerPacket *
     // Write EWRAM address and sequence before ringing the HPTJ CTRL doorbell.
     *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.partyPicker;
     *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
     *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_PARTY_PICKER_V1;
 }
 

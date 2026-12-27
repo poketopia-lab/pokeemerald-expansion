@@ -17,6 +17,7 @@ struct Pokemon;
 #define REG_CUSTOM_MGBA_EXT_SEQ     ((vu16 *)0x04FFF802)
 #define REG_CUSTOM_MGBA_EXT_PTR     ((vu32 *)0x04FFF804)
 #define REG_CUSTOM_MGBA_EXT_VKEYS   ((vu16 *)0x04FFF808)
+#define REG_CUSTOM_MGBA_EXT_MODE    ((vu16 *)0x04FFF80A)
 
 #define CUSTOM_MGBA_EXT_PROBE_MAGIC       0x5054u /* 'P','T' written by ROM */
 #define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
@@ -1691,12 +1692,14 @@ struct CustomMgbaScoutPacket
     /*0x0C8*/ struct CustomMgbaScoutCatalogRow directRows[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
     /*0x148*/ u8 statusUtf8[64];      /* NUL-terminated UTF-8 feedback or error toast */
     /*0x188*/ u8 directRankFilter;    /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
-    /*0x189*/ u8 reserved[71];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x189*/ u8 balanceModeMask;     /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x18A*/ u8 reserved[70];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCatalogRow) == 16, CustomMgbaScoutCatalogRowAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutPacket) == 464, CustomMgbaScoutPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, balanceModeMask) == 0x189, CustomMgbaScoutBalanceMaskOffset);
 
 /*
  * Copies a populated 464-byte HPTA HD Poketopia Scout packet into EWRAM,
@@ -2178,11 +2181,13 @@ struct CustomMgbaBoxUiPacket
     /*0x1BD*/ u8 sparringFormat;          /* 0 = Singles 3v3, 1 = Doubles 4v4 */
     /*0x1BE*/ u8 assistFlags;             /* CUSTOM_BOX_ASSIST_FLAG_* */
     /*0x1BF*/ u8 filterRank;              /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
-    /*0x1C0*/ u8 reserved[16];            /* Explicit zero-filled padding to exact 464 B */
+    /*0x1C0*/ u8 balanceModeMask;         /* CustomBalance_GetActiveModeMask() (bits 0..5) */
+    /*0x1C1*/ u8 reserved[15];            /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBoxCell) == 8, CustomMgbaBoxCellAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaBoxUiPacket) == 464, CustomMgbaBoxUiPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaBoxUiPacket, balanceModeMask) == 0x1C0, CustomMgbaBoxBalanceMaskOffset);
 
 /*
  * Copies a populated 464-byte HPTD Pokemon Box Organizer packet into EWRAM,
