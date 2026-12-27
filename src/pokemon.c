@@ -6693,12 +6693,22 @@ void UpdateDaysPassedSinceFormChange(u16 days)
     }
 }
 
-enum Type CheckDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state)
+enum Type CheckDynamicMoveTypeInternal(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state, bool32 checkPassive)
 {
-    enum Type moveType = GetDynamicMoveType(mon, move, battler, GetBattlerAbility(battler), GetBattlerHoldEffect(battler), state);
+    // Avoid passive Klutz leakage on AI paths while preserving live hold-effect resolution.
+    enum Ability ability = GetBattlerAbility(battler);
+    enum HoldEffect holdEffect = checkPassive
+        ? GetBattlerHoldEffect(battler)
+        : GetBattlerHoldEffectInternal(battler, ability);
+    enum Type moveType = GetDynamicMoveTypeInternal(mon, move, battler, ability, holdEffect, state, checkPassive);
     if (moveType != TYPE_NONE)
         return moveType;
     return GetMoveType(move);
+}
+
+enum Type CheckDynamicMoveType(struct Pokemon *mon, enum Move move, enum BattlerId battler, enum MonState state)
+{
+    return CheckDynamicMoveTypeInternal(mon, move, battler, state, TRUE);
 }
 
 uq4_12_t GetDynamaxLevelHPMultiplier(u32 dynamaxLevel, bool32 inverseMultiplier)

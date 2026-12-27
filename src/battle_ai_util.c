@@ -57,7 +57,7 @@ static bool32 AI_IsDoubleSpreadMove(enum BattlerId battlerAtk, enum Move move)
             continue;
 
         if (!IsSemiInvulnerable(battlerDef, CHECK_ALL)
-         || CanBreakThroughSemiInvulnerablity(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], gAiLogicData->abilities[battlerDef], move))
+         || CanBreakThroughSemiInvulnerablityInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], gAiLogicData->abilities[battlerDef], move, gBattleMons[battlerDef].volatiles.semiInvulnerable, FALSE))
             numOfTargets++;
     }
 
@@ -69,14 +69,14 @@ static bool32 AI_IsDoubleSpreadMove(enum BattlerId battlerAtk, enum Move move)
 
 bool32 AI_IsBattlerGrounded(enum BattlerId battler)
 {
-    return IsBattlerGrounded(battler, gAiLogicData->abilities[battler], gAiLogicData->holdEffects[battler]);
+    return IsBattlerGroundedInternal(battler, gAiLogicData->abilities[battler], gAiLogicData->holdEffects[battler], FALSE);
 }
 
 static bool32 AI_CanBattlerHitBothFoesInTerrain(enum BattlerId battler, enum Move move, enum BattleMoveEffects effect)
 {
     return effect == EFFECT_TERRAIN_BOOST
         && GetMoveTerrainBoost_HitsBothFoes(move)
-        && IsBattlerTerrainAffected(battler, gAiLogicData->abilities[battler], gAiLogicData->holdEffects[battler], GetMoveTerrainBoost_Terrain(move), gFieldTimers.terrain);
+        && IsBattlerTerrainAffectedInternal(battler, gAiLogicData->abilities[battler], gAiLogicData->holdEffects[battler], GetMoveTerrainBoost_Terrain(move), gFieldTimers.terrain, FALSE);
 }
 
 enum MoveTarget AI_GetBattlerMoveTargetType(enum BattlerId battler, enum Move move)
@@ -509,7 +509,7 @@ bool32 IsTruantMonVulnerable(enum BattlerId battlerAI, enum BattlerId opposingBa
 
 bool32 Ai_IsPriorityBlocked(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, struct AiLogicData *aiData)
 {
-    s32 atkPriority = GetBattleMovePriority(battlerAtk, aiData->abilities[battlerAtk], move);
+    s32 atkPriority = GetBattleMovePriorityInternal(battlerAtk, aiData->abilities[battlerAtk], move, FALSE);
 
     if (atkPriority <= 0 || IsBattlerAlly(battlerAtk, battlerDef))
         return FALSE;
@@ -528,7 +528,7 @@ bool32 Ai_IsPriorityBlocked(enum BattlerId battlerAtk, enum BattlerId battlerDef
 
 bool32 AI_CanMoveBeBlockedByTarget(struct DamageContext *ctx)
 {
-    return CanMoveBeBlockedByTarget(ctx, GetBattleMovePriority(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk], ctx->move));
+    return CanMoveBeBlockedByTarget(ctx, GetBattleMovePriorityInternal(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk], ctx->move, FALSE));
 }
 
 // To save computation time this function has 2 variants. One saves, sets and restores battlers, while the other doesn't.
@@ -626,7 +626,7 @@ bool32 IsDamageMoveUnusable(struct DamageContext *ctx)
             return TRUE;
         break;
     case EFFECT_FLING:
-        if (!CanFling(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk]))
+        if (!CanFlingInternal(ctx->battlerAtk, ctx->abilities[ctx->battlerAtk], FALSE))
             return TRUE;
         break;
     case EFFECT_AURA_WHEEL:
@@ -634,7 +634,7 @@ bool32 IsDamageMoveUnusable(struct DamageContext *ctx)
             return TRUE;
         break;
     case EFFECT_DREAM_EATER:
-        if (!IsAsleepOrComatose(ctx->battlerDef, battlerDefAbility))
+        if (!IsAsleepOrComatoseInternal(ctx->battlerDef, battlerDefAbility, FALSE))
             return TRUE;
         break;
     case EFFECT_BELCH:
@@ -972,7 +972,7 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
     }
 
     SetDynamicMoveCategory(battlerAtk, battlerDef, move);
-    SetTypeBeforeUsingMove(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk]);
+    SetTypeBeforeUsingMoveInternal(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], FALSE);
 
     ctx.moveType = GetBattleMoveType(move);
     ctx.isCrit = ShouldCalcCritDamage(&ctx);
@@ -1141,7 +1141,7 @@ static bool32 AI_IsMoveEffectInPlus(enum BattlerId battlerAtk, enum BattlerId ba
                     return TRUE;
                 break;
             case MOVE_EFFECT_FREEZE_OR_FROSTBITE:
-                if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
+                if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE))
                     return TRUE;
                 break;
             case MOVE_EFFECT_PARALYSIS:
@@ -1386,6 +1386,7 @@ uq4_12_t AI_GetMoveEffectiveness(enum Move move, enum BattlerId battlerAtk, enum
     SetBattlerData(battlerDef);
 
     struct DamageContext ctx = {0};
+    ctx.aiCalc = TRUE;
     ctx.battlerAtk = battlerAtk;
     ctx.battlerDef = battlerDef;
     ctx.move = ctx.chosenMove = ctx.baseMove = move;
@@ -1397,7 +1398,7 @@ uq4_12_t AI_GetMoveEffectiveness(enum Move move, enum BattlerId battlerAtk, enum
     ctx.holdEffects[ctx.battlerAtk] = gAiLogicData->holdEffects[battlerAtk];
     ctx.holdEffects[ctx.battlerDef] = gAiLogicData->holdEffects[battlerDef];
 
-    SetTypeBeforeUsingMove(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk]);
+    SetTypeBeforeUsingMoveInternal(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], FALSE);
     ctx.moveType = GetBattleMoveType(move);
     typeEffectiveness = CalcTypeEffectivenessMultiplier(&ctx);
 
@@ -1424,8 +1425,8 @@ s32 AI_WhoStrikesFirst(enum BattlerId battlerAI, enum BattlerId battler, enum Mo
 
     if (considerPriority == CONSIDER_PRIORITY)
     {
-        s8 aiPriority = GetBattleMovePriority(battlerAI, abilityAI, aiMoveConsidered);
-        s8 playerPriority = GetBattleMovePriority(battler, abilityPlayer, playerMoveConsidered);
+        s8 aiPriority = GetBattleMovePriorityInternal(battlerAI, abilityAI, aiMoveConsidered, FALSE);
+        s8 playerPriority = GetBattleMovePriorityInternal(battler, abilityPlayer, playerMoveConsidered, FALSE);
 
         if (aiPriority > playerPriority)
             return AI_IS_FASTER;
@@ -2126,7 +2127,7 @@ bool32 IsAllyProtectingFromMove(enum BattlerId battlerAtk, enum Move attackerMov
     case PROTECT_KINGS_SHIELD:
         return !IsBattleMoveStatus(attackerMove);
     case PROTECT_QUICK_GUARD:
-        return (GetChosenMovePriority(battlerAtk, gAiLogicData->abilities[battlerAtk]) > 0);
+        return (GetChosenMovePriorityInternal(battlerAtk, gAiLogicData->abilities[battlerAtk], FALSE) > 0);
     case PROTECT_MAT_BLOCK:
         return !IsBattleMoveStatus(attackerMove);
     default:
@@ -2185,7 +2186,7 @@ bool32 ShouldRaiseAnyStat(enum BattlerId battlerAtk, enum BattlerId battlerDef)
         return FALSE;
 
     // Don't increase stats if Yawn'd
-    if (gBattleMons[battlerAtk].volatiles.yawn && CanBeSlept(battlerDef, battlerDef, gAiLogicData->abilities[battlerDef], BLOCKED_BY_SLEEP_CLAUSE))
+    if (gBattleMons[battlerAtk].volatiles.yawn && CanBeSleptInternal(battlerDef, battlerDef, gAiLogicData->abilities[battlerDef], BLOCKED_BY_SLEEP_CLAUSE, FALSE))
         return FALSE;
 
     // Don't set up if AI is dead to residual damage from weather
@@ -2646,7 +2647,7 @@ bool32 ShouldBeatUpForJustified(enum BattlerId battlerAtk, enum BattlerId battle
      || moveType != TYPE_DARK
      || IsBattleMoveStatus(move)
      || DoesBattlerIgnoreAbilityChecks(battlerAtk, aiData->abilities[battlerAtk], move)
-     || IsSubstituteProtected(battlerAtk, battlerAtkPartner, aiData->abilities[battlerAtk], move))
+     || IsSubstituteProtectedInternal(battlerAtk, battlerAtkPartner, aiData->abilities[battlerAtk], move, FALSE))
         return FALSE;
 
     return (HasMoveWithCategory(battlerAtkPartner, DAMAGE_CATEGORY_PHYSICAL)
@@ -2660,7 +2661,7 @@ bool32 ShouldBeatUpForRageFist(enum BattlerId battlerAtk, enum BattlerId battler
         return FALSE;
 
     if (IsBattleMoveStatus(move)
-     || IsSubstituteProtected(battlerAtk, battlerAtkPartner, aiData->abilities[battlerAtk], move)
+     || IsSubstituteProtectedInternal(battlerAtk, battlerAtkPartner, aiData->abilities[battlerAtk], move, FALSE)
      || GetBattlerPartyState(battlerAtkPartner)->timesGotHit >= 4) // Power is already high beyond this.
         return FALSE;
 
@@ -2672,7 +2673,7 @@ bool32 ShouldBeatUpForRageFist(enum BattlerId battlerAtk, enum BattlerId battler
 
 static bool32 ShouldSelfInflictBurnForBenefit(enum BattlerId battler, enum Ability ability)
 {
-    if (!CanBeBurned(battler, battler, ability))
+    if (!CanBeBurnedInternal(battler, battler, ability, FALSE))
         return FALSE;
 
     return (ability == ABILITY_MARVEL_SCALE
@@ -2694,7 +2695,7 @@ bool32 ShouldTriggerSpicySprayForBurn(enum BattlerId battlerAtk, enum Move move,
     if (noOfHitsToKOPartner == 0
      || IsSelfSacrificeEffect(move)
      || GetMoveEffect(move) == EFFECT_MAX_HP_50_RECOIL
-     || IsSubstituteProtected(battlerAtk, partner, aiData->abilities[battlerAtk], move))
+     || IsSubstituteProtectedInternal(battlerAtk, partner, aiData->abilities[battlerAtk], move, FALSE))
         return FALSE;
 
     enum HoldEffect holdEffect = aiData->holdEffects[battlerAtk];
@@ -2703,7 +2704,7 @@ bool32 ShouldTriggerSpicySprayForBurn(enum BattlerId battlerAtk, enum Move move,
         return FALSE;
 
     if ((holdEffect == HOLD_EFFECT_CURE_BRN || holdEffect == HOLD_EFFECT_CURE_STATUS)
-     && !IsUnnerveBlocked(battlerAtk, aiData->items[battlerAtk]))
+     && !IsUnnerveBlockedInternal(battlerAtk, aiData->items[battlerAtk], FALSE))
         return FALSE;
 
     return ShouldSelfInflictBurnForBenefit(battlerAtk, aiData->abilities[battlerAtk]);
@@ -3315,7 +3316,7 @@ bool32 HasDamagingMoveOfType(enum BattlerId battler, enum Type type)
     {
         if (IsMoveValid(moves[moveIndex]) && GetMovePower(moves[moveIndex]) > 0)
         {
-            enum Type moveType = GetDynamicMoveType(GetBattlerMon(battler), moves[moveIndex], battler, ability, holdEffect, MON_IN_BATTLE);
+            enum Type moveType = GetDynamicMoveTypeInternal(GetBattlerMon(battler), moves[moveIndex], battler, ability, holdEffect, MON_IN_BATTLE, FALSE);
 
             if (moveType != TYPE_NONE && type == moveType)
                 return TRUE;
@@ -3382,7 +3383,7 @@ static u32 GetNightmareDamage(enum BattlerId battlerId)
 {
     u32 damage = 0;
     if (gBattleMons[battlerId].volatiles.nightmare
-     && IsAsleepOrComatose(battlerId, gAiLogicData->abilities[battlerId]))
+     && IsAsleepOrComatoseInternal(battlerId, gAiLogicData->abilities[battlerId], FALSE))
     {
         damage = GetNonDynamaxMaxHP(battlerId) / 4;
         if (damage == 0)
@@ -3661,8 +3662,8 @@ bool32 IsBattlerIncapacitated(enum BattlerId battler, enum Ability ability)
 
 bool32 AI_CanPutToSleep(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeSlept(battlerAtk, battlerDef, defAbility, BLOCKED_BY_SLEEP_CLAUSE)
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+    if (!CanBeSleptInternal(battlerAtk, battlerDef, defAbility, BLOCKED_BY_SLEEP_CLAUSE, FALSE)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))   // shouldn't try to sleep mon that partner is trying to make sleep
         return FALSE;
     return TRUE;
@@ -3684,7 +3685,7 @@ bool32 ShouldPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef)
 {
     enum Ability abilityDef = gAiLogicData->abilities[battlerDef];
     // Battler can be poisoned and has move/ability that synergizes with being poisoned
-    if (CanBePoisoned(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], abilityDef) && (
+    if (CanBePoisonedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)
         || abilityDef == ABILITY_POISON_HEAL
         || (abilityDef == ABILITY_TOXIC_BOOST && HasMoveWithCategory(battlerDef, DAMAGE_CATEGORY_PHYSICAL))))
@@ -3703,7 +3704,7 @@ bool32 ShouldPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef)
 bool32 ShouldBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
     // Battler can be burned and has move/ability that synergizes with being burned
-    if (CanBeBurned(battlerAtk, battlerDef, abilityDef) && (
+    if (CanBeBurnedInternal(battlerAtk, battlerDef, abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)
         || abilityDef == ABILITY_HEATPROOF
         || (abilityDef == ABILITY_FLARE_BOOST && HasMoveWithCategory(battlerDef, DAMAGE_CATEGORY_SPECIAL))))
@@ -3724,7 +3725,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
 {
     if (!B_USE_FROSTBITE)
     {
-        if (CanBeFrozen(battlerAtk, battlerDef, abilityDef))
+        if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE))
         {
             if (battlerAtk == battlerDef) // Targeting self
                 return FALSE;
@@ -3736,7 +3737,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
     else
     {
         // Battler can be frostbitten and has move/ability that synergizes with being frostbitten
-        if (CanBeFrozen(battlerAtk, battlerDef, abilityDef)
+        if (CanBeFrozenInternal(battlerAtk, battlerDef, abilityDef, FALSE)
             && DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef))
         {
             if (battlerAtk == battlerDef) // Targeting self
@@ -3755,7 +3756,7 @@ bool32 ShouldFreezeOrFrostbite(enum BattlerId battlerAtk, enum BattlerId battler
 bool32 ShouldParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef)
 {
     // Battler can be paralyzed and has move/ability that synergizes with being paralyzed
-    if (CanBeParalyzed(battlerAtk, battlerDef, abilityDef) && (
+    if (CanBeParalyzedInternal(battlerAtk, battlerDef, abilityDef, FALSE) && (
         DoesBattlerBenefitFromAllVolatileStatus(battlerDef, abilityDef)))
     {
         if (battlerAtk == battlerDef) // Targeting self
@@ -3771,9 +3772,9 @@ bool32 ShouldParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum
 
 bool32 AI_CanPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBePoisoned(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], defAbility)
+    if (!CanBePoisonedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))
         return FALSE;
 
@@ -3782,9 +3783,9 @@ bool32 AI_CanPoison(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum A
 
 bool32 AI_CanParalyze(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeParalyzed(battlerAtk, battlerDef, defAbility)
+    if (!CanBeParalyzedInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(GetPartnerBattler(battlerAtk), battlerDef, partnerMove))
         return FALSE;
     return TRUE;
@@ -3794,9 +3795,9 @@ bool32 AI_CanBeConfused(enum BattlerId battlerAtk, enum BattlerId battlerDef, en
 {
     if (gBattleMons[battlerDef].volatiles.confusionTimer > 0
      || (abilityDef == ABILITY_OWN_TEMPO && !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move))
-     || IsMistyTerrainAffected(battlerDef, abilityDef, gAiLogicData->holdEffects[battlerDef], gFieldTimers.terrain)
-     || IsSafeguardProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk])
-     || DoesSubstituteBlockMove(battlerAtk, battlerDef, move))
+     || IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, gAiLogicData->holdEffects[battlerDef], B_TERRAIN_MISTY, gFieldTimers.terrain, FALSE)
+     || IsSafeguardProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], FALSE)
+     || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE))
         return FALSE;
     return TRUE;
 }
@@ -3817,9 +3818,9 @@ bool32 AI_CanConfuse(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum 
 
 bool32 AI_CanBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum BattlerId battlerAtkPartner, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeBurned(battlerAtk, battlerDef, defAbility)
+    if (!CanBeBurnedInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(battlerAtkPartner, battlerDef, partnerMove))
     {
         return FALSE;
@@ -3829,9 +3830,9 @@ bool32 AI_CanBurn(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Abi
 
 bool32 AI_CanGiveFrostbite(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability defAbility, enum BattlerId battlerAtkPartner, enum Move move, enum Move partnerMove)
 {
-    if (!CanBeFrozen(battlerAtk, battlerDef, defAbility)
+    if (!CanBeFrozenInternal(battlerAtk, battlerDef, defAbility, FALSE)
       || gAiLogicData->effectiveness[battlerAtk][battlerDef][gAiThinkingStruct->movesetIndex] == UQ_4_12(0.0)
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || PartnerMoveEffectIsStatusSameTarget(battlerAtkPartner, battlerDef, partnerMove))
     {
         return FALSE;
@@ -3855,7 +3856,7 @@ bool32 ShouldTryToFlinch(enum BattlerId battlerAtk, enum BattlerId battlerDef, e
     enum Move predictedMove = GetPredictedMove(battlerAtk, battlerDef, gAiLogicData);
     if (((!IsMoldBreakerTypeAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], move) && (defAbility == ABILITY_SHIELD_DUST || defAbility == ABILITY_INNER_FOCUS))
       || gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
-      || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+      || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
       || AI_IsSlower(battlerAtk, battlerDef, move, predictedMove, CONSIDER_PRIORITY))) // Opponent goes first
     {
         return FALSE;
@@ -3919,13 +3920,13 @@ bool32 IsFlinchGuaranteed(enum BattlerId battlerAtk, enum BattlerId battlerDef, 
     {
         const struct AdditionalEffect *additionalEffect = GetMoveAdditionalEffectById(move, effectIndex);
         // Only consider effects with a guaranteed chance to happen
-        if (!MoveEffectIsGuaranteed(battlerAtk, gAiLogicData->abilities[battlerAtk], additionalEffect, move))
+        if (!MoveEffectIsGuaranteedInternal(battlerAtk, gAiLogicData->abilities[battlerAtk], additionalEffect, move, FALSE))
             continue;
 
         if (additionalEffect->moveEffect == MOVE_EFFECT_FLINCH)
         {
             if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_COVERT_CLOAK
-            || DoesSubstituteBlockMove(battlerAtk, battlerDef, move)
+            || DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, FALSE)
             || (!IsMoldBreakerTypeAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], move)
             && (gAiLogicData->abilities[battlerDef] == ABILITY_SHIELD_DUST || gAiLogicData->abilities[battlerDef] == ABILITY_INNER_FOCUS)))
                 return FALSE;
@@ -5530,7 +5531,7 @@ enum AIConsiderGimmick ShouldTeraFromCalcs(enum BattlerId battler, enum BattlerI
         if (dealtWithTera[moveIndex].median >= oppHp)
         {
             enum Move move = aiMoves[moveIndex];
-            if (killingMove == MOVE_NONE || GetBattleMovePriority(battler, gAiLogicData->abilities[battler], move) > GetBattleMovePriority(battler, gAiLogicData->abilities[battler], killingMove))
+            if (killingMove == MOVE_NONE || GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, FALSE) > GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], killingMove, FALSE))
                 killingMove = move;
         }
         if (dealtWithoutTera[moveIndex].median >= oppHp)
@@ -5562,7 +5563,7 @@ enum AIConsiderGimmick ShouldTeraFromCalcs(enum BattlerId battler, enum BattlerI
         if (takenWithTera[moveIndex].maximum >= aiHp)
         {
             enum Move move = oppMoves[moveIndex];
-            if (hardPunishingMove == MOVE_NONE || GetBattleMovePriority(opposingBattler, gAiLogicData->abilities[opposingBattler], move) > GetBattleMovePriority(opposingBattler, gAiLogicData->abilities[opposingBattler], hardPunishingMove))
+            if (hardPunishingMove == MOVE_NONE || GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], move, FALSE) > GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], hardPunishingMove, FALSE))
                 hardPunishingMove = move;
         }
     }
@@ -5614,7 +5615,7 @@ enum AIConsiderGimmick ShouldTeraFromCalcs(enum BattlerId battler, enum BattlerI
         {
             enum Move predictedMove = GetPredictedMove(battler, opposingBattler, gAiLogicData);
             // will we go first?
-            if (AI_IsFaster(battler, opposingBattler, killingMove, predictedMove, CONSIDER_PRIORITY) && GetBattleMovePriority(battler, gAiLogicData->abilities[battler], killingMove) >= GetBattleMovePriority(opposingBattler, gAiLogicData->abilities[opposingBattler], hardPunishingMove))
+            if (AI_IsFaster(battler, opposingBattler, killingMove, predictedMove, CONSIDER_PRIORITY) && GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], killingMove, FALSE) >= GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], hardPunishingMove, FALSE))
                 return USE_GIMMICK;
         }
     }
@@ -6561,7 +6562,7 @@ s32 GetAllyStatChangeScore(enum BattlerId battlerAtk, enum BattlerId partner, en
     if (AI_IsAbilityOnSide(foe, ABILITY_UNAWARE) || AI_IsAbilityOnSide(foe, ABILITY_OPPORTUNIST))
         return tempScore;
 
-    if (gBattleMons[partner].volatiles.yawn && CanBeSlept(partner, partner, gAiLogicData->abilities[partner], BLOCKED_BY_SLEEP_CLAUSE))
+    if (gBattleMons[partner].volatiles.yawn && CanBeSleptInternal(partner, partner, gAiLogicData->abilities[partner], BLOCKED_BY_SLEEP_CLAUSE, FALSE))
         return tempScore;
 
     if (GetBattlerSecondaryDamage(partner) >= gBattleMons[partner].hp)
@@ -6660,7 +6661,7 @@ static bool32 AI_CanStatChangeBePrevented(struct BattleCalcValues *cv)
             return FALSE;
         [[fallthrough]];
     default:
-        if (IsSubstituteProtected(cv->battlerAtk, cv->battlerDef, cv->abilities[cv->battlerAtk], cv->move)
+        if (IsSubstituteProtectedInternal(cv->battlerAtk, cv->battlerDef, cv->abilities[cv->battlerAtk], cv->move, FALSE)
          || cv->abilities[cv->battlerDef] == ABILITY_GOOD_AS_GOLD)
             return TRUE;
     }

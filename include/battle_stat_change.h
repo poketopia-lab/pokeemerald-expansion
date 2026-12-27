@@ -34,6 +34,7 @@ struct StatChange
 
 extern enum Stat const sAccurateStatOrder[NUM_BATTLE_STATS];
 
+bool32 CompareStatInternal(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpKind, enum Ability ability, bool32 checkPassive);
 bool32 CompareStat(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpKind, enum Ability ability);
 void AdjustStatStage(struct BattleCalcValues *cv, struct StatChange *st);
 bool32 CanAnyStatChange(struct BattleCalcValues *cv, struct StatChange *st);

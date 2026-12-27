@@ -465,7 +465,7 @@ static void DecideDoublesSmartTera(enum BattlerId battler, u8 teraIntent, bool32
                     canKoWithTera = TRUE;
                     if (dmgNo.median < foeHp)
                     {
-                        s32 prio = GetBattleMovePriority(battler, gAiLogicData->abilities[battler], move);
+                        s32 prio = GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, FALSE);
                         if (koUnlockMove == MOVE_NONE || prio > koUnlockPriority)
                         {
                             koUnlockMove = move;
@@ -750,7 +750,7 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     // 2b. Beat Up -> Stamina / Rattled / Weak Armor.
     // Upstream CalcDynamicMoveDamage() (src/battle_ai_util.c:733) overwrites its summed
     // Beat Up median with a single-hit value, so scale conservatively by alive non-statused hits.
-    if (effect == EFFECT_BEAT_UP && !IsSubstituteProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move))
+    if (effect == EFFECT_BEAT_UP && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, FALSE))
     {
         u32 aliveHits = CountBeatUpHits(battlerAtk);
         if (aliveHits > 0
@@ -773,10 +773,10 @@ s32 CustomAiBattle_AdjustPartnerMoveScore(enum BattlerId battlerAtk, enum Battle
     // 2a. Single-target ally Weakness Policy / Steam Engine / Water Compaction triggers.
     // Spread moves are already scored by upstream AI_DoubleBattle.
     if (!IsSpreadMove(moveTarget) && dmgToPartner < (partnerHp * 35u) / 100u
-     && !IsSubstituteProtected(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move)
+     && !IsSubstituteProtectedInternal(battlerAtk, battlerDef, gAiLogicData->abilities[battlerAtk], move, FALSE)
      && (dmgToPartner > 0 || GetMovePower(move) <= 65))
     {
-        SetTypeBeforeUsingMove(move, battlerAtk, gAiLogicData->abilities[battlerAtk], gAiLogicData->holdEffects[battlerAtk]);
+        SetTypeBeforeUsingMoveInternal(move, battlerAtk, gAiLogicData->abilities[battlerAtk], gAiLogicData->holdEffects[battlerAtk], FALSE);
         moveType = GetBattleMoveType(move);
 
         if (partnerHold == HOLD_EFFECT_WEAKNESS_POLICY
@@ -1695,8 +1695,8 @@ static void EvaluateStagedBenchDoublesCandidate(
     gAiLogicData->items[battler] = dst->item;
     gAiLogicData->holdEffects[battler] = GetItemHoldEffect(dst->item);
     gAiLogicData->moveLimitations[battler] = 0u;
-    gAiLogicData->speedStats[battler] = GetBattlerTotalSpeedStat(
-        battler, ability, gAiLogicData->holdEffects[battler]);
+    gAiLogicData->speedStats[battler] = GetBattlerTotalSpeedStatInternal(
+        battler, ability, gAiLogicData->holdEffects[battler], FALSE);
     gAiLogicData->switchInCalc = TRUE;
 
     weather = IsSwitchinWeatherAbility(ability) ? AI_GetSwitchinWeather(battler) : baseWeather;
@@ -3825,7 +3825,7 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
             if (IsBattlerAlly(foe, battlerAtk) || !IsBattlerAlive(foe))
                 continue;
             if (!IsPowderMove(move)
-             || IsAffectedByPowderMove(foe, gAiLogicData->abilities[foe], gAiLogicData->holdEffects[foe]))
+             || IsAffectedByPowderMoveInternal(foe, gAiLogicData->abilities[foe], gAiLogicData->holdEffects[foe], FALSE))
                 anyFoeAffectedByPowder = TRUE;
             if (ctx->foeMaxSingleDmgOnPartner[foe] > maxSingleDmgOnPartner)
                 maxSingleDmgOnPartner = ctx->foeMaxSingleDmgOnPartner[foe];

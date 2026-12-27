@@ -1351,6 +1351,7 @@ static void TrySetBattleSeminarShow(void)
         if (ShouldCalculateDamage(gCurrentMove, &dmgByMove[i], &powerOverride))
         {
             struct DamageContext ctx = {0};
+            ctx.aiCalc = TRUE;
             ctx.battlerAtk = gBattlerAttacker;
             ctx.battlerDef = gBattlerTarget;
             ctx.move = ctx.chosenMove = ctx.baseMove = gCurrentMove;

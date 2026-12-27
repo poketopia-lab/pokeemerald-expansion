@@ -36,9 +36,7 @@
 #include "event_data.h"
 #include "config/battle.h"
 #include "constants/game_stat.h"
-#if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
-#endif
 
 #define SetEffectFail(failScript, ...) \
     do \
@@ -127,10 +125,11 @@ static void HandleSetEffectConfusion(struct BattleCalcValues *cv, struct SetEffe
     enum Ability atkAbility = cv->abilities[cv->battlerAtk];
     enum HoldEffect effectHoldEffect = cv->holdEffects[se->effectBattler];
 
-    if (effectAbility == ABILITY_OWN_TEMPO)
+    if (CustomPassive_HasAbility(se->effectBattler, effectAbility, ABILITY_OWN_TEMPO))
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
+        gLastUsedAbility = ABILITY_OWN_TEMPO;
         BattleScriptPushAndSet(se->script, BattleScript_OwnTempoPreventsRet);
     }
     else if (gBattleMons[se->effectBattler].volatiles.confusionTimer > 0)
@@ -161,7 +160,7 @@ static void HandleSetEffectConfusion(struct BattleCalcValues *cv, struct SetEffe
 
 static void HandleSetEffectFlinch(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    if (cv->abilities[se->effectBattler] == ABILITY_INNER_FOCUS)
+    if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_INNER_FOCUS))
     {
         if (se->primary || se->certain)
         {
@@ -213,11 +212,16 @@ static void HandleSetEffectAbsorb(struct BattleCalcValues *cv, struct SetEffect 
         gEffectBattler = cv->battlerAtk;
         gBattlerAbility = gBattleScripting.battler = cv->battlerDef;
 
-        if (cv->abilities[cv->battlerDef] == ABILITY_LIQUID_OOZE
+        if (CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_LIQUID_OOZE)
          && (GetMoveEffect(cv->move) != EFFECT_DREAM_EATER || GetConfig(B_DREAM_EATER_LIQUID_OOZE) >= GEN_5))
         {
             SetPassiveDamageAmount(cv->battlerAtk, healAmount);
             gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_ABSORB_OOZE;
+            gLastUsedAbility = ABILITY_LIQUID_OOZE;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(cv->battlerDef, ABILITY_LIQUID_OOZE))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_LIQUID_OOZE;
+#endif
             BattleScriptPush(se->script);
             gBattlescriptCurrInstr = BattleScript_EffectAbsorbLiquidOoze;
         }
@@ -465,7 +469,7 @@ static void HandleSetEffectRemoveStatus(struct BattleCalcValues *cv, struct SetE
 {
     if (cv->onlyChecking) return;
 
-    bool32 canCureNonVolatile = (NumAffectedSpreadMoveTargets() > 1 || !IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]));
+    bool32 canCureNonVolatile = (NumAffectedSpreadMoveTargets() > 1 || !IsMoveEffectBlockedByTargetInternal(se->effectBattler, cv->abilities[se->effectBattler], TRUE));
     u32 argStatus = GetMoveEffectArg_Status(cv->move);
     CureNonVolatile(cv, se, argStatus, canCureNonVolatile);
 }
@@ -508,7 +512,7 @@ static void HandleSetEffectFlameBurst(struct BattleCalcValues *cv, struct SetEff
 
     if (IsBattlerAlive(partner)
      && !IsSemiInvulnerable(partner, CHECK_ALL)
-     && cv->abilities[partner] != ABILITY_MAGIC_GUARD)
+     && !CustomPassive_HasAbility(partner, cv->abilities[partner], ABILITY_MAGIC_GUARD))
     {
         gEffectBattler = partner;
         SetPassiveDamageAmount(partner, gBattleMons[partner].maxHP / 16);
@@ -619,7 +623,7 @@ static void HandleSetEffectThroatChop(struct BattleCalcValues *cv, struct SetEff
 
 static void HandleSetEffectIncinerate(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    if (cv->abilities[se->effectBattler] == ABILITY_STICKY_HOLD || gSpecialStatuses[se->effectBattler].berryReduced)
+    if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_STICKY_HOLD) || gSpecialStatuses[se->effectBattler].berryReduced)
         return;
 
     if (gItemsInfo[gBattleMons[se->effectBattler].item].pocket == POCKET_BERRIES
@@ -644,7 +648,7 @@ static void HandleSetEffectBugBite(struct BattleCalcValues *cv, struct SetEffect
         gBattlescriptCurrInstr = se->script;
     }
     else if (GetItemPocket(gBattleMons[se->effectBattler].item) == POCKET_BERRIES
-        && cv->abilities[se->effectBattler] != ABILITY_STICKY_HOLD)
+        && !CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_STICKY_HOLD))
     {
         // target loses their berry
         gLastUsedItem = gBattleMons[se->effectBattler].item;
@@ -824,6 +828,11 @@ static void SetEffectHealBlock(struct BattleCalcValues *cv, struct SetEffect *se
         if (!cv->onlyChecking)
         {
             gBattlerAbility = aromaVeilBattler;
+            gLastUsedAbility = ABILITY_AROMA_VEIL;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
             BattleScriptPushAndSet(se->script, BattleScript_AromaVeilProtectsRet);
         }
     }
@@ -1081,7 +1090,7 @@ static void HandleSetEffectFling(struct BattleCalcValues *cv, struct SetEffect *
 
         enum HoldEffect holdEffect = GetItemHoldEffect(item);
 
-        if (IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]))
+        if (IsMoveEffectBlockedByTargetInternal(se->effectBattler, cv->abilities[se->effectBattler], TRUE))
         {
             BattleScriptPushAndSet(se->script, BattleScript_FlingBlockedByShieldDust);
             return;
@@ -1316,9 +1325,9 @@ static void HandleSetEffectRestoreHpOnWeather(struct BattleCalcValues *cv, struc
 
         s32 recoverAmount = 0;
         u32 weather = GetWeather();
-        u32 attackerWeather = GetAttackerWeather(cv->holdEffects[cv->battlerAtk], cv->abilities[cv->battlerAtk], weather);
+        u32 attackerWeather = GetAttackerWeatherInternal(cv->holdEffects[cv->battlerAtk], cv->abilities[cv->battlerAtk], cv->battlerAtk, weather, TRUE);
         u32 healingWeather = attackerWeather & ~B_WEATHER_STRONG_WINDS;
-        bool32 isAffectedByMegaSol = cv->abilities[cv->battlerAtk] == ABILITY_MEGA_SOL && !(weather & B_WEATHER_SUN);
+        bool32 isAffectedByMegaSol = CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_MEGA_SOL) && !(weather & B_WEATHER_SUN);
         bool32 megaSolActivates = FALSE;
         bool32 isUnaffectedByWeather = !(healingWeather & B_WEATHER_ANY) || cv->holdEffects[se->effectBattler] == HOLD_EFFECT_UTILITY_UMBRELLA;
 
@@ -1368,6 +1377,11 @@ static void HandleSetEffectRestoreHpOnWeather(struct BattleCalcValues *cv, struc
         if (megaSolActivates)
         {
             gBattlerAbility = cv->battlerAtk;
+            gLastUsedAbility = ABILITY_MEGA_SOL;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(cv->battlerAtk, ABILITY_MEGA_SOL))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_MEGA_SOL;
+#endif
             BattleScriptPushAndSet(se->script, BattleScript_MegaSolActivatesHealing);
         }
         else
@@ -1393,7 +1407,7 @@ static void SetEffectHealPulse(struct BattleCalcValues *cv, struct SetEffect *se
         s32 maxHpFraction = se->additionalEffect->argument.maxHpFraction;
         s32 healAmount;
 
-        bool32 megaLauncherBoost = cv->abilities[cv->battlerAtk] == ABILITY_MEGA_LAUNCHER && IsPulseMove(cv->move);
+        bool32 megaLauncherBoost = CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_MEGA_LAUNCHER) && IsPulseMove(cv->move);
         bool32 grassyTerrainBoost = gFieldTimers.terrain == B_TERRAIN_GRASSY && se->moveEffect == MOVE_EFFECT_FLORAL_HEALING;
 
         if (megaLauncherBoost && grassyTerrainBoost)
@@ -1688,8 +1702,8 @@ static bool32 ShouldGroundAirborneBattler(enum BattlerId battler, enum Ability a
     enum SemiInvulnerableState state = gBattleMons[battler].volatiles.semiInvulnerable;
 
     if (IS_BATTLER_OF_TYPE(battler, TYPE_FLYING)
-     || ability == ABILITY_LEVITATE
-     || ability == ABILITY_EELEVATE
+     || CustomPassive_HasAbility(battler, ability, ABILITY_LEVITATE)
+     || CustomPassive_HasAbility(battler, ability, ABILITY_EELEVATE)
      || state == STATE_ON_AIR
      || state == STATE_SKY_DROP_ATTACKER
      || state == STATE_SKY_DROP_TARGET
@@ -2108,6 +2122,11 @@ static void HandleSetEffectDisable(struct BattleCalcValues *cv, struct SetEffect
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = aromaVeilBattler;
+        gLastUsedAbility = ABILITY_AROMA_VEIL;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
         BattleScriptPushAndSet(se->script, BattleScript_AromaVeilProtectsRet);
     }
     else if (gBattleMons[se->effectBattler].volatiles.disabledMove != MOVE_NONE
@@ -2168,6 +2187,11 @@ static void HandleSetEffectEncore(struct BattleCalcValues *cv, struct SetEffect 
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = aromaVeilBattler;
+        gLastUsedAbility = ABILITY_AROMA_VEIL;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
         BattleScriptPushAndSet(se->script, BattleScript_AromaVeilProtectsRet);
     }
     else if (lastMove == MOVE_NONE
@@ -2288,23 +2312,44 @@ static void HandleSetEffectMeanLook(struct BattleCalcValues *cv, struct SetEffec
 static void HandleSetEffectAttract(struct BattleCalcValues *cv, struct SetEffect *se)
 {
     enum BattlerId aromaVeilBattler = B_BATTLER_0;
+    bool32 canInfatuateGender = !gBattleMons[se->effectBattler].volatiles.infatuation
+                             && AreBattlersOfOppositeGender(cv->battlerAtk, se->effectBattler);
+    bool32 blockedByAromaVeil = FALSE;
+    bool32 blockedByOblivious = FALSE;
 
-    if (IsAbilityOnSideWithArr(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler))
+    if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, FALSE))
+        blockedByAromaVeil = TRUE;
+    else if (canInfatuateGender && cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, TRUE))
+        blockedByAromaVeil = TRUE;
+    else if (canInfatuateGender && CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+        blockedByOblivious = TRUE;
+
+    if (blockedByAromaVeil)
     {
         SetEffectFail(BattleScript_AromaVeilProtectsRet);
         gBattlerAbility = aromaVeilBattler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (!se->silentFailure && !cv->onlyChecking && CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
     }
-    else if (gBattleMons[se->effectBattler].volatiles.infatuation || !AreBattlersOfOppositeGender(cv->battlerAtk, se->effectBattler))
-    {
-        SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
-    }
-    else if (cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+    else if (blockedByOblivious)
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
         gLastUsedAbility = ABILITY_OBLIVIOUS;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(se->effectBattler, ABILITY_OBLIVIOUS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_OBLIVIOUS;
+#endif
         BattleScriptPushAndSet(se->script, BattleScript_NotAffectedAbilityPopUp);
         RecordAbilityBattle(se->effectBattler, ABILITY_OBLIVIOUS);
+    }
+    else if (!canInfatuateGender)
+    {
+        SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
     }
     else if (!cv->onlyChecking)
     {
@@ -2409,6 +2454,10 @@ static void HandleSetEffectTorment(struct BattleCalcValues *cv, struct SetEffect
     {
         SetEffectFail(BattleScript_AromaVeilProtectsRet);
         gBattlerAbility = aromaVeilBattler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (!se->silentFailure && !cv->onlyChecking && CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
     }
     else if (gBattleMons[se->effectBattler].volatiles.torment || GetActiveGimmick(se->effectBattler) == GIMMICK_DYNAMAX)
     {
@@ -2655,8 +2704,12 @@ static void HandleSetEffectRest(struct BattleCalcValues *cv, struct SetEffect *s
         if (!cv->onlyChecking && failScript == BattleScript_InsomniaProtects)
         {
             gBattlerAbility = se->effectBattler;
-            gLastUsedAbility = ability;
-            RecordAbilityBattle(se->effectBattler, ability);
+#if CUSTOM_PASSIVE_ABILITY
+            if (!se->silentFailure && cv->isStatusMove
+             && CustomPassive_IsPassiveTrigger(se->effectBattler, gLastUsedAbility))
+                gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
+#endif
+            RecordAbilityBattle(se->effectBattler, gLastUsedAbility);
         }
         SetEffectFail(failScript, cv->isStatusMove);
     }
@@ -3189,6 +3242,10 @@ static void HandleSetEffectOverwriteAbility(struct BattleCalcValues *cv, struct 
         RemoveAbilityFlags(se->effectBattler);
         gBattleScripting.abilityPopupOverwrite = abilityEff;
         OverwriteBattlerAbility(se->effectBattler, overwriteAbility);
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+            CustomPassive_MarkNormalOnlySwitchIn(se->effectBattler);
+#endif
         gBattlerAbility = se->effectBattler;
         RecordAbilityBattle(se->effectBattler, gBattleMons[se->effectBattler].ability);
         gBattleScripting.savedStringId = stringAbility;
@@ -3234,6 +3291,13 @@ static void HandleSetEffectSkillSwap(struct BattleCalcValues *cv, struct SetEffe
         RemoveAbilityFlags(cv->battlerAtk);
         OverwriteBattlerAbility(se->effectBattler, abilityAtk);
         OverwriteBattlerAbility(cv->battlerAtk, gLastUsedAbility);
+#if CUSTOM_PASSIVE_ABILITY
+        if (B_SKILL_SWAP >= GEN_4 && CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            CustomPassive_MarkNormalOnlySwitchIn(se->effectBattler);
+            CustomPassive_MarkNormalOnlySwitchIn(cv->battlerAtk);
+        }
+#endif
         RecordAbilityBattle(se->effectBattler, abilityAtk);
         RecordAbilityBattle(cv->battlerAtk, abilityDef);
 
@@ -3270,12 +3334,16 @@ static void HandleSetEffectTrick(struct BattleCalcValues *cv, struct SetEffect *
     {
         SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
     }
-    else if (cv->abilities[se->effectBattler] == ABILITY_STICKY_HOLD)
+    else if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_STICKY_HOLD))
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
-        gLastUsedAbility = gBattleMons[se->effectBattler].ability;
-        RecordAbilityBattle(se->effectBattler, gLastUsedAbility);
+        gLastUsedAbility = ABILITY_STICKY_HOLD;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(se->effectBattler, ABILITY_STICKY_HOLD))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_STICKY_HOLD;
+#endif
+        RecordAbilityBattle(se->effectBattler, ABILITY_STICKY_HOLD);
         BattleScriptPushAndSet(se->script, BattleScript_StickyHoldActivatesRet);
     }
     else if (!cv->onlyChecking)
@@ -3294,10 +3362,10 @@ static void HandleSetEffectTrick(struct BattleCalcValues *cv, struct SetEffect *
 
         BattleScriptPushAndSet(se->script, BattleScript_MoveEffectTrick);
 
-        if (cv->abilities[se->effectBattler] != ABILITY_GORILLA_TACTICS)
+        if (!CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_GORILLA_TACTICS))
             gBattleStruct->choicedMove[se->effectBattler] = MOVE_NONE;
 
-        if (cv->abilities[cv->battlerAtk] != ABILITY_GORILLA_TACTICS
+        if (!CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_GORILLA_TACTICS)
          && (!IsHoldEffectChoice(GetItemHoldEffect(oldItemDef))
          || (GetConfig(B_MODERN_TRICK_CHOICE_LOCK) >= GEN_5)))
         {
@@ -3660,7 +3728,20 @@ static bool32 DoesRoarFail(enum BattlerId battlerAtk, enum BattlerId effectBattl
 
 static void HandleSetEffectRoar(struct BattleCalcValues *cv, struct SetEffect *se)
 {
-    if (DoesRoarFail(cv->battlerAtk, se->effectBattler) || cv->abilities[se->effectBattler] == ABILITY_GUARD_DOG)
+    bool32 guardDogNormal = (cv->abilities[se->effectBattler] == ABILITY_GUARD_DOG);
+    bool32 suctionCupsNormal = (cv->abilities[se->effectBattler] == ABILITY_SUCTION_CUPS);
+    bool32 guardDogPassive = FALSE;
+    bool32 suctionCupsPassive = FALSE;
+#if CUSTOM_PASSIVE_ABILITY
+    if (!guardDogNormal && !suctionCupsNormal && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetSecondAbility(se->effectBattler, cv->abilities[se->effectBattler]);
+        guardDogPassive = (passive == ABILITY_GUARD_DOG);
+        suctionCupsPassive = (passive == ABILITY_SUCTION_CUPS);
+    }
+#endif
+
+    if (DoesRoarFail(cv->battlerAtk, se->effectBattler) || guardDogNormal || guardDogPassive)
     {
         SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
     }
@@ -3668,9 +3749,15 @@ static void HandleSetEffectRoar(struct BattleCalcValues *cv, struct SetEffect *s
     {
         SetEffectFail(BattleScript_HitSwitchTargetDynamaxed, cv->isStatusMove);
     }
-    else if (cv->abilities[se->effectBattler] == ABILITY_SUCTION_CUPS)
+    else if (suctionCupsNormal || suctionCupsPassive)
     {
         gBattlerAbility = se->effectBattler;
+        gLastUsedAbility = ABILITY_SUCTION_CUPS;
+#if CUSTOM_PASSIVE_ABILITY
+        if (!se->silentFailure && !cv->onlyChecking && cv->isStatusMove
+         && CustomPassive_IsPassiveTrigger(se->effectBattler, ABILITY_SUCTION_CUPS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_SUCTION_CUPS;
+#endif
         SetEffectFail(BattleScript_AbilityPreventsPhasingOut, cv->isStatusMove);
     }
     else if (gBattleMons[se->effectBattler].volatiles.root)
@@ -3862,12 +3949,16 @@ static void HandleSetEffectCorrosiveGas(struct BattleCalcValues *cv, struct SetE
         PrepareStringBattleWithWait(STRINGID_NOEFFECTONTARGET, se->effectBattler);
         BattleScriptPushAndSet(se->script, BattleScript_WaitMessage);
     }
-    else if (cv->abilities[se->effectBattler] == ABILITY_STICKY_HOLD)
+    else if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_STICKY_HOLD))
     {
         if (cv->onlyChecking) return;
 
         gLastUsedAbility = ABILITY_STICKY_HOLD;
         gBattlerAbility = se->effectBattler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(se->effectBattler, ABILITY_STICKY_HOLD))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_STICKY_HOLD;
+#endif
         RecordAbilityBattle(se->effectBattler, gLastUsedAbility);
         BattleScriptPushAndSet(se->script, BattleScript_StickyHoldActivatesRet);
     }
@@ -3925,21 +4016,42 @@ static void HandleSetEffectFollowMe(struct BattleCalcValues *cv, struct SetEffec
 static void HandleSetEffectTaunt(struct BattleCalcValues *cv, struct SetEffect *se)
 {
     enum BattlerId aromaVeilBattler = B_BATTLER_0;
+    bool32 obliviousBlocksTaunt = GetConfig(B_OBLIVIOUS_TAUNT) >= GEN_6;
+    bool32 blockedByOblivious = FALSE;
+    bool32 blockedByAromaVeil = FALSE;
 
-    if (GetConfig(B_OBLIVIOUS_TAUNT) >= GEN_6 && cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+    if (obliviousBlocksTaunt && cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, FALSE))
+        blockedByAromaVeil = TRUE;
+    else if (obliviousBlocksTaunt && CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, TRUE))
+        blockedByAromaVeil = TRUE;
+
+    if (blockedByOblivious)
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
         gLastUsedAbility = ABILITY_OBLIVIOUS;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(se->effectBattler, ABILITY_OBLIVIOUS))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_OBLIVIOUS;
+#endif
         BattleScriptPushAndSet(se->script, BattleScript_NotAffectedAbilityPopUp);
         RecordAbilityBattle(se->effectBattler, ABILITY_OBLIVIOUS);
     }
-    else if (IsAbilityOnSideWithArr(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler))
+    else if (blockedByAromaVeil)
     {
         se->effectFailed = TRUE;
         if (!cv->onlyChecking)
         {
             gBattlerAbility = aromaVeilBattler;
+            gLastUsedAbility = ABILITY_AROMA_VEIL;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(aromaVeilBattler, ABILITY_AROMA_VEIL))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
+#endif
             BattleScriptPushAndSet(se->script, BattleScript_AromaVeilProtectsRet);
         }
     }
@@ -4365,12 +4477,12 @@ static bool32 ShouldTryToApplyEffect(struct BattleCalcValues *cv, struct SetEffe
     if (cv->isStatusMove)
         return TRUE;
 
-    if (!se->primary && !affectsUser && IsMoveEffectBlockedByTarget(cv->abilities[se->effectBattler]))
+    if (!se->primary && !affectsUser && IsMoveEffectBlockedByTargetInternal(se->effectBattler, cv->abilities[se->effectBattler], TRUE))
         return FALSE;
 
     if (!se->primary
      && !se->bypassSheerForce
-     && IsSheerForceAffected(cv->move, cv->abilities[cv->battlerAtk])
+     && IsSheerForceAffectedInternal(cv->battlerAtk, cv->move, cv->abilities[cv->battlerAtk], TRUE)
      && !(se->moveEffect == MOVE_EFFECT_ORDER_UP && gBattleStruct->battlerState[cv->battlerAtk].commanderSpecies != SPECIES_NONE))
         return FALSE;
 

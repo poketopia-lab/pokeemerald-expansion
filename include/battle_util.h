@@ -58,6 +58,7 @@ enum BattleWeather GetBattleWeather(u32 weather);
 bool32 EndOrContinueWeather(void);
 enum DamageCategory GetReflectDamageMoveDamageCategory(enum BattlerId battler, enum Move move);
 bool32 ShouldTeraShellDistortTypeMatchups(struct DamageContext *ctx);
+bool32 IsUnnerveBlockedInternal(enum BattlerId battler, enum Item itemId, bool32 checkPassive);
 bool32 IsUnnerveBlocked(enum BattlerId battler, enum Item itemId);
 bool32 IsAffectedByFollowMe(enum BattlerId battlerAtk, enum BattleSide defSide, enum Move move);
 void HandleAction_UseMove(void);
@@ -109,6 +110,7 @@ enum Ability GetBattlerAbilityIgnoreMoldBreaker(enum BattlerId battler);
 enum Ability GetBattlerAbilityNoAbilityShield(enum BattlerId battler);
 enum Ability GetBattlerAbilityInternal(enum BattlerId battler, bool32 ignoreMoldBreaker, bool32 noAbilityShield);
 enum Ability GetBattlerAbility(enum BattlerId battler);
+bool32 IsAbilityOnSideWithArrInternal(enum BattlerId effectBattler, enum Ability ability, enum Ability abilities[], enum BattlerId *abilityBattler, bool32 checkPassive);
 bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability, enum Ability abilities[], enum BattlerId *abilityBattler);
 bool32 IsBattlerLoafing(enum BattlerId battler);
 bool32 AreEndTurnEventsRunning(void);
@@ -117,8 +119,22 @@ void OverwriteBattlerAbility(enum BattlerId battler, enum Ability ability);
 void UpdateTruantToggleForAbilityChange(enum BattlerId battler, enum Ability oldAbility);
 void UpdateTruantTogglesOnNeutralizingGasEnd(void);
 void ResetTruantToggleOnAbilitySuppression(enum BattlerId battler);
+u32 IsAbilityOnSideInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive);
 u32 IsAbilityOnSide(enum BattlerId battler, enum Ability ability);
 u32 IsAbilityOnField(enum Ability ability);
+/*
+ * Checks whether an opposing battler's ability prevents `battler` from
+ * escaping or switching out.
+ *
+ * Params:
+ *   battler      - Battler attempting to escape or switch.
+ *   checkPassive - TRUE in live combat (includes passive trapping and
+ *                  groundedness/Klutz checks); FALSE in AI evaluation
+ *                  (normal abilities only, zero passive reads).
+ * Returns:
+ *   1-based opposing battler index (battlerDef + 1) trapping `battler`, or 0 if free.
+ */
+u32 IsAbilityPreventingEscapeInternal(enum BattlerId battler, bool32 checkPassive);
 u32 IsAbilityPreventingEscape(enum BattlerId battler);
 bool32 IsBattlerProtected(struct BattleCalcValues *cv);
 enum ProtectType GetProtectType(enum ProtectMethod method);
@@ -136,9 +152,12 @@ enum HoldEffect GetBattlerHoldEffectIgnoreNegation(enum BattlerId battler);
 enum HoldEffect GetBattlerHoldEffectInternal(enum BattlerId battler, enum Ability ability);
 u32 GetBattlerHoldEffectParam(enum BattlerId battler);
 bool32 CanBattlerAvoidContactEffects(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum HoldEffect holdEffectAtk, enum Move move);
+bool32 IsMoveMakingContactInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum HoldEffect holdEffectAtk, enum Move move, bool32 checkPassive);
 bool32 IsMoveMakingContact(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum HoldEffect holdEffectAtk, enum Move move);
 bool32 IsBattlerGrounded(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect);
+bool32 IsBattlerGroundedInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive);
 u32 GetMoveSlot(enum Move *moves, enum Move move);
+u32 GetBattlerWeightInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive);
 u32 GetBattlerWeight(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect);
 u32 GetCriticalHitOdds(u32 critChance);
 s32 CalcCritChanceStage(struct DamageContext *ctx);
@@ -178,16 +197,19 @@ bool32 ShouldGetStatBadgeBoost(u16 flagId, enum BattlerId battler);
 uq4_12_t GetBadgeBoostModifier(void);
 enum DamageCategory GetBattleMoveCategory(enum Move move);
 void SetDynamicMoveCategory(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move);
+bool32 CanFlingInternal(enum BattlerId battlerAtk, enum Ability abilityAtk, bool32 checkPassive);
 bool32 CanFling(enum BattlerId battlerAtk, enum Ability abilityAtk);
 bool32 IsTelekinesisBannedSpecies(enum Species species);
 bool32 IsHealBlockPreventingMove(enum BattlerId battler, enum Move move);
 bool32 IsGravityPreventingMove(enum Move move);
 bool32 IsBelchPreventingMove(enum BattlerId battler, enum Move move);
+bool32 HasEnoughHpToEatBerryInternal(enum BattlerId battler, enum Ability ability, u32 hpFraction, enum Item itemId, bool32 checkPassive);
 bool32 HasEnoughHpToEatBerry(enum BattlerId battler, enum Ability ability, u32 hpFraction, enum Item itemId);
 bool32 IsPartnerMonFromSameTrainer(enum BattlerId battler);
 enum DamageCategory GetCategoryBasedOnStats(enum BattlerId battler);
 void SetShellSideArmCategory(void);
 bool32 MoveIsAffectedBySheerForce(enum Move move);
+bool32 IsSheerForceAffectedInternal(enum BattlerId battlerAtk, enum Move move, enum Ability ability, bool32 checkPassive);
 bool32 IsSheerForceAffected(enum Move move, enum Ability ability);
 void SetItemsToRestoreAfterBattle(enum BattleTrainer trainer, u32 partySlot);
 void TryRestoreHeldItems(void);
@@ -202,6 +224,7 @@ bool32 BlocksPrankster(enum Move move, enum BattlerId battlerPrankster, enum Bat
 bool32 PickupHasValidTarget(enum BattlerId battler);
 bool32 CantPickupItem(u32 battler);
 u32 GetWeather(void);
+u32 GetAttackerWeatherInternal(enum HoldEffect holdEffect, enum Ability ability, enum BattlerId battler, u32 weather, bool32 checkPassive);
 u32 GetAttackerWeather(enum HoldEffect holdEffect, enum Ability ability, u32 weather);
 bool32 IsBattlerWeatherAffected(enum HoldEffect holdEffect, u32 weather, u32 weatherFlags);
 enum MoveTarget GetBattlerMoveSelectionTargetType(enum BattlerId battler, enum Move move);
@@ -227,19 +250,28 @@ bool32 IsPsychicTerrainAffected(enum BattlerId battler, enum Ability ability, en
 bool32 IsMistyTerrainAffected(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain currTerrain);
 bool32 IsGrassyTerrainAffected(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain currTerrain);
 bool32 IsElectricTerrainAffected(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain currTerrain);
+bool32 IsAnyTerrainAffectedInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain currTerrain, bool32 checkPassive);
 bool32 IsAnyTerrainAffected(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain currTerrain);
+bool32 IsBattlerTerrainAffectedInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain terrain, enum BattleTerrain currTerrain, bool32 checkPassive);
 bool32 IsBattlerTerrainAffected(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, enum BattleTerrain terrain, enum BattleTerrain currTerrain);
 enum Stat GetHighestStatId(enum BattlerId battler);
 enum Stat GetParadoxHighestStatId(enum BattlerId battler);
 enum Stat GetParadoxBoostedStatId(enum BattlerId battler);
 
+bool32 CanBeSleptInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, enum SleepClauseBlock isBlockedBySleepClause, bool32 checkPassive);
 bool32 CanBeSlept(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, enum SleepClauseBlock isBlockedBySleepClause);
+bool32 CanBePoisonedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, bool32 checkPassive);
 bool32 CanBePoisoned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef);
+bool32 CanBeBurnedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability ability, bool32 checkPassive);
 bool32 CanBeBurned(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability ability);
+bool32 CanBeParalyzedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive);
 bool32 CanBeParalyzed(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef);
+bool32 CanBeFrozenInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive);
 bool32 CanBeFrozen(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityDef);
+bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect secondaryMoveEffect, enum ResultOption option, bool32 checkPassive);
 bool32 CanSetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect secondaryMoveEffect, enum ResultOption option);
 bool32 CanBeConfused(enum BattlerId battlerAtk, enum BattlerId effectBattler);
+bool32 IsSafeguardProtectedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, bool32 checkPassive);
 bool32 IsSafeguardProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk);
 u32 GetBattlerAffectionHearts(enum BattlerId battler);
 void TryToRevertMimicryAndFlags(void);
@@ -249,7 +281,9 @@ bool32 ChangeTypeBasedOnTerrain(enum BattlerId battler);
 u32 GetBattlerGender(enum BattlerId battler);
 bool32 AreBattlersOfOppositeGender(enum BattlerId battler1, enum BattlerId battler2);
 bool32 AreBattlersOfSameGender(enum BattlerId battler1, enum BattlerId battler2);
+u32 CalcSecondaryEffectChanceInternal(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move, bool32 checkPassive);
 u32 CalcSecondaryEffectChance(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move);
+bool32 MoveEffectIsGuaranteedInternal(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move, bool32 checkPassive);
 bool32 MoveEffectIsGuaranteed(enum BattlerId battler, enum Ability battlerAbility, const struct AdditionalEffect *additionalEffect, enum Move move);
 void GetBattlerTypes(enum BattlerId battler, bool32 ignoreTera, enum Type types[static 3]);
 bool32 CanMonParticipateInSkyBattle(struct Pokemon *mon);
@@ -264,6 +298,7 @@ bool32 AreMultiPartiesHalfTeams(void);
 bool32 IsPlayerMultiPartyFullTeam(void);
 void ClearDamageCalcResults(void);
 u32 DoesDestinyBondFail(enum BattlerId battler);
+bool32 IsMoveEffectBlockedByTargetInternal(enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive);
 bool32 IsMoveEffectBlockedByTarget(enum Ability ability);
 bool32 SetTargetToNextPursuiter(enum BattlerId battlerDef);
 bool32 IsPursuitTargetSet(void);
@@ -288,14 +323,17 @@ bool32 IsHazardOnSideAndClear(enum BattleSide side, enum Hazards hazardType);
 void RemoveHazardFromField(enum BattleSide side, enum Hazards hazardType);
 enum TwoTurnMoveActivation GetTwoTurnMoveActivation(struct BattleCalcValues *cv, u32 weather);
 bool32 CanMoveSkipAccuracyCalc(struct BattleCalcValues *cv, u32 weather, enum ResultOption option);
+u32 GetTotalAccuracyInternal(struct BattleCalcValues *cv, u32 weather, bool32 checkPassive);
 u32 GetTotalAccuracy(struct BattleCalcValues *cv, u32 weather);
 bool32 DoesOHKOMoveMissTarget(struct BattleCalcValues *cv);
 bool32 DoesMoveMissTarget(struct BattleCalcValues *cv);
 bool32 IsSemiInvulnerable(enum BattlerId battler, enum SemiInvulnerableExclusion excludeCommander);
+bool32 CanBreakThroughSemiInvulnerablityInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum Move move, enum SemiInvulnerableState state, bool32 checkPassive);
 bool32 CanBreakThroughSemiInvulnerablity(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum Move move);
 bool32 BreaksThroughSemiInvulnerableState(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum Move move, enum SemiInvulnerableState state);
 bool32 IsBattlerOnAir(enum BattlerId battler);
 bool32 HasPartnerTrainer(enum BattlerId battler);
+bool32 IsAffectedByPowderMoveInternal(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect, bool32 checkPassive);
 bool32 IsAffectedByPowderMove(enum BattlerId battler, enum Ability ability, enum HoldEffect holdEffect);
 enum Move GetNaturePowerMove(void);
 void RemoveAbilityFlags(enum BattlerId battler);
@@ -327,6 +365,7 @@ bool32 IsVictoryCatch(void);
 bool32 IsVictoryCatchGuaranteed(void);
 bool32 IsBattlerInvolvedInSkyDrop(enum BattlerId battler);
 const u8 *GetRestFailureScript(enum BattlerId battler, enum Ability ability);
+bool32 IsAsleepOrComatoseInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive);
 bool32 IsAsleepOrComatose(enum BattlerId battler, enum Ability ability);
 u32 GetWeatherFromOverworldWeather(u32 owWeather);
 enum BattleTerrain GetBattleTerrainFromOverworldWeather(u32 owWeather);

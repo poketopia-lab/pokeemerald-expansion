@@ -24,6 +24,7 @@
 #include "custom/quest.h"
 #endif
 #endif
+#include "custom/passive.h"
 
 static void ValidateBattlers(void);
 static enum Move GetOriginallyUsedMove(enum Move chosenMove);
@@ -113,7 +114,7 @@ static enum CancelerResult CancelerRecharge(struct BattleCalcValues *cv)
 {
     if (gBattleMons[cv->battlerAtk].volatiles.rechargeTimer > 0)
     {
-        if (GetConfig(B_TRUANT) >= GEN_5 && cv->abilities[cv->battlerAtk] == ABILITY_TRUANT)
+        if (GetConfig(B_TRUANT) >= GEN_5 && CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_TRUANT))
             gBattleMons[cv->battlerAtk].volatiles.truantToggle = 0;
         CancelMultiTurnMoves(cv->battlerAtk);
         gBattlescriptCurrInstr = BattleScript_MoveUsedMustRecharge;
@@ -287,7 +288,7 @@ static enum CancelerResult CancelerPowerPoints(struct BattleCalcValues *cv)
 
 static enum CancelerResult CancelerTruant(struct BattleCalcValues *cv)
 {
-    if (cv->abilities[cv->battlerAtk] != ABILITY_TRUANT)
+    if (!CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_TRUANT))
         return CANCELER_RESULT_SUCCESS;
 
     bool32 shouldLoaf = gBattleMons[cv->battlerAtk].volatiles.truantToggle;
@@ -299,6 +300,11 @@ static enum CancelerResult CancelerTruant(struct BattleCalcValues *cv)
         CancelMultiTurnMoves(cv->battlerAtk);
         gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_LOAFING;
         gBattlerAbility = cv->battlerAtk;
+        gLastUsedAbility = ABILITY_TRUANT;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(cv->battlerAtk, ABILITY_TRUANT))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_TRUANT;
+#endif
         gBattlescriptCurrInstr = BattleScript_TruantLoafingAround;
         AddBattlerMoveResultFlag(cv->battlerDef, MOVE_RESULT_MISSED);
         return CANCELER_RESULT_FAILURE;
@@ -337,10 +343,15 @@ static enum CancelerResult CancelerFlinch(struct BattleCalcValues *cv)
     if (gBattleMons[cv->battlerAtk].volatiles.flinched)
     {
         CancelMultiTurnMoves(cv->battlerAtk);
-        if (cv->abilities[cv->battlerAtk] == ABILITY_STEADFAST)
+        if (CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_STEADFAST))
         {
             SetStatChange(cv->battlerAtk, STAT_SPEED, 1);
             gBattlerAbility = cv->battlerAtk;
+            gLastUsedAbility = ABILITY_STEADFAST;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(cv->battlerAtk, ABILITY_STEADFAST))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_STEADFAST;
+#endif
             gBattlescriptCurrInstr = BattleScript_MoveUsedFlinchedAndSteadfast;
         }
         else
@@ -549,7 +560,7 @@ static enum CancelerResult CancelerChoiceLock(struct BattleCalcValues *cv)
 
     if (gChosenMove != MOVE_STRUGGLE
      && (*choicedMoveAtk == MOVE_NONE || *choicedMoveAtk == MOVE_UNAVAILABLE)
-     && (IsHoldEffectChoice(holdEffect) || cv->abilities[cv->battlerAtk] == ABILITY_GORILLA_TACTICS))
+     && (IsHoldEffectChoice(holdEffect) || CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_GORILLA_TACTICS)))
         *choicedMoveAtk = gChosenMove;
 
     u32 moveIndex;
@@ -900,8 +911,8 @@ static bool32 HandleMoveTargetRedirection(struct BattleCalcValues *cv, enum Move
 
     enum Type moveType = GetBattleMoveType(cv->move);
     enum Ability ability = cv->abilities[cv->battlerDef];
-    bool32 currTargetCantAbsorb = ((ability != ABILITY_LIGHTNING_ROD && moveType == TYPE_ELECTRIC)
-                                || (ability != ABILITY_STORM_DRAIN && moveType == TYPE_WATER));
+    bool32 currTargetCantAbsorb = ((!CustomPassive_HasAbility(cv->battlerDef, ability, ABILITY_LIGHTNING_ROD) && moveType == TYPE_ELECTRIC)
+                                || (!CustomPassive_HasAbility(cv->battlerDef, ability, ABILITY_STORM_DRAIN) && moveType == TYPE_WATER));
 
     if (currTargetCantAbsorb
      && IsDoubleBattle()
@@ -922,8 +933,8 @@ static bool32 HandleMoveTargetRedirection(struct BattleCalcValues *cv, enum Move
             if ((B_REDIRECT_ABILITY_ALLIES >= GEN_4 || !IsBattlerAlly(cv->battlerAtk, battler))
                 && battler != cv->battlerAtk
                 && battler != cv->battlerDef
-                && ((ability == ABILITY_LIGHTNING_ROD && moveType == TYPE_ELECTRIC)
-                 || (ability == ABILITY_STORM_DRAIN && moveType == TYPE_WATER))
+                && ((CustomPassive_HasAbility(battler, ability, ABILITY_LIGHTNING_ROD) && moveType == TYPE_ELECTRIC)
+                 || (CustomPassive_HasAbility(battler, ability, ABILITY_STORM_DRAIN) && moveType == TYPE_WATER))
                 && GetBattlerTurnOrderNum(battler) < redirectorOrderNum
                 && !IsAbilityAndRecord(cv->battlerAtk, abilityAtk, ABILITY_PROPELLER_TAIL)
                 && !IsAbilityAndRecord(cv->battlerAtk, abilityAtk, ABILITY_STALWART))
@@ -933,8 +944,9 @@ static bool32 HandleMoveTargetRedirection(struct BattleCalcValues *cv, enum Move
         }
         if (redirectorOrderNum != MAX_BATTLERS_COUNT)
         {
+            enum Ability redirectAb = (moveType == TYPE_ELECTRIC) ? ABILITY_LIGHTNING_ROD : ABILITY_STORM_DRAIN;
             cv->battlerDef = gBattlerByTurnOrder[redirectorOrderNum];
-            RecordAbilityBattle(cv->battlerDef, cv->abilities[cv->battlerDef]);
+            RecordAbilityBattle(cv->battlerDef, redirectAb);
             gSpecialStatuses[cv->battlerDef].abilityRedirected = TRUE;
             return TRUE;
         }
@@ -1053,14 +1065,14 @@ static enum CancelerResult CancelerPPDeduction(struct BattleCalcValues *cv)
         for (u32 i = 0; i < gBattlersCount; i++)
         {
             if (!IsBattlerAlly(i, cv->battlerAtk))
-                ppToDeduct += (cv->abilities[i] == ABILITY_PRESSURE);
+                ppToDeduct += CustomPassive_HasAbility(i, cv->abilities[i], ABILITY_PRESSURE);
         }
     }
     else if (moveTarget != TARGET_OPPONENTS_FIELD)
     {
         if (cv->battlerAtk != cv->battlerDef
          && (GetConfig(B_PRESSURE_ALLIES) < GEN_5 || !IsBattlerAlly(cv->battlerAtk, cv->battlerDef))
-         && cv->abilities[cv->battlerDef] == ABILITY_PRESSURE)
+         && CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_PRESSURE))
             ppToDeduct++;
     }
 
@@ -1328,10 +1340,17 @@ static enum CancelerResult CancelerMoveFailure(struct BattleCalcValues *cv)
         break;
     case EFFECT_REST:
         battleScript = GetRestFailureScript(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+#if CUSTOM_PASSIVE_ABILITY
+        if (battleScript == BattleScript_InsomniaProtects
+         && CustomPassive_IsPassiveTrigger(cv->battlerAtk, gLastUsedAbility))
+        {
+            gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
+            RecordAbilityBattle(cv->battlerAtk, gLastUsedAbility);
+        }
+#endif
         break;
     case EFFECT_SNORE:
-        if (!(gBattleMons[cv->battlerAtk].status1 & STATUS1_SLEEP)
-         && cv->abilities[cv->battlerAtk] != ABILITY_COMATOSE)
+        if (!IsAsleepOrComatose(cv->battlerAtk, cv->abilities[cv->battlerAtk]))
             battleScript = BattleScript_ButItFailed;
         break;
     case EFFECT_STEEL_ROLLER:
@@ -1397,7 +1416,7 @@ static enum CancelerResult CancelerMoveFailure(struct BattleCalcValues *cv)
     case EFFECT_NATURAL_GIFT:
         if (GetItemPocket(gBattleMons[cv->battlerAtk].item) != POCKET_BERRIES
          || gFieldStatuses & STATUS_FIELD_MAGIC_ROOM
-         || cv->abilities[cv->battlerAtk] == ABILITY_KLUTZ
+         || CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_KLUTZ)
          || gBattleMons[cv->battlerAtk].volatiles.embargoTimer)
             battleScript = BattleScript_ButItFailed;
         break;
@@ -1555,7 +1574,8 @@ static enum CancelerResult CancelerMoveEffectFailureTarget(struct BattleCalcValu
             }
             break;
         case EFFECT_STAT_CHANGE_MAGNETIC:
-            if (cv->abilities[battlerDef] != ABILITY_PLUS && cv->abilities[battlerDef] != ABILITY_MINUS)
+            if (!CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_PLUS)
+             && !CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_MINUS))
             {
                 battleScript = BattleScript_ButItFailed;
             }
@@ -1652,6 +1672,17 @@ static enum CancelerResult CancelerPriorityBlock(struct BattleCalcValues *cv)
             effect = TRUE;
             break;
         }
+#if CUSTOM_PASSIVE_ABILITY
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+            if (IsDazzlingAbility(passive))
+            {
+                ability = passive;
+                effect = TRUE;
+                break;
+            }
+        }
+#endif
     }
 
     if (effect)
@@ -1659,6 +1690,10 @@ static enum CancelerResult CancelerPriorityBlock(struct BattleCalcValues *cv)
         gLastUsedAbility = ability;
         RecordAbilityBattle(battler, ability);
         gBattlerAbility = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, ability))
+            gBattleScripting.abilityPopupOverwrite = ability;
+#endif
         gBattlescriptCurrInstr = BattleScript_PokemonCannotUseMove;
         return CANCELER_RESULT_FAILURE;
     }
@@ -1677,6 +1712,10 @@ static enum CancelerResult CancelerExplodingDamp(struct BattleCalcValues *cv)
         gBattlerAbility = dampBattler - 1;
         gLastUsedAbility = ABILITY_DAMP;
         RecordAbilityBattle(gBattlerAbility, ABILITY_DAMP);
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(gBattlerAbility, ABILITY_DAMP))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_DAMP;
+#endif
         gBattlescriptCurrInstr = BattleScript_PokemonCannotUseMove;
         return CANCELER_RESULT_FAILURE;
     }
@@ -1779,12 +1818,28 @@ static enum CancelerResult CancelerInterruptibleMoves(struct BattleCalcValues *c
 static enum CancelerResult CancelerProtean(struct BattleCalcValues *cv)
 {
     enum Type moveType = GetBattleMoveType(cv->move);
-    if (ProteanTryChangeType(cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, moveType))
+    enum Ability proteanAb = ABILITY_NONE;
+    if (cv->abilities[cv->battlerAtk] == ABILITY_PROTEAN || cv->abilities[cv->battlerAtk] == ABILITY_LIBERO)
+        proteanAb = cv->abilities[cv->battlerAtk];
+#if CUSTOM_PASSIVE_ABILITY
+    else if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+        if (passive == ABILITY_PROTEAN || passive == ABILITY_LIBERO)
+            proteanAb = passive;
+    }
+#endif
+    if (proteanAb != ABILITY_NONE && ProteanTryChangeType(cv->battlerAtk, proteanAb, cv->move, moveType))
     {
         if (GetConfig(B_PROTEAN_LIBERO) >= GEN_9)
             gBattleMons[cv->battlerAtk].volatiles.usedProteanLibero = TRUE;
         PREPARE_TYPE_BUFFER(gBattleTextBuff1, moveType);
         gBattlerAbility = cv->battlerAtk;
+        gLastUsedAbility = proteanAb;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(cv->battlerAtk, proteanAb))
+            gBattleScripting.abilityPopupOverwrite = proteanAb;
+#endif
         PrepareStringBattleWithWait(STRINGID_EMPTYSTRING3, cv->battlerAtk);
         BattleScriptCall(BattleScript_ProteanActivates);
         return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
@@ -2295,7 +2350,15 @@ static enum CancelerResult CancelerTargetFailure(struct BattleCalcValues *cv)
                 gSpecialStatuses[cv->battlerDef].updateStallMons = TRUE;
                 AddBattlerMoveResultFlag(cv->battlerDef, MOVE_RESULT_FAILED);
                 gBattlerAbility = cv->battlerDef;
-                RecordAbilityBattle(cv->battlerDef, cv->abilities[cv->battlerDef]);
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, gLastUsedAbility))
+                {
+                    RecordAbilityBattle(cv->battlerDef, gLastUsedAbility);
+                    gBattleScripting.abilityPopupOverwrite = gLastUsedAbility;
+                }
+                else
+#endif
+                    RecordAbilityBattle(cv->battlerDef, cv->abilities[cv->battlerDef]);
                 BattleScriptCall(BattleScript_AbilityProtectedTarget);
                 return TargetAvoidedAttack(cv->battlerAtk, cv->battlerDef);
             }
@@ -2353,7 +2416,7 @@ static enum CancelerResult CancelerStatChangeResolution(struct BattleCalcValues 
 
 static bool32 IsMoveParentalBondAffected(struct BattleCalcValues *cv)
 {
-    if (cv->abilities[cv->battlerAtk] != ABILITY_PARENTAL_BOND
+    if (!CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_PARENTAL_BOND)
      || gBattleStruct->numSpreadTargets > 1
      || IsMoveParentalBondBanned(cv->move)
      || cv->isStatusMove
@@ -2403,7 +2466,7 @@ static enum CancelerResult CancelerMultihitMoves(struct BattleCalcValues *cv)
         {
             gMultiHitCounter = GetMoveSpeciesPowerOverride_NumOfHits(cv->move);
         }
-        else if (cv->abilities[cv->battlerAtk] == ABILITY_SKILL_LINK)
+        else if (CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_SKILL_LINK))
         {
             gMultiHitCounter = 5;
         }
@@ -2418,7 +2481,7 @@ static enum CancelerResult CancelerMultihitMoves(struct BattleCalcValues *cv)
     {
         if (GetMoveEffect(cv->move) == EFFECT_POPULATION_BOMB
          && cv->holdEffects[cv->battlerAtk] == HOLD_EFFECT_LOADED_DICE
-         && cv->abilities[cv->battlerAtk] != ABILITY_SKILL_LINK)
+         && !CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_SKILL_LINK))
         {
             gMultiHitCounter = RandomUniform(RNG_LOADED_DICE, 4, 10);
         }
@@ -2503,7 +2566,7 @@ static bool32 ShouldSkipAccuracyCalcPastFirstHit(enum BattlerId battlerAtk, enum
     if (!gSpecialStatuses[battlerAtk].multiHitOn)
         return FALSE;
 
-    if (abilityAtk == ABILITY_SKILL_LINK || holdEffectAtk == HOLD_EFFECT_LOADED_DICE)
+    if (CustomPassive_HasAbility(battlerAtk, abilityAtk, ABILITY_SKILL_LINK) || holdEffectAtk == HOLD_EFFECT_LOADED_DICE)
         return TRUE;
 
     if (moveEffect == EFFECT_TRIPLE_KICK || moveEffect == EFFECT_POPULATION_BOMB)
@@ -2613,6 +2676,10 @@ static enum CancelerResult CancelerAccuracyCheck(struct BattleCalcValues *cv)
             {
                 gLastUsedAbility = ABILITY_STURDY;
                 gBattlerAbility = cv->battlerDef;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, ABILITY_STURDY))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+#endif
                 BattleScriptCall(BattleScript_SturdyPreventsOHKO);
             }
             else if (IsBattlerMoveResultSet(cv->battlerDef, MOVE_RESULT_ONE_HIT_KO_NO_AFFECT))
@@ -2878,6 +2945,11 @@ static enum CancelerResult CancelerPreAnimActivations(struct BattleCalcValues *c
             {
                 gSpecialStatuses[battlerDef].teraShellAbilityDone = FALSE;
                 gBattleScripting.battler = battlerDef;
+                gLastUsedAbility = ABILITY_TERA_SHELL;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_TERA_SHELL))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_TERA_SHELL;
+#endif
                 BattleScriptCall(BattleScript_TeraShellDistortingTypeMatchups);
                 return CANCELER_RESULT_RUN_SCRIPT;
             }
@@ -2976,9 +3048,9 @@ static inline bool32 DoesBattlerNegateDamage(enum BattlerId battler, enum Abilit
 
     if (gBattleMons[battler].volatiles.transformed)
         return FALSE;
-    if (ability == ABILITY_DISGUISE && IsMimikyuDisguised(battler))
+    if (CustomPassive_HasAbility(battler, ability, ABILITY_DISGUISE) && IsMimikyuDisguised(battler))
         return TRUE;
-    if (ability == ABILITY_ICE_FACE && species == SPECIES_EISCUE_ICE && IsBattleMovePhysical(move))
+    if (CustomPassive_HasAbility(battler, ability, ABILITY_ICE_FACE) && species == SPECIES_EISCUE_ICE && IsBattleMovePhysical(move))
         return TRUE;
 
     return FALSE;
@@ -3383,6 +3455,9 @@ static enum MoveEndResult MoveEndSetValues(struct BattleCalcValues *cv)
         gBattleStruct->accumulatedDamage += damage;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleStruct->eventState.moveEndBlock = 0;
     gBattleStruct->additionalEffectsCounter = 0;
@@ -3410,7 +3485,12 @@ static enum MoveEndResult MoveEndQueueDancerToxicChain(struct BattleCalcValues *
 {
     for (enum BattlerId effectBattler = 0; effectBattler < gBattlersCount; effectBattler++)
     {
-        if (cv->abilities[cv->battlerAtk] == ABILITY_TOXIC_CHAIN
+        if (
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_TOXIC_CHAIN)
+#else
+            cv->abilities[cv->battlerAtk] == ABILITY_TOXIC_CHAIN
+#endif
          && IsBattlerAlive(effectBattler)
          && CanBePoisoned(cv->battlerAtk, effectBattler, cv->abilities[cv->battlerAtk], cv->abilities[effectBattler])
          && IsBattlerTurnDamaged(effectBattler, EXCLUDING_SUBSTITUTES)
@@ -3434,7 +3514,11 @@ static enum MoveEndResult MoveEndQueueDancerToxicChain(struct BattleCalcValues *
         if (battler == cv->battlerAtk)
             continue;
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_HasAbility(battler, cv->abilities[battler], ABILITY_DANCER))
+#else
         if (cv->abilities[battler] == ABILITY_DANCER)
+#endif
             gBattleMons[battler].volatiles.activateDancer = TRUE;
     }
 
@@ -3810,6 +3894,10 @@ static bool32 ShouldPrintEndureHitMessage(enum BattlerId battler)
     if (*moveResultFlags & MOVE_RESULT_STURDIED)
     {
         gBattleScripting.battler = gBattlerAbility = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, ABILITY_STURDY))
+            gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+#endif
         *moveResultFlags &= ~(MOVE_RESULT_STURDIED | MOVE_RESULT_FOE_ENDURED | MOVE_RESULT_FOE_HUNG_ON);
         BattleScriptCall(BattleScript_SturdiedMsg);
         return TRUE;
@@ -4178,11 +4266,16 @@ static enum MoveEndResult MoveEndAbsorb(struct BattleCalcValues *cv)
                 healAmount = GetDrainedBigRootHp(cv->battlerAtk, healAmount);
                 gEffectBattler = cv->battlerAtk;
 
-                if (cv->abilities[battlerDef] == ABILITY_LIQUID_OOZE)
+                if (CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_LIQUID_OOZE))
                 {
                     SetPassiveDamageAmount(cv->battlerAtk, healAmount);
                     gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_ABSORB_OOZE;
                     gBattlerAbility = gBattleScripting.battler = battlerDef;
+                    gLastUsedAbility = ABILITY_LIQUID_OOZE;
+#if CUSTOM_PASSIVE_ABILITY
+                    if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_LIQUID_OOZE))
+                        gBattleScripting.abilityPopupOverwrite = ABILITY_LIQUID_OOZE;
+#endif
                     BattleScriptCall(BattleScript_EffectAbsorbLiquidOoze);
                     return MOVEEND_RESULT_RUN_SCRIPT;
                 }
@@ -4211,15 +4304,51 @@ static enum MoveEndResult MoveEndStatusImmunityAbilities(struct BattleCalcValues
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
         enum BattlerId battlerDef = GetTargetBySlot(cv->battlerAtk, gBattleStruct->eventState.moveEndBattler);
-        gBattleStruct->eventState.moveEndBattler++;
 
         if (ShouldSkipBattlerForMoveEnd(battlerDef, cv))
+        {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
+            gBattleStruct->eventState.moveEndBattler++;
             continue;
+        }
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability normalAbility = GetBattlerAbilityIgnoreMoldBreaker(battlerDef);
+            enum Ability passive = CustomPassive_GetBattlerPassiveInternal(battlerDef, TRUE, FALSE);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE && passive != normalAbility)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, normalAbility, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE && passive != normalAbility
+                 && AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, 0, 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -4297,6 +4426,9 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
          || !IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
          || !ShouldApplyAfterHitEffects(cv->battlerAtk, battlerDef))
         {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
             gBattleStruct->eventState.moveEndBlock = 0;
             gBattleStruct->eventState.moveEndBattler++;
             continue;
@@ -4355,11 +4487,62 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
                 gBattleStruct->eventState.moveEndBlock++;
                 break;
             case DAMAGED_EFFECTS_BLOCK_ATTACKER_ABILITY: // Exclusively passes defender as the argument instead of ability battler
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                {
+                    enum Ability passiveAtk = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+                    if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+                    {
+                        if (passiveAtk != ABILITY_NONE)
+                            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                        else
+                            gBattleStruct->eventState.moveEndBlock++;
+
+                        if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, cv->abilities[cv->battlerAtk], 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    else
+                    {
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                        gBattleStruct->eventState.moveEndBlock++;
+                        if (passiveAtk != ABILITY_NONE
+                         && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, passiveAtk, 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    break;
+                }
+#endif
                 if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_ATTACKER, battlerDef, cv->abilities[cv->battlerAtk], 0, TRUE))
                     result = MOVEEND_RESULT_RUN_SCRIPT;
                 gBattleStruct->eventState.moveEndBlock++;
                 break;
             case DAMAGED_EFFECTS_BLOCK_TARGET_ABILITY:
+#if CUSTOM_PASSIVE_ABILITY
+                if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+                {
+                    enum Ability passiveDef = CustomPassive_GetSecondAbility(battlerDef, abilityDef);
+                    if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+                    {
+                        if (passiveDef != ABILITY_NONE)
+                            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                        else
+                            gBattleStruct->eventState.moveEndBlock++;
+
+                        if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, abilityDef, 0, TRUE)
+                         || TryClearIllusion(battlerDef, abilityDef))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    else
+                    {
+                        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                        gBattleStruct->eventState.moveEndBlock++;
+                        if (passiveDef != ABILITY_NONE
+                         && AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, passiveDef, 0, TRUE))
+                            result = MOVEEND_RESULT_RUN_SCRIPT;
+                    }
+                    break;
+                }
+#endif
                 if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END, battlerDef, abilityDef, 0, TRUE)
                  || TryClearIllusion(battlerDef, abilityDef))
                     result = MOVEEND_RESULT_RUN_SCRIPT;
@@ -4412,10 +4595,16 @@ static enum MoveEndResult MoveEndDamagedEffectsBlock(struct BattleCalcValues *cv
                 return result;
 
         }
+#if CUSTOM_PASSIVE_ABILITY
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
         gBattleStruct->eventState.moveEndBlock = 0;
         gBattleStruct->eventState.moveEndBattler++;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBlock = 0;
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
@@ -4457,9 +4646,13 @@ static enum MoveEndResult MoveEndSymbiosis(struct BattleCalcValues *cv)
          && TryTriggerSymbiosis(battlerDef, partnerDef))
         {
             BestowItem(partnerDef, battlerDef);
-            gLastUsedAbility = gBattleMons[partnerDef].ability;
+            gLastUsedAbility = ABILITY_SYMBIOSIS;
             gEffectBattler = battlerDef;
             gBattleScripting.battler = gBattlerAbility = partnerDef;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(partnerDef, ABILITY_SYMBIOSIS))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_SYMBIOSIS;
+#endif
             BattleScriptPushCursor();
             gBattlescriptCurrInstr = BattleScript_SymbiosisActivates;
             return MOVEEND_RESULT_RUN_SCRIPT;
@@ -4565,6 +4758,9 @@ static enum MoveEndResult MoveEndFaintAttacker(struct BattleCalcValues *cv)
 
 static enum MoveEndResult MoveEndSetValuesForOpposingSide(struct BattleCalcValues *cv)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     cv->battlerDef = GetBattlerLeftFoe(cv->battlerAtk);
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -4689,6 +4885,11 @@ static enum MoveEndResult MoveEndBouncedMove(struct BattleCalcValues *cv)
             if (gBattleStruct->magicBouncePending & 1u << bounceBattler)
             {
                 gBattlerAbility = bounceBattler;
+                gLastUsedAbility = ABILITY_MAGIC_BOUNCE;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(bounceBattler, ABILITY_MAGIC_BOUNCE))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_MAGIC_BOUNCE;
+#endif
                 gBattlescriptCurrInstr = BattleScript_MoveResolution;
                 BattleScriptCall(BattleScript_MagicBounce);
             }
@@ -4889,7 +5090,7 @@ static enum MoveEndResult MoveEndDefrost(struct BattleCalcValues *cv)
             return MOVEEND_RESULT_RUN_SCRIPT;
         }
         else if (IsBattlerAlive(cv->battlerAtk)
-              && CanMoveThawTarget(cv->abilities[cv->battlerAtk], cv->move))
+              && CanMoveThawTargetInternal(cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, TRUE))
         {
             DefrostBattler(battler, gBattleMons[battler].status1);
             BattleScriptCall(battleScript);
@@ -4987,7 +5188,7 @@ static enum MoveEndResult MoveEndMoveBlockRecoil(struct BattleCalcValues *cv)
 
 static enum MoveEndResult MoveEndSheerForce(struct BattleCalcValues *cv)
 {
-    if (IsSheerForceAffected(cv->move, cv->abilities[cv->battlerAtk]))
+    if (IsSheerForceAffectedInternal(cv->battlerAtk, cv->move, cv->abilities[cv->battlerAtk], TRUE))
         gBattleScripting.moveendState = GetConfig(B_SHEER_FORCE_TIMING) >= GEN_CHAMPIONS ? MOVEEND_CARD_BUTTON : MOVEEND_ITEMS_EFFECTS_ALL;
     else
         gBattleScripting.moveendState++;
@@ -5045,9 +5246,14 @@ static enum MoveEndResult MoveEndMoveBlock(struct BattleCalcValues *cv)
                 if (!IsBattlerAlive(cv->battlerAtk) && GetConfig(B_FAINT_MOVE_EFFECT_TIMING) < GEN_CHAMPIONS)
                     break;
 
-                if (cv->abilities[battlerDef] == ABILITY_STICKY_HOLD)
+                if (CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_STICKY_HOLD))
                 {
                     gBattlerAbility = battlerDef;
+                    gLastUsedAbility = ABILITY_STICKY_HOLD;
+#if CUSTOM_PASSIVE_ABILITY
+                    if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_STICKY_HOLD))
+                        gBattleScripting.abilityPopupOverwrite = ABILITY_STICKY_HOLD;
+#endif
                     BattleScriptCall(BattleScript_StickyHoldActivatesRet);
                     return MOVEEND_RESULT_RUN_SCRIPT;
                     break;
@@ -5055,7 +5261,7 @@ static enum MoveEndResult MoveEndMoveBlock(struct BattleCalcValues *cv)
 
                 gLastUsedItem = gBattleMons[battlerDef].item;
                 gBattleMons[battlerDef].item = ITEM_NONE;
-                if (gBattleMons[battlerDef].ability != ABILITY_GORILLA_TACTICS)
+                if (!CustomPassive_HasAbility(battlerDef, gBattleMons[battlerDef].ability, ABILITY_GORILLA_TACTICS))
                     gBattleStruct->choicedMove[battlerDef] = MOVE_NONE;
                 CheckSetUnburden(battlerDef);
 
@@ -5080,7 +5286,7 @@ static enum MoveEndResult MoveEndMoveBlock(struct BattleCalcValues *cv)
             if (IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES) && IsBattlerAlive(cv->battlerAtk))
             {
                 u32 chance = GetMoveSecondaryEffectChance(cv->move);
-                bool32 hasSereneGrace = cv->abilities[cv->battlerAtk] == ABILITY_SERENE_GRACE;
+                bool32 hasSereneGrace = CustomPassive_HasAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_SERENE_GRACE);
                 bool32 hasRainbow = gSideStatuses[GetBattlerSide(cv->battlerAtk)] & SIDE_STATUS_RAINBOW;
                 bool32 hasFlinchEffect = gFieldTimers.terrain == B_TERRAIN_NONE
                                       && gBattleEnvironmentInfo[gBattleEnvironment].secretPowerEffect == MOVE_EFFECT_FLINCH;
@@ -5113,12 +5319,16 @@ static enum MoveEndResult MoveEndMoveBlock(struct BattleCalcValues *cv)
              || !CanStealItem(cv->battlerAtk, battlerDef, gBattleMons[battlerDef].item))
                 continue;
 
-            if (cv->abilities[battlerDef] == ABILITY_STICKY_HOLD)
+            if (CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_STICKY_HOLD))
             {
                 BattleScriptCall(BattleScript_StickyHoldActivatesRet);
                 gBattlerAbility = battlerDef;
-                gLastUsedAbility = gBattleMons[battlerDef].ability;
-                RecordAbilityBattle(battlerDef, gLastUsedAbility);
+                gLastUsedAbility = ABILITY_STICKY_HOLD;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_STICKY_HOLD))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_STICKY_HOLD;
+#endif
+                RecordAbilityBattle(battlerDef, ABILITY_STICKY_HOLD);
                 return MOVEEND_RESULT_RUN_SCRIPT;
             }
             else
@@ -5158,15 +5368,32 @@ static enum MoveEndResult MoveEndMoveBlock(struct BattleCalcValues *cv)
              && IsBattlerAlive(cv->battlerAtk)
              && gBattleStruct->battlerState[battlerDef].commanderSpecies == SPECIES_NONE)
             {
-                if (cv->abilities[battlerDef] == ABILITY_GUARD_DOG)
+                bool32 guardDogNormal = (cv->abilities[battlerDef] == ABILITY_GUARD_DOG);
+                bool32 suctionCupsNormal = (cv->abilities[battlerDef] == ABILITY_SUCTION_CUPS);
+                bool32 guardDogPassive = FALSE;
+                bool32 suctionCupsPassive = FALSE;
+#if CUSTOM_PASSIVE_ABILITY
+                if (!guardDogNormal && !suctionCupsNormal && CUSTOM_PASSIVE_IS_MAYBE_ON())
+                {
+                    enum Ability passive = CustomPassive_GetSecondAbility(battlerDef, cv->abilities[battlerDef]);
+                    guardDogPassive = (passive == ABILITY_GUARD_DOG);
+                    suctionCupsPassive = (passive == ABILITY_SUCTION_CUPS);
+                }
+#endif
+                if (guardDogNormal || guardDogPassive)
                 {
                     gBattleStruct->eventState.moveEndBattler = 0;
                     gBattleScripting.moveendState++;
                     return MOVEEND_RESULT_CONTINUE;
                 }
-                else if (cv->abilities[battlerDef] == ABILITY_SUCTION_CUPS)
+                else if (suctionCupsNormal || suctionCupsPassive)
                 {
                     gBattlerAbility = battlerDef;
+                    gLastUsedAbility = ABILITY_SUCTION_CUPS;
+#if CUSTOM_PASSIVE_ABILITY
+                    if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_SUCTION_CUPS))
+                        gBattleScripting.abilityPopupOverwrite = ABILITY_SUCTION_CUPS;
+#endif
                     BattleScriptCall(BattleScript_AbilityPreventsPhasingOut);
                 }
                 else if (gBattleMons[battlerDef].volatiles.root)
@@ -5324,6 +5551,39 @@ static enum MoveEndResult MoveEndAbilityEffectFoesFainted(struct BattleCalcValue
 {
     enum MoveEndResult result = MOVEEND_RESULT_CONTINUE;
 
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+            if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, TRUE))
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleScripting.moveendState++;
+                return MOVEEND_RESULT_RUN_SCRIPT;
+            }
+            if (passive != ABILITY_NONE
+             && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, passive, cv->move, TRUE))
+                result = MOVEEND_RESULT_RUN_SCRIPT;
+            gBattleScripting.moveendState++;
+            return result;
+        }
+        else
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerAtk, cv->abilities[cv->battlerAtk]);
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+            if (passive != ABILITY_NONE
+             && AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, passive, cv->move, TRUE))
+                result = MOVEEND_RESULT_RUN_SCRIPT;
+            gBattleScripting.moveendState++;
+            return result;
+        }
+    }
+#endif
+
     if (AbilityBattleEffects(ABILITYEFFECT_MOVE_END_FOES_FAINTED, cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->move, TRUE))
         result = MOVEEND_RESULT_RUN_SCRIPT;
 
@@ -5377,14 +5637,50 @@ static enum MoveEndResult MoveEndColorChange(struct BattleCalcValues *cv)
 {
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
-        enum BattlerId battler = (enum BattlerId)gBattleStruct->eventState.moveEndBattler++;
+        enum BattlerId battler = (enum BattlerId)gBattleStruct->eventState.moveEndBattler;
 
         if (battler == cv->battlerAtk)
+        {
+#if CUSTOM_PASSIVE_ABILITY
+            CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
+            gBattleStruct->eventState.moveEndBattler++;
             continue;
+        }
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, cv->abilities[battler], 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE
+                 && AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_COLOR_CHANGE, battler, cv->abilities[battler], 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -5437,7 +5733,7 @@ static bool32 TryRedCard(enum BattlerId battlerAtk, enum BattlerId redCardBattle
     gBattleScripting.battler = gBattlerTarget = redCardBattler;
     gEffectBattler = battlerAtk;
     if (gBattleStruct->battlerState[battlerAtk].commanderSpecies != SPECIES_NONE
-     || GetBattlerAbility(battlerAtk) == ABILITY_GUARD_DOG
+     || CustomPassive_HasAbility(battlerAtk, GetBattlerAbility(battlerAtk), ABILITY_GUARD_DOG)
      || GetActiveGimmick(battlerAtk) == GIMMICK_DYNAMAX)
         BattleScriptCall(BattleScript_RedCardActivationNoSwitch);
     else
@@ -5499,7 +5795,7 @@ static enum MoveEndResult MoveEndFormChange(struct BattleCalcValues *cv)
 {
     enum MoveEndResult result = MOVEEND_RESULT_CONTINUE;
 
-    if (IsSheerForceAffected(cv->move, cv->abilities[cv->battlerAtk]))
+    if (IsSheerForceAffectedInternal(cv->battlerAtk, cv->move, cv->abilities[cv->battlerAtk], TRUE))
     {
         gBattleScripting.moveendState++;
         return result;
@@ -5520,7 +5816,7 @@ static enum MoveEndResult MoveEndLifeOrbShellBell(struct BattleCalcValues *cv)
 {
     enum MoveEndResult result = MOVEEND_RESULT_CONTINUE;
 
-    if (GetConfig(B_SHEER_FORCE_TIMING) >= GEN_CHAMPIONS && IsSheerForceAffected(cv->move, cv->abilities[cv->battlerAtk]))
+    if (GetConfig(B_SHEER_FORCE_TIMING) >= GEN_CHAMPIONS && IsSheerForceAffectedInternal(cv->battlerAtk, cv->move, cv->abilities[cv->battlerAtk], TRUE))
     {
         gBattleScripting.moveendState++;
         return result;
@@ -5579,6 +5875,15 @@ static enum MoveEndResult MoveEndEmergencyExit(struct BattleCalcValues *cv)
             continue;
 
         gBattleScripting.battler = battler;
+#if CUSTOM_PASSIVE_ABILITY
+        if (cv->abilities[battler] != ABILITY_EMERGENCY_EXIT && cv->abilities[battler] != ABILITY_WIMP_OUT)
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            gBattlerAbility = battler;
+            gLastUsedAbility = passive;
+            gBattleScripting.abilityPopupOverwrite = passive;
+        }
+#endif
         gSpecialStatuses[battler].queuedSwitch = QUEUED_SWITCH_OPEN_PARTY_SCREEN;
         BattleScriptCall(BattleScript_EmergencyExit);
         result = MOVEEND_RESULT_RUN_SCRIPT;
@@ -5740,7 +6045,7 @@ static enum MoveEndResult MoveEndPickpocket(struct BattleCalcValues *cv)
             if (battlerDef != cv->battlerAtk
               && !gBattleStruct->battlerState[battlerDef].notOnField
               && !IsBattlerUnaffectedByMove(battlerDef)
-              && cv->abilities[battlerDef] == ABILITY_PICKPOCKET
+              && CustomPassive_HasAbility(battlerDef, cv->abilities[battlerDef], ABILITY_PICKPOCKET)
               && IsMoveMakingContact(cv->battlerAtk, battlerDef, abilityAtk, holdEffectAtk, gCurrentMove)
               && IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
               && gBattleMons[battlerDef].item == ITEM_NONE
@@ -5748,8 +6053,13 @@ static enum MoveEndResult MoveEndPickpocket(struct BattleCalcValues *cv)
             {
                 gBattlerTarget = gBattlerAbility = battlerDef;
                 gEffectBattler = cv->battlerAtk;
+                gLastUsedAbility = ABILITY_PICKPOCKET;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_PICKPOCKET))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_PICKPOCKET;
+#endif
                 // Battle scripting is super brittle so we shall do the item exchange now (if possible)
-                if (abilityAtk != ABILITY_STICKY_HOLD)
+                if (!(originalAttackerOnField && CustomPassive_HasAbility(cv->battlerAtk, abilityAtk, ABILITY_STICKY_HOLD)))
                 {
                     if (originalAttackerOnField)
                     {
@@ -5813,12 +6123,42 @@ static enum MoveEndResult MoveEndOpportunist(struct BattleCalcValues *cv)
 {
     while (gBattleStruct->eventState.moveEndBattler < gBattlersCount)
     {
-        enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->eventState.moveEndBattler++];
+        enum BattlerId battler = gBattlersByRawSpeed[gBattleStruct->eventState.moveEndBattler];
 
+#if CUSTOM_PASSIVE_ABILITY
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+        {
+            enum Ability passive = CustomPassive_GetSecondAbility(battler, cv->abilities[battler]);
+            if (CustomPassive_GetPassState(CUSTOM_PASSIVE_PASS_MOVEEND) == 0)
+            {
+                if (passive != ABILITY_NONE)
+                    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 1);
+                else
+                    gBattleStruct->eventState.moveEndBattler++;
+
+                if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+            else
+            {
+                CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+                gBattleStruct->eventState.moveEndBattler++;
+                if (passive != ABILITY_NONE
+                 && AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, passive, 0, TRUE))
+                    return MOVEEND_RESULT_RUN_SCRIPT;
+                continue;
+            }
+        }
+#endif
+        gBattleStruct->eventState.moveEndBattler++;
         if (AbilityBattleEffects(ABILITYEFFECT_OPPORTUNIST, battler, cv->abilities[battler], 0, TRUE))
             return MOVEEND_RESULT_RUN_SCRIPT;
     }
 
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     gBattleStruct->eventState.moveEndBattler = 0;
     gBattleScripting.moveendState++;
     return MOVEEND_RESULT_CONTINUE;
@@ -6046,6 +6386,9 @@ static bool32 ShouldSetStompingTantrumTimer(void)
 
 static enum MoveEndResult MoveEndClearBits(struct BattleCalcValues *cv)
 {
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
     // go to next Bouncer or original attacker if possible
     if (gBattleStruct->bouncedMoveIsUsed)
     {
@@ -6283,6 +6626,11 @@ enum MoveEndResult DoMoveEnd(enum MoveEndState endMode, enum MoveEndState endSta
 
     } while (gBattleScripting.moveendState != MOVEEND_COUNT && result == MOVEEND_RESULT_CONTINUE);
 
+#if CUSTOM_PASSIVE_ABILITY
+    if (gBattleScripting.moveendState == MOVEEND_COUNT)
+        CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_MOVEEND, 0);
+#endif
+
     return result;
 }
 
@@ -6448,7 +6796,7 @@ static enum MoveResult StatChangeMirrorArmor(struct BattleCalcValues *cv)
          || cv->battlerAtk == battler)
             continue;
 
-        if (cv->abilities[battler] == ABILITY_MIRROR_ARMOR)
+        if (CustomPassive_HasAbility(battler, cv->abilities[battler], ABILITY_MIRROR_ARMOR))
             gBattleStruct->moveResultFlags[battler] = MOVE_RESULT_MIRROR_ARMOR_PENDING;
     }
 
@@ -6947,8 +7295,7 @@ static enum Move GetSleepTalkMove(void)
     u32 i, unusableMovesBits = 0;
     enum MoveSlot movePosition;
 
-    if (GetBattlerAbility(gBattlerAttacker) != ABILITY_COMATOSE
-     && !(gBattleMons[gBattlerAttacker].status1 & STATUS1_SLEEP))
+    if (!IsAsleepOrComatose(gBattlerAttacker, GetBattlerAbility(gBattlerAttacker)))
         return move;
 
     for (i = 0; i < MAX_MON_MOVES; i++)
@@ -7011,7 +7358,7 @@ static bool32 TryMagicBounce(struct BattleCalcValues *cv)
     if (gBattleStruct->bouncedMoveIsUsed)
         return FALSE;
 
-    if (cv->abilities[cv->battlerDef] != ABILITY_MAGIC_BOUNCE)
+    if (!CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_MAGIC_BOUNCE))
         return FALSE;
 
     gBattleStruct->magicBouncePending |= 1u << cv->battlerDef;

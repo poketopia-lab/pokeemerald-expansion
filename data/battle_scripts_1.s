@@ -1843,7 +1843,7 @@ BattleScript_LearnMoveReturn::
 BattleScript_WeatherAbilityActivates::
 	pause B_WAIT_TIME_SHORT
 	call BattleScript_AbilityPopUp
-	jumpifability BS_SCRIPTING, ABILITY_SAND_SPIT, BattleScript_SandSpitActivates
+	jumpifhalfword CMP_EQUAL, gLastUsedAbility, ABILITY_SAND_SPIT, BattleScript_SandSpitActivates
 	printfromtable gAbilityWeatherChangeStringId
 BattleScript_WeatherAbilityActivatesContinue:
 	waitstate
@@ -2801,6 +2801,7 @@ BattleScript_DampPreventsAftermath::
 	call BattleScript_AbilityPopUp
 	pause B_WAIT_TIME_LONG
 	copybyte gBattlerAbility, sBATTLER
+	sethword sABILITY_OVERWRITE, ABILITY_DAMP
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_ITDOESNTAFFECTSCR
 	waitmessage B_WAIT_TIME_LONG
@@ -3650,6 +3651,7 @@ BattleScript_OwnTempoPrevents::
 
 BattleScript_OwnTempoPreventsRet::
 	pause B_WAIT_TIME_SHORT
+	sethword sABILITY_OVERWRITE, ABILITY_OWN_TEMPO
 	call BattleScript_AbilityPopUp
 	copybyte sBATTLER, gBattlerTarget
 	printstring STRINGID_PKMNPREVENTSCONFUSIONWITH
@@ -3901,6 +3903,7 @@ BattleScript_AbilityCuredInfatuationAndTaunt::
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_PKMNGOTOVERITSINFATUATION
 	waitmessage B_WAIT_TIME_LONG
+	sethword sABILITY_OVERWRITE, ABILITY_OBLIVIOUS
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_PKMNSHOOKOFFTHETAUNT
 	waitmessage B_WAIT_TIME_LONG
@@ -4500,19 +4503,19 @@ BattleScript_MicleBerryActivateRet_Anim:
 
 BattleScript_JabocaRowapBerryActivates::
 	call BattleScript_ItemPopUpScripting
-	jumpifability BS_TARGET, ABILITY_RIPEN, BattleScript_JabocaRowapBerryActivate_Ripen
+	jumpifability BS_SCRIPTING, ABILITY_RIPEN, BattleScript_JabocaRowapBerryActivate_Ripen
 	goto BattleScript_JabocaRowapBerryActivate_Anim
 BattleScript_JabocaRowapBerryActivate_Ripen:
 	waitabilitypopup
 	call BattleScript_AbilityPopUp
 BattleScript_JabocaRowapBerryActivate_Anim:
-	jumpifabsent BS_TARGET, BattleScript_JabocaRowapBerryActivate_Dmg   @ dont play the animation for a fainted target
-	playanimation BS_TARGET, B_ANIM_HELD_ITEM_BERRY
+	jumpifabsent BS_SCRIPTING, BattleScript_JabocaRowapBerryActivate_Dmg   @ dont play the animation for a fainted target
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
 	waitanimation
 BattleScript_JabocaRowapBerryActivate_Dmg:
 	call BattleScript_HurtAttacker
 	destroyitempopup
-	removeitem BS_TARGET
+	removeitem BS_SCRIPTING
 	return
 
 @ z moves / effects
@@ -4571,6 +4574,7 @@ BattleScript_PickpocketPrevented::
 	call BattleScript_AbilityPopUp
 	pause B_WAIT_TIME_SHORT
 	copybyte gBattlerAbility, gBattlerAttacker
+	sethword sABILITY_OVERWRITE, ABILITY_STICKY_HOLD
 	call BattleScript_AbilityPopUp
 	printstring STRINGID_ITEMCANNOTBEREMOVED
 	waitmessage B_WAIT_TIME_LONG
@@ -4855,6 +4859,7 @@ BattleScript_BerserkGene_SafeguardProtected::
 	goto BattleScript_BerserkGene_End
 BattleScript_BerserkGene_OwnTempoPrevents:
 	pause B_WAIT_TIME_SHORT
+	sethword sABILITY_OVERWRITE, ABILITY_OWN_TEMPO
 	call BattleScript_AbilityPopUpScripting
 	printstring STRINGID_PKMNPREVENTSCONFUSIONWITH
 	waitmessage B_WAIT_TIME_LONG

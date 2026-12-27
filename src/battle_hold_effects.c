@@ -11,6 +11,7 @@
 #include "string_util.h"
 #include "data/hold_effects.h"
 #include "constants/berry.h"
+#include "custom/passive.h"
 
 bool32 IsOnSwitchInActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].onSwitchIn; }
 bool32 IsMirrorHerbActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].mirrorHerb; }
@@ -56,6 +57,7 @@ static enum ItemEffect TryDoublePrize(enum BattlerId battler)
 enum ItemEffect TryBoosterEnergy(enum BattlerId battler, enum Ability ability)
 {
     enum ItemEffect effect = ITEM_NO_EFFECT;
+    enum Ability triggeredAb = ABILITY_NONE;
 
     if (gBattleMons[battler].volatiles.boosterEnergyActivated || gBattleMons[battler].volatiles.transformed)
         return ITEM_NO_EFFECT;
@@ -63,11 +65,30 @@ enum ItemEffect TryBoosterEnergy(enum BattlerId battler, enum Ability ability)
     if (((ability == ABILITY_PROTOSYNTHESIS) && !(GetWeather() & B_WEATHER_SUN))
      || ((ability == ABILITY_QUARK_DRIVE) && gFieldTimers.terrain != B_TERRAIN_ELECTRIC))
     {
+        triggeredAb = ability;
+    }
+#if CUSTOM_PASSIVE_ABILITY
+    else if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_GetSecondAbility(battler, ability);
+        if (((passive == ABILITY_PROTOSYNTHESIS) && !(GetWeather() & B_WEATHER_SUN))
+         || ((passive == ABILITY_QUARK_DRIVE) && gFieldTimers.terrain != B_TERRAIN_ELECTRIC))
+            triggeredAb = passive;
+    }
+#endif
+
+    if (triggeredAb != ABILITY_NONE)
+    {
         gBattleMons[battler].volatiles.paradoxBoostedStat = GetParadoxHighestStatId(battler);
         PREPARE_STAT_BUFFER(gBattleTextBuff1, gBattleMons[battler].volatiles.paradoxBoostedStat);
         gBattlerAbility = gBattleScripting.battler = battler;
+        gLastUsedAbility = triggeredAb;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsPassiveTrigger(battler, triggeredAb))
+            gBattleScripting.abilityPopupOverwrite = triggeredAb;
+#endif
         gBattleMons[battler].volatiles.boosterEnergyActivated = TRUE;
-        RecordAbilityBattle(battler, ability);
+        RecordAbilityBattle(battler, triggeredAb);
         BattleScriptCall(BattleScript_BoosterEnergy);
         effect = ITEM_EFFECT_OTHER;
     }
@@ -174,10 +195,10 @@ static enum ItemEffect TryKingsRock(enum BattlerId battlerAtk, enum BattlerId ba
     enum Ability ability = GetBattlerAbility(battlerAtk);
     u32 holdEffectParam = GetItemHoldEffectParam(item);
 
-    if ((B_SERENE_GRACE_BOOST >= GEN_5 && ability == ABILITY_SERENE_GRACE)
+    if ((B_SERENE_GRACE_BOOST >= GEN_5 && CustomPassive_HasAbility(battlerAtk, ability, ABILITY_SERENE_GRACE))
      || ((gSideStatuses[GetBattlerSide(battlerAtk)] & SIDE_STATUS_RAINBOW) && gCurrentMove != MOVE_SECRET_POWER))
         holdEffectParam *= 2;
-    if (ability != ABILITY_STENCH && RandomPercentage(RNG_HOLD_EFFECT_FLINCH, holdEffectParam))
+    if (!CustomPassive_HasAbility(battlerAtk, ability, ABILITY_STENCH) && RandomPercentage(RNG_HOLD_EFFECT_FLINCH, holdEffectParam))
     {
         // This item effect is independent of Sheer Force; moves that natively flinch were rejected above.
         SetMoveEffectHelper(battlerAtk, battlerDef, MOVE_EFFECT_FLINCH, gBattlescriptCurrInstr, EFFECT_BYPASS_SHEER_FORCE);
@@ -317,8 +338,16 @@ static enum ItemEffect TryJabocaBerry(enum BattlerId battlerDef, enum BattlerId 
      && !IsAbilityAndRecord(battlerAtk, GetBattlerAbility(battlerAtk), ABILITY_MAGIC_GUARD))
     {
         s32 jabocaDamage = GetNonDynamaxMaxHP(battlerAtk) / 8;
-        if (GetBattlerAbility(battlerDef) == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battlerDef, GetBattlerAbility(battlerDef), ABILITY_RIPEN))
+        {
             jabocaDamage *= 2;
+            gBattlerAbility = battlerDef;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
         SetPassiveDamageAmount(battlerAtk, jabocaDamage);
         gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_HURT_BY_ITEM;
         BattleScriptCall(BattleScript_JabocaRowapBerryActivates);
@@ -340,8 +369,16 @@ static enum ItemEffect TryRowapBerry(enum BattlerId battlerDef, enum BattlerId b
      && !IsAbilityAndRecord(battlerAtk, GetBattlerAbility(battlerAtk), ABILITY_MAGIC_GUARD))
     {
         s32 rowapDamage = GetNonDynamaxMaxHP(battlerAtk) / 8;
-        if (GetBattlerAbility(battlerDef) == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battlerDef, GetBattlerAbility(battlerDef), ABILITY_RIPEN))
+        {
             rowapDamage *= 2;
+            gBattlerAbility = battlerDef;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
         SetPassiveDamageAmount(battlerAtk, rowapDamage);
         gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_HURT_BY_ITEM;
         BattleScriptCall(BattleScript_JabocaRowapBerryActivates);
@@ -361,8 +398,16 @@ static enum ItemEffect TrySetEnigmaBerry(enum BattlerId battlerDef, enum Battler
      && !(GetConfig(B_HEAL_BLOCKING) >= GEN_5 && gBattleMons[battlerDef].volatiles.healBlockTimer))
     {
         s32 healAmount = gBattleMons[battlerDef].maxHP * 25 / 100;
-        if (GetBattlerAbility(battlerDef) == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battlerDef, GetBattlerAbility(battlerDef), ABILITY_RIPEN))
+        {
             healAmount *= 2;
+            gBattlerAbility = battlerDef;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
         SetHealAmount(battlerDef, healAmount);
         BattleScriptCall(BattleScript_ItemHealHP_RemoveBerry);
         effect = ITEM_HP_CHANGE;
@@ -484,9 +529,15 @@ static enum ItemEffect DamagedStatBoostBerryEffect(enum BattlerId battlerDef, en
     if (gBattleScripting.overrideBerryRequirements
      || (GetBattleMoveCategory(gCurrentMove) == category && IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)))
     {
-        if (GetBattlerAbility(battlerDef) == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battlerDef, GetBattlerAbility(battlerDef), ABILITY_RIPEN))
         {
             SetStatChange(battlerDef, statId, 2);
+            gBattlerAbility = battlerDef;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battlerDef, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
             BattleScriptCall(BattleScript_ConsumableBerryStatRaiseRipen);
         }
         else
@@ -826,8 +877,16 @@ static enum ItemEffect ItemHealHp(enum BattlerId battler, enum Item itemId, enum
         else
             healAmount = GetItemHoldEffectParam(itemId);
 
-        if (ability == ABILITY_RIPEN && GetItemPocket(itemId) == POCKET_BERRIES)
+        if (GetItemPocket(itemId) == POCKET_BERRIES && CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
+        {
             healAmount *= 2;
+            gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
 
         SetHealAmount(battler, healAmount);
         if (GetItemPocket(itemId) == POCKET_BERRIES)
@@ -883,10 +942,15 @@ static enum ItemEffect ItemRestorePp(enum BattlerId battler, enum Item itemId)
         u32 maxPP = CalculatePPWithBonus(move, ppBonuses, restoreMove);
         u32 ppRestored = GetItemHoldEffectParam(itemId);
 
-        if (ability == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
         {
             ppRestored *= 2;
             gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
         }
         changedPP = currentPP + ppRestored;
         if (changedPP > maxPP)
@@ -916,8 +980,16 @@ static enum ItemEffect HealConfuseBerry(enum BattlerId battler, enum Item itemId
      && !(GetConfig(B_HEAL_BLOCKING) >= GEN_5 && gBattleMons[battler].volatiles.healBlockTimer))
     {
         s32 healAmount = GetNonDynamaxMaxHP(battler) / GetItemHoldEffectParam(itemId);
-        if (ability == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
+        {
             healAmount *= 2;
+            gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
         SetHealAmount(battler, healAmount);
         if (GetFlavorRelationByPersonality(gBattleMons[battler].personality, flavorId) < 0)
             BattleScriptCall(BattleScript_BerryConfuseHeal);
@@ -938,9 +1010,15 @@ static enum ItemEffect StatRaiseBerry(enum BattlerId battler, enum Item itemId, 
      && HasEnoughHpToEatBerry(battler, ability, GetItemHoldEffectParam(itemId), itemId))
     {
         gEffectBattler = gBattleScripting.battler = battler;
-        if (ability == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
         {
             SetStatChange(battler, statId, 2);
+            gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
             BattleScriptCall(BattleScript_ConsumableBerryStatRaiseRipen);
         }
         else
@@ -992,8 +1070,14 @@ static enum ItemEffect RandomStatRaiseBerry(enum BattlerId battler, enum Item it
         stat = RandomUniformExcept(RNG_RANDOM_STAT_UP, STAT_ATK, NUM_STATS - 1, MoodyCantRaiseStat);
         gBattlerAttacker = savedAttacker;
 
-        if (ability == ABILITY_RIPEN)
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
         {
+            gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
             BattleScriptCall(BattleScript_ConsumableBerryStatRaiseRipen);
             SetStatChange(battler, stat, 4);
         }
@@ -1011,9 +1095,19 @@ static enum ItemEffect RandomStatRaiseBerry(enum BattlerId battler, enum Item it
 static enum ItemEffect TrySetMicleBerry(enum BattlerId battler, enum Item itemId)
 {
     enum ItemEffect effect = ITEM_NO_EFFECT;
+    enum Ability ability = GetBattlerAbility(battler);
 
-    if (HasEnoughHpToEatBerry(battler, GetBattlerAbility(battler), 4, itemId))
+    if (HasEnoughHpToEatBerry(battler, ability, 4, itemId))
     {
+        if (CustomPassive_HasAbility(battler, ability, ABILITY_RIPEN))
+        {
+            gBattlerAbility = battler;
+            gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+            if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+        }
         gBattleStruct->battlerState[battler].usedMicleBerry = TRUE;
         BattleScriptCall(BattleScript_MicleBerryActivate);
         effect = ITEM_EFFECT_OTHER;

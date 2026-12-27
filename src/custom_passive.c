@@ -15,20 +15,34 @@
 #include "data/custom/generated_passive.h"
 
 /*
- * Compact battle-scoped passive ability state kept strictly <= 24 B in EWRAM
- * (14 B on ARM7TDMI: 8 B active slots + 1 B active reveal mask + 4 B party masks + 1 B pad).
+ * Compact battle-scoped passive ability state kept strictly <= 96 B in EWRAM
+ * (74 B on ARM7TDMI: 8 B active slots + 48 B exact-ID party reveal table +
+ * 1 B active reveal mask + 1 B normal-only switch-in mask + 3 B per-battler
+ * script pass masks + 9 B LIFO BS_SwitchinAbilities frame stack + 4 B pass states).
  * Static per-species passive assignments live exclusively in .rodata (0 B EWRAM).
  */
 struct CustomPassiveBattleState
 {
-    u16 activePassive[MAX_BATTLERS_COUNT];     /* Active passive per field slot (ABILITY_NONE when empty) */
-    u8 activeRevealedMask;                     /* Bit b == 1 when battler b's passive was observed on field */
-    u8 partyRevealedMask[MAX_BATTLE_TRAINERS]; /* Bit s == 1 when trainer's party slot s passive was observed */
+    u16 activePassive[MAX_BATTLERS_COUNT];                     /* Active passive per field slot (ABILITY_NONE when empty) */
+    u16 partyRevealedPassive[MAX_BATTLE_TRAINERS][PARTY_SIZE]; /* Exact revealed passive ID per trainer party slot (re-redacts on form change) */
+    u8 activeRevealedMask;                                     /* Bit b == 1 when battler b's active passive was observed on field */
+    u8 normalOnlySwitchInMask;                                 /* Bit b == 1 when battler b just had a normal-only ability overwrite */
+    u8 switchInPassMask;                                       /* Bit b == 1 when battler b should enter BS_SwitchinAbilities on Pass 1 directly */
+    u8 weatherPassMask;                                        /* Bit b == 1 when battler b has Pass 1 pending in BS_ActivateWeatherChangeAbilities */
+    u8 terrainPassMask;                                        /* Bit b == 1 when battler b has Pass 1 pending in BS_ActivateTerrainChangeAbilities */
+    u8 switchInPassBattler[MAX_BATTLERS_COUNT];                /* LIFO owning battler per nested BS_SwitchinAbilities frame */
+    u8 switchInPassStackSize[MAX_BATTLERS_COUNT];              /* LIFO battleScriptsStack->size per nested BS_SwitchinAbilities frame */
+    u8 switchInPassDepth;                                      /* Active LIFO depth [0..MAX_BATTLERS_COUNT] */
+    u8 passState[CUSTOM_PASSIVE_PASS_COUNT];                   /* 2-pass state-machine counters (Normal -> Passive) */
 };
 
-STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) <= 24, CustomPassiveBattleStateEwramBudget);
+STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) <= 96, CustomPassiveBattleStateEwramBudget);
 
 static EWRAM_DATA struct CustomPassiveBattleState sPassiveBattle = {0};
+
+#if TESTING
+static EWRAM_DATA u16 sTestBattleStartPassiveOverride[MAX_BATTLERS_COUNT] = {0};
+#endif
 
 /*
  * Checks whether an opponent battler is currently disguised by Illusion without
@@ -137,9 +151,16 @@ void CustomPassive_SetEnabled(bool32 enabled)
 
     // Mutate only bit 29 so balance bits 24..28 and other flags remain untouched.
     if (enabled)
+    {
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+    }
     else
+    {
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+#if TESTING
+        memset(sTestBattleStartPassiveOverride, 0, sizeof(sTestBattleStartPassiveOverride));
+#endif
+    }
 }
 
 enum Ability CustomPassive_GetSpeciesPassive(enum Species species)
@@ -170,7 +191,7 @@ enum Ability CustomPassive_GetEffectiveSpeciesPassive(enum Species species, enum
 
 void CustomPassive_ResetBattleState(void)
 {
-    // Zero all active passive slots and active/party reveal bitmasks.
+    // Zero all active passive slots, reveal records, switch-in masks, and pass counters.
     memset(&sPassiveBattle, 0, sizeof(sPassiveBattle));
 }
 
@@ -180,13 +201,28 @@ void CustomPassive_SyncBattler(enum BattlerId battler, enum Species species)
     if ((u32)battler >= MAX_BATTLERS_COUNT)
         return;
 
-    // Reset per-field reveal state while preserving partyRevealedMask for bench recall.
+    // Reset per-field reveal and overwrite flags while preserving partyRevealedPassive[][] for exact-ID recall.
     sPassiveBattle.activeRevealedMask &= (u8)~(1u << battler);
+    sPassiveBattle.normalOnlySwitchInMask &= (u8)~(1u << battler);
 
     // Populate active passive only when the runtime toggle is enabled.
-    sPassiveBattle.activePassive[battler] = CustomPassive_IsEnabled()
-        ? (u16)CustomPassive_GetSpeciesPassive(species)
-        : (u16)ABILITY_NONE;
+    if (!CustomPassive_IsEnabled())
+    {
+#if TESTING
+        sTestBattleStartPassiveOverride[battler] = (u16)ABILITY_NONE;
+#endif
+        sPassiveBattle.activePassive[battler] = (u16)ABILITY_NONE;
+        return;
+    }
+#if TESTING
+    if (sTestBattleStartPassiveOverride[battler] != ABILITY_NONE)
+    {
+        sPassiveBattle.activePassive[battler] = sTestBattleStartPassiveOverride[battler];
+        sTestBattleStartPassiveOverride[battler] = (u16)ABILITY_NONE;
+        return;
+    }
+#endif
+    sPassiveBattle.activePassive[battler] = (u16)CustomPassive_GetSpeciesPassive(species);
 }
 
 void CustomPassive_SyncBattlerFromBattleMon(enum BattlerId battler)
@@ -204,29 +240,41 @@ void CustomPassive_CopyBattler(enum BattlerId dstBattler, enum BattlerId srcBatt
     if ((u32)dstBattler >= MAX_BATTLERS_COUNT || (u32)srcBattler >= MAX_BATTLERS_COUNT)
         return;
 
-    // Mirror target's active passive and clear destination's active reveal flag.
+    // Mirror target's active passive and clear destination's active reveal and overwrite flags.
     sPassiveBattle.activePassive[dstBattler] = sPassiveBattle.activePassive[srcBattler];
     sPassiveBattle.activeRevealedMask &= (u8)~(1u << dstBattler);
+    sPassiveBattle.normalOnlySwitchInMask &= (u8)~(1u << dstBattler);
 }
 
 void CustomPassive_ClearBattler(enum BattlerId battler)
 {
+    u8 clearMask;
+
     // Reject out-of-range battler indices.
     if ((u32)battler >= MAX_BATTLERS_COUNT)
         return;
 
-    // Clear active field slot and reveal flag while preserving partyRevealedMask[].
+    // Clear active field slot and per-battler transient flags while preserving partyRevealedPassive[][] history.
+    clearMask = (u8)~(1u << battler);
     sPassiveBattle.activePassive[battler] = ABILITY_NONE;
-    sPassiveBattle.activeRevealedMask &= (u8)~(1u << battler);
+    sPassiveBattle.activeRevealedMask &= clearMask;
+    sPassiveBattle.normalOnlySwitchInMask &= clearMask;
+    sPassiveBattle.switchInPassMask &= clearMask;
+    sPassiveBattle.weatherPassMask &= clearMask;
+    sPassiveBattle.terrainPassMask &= clearMask;
 }
 
 void CustomPassive_MarkBattlerRevealed(enum BattlerId battler)
 {
     enum BattleTrainer trainer;
     enum PartySlot partySlot;
+    enum Ability passive;
 
-    // Reject out-of-range battler indices.
+    // Reject out-of-range battler indices or empty active passive slots.
     if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+    passive = (enum Ability)sPassiveBattle.activePassive[battler];
+    if (passive == ABILITY_NONE)
         return;
 
     // Mark active field slot observed.
@@ -239,11 +287,11 @@ void CustomPassive_MarkBattlerRevealed(enum BattlerId battler)
      || IsOpponentIllusionActive(battler))
         return;
 
-    // Persist reveal bit for this trainer's party slot so bench/switch-in recalls disclosure.
+    // Persist exact passive ID for this trainer's party slot so form changes re-redact cleanly.
     trainer = GetBattlerTrainer(battler);
     partySlot = gBattlerPartyIndexes[battler];
     if ((u32)trainer < MAX_BATTLE_TRAINERS && (u32)partySlot < PARTY_SIZE)
-        sPassiveBattle.partyRevealedMask[trainer] |= (u8)(1u << partySlot);
+        sPassiveBattle.partyRevealedPassive[trainer][partySlot] = (u16)passive;
 }
 
 bool32 CustomPassive_IsBattlerRevealed(enum BattlerId battler)
@@ -268,14 +316,14 @@ bool32 CustomPassive_IsBattlerRevealed(enum BattlerId battler)
     if ((sPassiveBattle.activeRevealedMask & (1u << battler)) != 0u)
         return TRUE;
 
-    // Fall back to persistent opponent party-slot reveal history when untransformed.
-    if (!gBattleMons[battler].volatiles.transformed)
+    // Fall back to persistent opponent party-slot history only when the exact passive ID matches.
+    if (!gBattleMons[battler].volatiles.transformed && sPassiveBattle.activePassive[battler] != ABILITY_NONE)
     {
         trainer = GetBattlerTrainer(battler);
         partySlot = gBattlerPartyIndexes[battler];
         if ((u32)trainer < MAX_BATTLE_TRAINERS
          && (u32)partySlot < PARTY_SIZE
-         && (sPassiveBattle.partyRevealedMask[trainer] & (1u << partySlot)) != 0u)
+         && sPassiveBattle.partyRevealedPassive[trainer][partySlot] == sPassiveBattle.activePassive[battler])
             return TRUE;
     }
 
@@ -422,17 +470,248 @@ enum Ability CustomPassive_GetPublicOppPartyPassive(enum BattleTrainer trainer,
                                                     enum Species species,
                                                     enum Ability normalAbility)
 {
+    enum Ability effective;
+
     // Reject disabled toggle or out-of-range trainer/party indices.
     if (!CustomPassive_IsEnabled()
      || (u32)trainer >= MAX_BATTLE_TRAINERS
      || partySlot >= PARTY_SIZE)
         return ABILITY_NONE;
 
-    // Only disclose benched/fainted opponent slots previously observed in battle.
-    if ((sPassiveBattle.partyRevealedMask[trainer] & (1u << partySlot)) == 0u)
+    // Disclose only when the resolved species passive matches the exact previously observed ID.
+    effective = CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
+    if (effective == ABILITY_NONE || sPassiveBattle.partyRevealedPassive[trainer][partySlot] != (u16)effective)
         return ABILITY_NONE;
 
-    return CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
+    return effective;
 }
+
+bool32 CustomPassive_IsPassiveTrigger(enum BattlerId battler, enum Ability ability)
+{
+    // Fast-exit when OFF, battler out of range, ABILITY_NONE, or matching normal ability slot.
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON()
+     || (u32)battler >= MAX_BATTLERS_COUNT
+     || ability == ABILITY_NONE
+     || ability == gBattleMons[battler].ability)
+        return FALSE;
+
+    // Match against unsuppressed active passive (honoring Ability Shield under Neutralizing Gas).
+    return ability == CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+}
+
+u8 CustomPassive_GetPassState(enum CustomPassivePassSlot slot)
+{
+    // Guard out-of-range slot enum values.
+    if ((u32)slot >= CUSTOM_PASSIVE_PASS_COUNT)
+        return 0;
+
+    // Return stored 2-pass counter or bitmask.
+    return sPassiveBattle.passState[slot];
+}
+
+void CustomPassive_SetPassState(enum CustomPassivePassSlot slot, u8 state)
+{
+    // Guard out-of-range slot enum values.
+    if ((u32)slot >= CUSTOM_PASSIVE_PASS_COUNT)
+        return;
+
+    // Store updated 2-pass counter or bitmask.
+    sPassiveBattle.passState[slot] = state;
+}
+
+void CustomPassive_ClearPassStates(void)
+{
+    // Zero all 2-pass state-machine counters, per-battler masks, and nested frame stack.
+    memset(sPassiveBattle.passState, 0, sizeof(sPassiveBattle.passState));
+    sPassiveBattle.switchInPassMask = 0;
+    sPassiveBattle.weatherPassMask = 0;
+    sPassiveBattle.terrainPassMask = 0;
+    sPassiveBattle.switchInPassDepth = 0;
+}
+
+bool32 CustomPassive_IsSwitchInPassPending(enum BattlerId battler)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Return per-battler direct Pass 1 pending bit for BS_SwitchinAbilities.
+    return (sPassiveBattle.switchInPassMask & (1u << battler)) != 0u;
+}
+
+void CustomPassive_SetSwitchInPassPending(enum BattlerId battler, bool32 pending)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Set or clear per-battler direct Pass 1 pending bit for BS_SwitchinAbilities.
+    if (pending)
+        sPassiveBattle.switchInPassMask |= (u8)(1u << battler);
+    else
+        sPassiveBattle.switchInPassMask &= (u8)~(1u << battler);
+}
+
+bool32 CustomPassive_ConsumeSwitchInPassPending(enum BattlerId battler)
+{
+    u8 bit;
+
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Atomically read and clear battler's direct Pass 1 pending bit.
+    bit = (u8)(1u << battler);
+    if ((sPassiveBattle.switchInPassMask & bit) == 0u)
+        return FALSE;
+
+    sPassiveBattle.switchInPassMask &= (u8)~bit;
+    return TRUE;
+}
+
+bool32 CustomPassive_PushSwitchInPassFrame(enum BattlerId battler, u8 scriptStackSize)
+{
+    u8 depth;
+
+    // Guard out-of-range battler or full LIFO nesting stack.
+    if ((u32)battler >= MAX_BATTLERS_COUNT || sPassiveBattle.switchInPassDepth >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Push owning battler and BattleScript stack depth so nested calls never clobber outer BS_SCRIPTING.
+    depth = sPassiveBattle.switchInPassDepth++;
+    sPassiveBattle.switchInPassBattler[depth] = (u8)battler;
+    sPassiveBattle.switchInPassStackSize[depth] = scriptStackSize;
+    return TRUE;
+}
+
+bool32 CustomPassive_PopSwitchInPassFrame(u8 scriptStackSize, enum BattlerId *outBattler)
+{
+    u8 top;
+
+    // Empty stack or mismatched BattleScript stack depth means this is not the resuming frame.
+    if (sPassiveBattle.switchInPassDepth == 0)
+        return FALSE;
+    top = (u8)(sPassiveBattle.switchInPassDepth - 1u);
+    if (sPassiveBattle.switchInPassStackSize[top] != scriptStackSize)
+        return FALSE;
+
+    // Pop matching LIFO frame and return its saved owning battler.
+    sPassiveBattle.switchInPassDepth = top;
+    if (outBattler != NULL)
+        *outBattler = (enum BattlerId)sPassiveBattle.switchInPassBattler[top];
+    return TRUE;
+}
+
+bool32 CustomPassive_IsWeatherPassPending(enum BattlerId battler)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Return per-battler Pass 1 pending bit for BS_ActivateWeatherChangeAbilities.
+    return (sPassiveBattle.weatherPassMask & (1u << battler)) != 0u;
+}
+
+void CustomPassive_SetWeatherPassPending(enum BattlerId battler, bool32 pending)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Set or clear per-battler Pass 1 pending bit for BS_ActivateWeatherChangeAbilities.
+    if (pending)
+        sPassiveBattle.weatherPassMask |= (u8)(1u << battler);
+    else
+        sPassiveBattle.weatherPassMask &= (u8)~(1u << battler);
+}
+
+bool32 CustomPassive_IsTerrainPassPending(enum BattlerId battler)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Return per-battler Pass 1 pending bit for BS_ActivateTerrainChangeAbilities.
+    return (sPassiveBattle.terrainPassMask & (1u << battler)) != 0u;
+}
+
+void CustomPassive_SetTerrainPassPending(enum BattlerId battler, bool32 pending)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Set or clear per-battler Pass 1 pending bit for BS_ActivateTerrainChangeAbilities.
+    if (pending)
+        sPassiveBattle.terrainPassMask |= (u8)(1u << battler);
+    else
+        sPassiveBattle.terrainPassMask &= (u8)~(1u << battler);
+}
+
+void CustomPassive_MarkNormalOnlySwitchIn(enum BattlerId battler)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Flag battler so BS_SwitchinAbilities skips re-triggering its unchanged passive.
+    sPassiveBattle.normalOnlySwitchInMask |= (u8)(1u << battler);
+}
+
+void CustomPassive_ClearNormalOnlySwitchIn(enum BattlerId battler)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Allow battler's next BS_SwitchinAbilities to run full 2-pass (Normal -> Passive).
+    sPassiveBattle.normalOnlySwitchInMask &= (u8)~(1u << battler);
+}
+
+bool32 CustomPassive_ConsumeNormalOnlySwitchIn(enum BattlerId battler)
+{
+    u8 bit;
+
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    // Atomically read and clear the battler's normal-only switch-in flag.
+    bit = (u8)(1u << battler);
+    if ((sPassiveBattle.normalOnlySwitchInMask & bit) == 0u)
+        return FALSE;
+
+    sPassiveBattle.normalOnlySwitchInMask &= (u8)~bit;
+    return TRUE;
+}
+
+#if TESTING
+void CustomPassive_SetBattlerPassiveForTest(enum BattlerId battler, enum Ability ability)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Inject deterministic passive ability and clear live field reveal bit.
+    sPassiveBattle.activePassive[battler] = (u16)ability;
+    sPassiveBattle.activeRevealedMask &= (u8)~(1u << battler);
+}
+
+void CustomPassive_SetBattleStartPassiveOverrideForTest(enum BattlerId battler, enum Ability ability)
+{
+    // Reject out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Persist battle-start override across CustomPassive_ResetBattleState() for live battle tests.
+    sTestBattleStartPassiveOverride[battler] = (u16)ability;
+}
+
+void CustomPassive_ClearBattleStartPassiveOverridesForTest(void)
+{
+    // Reset all test-only battle-start passive overrides.
+    memset(sTestBattleStartPassiveOverride, 0, sizeof(sTestBattleStartPassiveOverride));
+}
+#endif
 
 #endif // CUSTOM_PASSIVE_ABILITY
