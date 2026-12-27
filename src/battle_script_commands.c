@@ -4557,7 +4557,7 @@ bool32 TryTidyUpClear(bool32 clear)
     return clearFound;
 }
 
-u32 IsFlowerVeilProtectedInternal(enum BattlerId battler, bool32 checkPassive)
+u32 IsFlowerVeilProtectedInternal(enum BattlerId battler, u32 checkPassive)
 {
     if (IS_BATTLER_OF_TYPE(battler, TYPE_GRASS))
         return IsAbilityOnSideInternal(battler, ABILITY_FLOWER_VEIL, checkPassive);
@@ -4567,36 +4567,36 @@ u32 IsFlowerVeilProtectedInternal(enum BattlerId battler, bool32 checkPassive)
 
 u32 IsFlowerVeilProtected(enum BattlerId battler)
 {
-    return IsFlowerVeilProtectedInternal(battler, TRUE);
+    return IsFlowerVeilProtectedInternal(battler, PASSIVE_QUERY_LIVE);
 }
 
-u32 IsLeafGuardProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+u32 IsLeafGuardProtectedInternal(enum BattlerId battler, enum Ability ability, u32 checkPassive)
 {
-    bool32 hasLeafGuard = checkPassive ? CustomPassive_HasAbility(battler, ability, ABILITY_LEAF_GUARD) : (ability == ABILITY_LEAF_GUARD);
+    bool32 hasLeafGuard = CustomPassive_HasQueryAbility(battler, ability, ABILITY_LEAF_GUARD, checkPassive);
     if (!hasLeafGuard)
         return 0;
-    enum HoldEffect holdEffect = checkPassive ? GetBattlerHoldEffect(battler) : GetBattlerHoldEffectInternal(battler, ability);
+    enum HoldEffect holdEffect = CustomPassive_GetQueryHoldEffect(battler, ability, checkPassive);
     return IsBattlerWeatherAffected(holdEffect, GetWeather(), B_WEATHER_SUN);
 }
 
 u32 IsLeafGuardProtected(enum BattlerId battler, enum Ability ability)
 {
-    return IsLeafGuardProtectedInternal(battler, ability, TRUE);
+    return IsLeafGuardProtectedInternal(battler, ability, PASSIVE_QUERY_LIVE);
 }
 
-bool32 IsShieldsDownProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+bool32 IsShieldsDownProtectedInternal(enum BattlerId battler, enum Ability ability, u32 checkPassive)
 {
-    bool32 hasShieldsDown = checkPassive ? CustomPassive_HasAbility(battler, ability, ABILITY_SHIELDS_DOWN) : (ability == ABILITY_SHIELDS_DOWN);
+    bool32 hasShieldsDown = CustomPassive_HasQueryAbility(battler, ability, ABILITY_SHIELDS_DOWN, checkPassive);
     return (hasShieldsDown
             && GetFormIdFromFormSpeciesId(gBattleMons[battler].species) < GetFormIdFromFormSpeciesId(SPECIES_MINIOR_CORE_RED)); // Minior is not in core form
 }
 
 bool32 IsShieldsDownProtected(enum BattlerId battler, enum Ability ability)
 {
-    return IsShieldsDownProtectedInternal(battler, ability, TRUE);
+    return IsShieldsDownProtectedInternal(battler, ability, PASSIVE_QUERY_LIVE);
 }
 
-u32 IsAbilityStatusProtectedInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+u32 IsAbilityStatusProtectedInternal(enum BattlerId battler, enum Ability ability, u32 checkPassive)
 {
     return IsLeafGuardProtectedInternal(battler, ability, checkPassive)
         || IsShieldsDownProtectedInternal(battler, ability, checkPassive)
@@ -4605,7 +4605,7 @@ u32 IsAbilityStatusProtectedInternal(enum BattlerId battler, enum Ability abilit
 
 u32 IsAbilityStatusProtected(enum BattlerId battler, enum Ability ability)
 {
-    return IsAbilityStatusProtectedInternal(battler, ability, TRUE);
+    return IsAbilityStatusProtectedInternal(battler, ability, PASSIVE_QUERY_LIVE);
 }
 
 static void Cmd_tryexplosion(void)
@@ -4679,15 +4679,13 @@ static void Cmd_manipulatedamage(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
-bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
+bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, u32 checkPassive)
 {
     enum BattlerId i;
     bool32 hasSoundproof = FALSE;
     if (GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5)
     {
-        hasSoundproof = checkPassive
-            ? CustomPassive_HasAbility(battler, ability, ABILITY_SOUNDPROOF)
-            : (ability == ABILITY_SOUNDPROOF);
+        hasSoundproof = CustomPassive_HasQueryAbility(battler, ability, ABILITY_SOUNDPROOF, checkPassive);
     }
 
     for (i = 0; i < gBattlersCount; i++)
@@ -4695,14 +4693,17 @@ bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, bo
         if (!(gBattleMons[i].volatiles.uproarTurns) || hasSoundproof)
             continue;
 
-        gBattleScripting.battler = i;
+        if (checkPassive == PASSIVE_QUERY_LIVE)
+        {
+            gBattleScripting.battler = i;
 
-        if (gBattlerTarget == 0xFF)
-            gBattlerTarget = i;
-        else if (gBattlerTarget == i)
-            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_CANT_SLEEP_UPROAR;
-        else
-            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_UPROAR_KEPT_AWAKE;
+            if (gBattlerTarget == 0xFF)
+                gBattlerTarget = i;
+            else if (gBattlerTarget == i)
+                gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_CANT_SLEEP_UPROAR;
+            else
+                gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_UPROAR_KEPT_AWAKE;
+        }
 
         break;
     }
@@ -4715,7 +4716,7 @@ bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, bo
 
 bool8 UproarWakeUpCheck(enum BattlerId battler)
 {
-    return UproarWakeUpCheckInternal(battler, GetBattlerAbility(battler), TRUE);
+    return UproarWakeUpCheckInternal(battler, GetBattlerAbility(battler), PASSIVE_QUERY_LIVE);
 }
 
 bool32 TryResetBattlerStatChanges(enum BattlerId battler)
@@ -5620,7 +5621,7 @@ static void Cmd_pickup(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
-bool32 IsSubstituteProtectedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move, bool32 checkPassive)
+bool32 IsSubstituteProtectedInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move, u32 checkPassive)
 {
     if (!gBattleMons[battlerDef].volatiles.substitute)
         return FALSE;
@@ -5634,8 +5635,9 @@ bool32 IsSubstituteProtectedInternal(enum BattlerId battlerAtk, enum BattlerId b
         return TRUE;
     else if (GetMoveEffect(move) == EFFECT_TRANSFORM || GetMoveEffect(move) == EFFECT_SKY_DROP)
         return TRUE;
-    else if (checkPassive ? IsAbilityAndRecord(battlerAtk, abilityAtk, ABILITY_INFILTRATOR)
-                          : (abilityAtk == ABILITY_INFILTRATOR))
+    else if (checkPassive == PASSIVE_QUERY_LIVE
+             ? IsAbilityAndRecord(battlerAtk, abilityAtk, ABILITY_INFILTRATOR)
+             : CustomPassive_HasQueryAbility(battlerAtk, abilityAtk, ABILITY_INFILTRATOR, checkPassive))
         return FALSE;
     else
         return TRUE;
@@ -5643,17 +5645,20 @@ bool32 IsSubstituteProtectedInternal(enum BattlerId battlerAtk, enum BattlerId b
 
 bool32 IsSubstituteProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Move move)
 {
-    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, abilityAtk, move, TRUE);
+    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, abilityAtk, move, PASSIVE_QUERY_LIVE);
 }
 
-bool32 DoesSubstituteBlockMoveInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, bool32 checkPassive)
+bool32 DoesSubstituteBlockMoveInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, u32 checkPassive)
 {
-    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, GetBattlerAbility(battlerAtk), move, checkPassive);
+    enum Ability abilityAtk = (checkPassive == PASSIVE_QUERY_AI && gAiLogicData != NULL)
+        ? gAiLogicData->abilities[battlerAtk]
+        : GetBattlerAbility(battlerAtk);
+    return IsSubstituteProtectedInternal(battlerAtk, battlerDef, abilityAtk, move, checkPassive);
 }
 
 bool32 DoesSubstituteBlockMove(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move)
 {
-    return DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, TRUE);
+    return DoesSubstituteBlockMoveInternal(battlerAtk, battlerDef, move, PASSIVE_QUERY_LIVE);
 }
 
 bool32 DoesDisguiseBlockMove(enum BattlerId battler, enum Move move)
@@ -7285,7 +7290,7 @@ bool32 CanBurnHitThaw(enum Move move)
     return FALSE;
 }
 
-bool32 CanMoveThawTargetInternal(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Move move, bool32 checkPassive)
+bool32 CanMoveThawTargetInternal(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Move move, u32 checkPassive)
 {
     return GetConfig(B_HIT_THAW) >= GEN_6 && !IsSheerForceAffectedInternal(battlerAtk, move, abilityAtk, checkPassive) && MoveThawsUser(move);
 }

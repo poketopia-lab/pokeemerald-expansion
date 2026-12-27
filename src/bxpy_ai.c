@@ -278,7 +278,7 @@ static bool32 BXPY_CanCandidateWin1v1(enum BattlerId battler, enum BattlerId opp
                 bestOpposingMove = opposingMove;
                 minHitsToKO = hitsToKO;
             }
-            if (GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], opposingMove, FALSE) > 0 && hitsToKO < minHitsToKOPriority)
+            if (GetBattleMovePriorityInternal(opposingBattler, gAiLogicData->abilities[opposingBattler], opposingMove, CUSTOM_PASSIVE_AI_QUERY()) > 0 && hitsToKO < minHitsToKOPriority)
             {
                 bestOpposingPriorityMove = opposingMove;
                 minHitsToKOPriority = hitsToKO;

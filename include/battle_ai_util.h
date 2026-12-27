@@ -1,8 +1,10 @@
 #ifndef GUARD_BATTLE_AI_UTIL_H
 #define GUARD_BATTLE_AI_UTIL_H
 
+#include "battle.h"
 #include "battle_ai_main.h"
 #include "battle_ai_field_statuses.h"
+#include "custom/passive.h"
 
 // Roll boundaries used by AI when scoring. Doesn't affect actual damage dealt.
 #define MAX_ROLL_PERCENTAGE DMG_ROLL_PERCENT_HI
@@ -104,6 +106,80 @@ bool32 AI_RandLessThan(u32 val);
 bool32 AI_IsBattlerGrounded(enum BattlerId battler);
 enum MoveTarget AI_GetBattlerMoveTargetType(enum BattlerId battler, enum Move move);
 enum Ability AI_GetMoldBreakerSanitizedAbility(enum BattlerId battlerAtk, enum Ability abilityAtk, enum Ability abilityDef, enum HoldEffect holdEffectDef, enum Move move);
+bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move);
+
+/*
+ * Checks whether `battler` has `targetAbility` in either its AI-known normal
+ * ability slot (gAiLogicData->abilities[]) or its O(1) AI-known passive cache.
+ *
+ * Params:
+ *   battler       - Battler slot to query.
+ *   targetAbility - Ability ID to match (ABILITY_NONE always returns FALSE).
+ * Returns:
+ *   TRUE when normal or AI-known passive ability matches targetAbility; FALSE otherwise.
+ */
+static inline bool32 AI_HasAbility(enum BattlerId battler, enum Ability targetAbility)
+{
+    enum Ability normalAbility = gAiLogicData->abilities[battler];
+
+    // Fast-path normal ability hit (never matches ABILITY_NONE).
+    if (normalAbility == targetAbility)
+        return targetAbility != ABILITY_NONE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    // O(1) leaf cache check; activeMask == 0 fast-exits when passive mode is OFF.
+    return CustomPassive_AiHasAbility(battler, normalAbility, targetAbility);
+#else
+    return FALSE;
+#endif
+}
+
+/*
+ * Checks whether `battlerDef` has `targetAbility` in either its AI-known normal
+ * or passive slot after applying attacker Mold Breaker family abilities,
+ * MoveIgnoresTargetAbility(), and defender Ability Shield sanitization.
+ *
+ * Params:
+ *   battlerAtk    - Attacking battler whose Mold Breaker / move may break targetAbility.
+ *   battlerDef    - Defending battler slot to query.
+ *   move          - Move being evaluated (or MOVE_NONE for move-agnostic checks).
+ *   targetAbility - Ability ID to match (ABILITY_NONE always returns FALSE).
+ * Returns:
+ *   TRUE when battlerDef holds targetAbility unsuppressed against battlerAtk; FALSE otherwise.
+ */
+static inline bool32 AI_HasSanitizedAbility(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Move move, enum Ability targetAbility)
+{
+    enum Ability normalDef;
+
+    // Never match ABILITY_NONE.
+    if (targetAbility == ABILITY_NONE)
+        return FALSE;
+
+    // Check normal ability first so non-matching checks avoid cross-TU calls in OFF mode.
+    normalDef = gAiLogicData->abilities[battlerDef];
+    if (normalDef == targetAbility)
+    {
+        if (battlerAtk == battlerDef || !gAbilitiesInfo[targetAbility].breakable)
+            return TRUE;
+        if (AI_GetMoldBreakerSanitizedAbility(battlerAtk, gAiLogicData->abilities[battlerAtk], normalDef, gAiLogicData->holdEffects[battlerDef], move) == targetAbility)
+            return TRUE;
+    }
+
+#if CUSTOM_PASSIVE_ABILITY
+    // Check AI-known passive slot only when active passives are cached this turn.
+    if (__builtin_expect(CustomPassive_AiHasActivePassives(), 0)
+     && CustomPassive_AiGetPassive(battlerDef) == targetAbility)
+    {
+        if (battlerAtk == battlerDef || !gAbilitiesInfo[targetAbility].breakable)
+            return TRUE;
+        if (gAiLogicData->holdEffects[battlerDef] == HOLD_EFFECT_ABILITY_SHIELD)
+            return TRUE;
+        return !DoesBattlerIgnoreAbilityChecks(battlerAtk, gAiLogicData->abilities[battlerAtk], move);
+    }
+#endif
+
+    return FALSE;
+}
 u32 AI_GetDamage(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum MoveSlot moveIndex, enum DamageCalcContext calcContext, struct AiLogicData *aiData);
 bool32 IsAiFlagPresent(u64 flag);
 bool32 IsAiBattlerAware(enum BattlerId battlerId);
@@ -132,8 +208,48 @@ u32 GetBestDmgFromBattler(enum BattlerId battler, enum BattlerId battlerTarget, 
 bool32 CanTargetMoveFaintAi(enum Move move, enum BattlerId battlerDef, enum BattlerId battlerAtk, u32 nHits);
 bool32 CanTargetFaintAiWithMod(enum BattlerId battlerDef, enum BattlerId battlerAtk, s32 hpMod, s32 dmgMod);
 enum Ability AI_DecideKnownAbilityForTurn(enum BattlerId battlerId);
+/*
+ * Resolves the AI's fair-play known passive ability for `battlerId` on the
+ * current turn without mutating live battle passive state.
+ *
+ * Params:
+ *   battlerId          - Battler slot to inspect.
+ *   knownNormalAbility - AI's already-resolved normal ability for duplicate suppression.
+ * Returns:
+ *   Simulated switch-in passive when in simulated mode; live unsuppressed passive
+ *   for AI-aware / AI_FLAG_ABILITY_OMNISCIENCE battlers; strictly observed non-Illusion
+ *   passive for player-side battlers; ABILITY_NONE when disabled, unknown, or duplicate.
+ */
+enum Ability AI_DecideKnownPassiveForTurn(enum BattlerId battlerId, enum Ability knownNormalAbility);
+/*
+ * Populates stack-only DamageContext.aiPassives[] and aiPassiveMask from the
+ * O(1) AI passive cache, sanitizing breakable passives on non-attacker battlers
+ * when the attacker ignores abilities (normal or passive Mold Breaker / Mycelium
+ * Might / MoveIgnoresTargetAbility) and the target lacks Ability Shield.
+ *
+ * Params:
+ *   ctx        - Target stack DamageContext (zero-initialized).
+ *   aiData     - Active turn AiLogicData (normal abilities and hold effects).
+ *   battlerAtk - Acting attacker battler.
+ *   move       - Move being simulated.
+ */
+void AI_PopulateDamageContextPassives(struct DamageContext *ctx, struct AiLogicData *aiData, enum BattlerId battlerAtk, enum Move move);
+/*
+ * Resolves a benched or simulated switch-in party slot's passive ability under
+ * strict AI fair-play rules without leaking unrevealed player passives or items.
+ *
+ * Params:
+ *   battler       - Battler slot being evaluated (determines side/trainer/awareness).
+ *   monIndex      - Party slot index [0..PARTY_SIZE-1] of the candidate mon.
+ *   species       - Candidate mon's species.
+ *   normalAbility - Candidate mon's known/resolved normal ability (for duplicate suppression).
+ *   mon           - Optional party struct pointer for AI-aware held-item lookup; NULL reads
+ *                   gBattleMons[battler].item for AI-aware battlers only.
+ * Returns:
+ *   Active passive ability visible to AI for this bench candidate, or ABILITY_NONE.
+ */
+enum Ability AI_ResolveBenchPassive(enum BattlerId battler, enum PartySlot monIndex, enum Species species, enum Ability normalAbility, const struct Pokemon *mon);
 enum HoldEffect AI_DecideHoldEffectForTurn(enum BattlerId battlerId);
-bool32 DoesBattlerIgnoreAbilityChecks(enum BattlerId battlerAtk, enum Ability atkAbility, enum Move move);
 u32 AI_GetWeather(void);
 u32 AI_GetSwitchinWeather(enum BattlerId battler);
 u32 AI_GetSwitchinTerrain(enum BattlerId battler);

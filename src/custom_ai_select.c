@@ -12,6 +12,7 @@
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
 #include "custom/colosseum.h"
+#include "custom/passive.h"
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
@@ -282,6 +283,84 @@ static void ExtractPublicOppInfo(const struct Pokemon *mon, u16 *outSpecies, u8 
 }
 
 /*
+ * Reports whether an effective passive ability grants defensive immunity to
+ * attacks of `atkType` for stock-mGBA ROM fallback candidate scoring.
+ *
+ * Params:
+ *   passive - Effective species passive ability (ABILITY_NONE returns FALSE).
+ *   atkType - Incoming public opponent STAB type ID.
+ * Returns:
+ *   TRUE when passive nullifies or absorbs atkType; FALSE otherwise.
+ */
+static bool32 DoesPassiveGrantTypeImmunity(enum Ability passive, u8 atkType)
+{
+    switch (atkType)
+    {
+    case TYPE_GROUND:
+        return (passive == ABILITY_LEVITATE || passive == ABILITY_EARTH_EATER || passive == ABILITY_EELEVATE);
+    case TYPE_FIRE:
+        return (passive == ABILITY_FLASH_FIRE || passive == ABILITY_WELL_BAKED_BODY);
+    case TYPE_WATER:
+        return (passive == ABILITY_WATER_ABSORB || passive == ABILITY_STORM_DRAIN || passive == ABILITY_DRY_SKIN);
+    case TYPE_ELECTRIC:
+        return (passive == ABILITY_VOLT_ABSORB || passive == ABILITY_LIGHTNING_ROD || passive == ABILITY_MOTOR_DRIVE);
+    case TYPE_GRASS:
+        return (passive == ABILITY_SAP_SIPPER);
+    default:
+        return FALSE;
+    }
+}
+
+/*
+ * Computes an additive ROM fallback score bonus for an active passive ability's
+ * offensive multipliers, defensive bulk traits, and weather/terrain setting.
+ *
+ * Params:
+ *   passive - Effective species passive ability (distinct from normal ability).
+ * Returns:
+ *   Signed score delta (0 when passive is ABILITY_NONE or untracked).
+ */
+static s32 ScoreSelfPassiveTraitBonus(enum Ability passive)
+{
+    switch (passive)
+    {
+    case ABILITY_HUGE_POWER:
+    case ABILITY_PURE_POWER:
+        return 14;
+    case ABILITY_ADAPTABILITY:
+    case ABILITY_TOUGH_CLAWS:
+    case ABILITY_TECHNICIAN:
+    case ABILITY_SHEER_FORCE:
+        return 8;
+    case ABILITY_MULTISCALE:
+    case ABILITY_FUR_COAT:
+    case ABILITY_ICE_SCALES:
+        return 9;
+    case ABILITY_FILTER:
+    case ABILITY_SOLID_ROCK:
+    case ABILITY_STURDY:
+        return 6;
+    case ABILITY_DROUGHT:
+    case ABILITY_DRIZZLE:
+    case ABILITY_SAND_STREAM:
+    case ABILITY_SNOW_WARNING:
+    case ABILITY_ORICHALCUM_PULSE:
+    case ABILITY_PRIMORDIAL_SEA:
+    case ABILITY_DESOLATE_LAND:
+    case ABILITY_DELTA_STREAM:
+        return 10;
+    case ABILITY_ELECTRIC_SURGE:
+    case ABILITY_GRASSY_SURGE:
+    case ABILITY_PSYCHIC_SURGE:
+    case ABILITY_MISTY_SURGE:
+    case ABILITY_HADRON_ENGINE:
+        return 8;
+    default:
+        return 0;
+    }
+}
+
+/*
  * Scores one AI candidate on ROM using strictly public opponent preview types
  * (fallback path when running on stock mGBA or real GBA hardware).
  */
@@ -298,6 +377,7 @@ static s32 ScoreSelfCandidateFallback(
     enum Species baseSpecies;
     enum Item heldItem;
     enum HoldEffect holdEffect;
+    enum Ability selfPassive = ABILITY_NONE;
     u8 selfType1;
     u8 selfType2;
     enum Move moves[MAX_MON_MOVES];
@@ -322,6 +402,14 @@ static s32 ScoreSelfCandidateFallback(
     // Resolve active balance-aware species types for matchup scoring.
     selfType1 = GetSpeciesType(selfSpecies, 0);
     selfType2 = GetSpeciesType(selfSpecies, 1);
+
+    // Factor effective species passive only when Passive Ability mode is ON (OFF stays 100% vanilla).
+    if (CustomPassive_IsEnabled())
+    {
+        selfPassive = CustomPassive_GetEffectiveSpeciesPassive(selfSpecies, GetMonAbility(&selfCopy));
+        if (selfPassive != ABILITY_NONE)
+            score += ScoreSelfPassiveTraitBonus(selfPassive);
+    }
 
     // Modest BST tier bonus (+0..25) above 520 BST.
     bst = GetSpeciesBst(selfSpecies);
@@ -391,10 +479,15 @@ static s32 ScoreSelfCandidateFallback(
 
         if (oppPolicy != TYPE_DISPLAY_HIDDEN && oppType1 != TYPE_NONE)
         {
-            defEff = ComputeTypeEffAgainstTypes(oppType1, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
+            if (selfPassive != ABILITY_NONE && DoesPassiveGrantTypeImmunity(selfPassive, oppType1))
+                defEff = 0;
+            else
+                defEff = ComputeTypeEffAgainstTypes(oppType1, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
             if (oppType2 != oppType1 && oppType2 != TYPE_NONE)
             {
-                u32 defEff2 = ComputeTypeEffAgainstTypes(oppType2, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
+                u32 defEff2 = (selfPassive != ABILITY_NONE && DoesPassiveGrantTypeImmunity(selfPassive, oppType2))
+                    ? 0
+                    : ComputeTypeEffAgainstTypes(oppType2, GetSpeciesType(selfSpecies, 0), GetSpeciesType(selfSpecies, 1));
                 if (defEff2 > defEff)
                     defEff = defEff2;
             }
@@ -409,6 +502,9 @@ static s32 ScoreSelfCandidateFallback(
                 score += 8;
             else if (defEff < UQ_4_12(1.0))
                 score += 5;
+
+            if (selfPassive == ABILITY_WIND_RIDER && TypesInclude(oppType1, oppType2, TYPE_FLYING))
+                score += 4;
 
             // Lightweight type-intrinsic bonuses against visible opponent threats.
             if (TypesInclude(selfType1, selfType2, TYPE_GHOST)
@@ -639,6 +735,9 @@ bool32 CustomAiTeamSelect_BuildPacket(
     outPkt->allowedGimmickMask = ComputeActiveAllowedGimmickMask();
 #if CUSTOM_BALANCE
     outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
+#elif CUSTOM_PASSIVE_ABILITY
+    if (CustomPassive_IsEnabled())
+        outPkt->balanceModeMask |= (1u << 5);
 #endif
 
     // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).

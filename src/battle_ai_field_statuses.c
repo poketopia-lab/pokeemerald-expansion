@@ -24,6 +24,60 @@
 
 static bool32 DoesAbilityBenefitFromWeather(enum Ability ability, u32 weather);
 static bool32 DoesAbilityBenefitFromTerrain(enum Ability ability, enum BattleTerrain terrain);
+
+/*
+ * Checks whether `battler` benefits from `weather` via either its AI-known
+ * normal ability or its O(1) AI-known passive ability.
+ *
+ * Params:
+ *   battler - Battler slot to inspect.
+ *   weather - B_WEATHER_* bitmask being evaluated.
+ * Returns:
+ *   TRUE when either AI-known ability benefits from weather; FALSE otherwise.
+ */
+static bool32 DoesBattlerBenefitFromWeather(enum BattlerId battler, u32 weather)
+{
+    if (DoesAbilityBenefitFromWeather(gAiLogicData->abilities[battler], weather))
+        return TRUE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (__builtin_expect(CustomPassive_AiHasActivePassives(), 0))
+    {
+        enum Ability passive = CustomPassive_AiGetPassive(battler);
+        if (passive != ABILITY_NONE && DoesAbilityBenefitFromWeather(passive, weather))
+            return TRUE;
+    }
+#endif
+
+    return FALSE;
+}
+
+/*
+ * Checks whether `battler` benefits from `terrain` via either its AI-known
+ * normal ability or its O(1) AI-known passive ability.
+ *
+ * Params:
+ *   battler - Battler slot to inspect.
+ *   terrain - BattleTerrain enum being evaluated.
+ * Returns:
+ *   TRUE when either AI-known ability benefits from terrain; FALSE otherwise.
+ */
+static bool32 DoesBattlerBenefitFromTerrain(enum BattlerId battler, enum BattleTerrain terrain)
+{
+    if (DoesAbilityBenefitFromTerrain(gAiLogicData->abilities[battler], terrain))
+        return TRUE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (__builtin_expect(CustomPassive_AiHasActivePassives(), 0))
+    {
+        enum Ability passive = CustomPassive_AiGetPassive(battler);
+        if (passive != ABILITY_NONE && DoesAbilityBenefitFromTerrain(passive, terrain))
+            return TRUE;
+    }
+#endif
+
+    return FALSE;
+}
 // A move is light sensitive if it is boosted by Sunny Day and weakened by low light weathers.
 static bool32 IsLightSensitiveMove(enum Move move);
 static bool32 HasLightSensitiveMove(enum BattlerId battler);
@@ -244,24 +298,22 @@ static bool32 HasLightSensitiveMove(enum BattlerId battler)
 // Utility Umbrella does not block Protosynthesis, but it does block Orichalcum Pulse's Attack boost.
 static enum FieldEffectOutcome BenefitsFromSun(enum BattlerId battler)
 {
-    enum Ability ability = gAiLogicData->abilities[battler];
-
     if (gAiLogicData->holdEffects[battler] == HOLD_EFFECT_UTILITY_UMBRELLA)
     {
-        if (ability == ABILITY_PROTOSYNTHESIS)
+        if (AI_HasAbility(battler, ABILITY_PROTOSYNTHESIS))
             return FIELD_EFFECT_POSITIVE;
         else
             return FIELD_EFFECT_NEUTRAL;
     }
 
-    if (DoesAbilityBenefitFromWeather(ability, B_WEATHER_SUN)
+    if (DoesBattlerBenefitFromWeather(battler, B_WEATHER_SUN)
      || HasLightSensitiveMove(battler)
      || HasDamagingMoveOfType(battler, TYPE_FIRE)
      || HasMoveWithEffect(battler, EFFECT_WEATHER_BALL)
      || HasMoveWithEffect(battler, EFFECT_HYDRO_STEAM))
         return FIELD_EFFECT_POSITIVE;
 
-    if (HasMoveWithFlag(battler, MoveHas50AccuracyInSun) || HasDamagingMoveOfType(battler, TYPE_WATER) || gAiLogicData->abilities[battler] == ABILITY_DRY_SKIN)
+    if (HasMoveWithFlag(battler, MoveHas50AccuracyInSun) || HasDamagingMoveOfType(battler, TYPE_WATER) || AI_HasAbility(battler, ABILITY_DRY_SKIN))
         return FIELD_EFFECT_NEGATIVE;
 
     return FIELD_EFFECT_NEUTRAL;
@@ -270,7 +322,7 @@ static enum FieldEffectOutcome BenefitsFromSun(enum BattlerId battler)
 // Sandstorm
 static enum FieldEffectOutcome BenefitsFromSandstorm(enum BattlerId battler)
 {
-    if (DoesAbilityBenefitFromWeather(gAiLogicData->abilities[battler], B_WEATHER_SANDSTORM)
+    if (DoesBattlerBenefitFromWeather(battler, B_WEATHER_SANDSTORM)
      || IS_BATTLER_OF_TYPE(battler, TYPE_ROCK)
      || HasMoveWithEffect(battler, EFFECT_WEATHER_BALL))
         return FIELD_EFFECT_POSITIVE;
@@ -279,7 +331,7 @@ static enum FieldEffectOutcome BenefitsFromSandstorm(enum BattlerId battler)
     {
         if (!IS_BATTLER_ANY_TYPE(GetBattlerLeftFoe(battler), TYPE_ROCK, TYPE_GROUND, TYPE_STEEL)
          && gAiLogicData->holdEffects[GetBattlerLeftFoe(battler)] != HOLD_EFFECT_SAFETY_GOGGLES
-         && !DoesAbilityBenefitFromWeather(gAiLogicData->abilities[GetBattlerLeftFoe(battler)], B_WEATHER_SANDSTORM))
+         && !DoesBattlerBenefitFromWeather(GetBattlerLeftFoe(battler), B_WEATHER_SANDSTORM))
             return FIELD_EFFECT_POSITIVE;
         else
             return FIELD_EFFECT_NEUTRAL;
@@ -291,7 +343,7 @@ static enum FieldEffectOutcome BenefitsFromSandstorm(enum BattlerId battler)
 // Hail or Snow
 static enum FieldEffectOutcome BenefitsFromHailOrSnow(enum BattlerId battler, u32 weather)
 {
-    if (DoesAbilityBenefitFromWeather(gAiLogicData->abilities[battler], weather)
+    if (DoesBattlerBenefitFromWeather(battler, weather)
      || IS_BATTLER_OF_TYPE(battler, TYPE_ICE)
      || HasMoveWithEffect(battler, EFFECT_WEATHER_BALL)
      || HasMoveWithFlag(battler, MoveAlwaysHitsInHailSnow)
@@ -316,7 +368,7 @@ static enum FieldEffectOutcome BenefitsFromRain(enum BattlerId battler)
     if (gAiLogicData->holdEffects[battler] == HOLD_EFFECT_UTILITY_UMBRELLA)
         return FIELD_EFFECT_NEUTRAL;
 
-    if (DoesAbilityBenefitFromWeather(gAiLogicData->abilities[battler], B_WEATHER_RAIN)
+    if (DoesBattlerBenefitFromWeather(battler, B_WEATHER_RAIN)
       || HasMoveWithFlag(battler, MoveAlwaysHitsInRain)
       || HasDamagingMoveOfType(battler, TYPE_WATER)
       || HasMoveWithEffect(battler, EFFECT_WEATHER_BALL)
@@ -335,7 +387,7 @@ static enum FieldEffectOutcome BenefitsFromRain(enum BattlerId battler)
 //TODO: when is electric terrain bad?
 static enum FieldEffectOutcome BenefitsFromElectricTerrain(enum BattlerId battler)
 {
-    if (DoesAbilityBenefitFromTerrain(gAiLogicData->abilities[battler], B_TERRAIN_ELECTRIC))
+    if (DoesBattlerBenefitFromTerrain(battler, B_TERRAIN_ELECTRIC))
         return FIELD_EFFECT_POSITIVE;
 
     if (HasBattlerTerrainBoostMove(battler, B_TERRAIN_ELECTRIC))
@@ -364,7 +416,7 @@ static enum FieldEffectOutcome BenefitsFromElectricTerrain(enum BattlerId battle
 //TODO: when is grassy terrain bad?
 static enum FieldEffectOutcome BenefitsFromGrassyTerrain(enum BattlerId battler)
 {
-    if (DoesAbilityBenefitFromTerrain(gAiLogicData->abilities[battler], B_TERRAIN_GRASSY))
+    if (DoesBattlerBenefitFromTerrain(battler, B_TERRAIN_GRASSY))
         return FIELD_EFFECT_POSITIVE;
 
     if (HasBattlerSideMoveWithEffect(battler, EFFECT_GRASSY_GLIDE))
@@ -392,7 +444,7 @@ static enum FieldEffectOutcome BenefitsFromGrassyTerrain(enum BattlerId battler)
 //TODO: when is misty terrain bad?
 static enum FieldEffectOutcome BenefitsFromMistyTerrain(enum BattlerId battler)
 {
-    if (DoesAbilityBenefitFromTerrain(gAiLogicData->abilities[battler], B_TERRAIN_MISTY))
+    if (DoesBattlerBenefitFromTerrain(battler, B_TERRAIN_MISTY))
         return FIELD_EFFECT_POSITIVE;
 
     if (HasBattlerTerrainBoostMove(battler, B_TERRAIN_MISTY)
@@ -426,7 +478,7 @@ static enum FieldEffectOutcome BenefitsFromMistyTerrain(enum BattlerId battler)
 //TODO: when is Psychic Terrain negative?
 static enum FieldEffectOutcome BenefitsFromPsychicTerrain(enum BattlerId battler)
 {
-    if (DoesAbilityBenefitFromTerrain(gAiLogicData->abilities[battler], B_TERRAIN_PSYCHIC))
+    if (DoesBattlerBenefitFromTerrain(battler, B_TERRAIN_PSYCHIC))
         return FIELD_EFFECT_POSITIVE;
 
     if (HasBattlerTerrainBoostMove(battler, B_TERRAIN_PSYCHIC)
@@ -512,7 +564,7 @@ static enum FieldEffectOutcome BenefitsFromTrickRoom(enum BattlerId battler)
         for (u32 moveIndex = 0; moveIndex < MAX_MON_MOVES; moveIndex++)
         {
             enum Move move = aiMoves[moveIndex];
-            if (GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, FALSE) > 0 && !(GetMovePriority(move) > 0 && IsBattleMoveStatus(move)))
+            if (GetBattleMovePriorityInternal(battler, gAiLogicData->abilities[battler], move, CUSTOM_PASSIVE_AI_QUERY()) > 0 && !(GetMovePriority(move) > 0 && IsBattleMoveStatus(move)))
             {
                 return FIELD_EFFECT_POSITIVE;
             }

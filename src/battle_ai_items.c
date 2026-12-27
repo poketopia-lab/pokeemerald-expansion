@@ -103,7 +103,7 @@ bool32 ShouldUseItem(enum BattlerId battler)
             }
             break;
         case EFFECT_ITEM_INCREASE_ALL_STATS:
-            if (gAiLogicData->abilities[battler] == ABILITY_CONTRARY)
+            if (AI_HasAbility(battler, ABILITY_CONTRARY))
                 break;
             if (IsBattlersFirstTurn(battler) || !AI_OpponentCanFaintAiWithMod(battler, 0))
             {
@@ -145,8 +145,8 @@ bool32 ShouldUseItem(enum BattlerId battler)
                     break;
                 }
 
-                if (gAiLogicData->abilities[battler] == ABILITY_SUPER_LUCK
-                 || gAiLogicData->abilities[battler] == ABILITY_SNIPER
+                if (AI_HasAbility(battler, ABILITY_SUPER_LUCK)
+                 || AI_HasAbility(battler, ABILITY_SNIPER)
                  || gAiLogicData->holdEffects[battler] == HOLD_EFFECT_SCOPE_LENS
                  || HasMoveWithFlag(battler, GetMoveCriticalHitStage))
                     shouldUse = TRUE;

@@ -37,28 +37,29 @@ struct CustomPassiveBattleState
 };
 
 STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) <= 96, CustomPassiveBattleStateEwramBudget);
+STATIC_ASSERT(sizeof(struct CustomPassiveAiState) <= 20, CustomPassiveAiStateSize);
+STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) + sizeof(struct CustomPassiveAiState) <= 96, CustomPassiveTotalEwramBudget);
 
 static EWRAM_DATA struct CustomPassiveBattleState sPassiveBattle = {0};
+EWRAM_DATA struct CustomPassiveAiState gCustomPassiveAi = {0};
 
 #if TESTING
 static EWRAM_DATA u16 sTestBattleStartPassiveOverride[MAX_BATTLERS_COUNT] = {0};
 #endif
 
 /*
- * Checks whether an opponent battler is currently disguised by Illusion without
- * dereferencing a NULL gBattleStruct in synthetic unit tests.
+ * Checks whether any battler (player or opponent side) is currently disguised
+ * by Illusion without dereferencing a NULL gBattleStruct in synthetic tests.
  *
  * Params:
  *   battler - Battler slot to inspect.
  * Returns:
- *   TRUE only when battler is on B_SIDE_OPPONENT and Illusion is active.
+ *   TRUE when Illusion is actively disguising battler; FALSE otherwise.
  */
-static bool32 IsOpponentIllusionActive(enum BattlerId battler)
+static bool32 IsBattlerIllusionActive(enum BattlerId battler)
 {
-    // Guard out-of-range battler, missing battle struct, or player-side battler.
+    // Guard out-of-range battler or missing battle struct.
     if (gBattleStruct == NULL || (u32)battler >= MAX_BATTLERS_COUNT)
-        return FALSE;
-    if (GetBattlerSide(battler) != B_SIDE_OPPONENT)
         return FALSE;
 
     // Fast path when Illusion state has already been resolved by battle intro/switch-in.
@@ -72,6 +73,26 @@ static bool32 IsOpponentIllusionActive(enum BattlerId battler)
         return GetIllusionMonPtr(battler) != NULL;
 
     return FALSE;
+}
+
+/*
+ * Checks whether an opponent battler is currently disguised by Illusion without
+ * dereferencing a NULL gBattleStruct in synthetic unit tests.
+ *
+ * Params:
+ *   battler - Battler slot to inspect.
+ * Returns:
+ *   TRUE only when battler is on B_SIDE_OPPONENT and Illusion is active.
+ */
+static bool32 IsOpponentIllusionActive(enum BattlerId battler)
+{
+    // Guard non-opponent battlers for player-HUD visibility checks.
+    if (gBattleStruct == NULL || (u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (GetBattlerSide(battler) != B_SIDE_OPPONENT)
+        return FALSE;
+
+    return IsBattlerIllusionActive(battler);
 }
 
 /*
@@ -157,6 +178,7 @@ void CustomPassive_SetEnabled(bool32 enabled)
     else
     {
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+        CustomPassive_AiResetTurn();
 #if TESTING
         memset(sTestBattleStartPassiveOverride, 0, sizeof(sTestBattleStartPassiveOverride));
 #endif
@@ -193,6 +215,8 @@ void CustomPassive_ResetBattleState(void)
 {
     // Zero all active passive slots, reveal records, switch-in masks, and pass counters.
     memset(&sPassiveBattle, 0, sizeof(sPassiveBattle));
+    // Also reset per-turn AI passive cache so stale entries never cross battles.
+    CustomPassive_AiResetTurn();
 }
 
 void CustomPassive_SyncBattler(enum BattlerId battler, enum Species species)
@@ -284,7 +308,7 @@ void CustomPassive_MarkBattlerRevealed(enum BattlerId battler)
     if (gBattleMons[battler].species == SPECIES_NONE
      || gBattleMons[battler].species >= NUM_SPECIES
      || gBattleMons[battler].volatiles.transformed
-     || IsOpponentIllusionActive(battler))
+     || IsBattlerIllusionActive(battler))
         return;
 
     // Persist exact passive ID for this trainer's party slot so form changes re-redact cleanly.
@@ -463,6 +487,242 @@ enum Ability CustomPassive_GetPublicBattlerPassive(enum BattlerId battler)
         return ABILITY_NONE;
 
     return passive;
+}
+
+enum Ability CustomPassive_GetObservedBattlerPassive(enum BattlerId battler)
+{
+    enum Ability passive;
+    enum BattleTrainer trainer;
+    enum PartySlot partySlot;
+
+    // Reject disabled toggle, out-of-range battler, or absent species.
+    if (!CustomPassive_IsEnabled() || (u32)battler >= MAX_BATTLERS_COUNT)
+        return ABILITY_NONE;
+    if (gBattleMons[battler].species == SPECIES_NONE || gBattleMons[battler].species >= NUM_SPECIES)
+        return ABILITY_NONE;
+
+    // Compute live unsuppressed passive (ignoring transient Mold Breaker).
+    passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+    if (passive == ABILITY_NONE)
+        return ABILITY_NONE;
+
+    // Active Illusion disguises strictly conceal passive identity from opposing observers.
+    if (IsBattlerIllusionActive(battler))
+        return ABILITY_NONE;
+
+    // Return passive if observed on-field during the current switch-in.
+    if ((sPassiveBattle.activeRevealedMask & (1u << battler)) != 0u)
+        return passive;
+
+    // Fall back to persistent exact-ID party history (untransformed only; re-redacts on form change).
+    if (!gBattleMons[battler].volatiles.transformed)
+    {
+        trainer = GetBattlerTrainer(battler);
+        partySlot = gBattlerPartyIndexes[battler];
+        if ((u32)trainer < MAX_BATTLE_TRAINERS
+         && (u32)partySlot < PARTY_SIZE
+         && sPassiveBattle.partyRevealedPassive[trainer][partySlot] == (u16)passive)
+            return passive;
+    }
+
+    // Passive has not yet been publicly observed for this form.
+    return ABILITY_NONE;
+}
+
+void CustomPassive_AiResetTurn(void)
+{
+    // Clear cached passives, saved passives, activeMask, and simulated flags.
+    memset(&gCustomPassiveAi, 0, sizeof(gCustomPassiveAi));
+}
+
+void CustomPassive_AiSetBattlerPassive(enum BattlerId battler, enum Ability passive)
+{
+    // Guard out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Sanitize out-of-range ability IDs to ABILITY_NONE.
+    if ((u32)passive >= ABILITIES_COUNT)
+        passive = ABILITY_NONE;
+
+    // Update cached passive and activeMask bit atomically.
+    gCustomPassiveAi.passives[battler] = passive;
+    if (passive != ABILITY_NONE)
+        gCustomPassiveAi.activeMask |= (u8)(1u << battler);
+    else
+        gCustomPassiveAi.activeMask &= (u8)~(1u << battler);
+}
+
+void CustomPassive_AiSetSimulatedMode(enum BattlerId battler, bool32 simulated)
+{
+    // Guard out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Store simulated-mode flag in upper nibble (bits 4..7) of flags.
+    if (simulated)
+        gCustomPassiveAi.flags |= (u8)(1u << (4u + battler));
+    else
+        gCustomPassiveAi.flags &= (u8)~(1u << (4u + battler));
+}
+
+enum Ability CustomPassive_AiResolveSimulatedPassive(enum BattlerId battler,
+                                                     enum Species species,
+                                                     enum Ability normalAbility,
+                                                     enum HoldEffect holdEffect)
+{
+    enum Ability passive;
+    enum BattlerId other;
+
+    // Fast-exit when Passive Ability mode toggle is OFF or battler is out of range.
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON() || (u32)battler >= MAX_BATTLERS_COUNT)
+        return ABILITY_NONE;
+
+    // Resolve candidate species passive with duplicate suppression against normalAbility.
+    passive = CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
+    if (passive == ABILITY_NONE || (u32)passive >= ABILITIES_COUNT)
+        return ABILITY_NONE;
+
+    // Ability Shield, unsuppressable passives, and Neutralizing Gas itself ignore field Neutralizing Gas.
+    if (holdEffect == HOLD_EFFECT_ABILITY_SHIELD
+     || gAbilitiesInfo[passive].cantBeSuppressed
+     || passive == ABILITY_NEUTRALIZING_GAS)
+        return passive;
+
+    // Suppress simulated switch-in passive if any OTHER alive battler brings Neutralizing Gas.
+    for (other = B_BATTLER_0; other < gBattlersCount; other++)
+    {
+        if (other == battler || !IsBattlerAlive(other))
+            continue;
+
+        if (gAiLogicData != NULL)
+        {
+            // During active AI turns, rely exclusively on AI-known normal and passive state.
+            if (gAiLogicData->abilities[other] == ABILITY_NEUTRALIZING_GAS
+             || CustomPassive_AiGetPassive(other) == ABILITY_NEUTRALIZING_GAS)
+                return ABILITY_NONE;
+        }
+        else if (gBattleStruct != NULL)
+        {
+            // Fallback outside active AI turns: check live field normal and passive Neutralizing Gas.
+            if (GetBattlerAbilityIgnoreMoldBreaker(other) == ABILITY_NEUTRALIZING_GAS
+             || CustomPassive_GetBattlerPassiveInternal(other, TRUE, FALSE) == ABILITY_NEUTRALIZING_GAS)
+                return ABILITY_NONE;
+        }
+        else if (!gBattleMons[other].volatiles.gastroAcid
+              && (gBattleMons[other].ability == ABILITY_NEUTRALIZING_GAS
+               || CustomPassive_GetBattlerPassiveInternal(other, TRUE, FALSE) == ABILITY_NEUTRALIZING_GAS))
+        {
+            return ABILITY_NONE;
+        }
+    }
+
+    // No suppressing Neutralizing Gas found on any other alive battler.
+    return passive;
+}
+
+void CustomPassive_AiSaveBattler(enum BattlerId battler)
+{
+    u8 bit;
+
+    // Guard out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Mirror SaveBattlerData idempotency: save only when savedValidMask bit is unset.
+    bit = (u8)(1u << battler);
+    if ((gCustomPassiveAi.flags & bit) != 0u)
+        return;
+
+    gCustomPassiveAi.flags |= bit;
+    gCustomPassiveAi.savedPassives[battler] = ((gCustomPassiveAi.activeMask & bit) != 0u)
+        ? gCustomPassiveAi.passives[battler]
+        : ABILITY_NONE;
+}
+
+void CustomPassive_AiRestoreBattler(enum BattlerId battler)
+{
+    u8 bit;
+
+    // Guard out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    // Restore only if CustomPassive_AiSaveBattler() saved a snapshot for this battler.
+    bit = (u8)(1u << battler);
+    if ((gCustomPassiveAi.flags & bit) == 0u)
+        return;
+
+    gCustomPassiveAi.flags &= (u8)~bit;
+    CustomPassive_AiSetBattlerPassive(battler, gCustomPassiveAi.savedPassives[battler]);
+}
+
+/*
+ * Out-of-line slow path for CustomPassive_GetQueryPassive() when queryMode is
+ * PASSIVE_QUERY_AI or PASSIVE_QUERY_LIVE.
+ */
+NOINLINE enum Ability CustomPassive_GetQueryPassiveSlow(enum BattlerId battler,
+                                                        enum Ability normalAbility,
+                                                        u32 queryMode)
+{
+    enum Ability passive;
+
+    // O(1) cache lookup for AI evaluation paths.
+    if (queryMode == PASSIVE_QUERY_AI)
+    {
+        passive = CustomPassive_AiGetPassive(battler);
+        return (passive != normalAbility) ? passive : ABILITY_NONE;
+    }
+
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON())
+        return ABILITY_NONE;
+
+    return CustomPassive_GetSecondAbility(battler, normalAbility);
+}
+
+/*
+ * Out-of-line slow path for CustomPassive_GetQueryPassiveIgnoreMoldBreaker()
+ * when queryMode is PASSIVE_QUERY_AI or PASSIVE_QUERY_LIVE.
+ */
+NOINLINE enum Ability CustomPassive_GetQueryPassiveIgnoreMoldBreakerSlow(enum BattlerId battler,
+                                                                         enum Ability normalAbility,
+                                                                         u32 queryMode)
+{
+    enum Ability passive;
+
+    // O(1) cache lookup for AI evaluation paths.
+    if (queryMode == PASSIVE_QUERY_AI)
+    {
+        passive = CustomPassive_AiGetPassive(battler);
+        return (passive != normalAbility) ? passive : ABILITY_NONE;
+    }
+
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON())
+        return ABILITY_NONE;
+
+    passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
+    return (passive != normalAbility) ? passive : ABILITY_NONE;
+}
+
+/*
+ * Out-of-line slow path for CustomPassive_HasQueryAbility() after normal
+ * ability and PASSIVE_QUERY_NONE fast-exit checks miss.
+ */
+NOINLINE bool32 CustomPassive_HasQueryAbilitySlow(enum BattlerId battler,
+                                                  enum Ability normalAbility,
+                                                  enum Ability targetAbility,
+                                                  u32 queryMode)
+{
+    if (targetAbility == ABILITY_NONE)
+        return FALSE;
+
+    if (queryMode == PASSIVE_QUERY_AI)
+        return CustomPassive_AiGetPassive(battler) == targetAbility;
+
+    if (!CUSTOM_PASSIVE_IS_MAYBE_ON())
+        return FALSE;
+
+    return CustomPassive_GetSecondAbility(battler, normalAbility) == targetAbility;
 }
 
 enum Ability CustomPassive_GetPublicOppPartyPassive(enum BattleTrainer trainer,
