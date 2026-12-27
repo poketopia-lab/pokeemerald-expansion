@@ -184,8 +184,8 @@ static void SeedPreviewTypes(enum Species species, u8 policy, u8 *outType1, u8 *
     }
     else if (species != SPECIES_NONE && species < NUM_SPECIES)
     {
-        *outType1 = gSpeciesInfo[species].types[0];
-        *outType2 = gSpeciesInfo[species].types[1];
+        *outType1 = GetSpeciesType(species, 0);
+        *outType2 = GetSpeciesType(species, 1);
     }
     else
     {
@@ -461,14 +461,14 @@ void CustomPartyUi_ObserveLiveBattle(void)
                 else if (policy == TYPE_DISPLAY_HIDDEN || policy == TYPE_DISPLAY_BASE_ONLY)
                 {
                     // Even a disguised Arceus/Silvally reveals its species base types on appearance.
-                    act->type1 = gSpeciesInfo[illusSp].types[0];
-                    act->type2 = gSpeciesInfo[illusSp].types[1];
+                    act->type1 = GetSpeciesType(illusSp, 0);
+                    act->type2 = GetSpeciesType(illusSp, 1);
                     act->policy = TYPE_DISPLAY_PUBLIC;
                 }
                 else
                 {
-                    act->type1 = gSpeciesInfo[illusSp].types[0];
-                    act->type2 = gSpeciesInfo[illusSp].types[1];
+                    act->type1 = GetSpeciesType(illusSp, 0);
+                    act->type2 = GetSpeciesType(illusSp, 1);
                     act->policy = TYPE_DISPLAY_PUBLIC;
                 }
             }
@@ -662,8 +662,8 @@ static void PopulatePlayerSlot(struct CustomMgbaPartySlot *out,
     out->maxHp = isEgg ? 0 : maxHp;
     out->level = isEgg ? 0 : (u8)GetMonData(mon, MON_DATA_LEVEL);
     out->gender = isEgg ? 0 : EncodeGender(GetMonGender(mon));
-    out->type1 = isEgg ? TYPE_NONE : gSpeciesInfo[sp].types[0];
-    out->type2 = isEgg ? TYPE_NONE : gSpeciesInfo[sp].types[1];
+    out->type1 = isEgg ? TYPE_NONE : GetSpeciesType(sp, 0);
+    out->type2 = isEgg ? TYPE_NONE : GetSpeciesType(sp, 1);
     out->statusAilment = isEgg ? CUSTOM_MGBA_BATTLE_STATUS_NONE : EncodeStatus1(GetMonData(mon, MON_DATA_STATUS));
     out->pokeball = (u8)GetMonData(mon, MON_DATA_POKEBALL);
     out->teraType = isEgg ? TYPE_NONE : (u8)GetMonData(mon, MON_DATA_TERA_TYPE);

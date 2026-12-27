@@ -461,8 +461,8 @@ static void RebuildCandidateCache(bool32 resetCursor)
 
     // Exclude already-known moves (duplicates) and filter by category + STAB (species types + Tera).
     species = GetMonData(&mon, MON_DATA_SPECIES);
-    type1 = gSpeciesInfo[species].types[0];
-    type2 = gSpeciesInfo[species].types[1];
+    type1 = GetSpeciesType(species, 0);
+    type2 = GetSpeciesType(species, 1);
     teraType = (enum Type)GetMonData(&mon, MON_DATA_TERA_TYPE);
 
     for (i = 0; i < rawCount; i++)
@@ -1450,8 +1450,8 @@ void CustomMoveEditorUi_BuildPacket(struct CustomMgbaMoveEditorPacket *outPkt)
     outPkt->level = (u8)GetMonData(&mon, MON_DATA_LEVEL);
     outPkt->gender = GetMonGender(&mon);
     outPkt->isShiny = GetMonData(&mon, MON_DATA_IS_SHINY) ? 1u : 0u;
-    outPkt->type1 = gSpeciesInfo[species].types[0];
-    outPkt->type2 = gSpeciesInfo[species].types[1];
+    outPkt->type1 = GetSpeciesType(species, 0);
+    outPkt->type2 = GetSpeciesType(species, 1);
     outPkt->teraType = (u8)GetMonData(&mon, MON_DATA_TERA_TYPE);
     outPkt->nature = (u8)GetMonData(&mon, MON_DATA_HIDDEN_NATURE);
     outPkt->moveCount = CustomMoveEditor_CountMoves(&mon);

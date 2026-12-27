@@ -251,6 +251,53 @@ TEST("CustomBoxUi sorts active PC Box in place across modes while preserving Bat
     ResetBoxUiTestEnv();
 }
 
+TEST("CustomBoxUi BST sort respects Balance Mode species base-stat overrides")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaBoxUiPacket pkt;
+
+    ResetBoxUiTestEnv();
+    SeedPartyMon(0, SPECIES_RAICHU, 50, ITEM_NONE);
+    /* Vanilla BST: Ivysaur (405) > Ledian (390). Balance BST: Ledian (490) > Ivysaur (405). */
+    SeedBoxMon(0, 0, SPECIES_LEDIAN, 50, ITEM_NONE, TYPE_BUG, FALSE);
+    SeedBoxMon(0, 1, SPECIES_IVYSAUR, 50, ITEM_NONE, TYPE_GRASS, FALSE);
+
+    CustomBoxUi_Init(0);
+    /* Row 3 Sort: advance 0 (DEX_ASC) -> 3 (BST_DESC) via 3x DPAD_RIGHT. */
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(DPAD_RIGHT, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.sortMode, CUSTOM_BOX_SORT_BST_DESC);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IVYSAUR), 405u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_LEDIAN), 390u);
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_IVYSAUR);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_LEDIAN);
+
+    /* Enable Balance stats/types -> Ledian jumps to 490 and sorts ahead of Ivysaur. */
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
+    CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(DPAD_DOWN, 0);
+    CustomBoxUi_StepInput(A_BUTTON, 0);
+    CustomBoxUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.sortMode, CUSTOM_BOX_SORT_BST_DESC);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_LEDIAN), 490u);
+    EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_LEDIAN);
+    EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_IVYSAUR);
+
+    ResetBoxUiTestEnv();
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
 TEST("CustomBoxUi filters Party and 14 PC Boxes by species rank tier and resets cleanly")
 {
     struct CustomMgbaBoxUiPacket pkt;

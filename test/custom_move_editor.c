@@ -1,5 +1,7 @@
 #include "global.h"
+#include "custom/balance.h"
 #include "custom/move_editor.h"
+#include "custom/save_data.h"
 #include "move.h"
 #include "pokemon.h"
 #include "constants/moves.h"
@@ -336,4 +338,79 @@ TEST("CustomMoveEditor supports direct BoxPokemon edits and rejects invalid or E
     EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&emptyMon, 0, MOVE_PROTECT), CUSTOM_MOVE_EDIT_ERR_INVALID_MON);
     EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&eggMon, 0, MOVE_PROTECT), CUSTOM_MOVE_EDIT_ERR_INVALID_MON);
     EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&restoredMon, 4, MOVE_PROTECT), CUSTOM_MOVE_EDIT_ERR_INVALID_SLOT);
+}
+
+TEST("CustomMoveEditor gates CUSTOM_MOVE_SRC_BONUS by BONUS MOVES and keeps vanilla check pure")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon ledian;
+    u16 eggCount;
+    u16 allCount;
+    u8 srcMask = 0;
+    u8 ppBefore;
+
+    CustomSave_InitDefaults();
+    MakeTestMon(&ledian, SPECIES_LEDIAN, 50);
+
+    // Filter mask includes CUSTOM_MOVE_SRC_BONUS inside Egg and All filters.
+    EXPECT_EQ(CUSTOM_MOVE_SRC_BONUS, (1u << 7));
+    EXPECT_EQ(CUSTOM_MOVE_SRC_ALL, 0xFFu);
+    EXPECT_EQ(CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_EGG), CUSTOM_MOVE_SRC_EGG | CUSTOM_MOVE_SRC_BONUS);
+
+    // OFF: Ledian bonus moves are hidden, unlearnable, and absent from Egg/All filters.
+    EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
+    EXPECT_EQ(CustomMoveEditor_GetSpeciesMoveSourceMask(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), 0u);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&ledian, 0, MOVE_VICTORY_DANCE), CUSTOM_MOVE_EDIT_ERR_NOT_LEARNABLE);
+
+    eggCount = CustomMoveEditor_CollectCandidates(&ledian,
+                                                  CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_EGG),
+                                                  sTestCandidates,
+                                                  CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, eggCount, MOVE_VICTORY_DANCE, NULL, NULL), FALSE);
+
+    allCount = CustomMoveEditor_CollectCandidates(&ledian,
+                                                  CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_ALL),
+                                                  sTestCandidates,
+                                                  CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, allCount, MOVE_VICTORY_DANCE, NULL, NULL), FALSE);
+
+    // ON: all 4 bonus moves appear with CUSTOM_MOVE_SRC_BONUS in both Egg and All filters.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_NE(CustomMoveEditor_GetSpeciesMoveSourceMask(SPECIES_LEDIAN, MOVE_VICTORY_DANCE) & CUSTOM_MOVE_SRC_BONUS, 0u);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), TRUE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_INCINEROAR, MOVE_PARTING_SHOT), TRUE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_NONE, MOVE_TACKLE), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_LEDIAN, MOVE_NONE), FALSE);
+
+    eggCount = CustomMoveEditor_CollectCandidates(&ledian,
+                                                  CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_EGG),
+                                                  sTestCandidates,
+                                                  CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, eggCount, MOVE_VICTORY_DANCE, &srcMask, NULL), TRUE);
+    EXPECT_NE(srcMask & CUSTOM_MOVE_SRC_BONUS, 0u);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, eggCount, MOVE_ICE_SPINNER, NULL, NULL), TRUE);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, eggCount, MOVE_CLOSE_COMBAT, NULL, NULL), TRUE);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, eggCount, MOVE_METEOR_MASH, NULL, NULL), TRUE);
+
+    allCount = CustomMoveEditor_CollectCandidates(&ledian,
+                                                  CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_ALL),
+                                                  sTestCandidates,
+                                                  CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, allCount, MOVE_VICTORY_DANCE, &srcMask, NULL), TRUE);
+    EXPECT_NE(srcMask & CUSTOM_MOVE_SRC_BONUS, 0u);
+
+    // Teach bonus move while ON, then turn OFF: move ID and PP must stay completely intact.
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&ledian, 0, MOVE_VICTORY_DANCE), CUSTOM_MOVE_EDIT_OK);
+    ppBefore = GetMonData(&ledian, MON_DATA_PP1);
+    EXPECT_GT(ppBefore, 0u);
+
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetMonData(&ledian, MON_DATA_MOVE1), MOVE_VICTORY_DANCE);
+    EXPECT_EQ(GetMonData(&ledian, MON_DATA_PP1), ppBefore);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_LEDIAN, MOVE_VICTORY_DANCE), FALSE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
 }

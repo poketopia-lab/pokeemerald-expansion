@@ -27,6 +27,9 @@
 #include "custom/colosseum.h"
 #include "custom/gimmick_select.h"
 #include "custom/save_data.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 /* =========================================================================
  * Persistent SaveBlock3 customFlags[] bit accessors (bits 12..14, v5 unchanged)
@@ -669,8 +672,8 @@ static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, e
     // Resolve public types while redacting Illusion, Arceus Plates, and Silvally Memories on opponents.
     if (isOpponent && illusionActive && activeGimmick != GIMMICK_TERA)
     {
-        types[0] = gSpeciesInfo[visualSpecies].types[0];
-        types[1] = gSpeciesInfo[visualSpecies].types[1];
+        types[0] = GetSpeciesType(visualSpecies, 0);
+        types[1] = GetSpeciesType(visualSpecies, 1);
         types[2] = TYPE_MYSTERY;
     }
     else if (gBattleStruct != NULL)
@@ -1464,6 +1467,7 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
             u8 maxPp;
             enum MoveTarget mTarget;
             u8 mvFlags = 0;
+            bool32 disallowedBonus = FALSE;
 
             if (baseMove == MOVE_NONE)
                 continue;
@@ -1498,9 +1502,14 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
                 }
             }
 
-            if (mon->pp[i] == 0)
+#if CUSTOM_BALANCE
+            disallowedBonus = CustomBalance_IsDisallowedBonusMove(mon->species, baseMove);
+#endif
+            if (mon->pp[i] == 0 || disallowedBonus)
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP;
-            if (gBattleStruct != NULL && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
+            if (!disallowedBonus
+             && gBattleStruct != NULL
+             && (gBattleStruct->zmove.possibleZMoves[battler] & (1u << i)))
                 mvFlags |= CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK;
             if (cat != DAMAGE_CATEGORY_STATUS
              && (mvType == outPkt->battlers[actingSlot].type1

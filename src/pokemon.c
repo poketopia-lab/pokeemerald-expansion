@@ -16,6 +16,9 @@
 #if CUSTOM_STATE_EDITOR
 #include "custom/state_editor.h"
 #endif
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #include "data.h"
 #include "daycare.h"
 #include "dexnav.h"
@@ -3224,42 +3227,86 @@ u32 GetSpeciesWeight(enum Species species)
 
 enum Type GetSpeciesType(enum Species species, u8 slot)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].types[slot];
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (slot >= 2u)
+        return TYPE_NONE;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesType(species, slot, gSpeciesInfo[species].types[slot]);
+#endif
+    return gSpeciesInfo[species].types[slot];
 }
 
 enum Ability GetSpeciesAbility(enum Species species, u8 slot)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].abilities[slot];
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (slot >= NUM_ABILITY_SLOTS)
+        return ABILITY_NONE;
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON))
+        return CustomBalance_GetSpeciesAbility(species, slot, gSpeciesInfo[species].abilities[slot]);
+#endif
+    return gSpeciesInfo[species].abilities[slot];
 }
 
 u32 GetSpeciesBaseHP(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseHP;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_HP, gSpeciesInfo[species].baseHP);
+#endif
+    return gSpeciesInfo[species].baseHP;
 }
 
 u32 GetSpeciesBaseAttack(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseAttack;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_ATK, gSpeciesInfo[species].baseAttack);
+#endif
+    return gSpeciesInfo[species].baseAttack;
 }
 
 u32 GetSpeciesBaseDefense(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseDefense;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_DEF, gSpeciesInfo[species].baseDefense);
+#endif
+    return gSpeciesInfo[species].baseDefense;
 }
 
 u32 GetSpeciesBaseSpAttack(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseSpAttack;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPATK, gSpeciesInfo[species].baseSpAttack);
+#endif
+    return gSpeciesInfo[species].baseSpAttack;
 }
 
 u32 GetSpeciesBaseSpDefense(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseSpDefense;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPDEF, gSpeciesInfo[species].baseSpDefense);
+#endif
+    return gSpeciesInfo[species].baseSpDefense;
 }
 
 u32 GetSpeciesBaseSpeed(enum Species species)
 {
-    return gSpeciesInfo[SanitizeSpeciesId(species)].baseSpeed;
+    species = SanitizeSpeciesId(species);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
+        return CustomBalance_GetSpeciesBaseStat(species, STAT_SPEED, gSpeciesInfo[species].baseSpeed);
+#endif
+    return gSpeciesInfo[species].baseSpeed;
 }
 
 u32 GetSpeciesBaseStat(enum Species species, u32 statIndex)
@@ -3389,6 +3436,17 @@ void PokemonToBattleMon(struct Pokemon *src, struct BattlePokemon *dst)
     dst->species = GetMonData(src, MON_DATA_SPECIES);
     dst->item = GetMonData(src, MON_DATA_HELD_ITEM);
     dst->ppBonuses = GetMonData(src, MON_DATA_PP_BONUSES);
+#if CUSTOM_BALANCE
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        if (dst->moves[i] != MOVE_NONE)
+        {
+            u8 maxPp = CalculatePPWithBonus(dst->moves[i], dst->ppBonuses, i);
+            if (dst->pp[i] > maxPp)
+                dst->pp[i] = maxPp;
+        }
+    }
+#endif
     dst->friendship = GetMonData(src, MON_DATA_FRIENDSHIP);
     dst->experience = GetMonData(src, MON_DATA_EXP);
     dst->hpIV = GetMonData(src, MON_DATA_HP_IV);

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "config/general.h"
+#include "custom/balance.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_ui.h"
 #include "custom/economy.h"
@@ -9,9 +10,12 @@
 #include "custom/state_editor.h"
 #include "custom/team_preview.h"
 #include "event_data.h"
+#include "pokemon.h"
 #include "text.h"
 #include "text_window.h"
+#include "constants/battle.h"
 #include "constants/flags.h"
+#include "constants/species.h"
 #include "test/test.h"
 
 static void ResetOptionTestState(void)
@@ -36,7 +40,7 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(gameCount, 6);    /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 18); /* 17 Poketopia QoL/rule/economy/assist options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 20); /* 19 Poketopia QoL/rule/economy/assist/balance options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -119,7 +123,7 @@ TEST("CustomOptionMenu StepChoice wraps across binary, 4-way, and 20-way options
     EXPECT_EQ(CustomOptionMenu_StepChoice(0, 0, 1), 0);
 }
 
-TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text speed and CustomSave flags")
+TEST("CustomOptionMenu loads and commits all 24 options including INSTANT text speed and CustomSave flags")
 {
     struct CustomOptionDraft draft;
     struct CustomOptionDraft reloaded;
@@ -150,6 +154,8 @@ TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text s
     EXPECT_EQ(draft.moveEditFree, FALSE);
     EXPECT_EQ(draft.stateEditFree, FALSE);
     EXPECT_EQ(draft.itemPackFree, FALSE);
+    EXPECT_EQ(draft.balanceMode, FALSE);
+    EXPECT_EQ(draft.bonusMoves, FALSE);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
@@ -167,6 +173,8 @@ TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_STATE_EDIT_FREE), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_ITEM_PACK_FREE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES), 1);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -191,6 +199,8 @@ TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_MOVE_EDIT_FREE, 0);   /* ON (bit 17) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_STATE_EDIT_FREE, 0);  /* ON (bit 18) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_ITEM_PACK_FREE, 0);   /* ON (bit 19) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE, 0);     /* ON (bits 24..27) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES, 0);      /* ON (bit 28) */
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -220,6 +230,9 @@ TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text s
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_MOVE_EDIT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_STATE_EDIT_FREE), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_ITEM_PACK_FREE), TRUE);
+    EXPECT_EQ(CustomBalance_IsBalanceModeActive(), TRUE);
+    EXPECT_EQ(CustomBalance_IsBonusMovesActive(), TRUE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0x1Fu);
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
     EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
 
@@ -244,19 +257,30 @@ TEST("CustomOptionMenu loads and commits all 22 options including INSTANT text s
     EXPECT_EQ(reloaded.affectionAssist, TRUE);
     EXPECT_EQ(reloaded.shiftAssist, TRUE);
     EXPECT_EQ(reloaded.surrenderMode, CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
+    EXPECT_EQ(reloaded.balanceMode, TRUE);
+    EXPECT_EQ(reloaded.bonusMoves, TRUE);
 
-    /* Round-trip AFFECTION and SWITCH ASSIST back to OFF (bits 15 and 23 clear) */
+    /* Round-trip AFFECTION, SWITCH ASSIST, BALANCE MODE, and BONUS MOVES back to OFF */
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_AFFECTION_ASSIST, 1);
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_SHIFT_ASSIST, 1);
+    CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_BALANCE_MODE, 1);
+    CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_BONUS_MOVES, 1);
     CustomOptionMenu_CommitDraft(&reloaded);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON), FALSE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON), FALSE);
     EXPECT_EQ(CustomBattleRules_IsShiftAssistEnabled(), FALSE);
+    EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
+    EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
     CustomOptionMenu_LoadDraft(&draft);
     EXPECT_EQ(draft.affectionAssist, FALSE);
     EXPECT_EQ(draft.shiftAssist, FALSE);
+    EXPECT_EQ(draft.balanceMode, FALSE);
+    EXPECT_EQ(draft.bonusMoves, FALSE);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_AFFECTION_ASSIST), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_SHIFT_ASSIST), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES), 1);
     EXPECT_EQ(reloaded.scoutFree, TRUE);
     EXPECT_EQ(reloaded.moveEditFree, TRUE);
     EXPECT_EQ(reloaded.stateEditFree, TRUE);
@@ -296,6 +320,12 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 11);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_SHIFT_ASSIST);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 17);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_MODE);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 18);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BONUS_MOVES);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
@@ -337,6 +367,45 @@ TEST("CustomOptionMenu LoadDraft safely initializes uninitialized CustomSaveData
     EXPECT_EQ(draft.evMode, CUSTOM_EV_MODE_CHAMPIONS);
     EXPECT_EQ(draft.ivFixed, TRUE);
     EXPECT_EQ(draft.levelFixed, TRUE);
+    EXPECT_EQ(draft.balanceMode, FALSE);
+    EXPECT_EQ(draft.bonusMoves, FALSE);
 
     ResetOptionTestState();
+}
+
+TEST("CustomOptionMenu CommitDraft recalculates gParties[B_TRAINER_PLAYER][0] stats when balanceMode flips")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon savedMon0 = gParties[B_TRAINER_PLAYER][0];
+    struct CustomOptionDraft draft;
+    u16 vanillaMaxHp;
+    u16 vanillaSpA;
+    u16 vanillaSpe;
+
+    ResetOptionTestState();
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_BUTTERFREE, 50, 0, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CalculateMonStats(&gParties[B_TRAINER_PLAYER][0]);
+    vanillaMaxHp = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP);
+    vanillaSpA = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK);
+    vanillaSpe = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED);
+
+    CustomOptionMenu_LoadDraft(&draft);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE, 0); /* ON */
+    CustomOptionMenu_CommitDraft(&draft);
+
+    EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanillaMaxHp);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP), GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP));
+    EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK), vanillaSpA);
+    EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanillaSpe);
+
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE, 1); /* OFF */
+    CustomOptionMenu_CommitDraft(&draft);
+
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanillaMaxHp);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP), vanillaMaxHp);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK), vanillaSpA);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanillaSpe);
+
+    gParties[B_TRAINER_PLAYER][0] = savedMon0;
+    gSaveBlock3Ptr->custom = savedCustom;
 }

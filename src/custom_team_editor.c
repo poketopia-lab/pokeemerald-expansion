@@ -399,8 +399,8 @@ void CustomTeamEditor_BuildPacket(struct CustomMgbaTeamEditorPacket *outPkt)
             dst->boxId = slot.boxId;
             dst->boxPos = slot.boxPosition;
             dst->teraType = (u8)GetMonData(&mon, MON_DATA_TERA_TYPE);
-            dst->type1 = gSpeciesInfo[species].types[0];
-            dst->type2 = gSpeciesInfo[species].types[1];
+            dst->type1 = GetSpeciesType(species, 0);
+            dst->type2 = GetSpeciesType(species, 1);
 
             if (slot.heldItemOverride != ITEM_NONE)
                 SetMonData(&mon, MON_DATA_HELD_ITEM, &effItem);

@@ -296,8 +296,8 @@ static void FillCardFromSession(struct CustomMgbaScoutCard *outCard, u8 idx)
     outCard->move0 = (u16)GetMonData(&mon, MON_DATA_MOVE1);
     outCard->level = (u8)GetMonData(&mon, MON_DATA_LEVEL);
     outCard->rarity = session->rarities[idx];
-    outCard->type1 = gSpeciesInfo[species].types[0];
-    outCard->type2 = gSpeciesInfo[species].types[1];
+    outCard->type1 = GetSpeciesType(species, 0);
+    outCard->type2 = GetSpeciesType(species, 1);
     outCard->teraType = (u8)GetMonData(&mon, MON_DATA_TERA_TYPE);
     outCard->nature = (u8)GetMonData(&mon, MON_DATA_HIDDEN_NATURE);
     outCard->isShiny = GetMonData(&mon, MON_DATA_IS_SHINY) ? 1u : 0u;
@@ -322,8 +322,8 @@ static void FillDirectRow(struct CustomMgbaScoutCatalogRow *outRow, u16 catalogI
     outRow->catalogIndex = catalogIndex;
     outRow->rarity = entry->rarity;
     outRow->requiredTier = entry->requiredTier;
-    outRow->type1 = gSpeciesInfo[entry->species].types[0];
-    outRow->type2 = gSpeciesInfo[entry->species].types[1];
+    outRow->type1 = GetSpeciesType(entry->species, 0);
+    outRow->type2 = GetSpeciesType(entry->species, 1);
     outRow->unlocked = CustomScout_IsEntryUnlocked(catalogIndex) ? 1u : 0u;
     outRow->nature = entry->nature;
 }

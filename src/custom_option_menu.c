@@ -16,6 +16,7 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "gba/m4a_internal.h"
+#include "custom/balance.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_ui.h"
 #include "custom/economy.h"
@@ -425,6 +426,20 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_BALANCE_MODE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BALANCE MODE"),
+        .description = COMPOUND_STRING("Toggle Poketopia stat/item/move balance."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BONUS_MOVES,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BONUS MOVES"),
+        .description = COMPOUND_STRING("Unlock 4 extra egg moves per species."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_CLOSE,
         .category = CUSTOM_OPTION_CAT_ALL,
         .label = COMPOUND_STRING("SAVE & EXIT"),
@@ -621,6 +636,13 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->moveEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT) ? TRUE : FALSE;
     draft->stateEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT) ? TRUE : FALSE;
     draft->itemPackFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK) ? TRUE : FALSE;
+#if CUSTOM_BALANCE
+    draft->balanceMode = CustomBalance_IsBalanceModeActive() ? TRUE : FALSE;
+    draft->bonusMoves = CustomBalance_IsBonusMovesActive() ? TRUE : FALSE;
+#else
+    draft->balanceMode = FALSE;
+    draft->bonusMoves = FALSE;
+#endif
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -689,6 +711,17 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_MOVE_EDIT, draft->moveEditFree != FALSE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, draft->stateEditFree != FALSE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, draft->itemPackFree != FALSE);
+#if CUSTOM_BALANCE
+    {
+        // Recalculate party stats and clamp PP only when any core balance bit (24..27) flips.
+        u8 prevBalance = CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL;
+
+        CustomBalance_SetBalanceModeEnabled(draft->balanceMode != FALSE);
+        CustomBalance_SetBonusMovesEnabled(draft->bonusMoves != FALSE);
+        if ((CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL) != prevBalance)
+            CustomBalance_OnModeChanged();
+    }
+#endif
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -744,6 +777,10 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->stateEditFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_ITEM_PACK_FREE:
         return draft->itemPackFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BALANCE_MODE:
+        return draft->balanceMode ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BONUS_MOVES:
+        return draft->bonusMoves ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -824,6 +861,12 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_ITEM_PACK_FREE:
         draft->itemPackFree = (choice == 0);
+        break;
+    case CUSTOM_OPT_BALANCE_MODE:
+        draft->balanceMode = (choice == 0);
+        break;
+    case CUSTOM_OPT_BONUS_MOVES:
+        draft->bonusMoves = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -1002,6 +1045,8 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_MOVE_EDIT_FREE:
     case CUSTOM_OPT_STATE_EDIT_FREE:
     case CUSTOM_OPT_ITEM_PACK_FREE:
+    case CUSTOM_OPT_BALANCE_MODE:
+    case CUSTOM_OPT_BONUS_MOVES:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:

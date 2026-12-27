@@ -2,6 +2,9 @@
 #include "custom/battle_rules.h"
 #include "custom/save_data.h"
 #include "pokemon.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif // CUSTOM_BALANCE
 #if CUSTOM_SPECIES_RANK
 #include "custom/species_rank.h"
 #endif // CUSTOM_SPECIES_RANK
@@ -18,6 +21,8 @@ static void InitRuleResult(struct CustomBattleRuleResult *outResult)
     outResult->dupSpecies = SPECIES_NONE;
     outResult->totalCostQuarter = 0;
     outResult->offendingCostQuarter = 0;
+    outResult->offendingMove = MOVE_NONE;
+    outResult->offendingMoveSlot = CUSTOM_RULE_SLOT_NONE;
 }
 
 static enum Item ReadMonHeldItemConstSafe(const struct Pokemon *mon)
@@ -56,6 +61,30 @@ static enum Species ReadMonSpeciesConstSafe(const struct Pokemon *mon)
 
     return GetBoxMonData(&boxCopy, MON_DATA_SPECIES);
 }
+
+#if CUSTOM_BALANCE
+/*
+ * Reads a move ID from a const Pokemon without mutating caller storage.
+ *
+ * Params:
+ *   mon  - Target Pokemon pointer (must be non-NULL).
+ *   slot - Move slot index in [0, MAX_MON_MOVES).
+ * Returns:
+ *   enum Move stored in `slot`, or MOVE_NONE when `slot` is out of range.
+ */
+static enum Move ReadMonMoveConstSafe(const struct Pokemon *mon, u8 slot)
+{
+    struct BoxPokemon boxCopy;
+
+    // Guard out-of-range move slots before indexing MON_DATA_MOVE1 + slot.
+    if (slot >= MAX_MON_MOVES)
+        return MOVE_NONE;
+
+    // Copy BoxPokemon to local stack because GetBoxMonData decrypts/re-encrypts in place.
+    boxCopy = mon->box;
+    return GetBoxMonData(&boxCopy, MON_DATA_MOVE1 + slot);
+}
+#endif // CUSTOM_BALANCE
 
 bool32 CustomBattleRules_HasDuplicateHeldItems(const struct Pokemon *party, u8 count, enum Item *outDupItem)
 {
@@ -324,6 +353,39 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
             }
         }
     }
+
+#if CUSTOM_BALANCE
+    // Reject non-vanilla bonus moves while BONUS MOVES is OFF without mutating party.
+    if (count > 0 && !CustomBalance_IsBonusMovesActive())
+    {
+        for (i = 0; i < count; i++)
+        {
+            enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+            u8 slot;
+
+            if (species == SPECIES_NONE)
+                continue;
+
+            for (slot = 0; slot < MAX_MON_MOVES; slot++)
+            {
+                enum Move move = ReadMonMoveConstSafe(&party[i], slot);
+
+                if (CustomBalance_IsDisallowedBonusMove(species, move))
+                {
+                    if (outResult != NULL)
+                    {
+                        outResult->violation = CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE;
+                        outResult->slotA = i;
+                        outResult->dupSpecies = species;
+                        outResult->offendingMove = move;
+                        outResult->offendingMoveSlot = slot;
+                    }
+                    return FALSE;
+                }
+            }
+        }
+    }
+#endif // CUSTOM_BALANCE
 
 #if CUSTOM_SPECIES_RANK
     // Compute total quarter-point cost once for non-empty parties and enforce optional cost caps.

@@ -5,6 +5,9 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/move_editor.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #include "data/custom/generated_learnables.h"
 
@@ -269,9 +272,11 @@ static void MergeFormSpecialMoves(enum Species species)
  * move source bitmask for `species`.
  *
  * Params:
- *   species - Species ID to evaluate.
+ *   species      - Species ID to evaluate.
+ *   includeBonus - When TRUE and BONUS MOVES is active, also merges Layer 6
+ *                  (CUSTOM_MOVE_SRC_BONUS). Pass FALSE for pure vanilla checks.
  */
-static void PopulateSpeciesMoveScratch(enum Species species)
+static void PopulateSpeciesMoveScratch(enum Species species, bool32 includeBonus)
 {
     enum Species cur;
     u32 hops;
@@ -316,6 +321,25 @@ static void PopulateSpeciesMoveScratch(enum Species species)
                 sMoveSourceScratch[move] |= CUSTOM_MOVE_SRC_SKETCH;
         }
     }
+
+    /* Layer 6: active Balance Mode bonus egg moves (omitted for vanilla-only checks). */
+#if CUSTOM_BALANCE
+    if (includeBonus && CustomBalance_IsBonusMovesActive())
+    {
+        u16 bonusMoves[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+        u8 bonusCount = CustomBalance_GetSpeciesBonusMoves(species, bonusMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES);
+        u8 i;
+
+        for (i = 0; i < bonusCount && i < CUSTOM_BALANCE_MAX_BONUS_MOVES; i++)
+        {
+            u16 move = bonusMoves[i];
+            if (move > MOVE_NONE && move < MOVES_COUNT && GetMovePP(move) > 0)
+                sMoveSourceScratch[move] |= CUSTOM_MOVE_SRC_BONUS;
+        }
+    }
+#else
+    (void)includeBonus;
+#endif
 }
 
 /*
@@ -394,7 +418,7 @@ u8 CustomMoveEditor_GetFilterMask(enum CustomMoveFilter filter)
     case CUSTOM_MOVE_FILTER_TM_TUTOR:
         return CUSTOM_MOVE_SRC_TM | CUSTOM_MOVE_SRC_TUTOR | CUSTOM_MOVE_SRC_SKETCH;
     case CUSTOM_MOVE_FILTER_EGG:
-        return CUSTOM_MOVE_SRC_EGG;
+        return CUSTOM_MOVE_SRC_EGG | CUSTOM_MOVE_SRC_BONUS;
     case CUSTOM_MOVE_FILTER_ALL:
     default:
         return CUSTOM_MOVE_SRC_ALL;
@@ -427,7 +451,7 @@ u8 CustomMoveEditor_GetSpeciesMoveSourceMask(enum Species species, enum Move mov
     if (move == MOVE_NONE || move >= MOVES_COUNT)
         return 0;
 
-    PopulateSpeciesMoveScratch(species);
+    PopulateSpeciesMoveScratch(species, TRUE);
 
     /* Return merged source bitmask (0 means not learnable). */
     return sMoveSourceScratch[move];
@@ -436,6 +460,21 @@ u8 CustomMoveEditor_GetSpeciesMoveSourceMask(enum Species species, enum Move mov
 bool32 CustomMoveEditor_CanSpeciesLearnMove(enum Species species, enum Move move)
 {
     return CustomMoveEditor_GetSpeciesMoveSourceMask(species, move) != 0;
+}
+
+bool32 CustomMoveEditor_CanSpeciesLearnMoveVanilla(enum Species species, enum Move move)
+{
+    /* Guard: reject invalid species or out-of-range moves before scanning tables. */
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return FALSE;
+    if (move == MOVE_NONE || move >= MOVES_COUNT)
+        return FALSE;
+
+    /* Evaluate Layers 1..5 only so bonus moves never masquerade as vanilla learnables. */
+    PopulateSpeciesMoveScratch(species, FALSE);
+
+    /* Return TRUE iff any non-bonus learnset layer grants this move. */
+    return sMoveSourceScratch[move] != 0;
 }
 
 u16 CustomMoveEditor_CollectBoxCandidates(struct BoxPokemon *boxMon,
@@ -457,7 +496,7 @@ u16 CustomMoveEditor_CollectBoxCandidates(struct BoxPokemon *boxMon,
         sourceFilterMask = CUSTOM_MOVE_SRC_ALL;
 
     species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
-    PopulateSpeciesMoveScratch(species);
+    PopulateSpeciesMoveScratch(species, TRUE);
 
     /* Cache current 4 moves once to avoid repeated BoxMon decryption inside the loop. */
     for (slot = 0; slot < MAX_MON_MOVES; slot++)

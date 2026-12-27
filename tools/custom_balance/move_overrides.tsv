@@ -1,0 +1,24 @@
+# Balance Mode move overrides (power, accuracy, pp, type, priority).
+# Empty cell = keep vanilla.
+move	power	accuracy	pp	type	priority	note
+MOVE_SILVER_WIND	75		10			Omni-boost wind buff
+MOVE_OMINOUS_WIND	75		10			Omni-boost wind buff
+MOVE_ANCIENT_POWER	75		10			Omni-boost ancient rock buff
+MOVE_SIGNAL_BEAM	85					Special Bug beam buff
+MOVE_WATER_PULSE	75					Special Water pulse buff
+MOVE_POWER_GEM	90					Special Rock STAB buff
+MOVE_MYSTICAL_FIRE	80					Special Fire utility buff
+MOVE_CUT	70	100		TYPE_GRASS		Rework Cut into reliable Grass blade
+MOVE_ROCK_SMASH	60				1	Give Rock Smash +1 priority
+MOVE_AIR_CUTTER	75	100				Special Flying spread buff
+MOVE_FLAME_WHEEL	75					Physical Fire buff
+MOVE_SPARK	75					Physical Electric buff
+MOVE_AURORA_BEAM	75					Special Ice buff
+MOVE_BUG_BITE	70					Physical Bug buff
+MOVE_SHADOW_PUNCH	75					Physical Ghost punch buff
+MOVE_FOCUS_BLAST		80				Reliability buff
+MOVE_STONE_EDGE		85				Reliability buff
+MOVE_SPORE			10			PP nerf
+MOVE_MOONBLAST	90		10			Power and PP nerf
+MOVE_WICKED_BLOW	70					Guaranteed-crit signature nerf
+MOVE_SURGING_STRIKES	22					Guaranteed-crit multi-hit nerf

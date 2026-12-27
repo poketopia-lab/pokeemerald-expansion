@@ -146,8 +146,8 @@ void CustomMgbaExt_RedactOpponentPreviewMon(struct CustomMgbaPreviewMon *mon)
     else if (policy == TYPE_DISPLAY_BASE_ONLY)
     {
         mon->species = (u16)GetBaseSpecies(mon->species);
-        mon->type1 = gSpeciesInfo[mon->species].types[0];
-        mon->type2 = gSpeciesInfo[mon->species].types[1];
+        mon->type1 = GetSpeciesType(mon->species, 0);
+        mon->type2 = GetSpeciesType(mon->species, 1);
     }
 }
 
@@ -213,8 +213,8 @@ void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon
     outMon->moves[3] = (u16)GetMonData(&copy, MON_DATA_MOVE4);
     outMon->level = (u8)GetMonData(&copy, MON_DATA_LEVEL);
     outMon->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
-    outMon->type1 = gSpeciesInfo[species].types[0];
-    outMon->type2 = gSpeciesInfo[species].types[1];
+    outMon->type1 = GetSpeciesType(species, 0);
+    outMon->type2 = GetSpeciesType(species, 1);
     outMon->typeDisplayPolicy = (u8)(isOpponent ? CustomMgbaExt_GetTypeDisplayPolicy(species) : TYPE_DISPLAY_PUBLIC);
     outMon->selectionOrder = isOpponent ? 0 : selectionOrder;
     outMon->stats[0] = (u16)GetMonData(&copy, MON_DATA_MAX_HP);
