@@ -4575,7 +4575,8 @@ u32 IsLeafGuardProtectedInternal(enum BattlerId battler, enum Ability ability, b
     bool32 hasLeafGuard = checkPassive ? CustomPassive_HasAbility(battler, ability, ABILITY_LEAF_GUARD) : (ability == ABILITY_LEAF_GUARD);
     if (!hasLeafGuard)
         return 0;
-    return IsBattlerWeatherAffected(GetBattlerHoldEffect(battler), GetWeather(), B_WEATHER_SUN);
+    enum HoldEffect holdEffect = checkPassive ? GetBattlerHoldEffect(battler) : GetBattlerHoldEffectInternal(battler, ability);
+    return IsBattlerWeatherAffected(holdEffect, GetWeather(), B_WEATHER_SUN);
 }
 
 u32 IsLeafGuardProtected(enum BattlerId battler, enum Ability ability)
@@ -4678,10 +4679,16 @@ static void Cmd_manipulatedamage(void)
     gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
-bool8 UproarWakeUpCheck(enum BattlerId battler)
+bool8 UproarWakeUpCheckInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
 {
     enum BattlerId i;
-    bool32 hasSoundproof = (GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5 && CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_SOUNDPROOF));
+    bool32 hasSoundproof = FALSE;
+    if (GetConfig(B_UPROAR_IGNORE_SOUNDPROOF) < GEN_5)
+    {
+        hasSoundproof = checkPassive
+            ? CustomPassive_HasAbility(battler, ability, ABILITY_SOUNDPROOF)
+            : (ability == ABILITY_SOUNDPROOF);
+    }
 
     for (i = 0; i < gBattlersCount; i++)
     {
@@ -4704,6 +4711,11 @@ bool8 UproarWakeUpCheck(enum BattlerId battler)
         return FALSE;
     else
         return TRUE;
+}
+
+bool8 UproarWakeUpCheck(enum BattlerId battler)
+{
+    return UproarWakeUpCheckInternal(battler, GetBattlerAbility(battler), TRUE);
 }
 
 bool32 TryResetBattlerStatChanges(enum BattlerId battler)
@@ -4884,9 +4896,20 @@ static void Cmd_tryinfatuating(void)
 {
     CMD_ARGS(const u8 *failInstr);
     enum BattlerId battler;
+    enum Ability targetAb = GetBattlerAbility(gBattlerTarget);
+    bool32 blockedByAromaVeil = FALSE;
+    bool32 blockedByOblivious = FALSE;
 
-    battler = IsAbilityOnSide(gBattlerTarget, ABILITY_AROMA_VEIL);
-    if (battler)
+    if ((battler = IsAbilityOnSideInternal(gBattlerTarget, ABILITY_AROMA_VEIL, FALSE)))
+        blockedByAromaVeil = TRUE;
+    else if (targetAb == ABILITY_OBLIVIOUS)
+        blockedByOblivious = TRUE;
+    else if ((battler = IsAbilityOnSideInternal(gBattlerTarget, ABILITY_AROMA_VEIL, TRUE)))
+        blockedByAromaVeil = TRUE;
+    else if (CustomPassive_HasAbility(gBattlerTarget, targetAb, ABILITY_OBLIVIOUS))
+        blockedByOblivious = TRUE;
+
+    if (blockedByAromaVeil)
     {
         gBattlerAbility = battler - 1;
         BattleScriptPush(cmd->failInstr);
@@ -4900,7 +4923,7 @@ static void Cmd_tryinfatuating(void)
         return;
     }
 
-    if (CustomPassive_HasAbility(gBattlerTarget, GetBattlerAbility(gBattlerTarget), ABILITY_OBLIVIOUS))
+    if (blockedByOblivious)
     {
         gEffectBattler = gBattlerTarget; // for message
         gBattlescriptCurrInstr = BattleScript_NotAffectedAbilityPopUp;

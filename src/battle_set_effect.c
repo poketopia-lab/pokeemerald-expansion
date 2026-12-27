@@ -2312,8 +2312,21 @@ static void HandleSetEffectMeanLook(struct BattleCalcValues *cv, struct SetEffec
 static void HandleSetEffectAttract(struct BattleCalcValues *cv, struct SetEffect *se)
 {
     enum BattlerId aromaVeilBattler = B_BATTLER_0;
+    bool32 canInfatuateGender = !gBattleMons[se->effectBattler].volatiles.infatuation
+                             && AreBattlersOfOppositeGender(cv->battlerAtk, se->effectBattler);
+    bool32 blockedByAromaVeil = FALSE;
+    bool32 blockedByOblivious = FALSE;
 
-    if (IsAbilityOnSideWithArr(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler))
+    if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, FALSE))
+        blockedByAromaVeil = TRUE;
+    else if (canInfatuateGender && cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, TRUE))
+        blockedByAromaVeil = TRUE;
+    else if (canInfatuateGender && CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+        blockedByOblivious = TRUE;
+
+    if (blockedByAromaVeil)
     {
         SetEffectFail(BattleScript_AromaVeilProtectsRet);
         gBattlerAbility = aromaVeilBattler;
@@ -2322,11 +2335,7 @@ static void HandleSetEffectAttract(struct BattleCalcValues *cv, struct SetEffect
             gBattleScripting.abilityPopupOverwrite = ABILITY_AROMA_VEIL;
 #endif
     }
-    else if (gBattleMons[se->effectBattler].volatiles.infatuation || !AreBattlersOfOppositeGender(cv->battlerAtk, se->effectBattler))
-    {
-        SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
-    }
-    else if (CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+    else if (blockedByOblivious)
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
@@ -2337,6 +2346,10 @@ static void HandleSetEffectAttract(struct BattleCalcValues *cv, struct SetEffect
 #endif
         BattleScriptPushAndSet(se->script, BattleScript_NotAffectedAbilityPopUp);
         RecordAbilityBattle(se->effectBattler, ABILITY_OBLIVIOUS);
+    }
+    else if (!canInfatuateGender)
+    {
+        SetEffectFail(BattleScript_ButItFailedRet, cv->isStatusMove);
     }
     else if (!cv->onlyChecking)
     {
@@ -4003,8 +4016,20 @@ static void HandleSetEffectFollowMe(struct BattleCalcValues *cv, struct SetEffec
 static void HandleSetEffectTaunt(struct BattleCalcValues *cv, struct SetEffect *se)
 {
     enum BattlerId aromaVeilBattler = B_BATTLER_0;
+    bool32 obliviousBlocksTaunt = GetConfig(B_OBLIVIOUS_TAUNT) >= GEN_6;
+    bool32 blockedByOblivious = FALSE;
+    bool32 blockedByAromaVeil = FALSE;
 
-    if (GetConfig(B_OBLIVIOUS_TAUNT) >= GEN_6 && CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+    if (obliviousBlocksTaunt && cv->abilities[se->effectBattler] == ABILITY_OBLIVIOUS)
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, FALSE))
+        blockedByAromaVeil = TRUE;
+    else if (obliviousBlocksTaunt && CustomPassive_HasAbility(se->effectBattler, cv->abilities[se->effectBattler], ABILITY_OBLIVIOUS))
+        blockedByOblivious = TRUE;
+    else if (IsAbilityOnSideWithArrInternal(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler, TRUE))
+        blockedByAromaVeil = TRUE;
+
+    if (blockedByOblivious)
     {
         SetEffectFailAndCheckReturn;
         gBattlerAbility = se->effectBattler;
@@ -4016,7 +4041,7 @@ static void HandleSetEffectTaunt(struct BattleCalcValues *cv, struct SetEffect *
         BattleScriptPushAndSet(se->script, BattleScript_NotAffectedAbilityPopUp);
         RecordAbilityBattle(se->effectBattler, ABILITY_OBLIVIOUS);
     }
-    else if (IsAbilityOnSideWithArr(se->effectBattler, ABILITY_AROMA_VEIL, cv->abilities, &aromaVeilBattler))
+    else if (blockedByAromaVeil)
     {
         se->effectFailed = TRUE;
         if (!cv->onlyChecking)

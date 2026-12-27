@@ -2371,7 +2371,7 @@ const u8 *AbsorbedByDrainHpAbility(enum BattlerId battlerDef)
 
 const u8 *AbsorbedByStatIncreaseAbility(struct DamageContext *ctx, enum Stat statId, u32 statAmount)
 {
-    if (!CompareStat(ctx->battlerDef, statId, MAX_STAT_STAGE, CMP_LESS_THAN, ctx->abilities[ctx->battlerDef]))
+    if (!CompareStatInternal(ctx->battlerDef, statId, MAX_STAT_STAGE, CMP_LESS_THAN, ctx->abilities[ctx->battlerDef], !ctx->aiCalc))
     {
         return BattleScript_AbilityProtectedTarget;
     }
@@ -4723,14 +4723,18 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         break;
     case ABILITYEFFECT_IMMUNITY:
 #if CUSTOM_PASSIVE_ABILITY
-        if (ability != ABILITY_NONE && CustomPassive_IsPassiveTrigger(battler, ability))
+        if (CUSTOM_PASSIVE_IS_MAYBE_ON())
         {
-            effect = TryImmunityAbilityHealStatusForAbility(battler, ability);
+            enum Ability checkAbility = (ability != ABILITY_NONE) ? ability : GetBattlerAbilityIgnoreMoldBreaker(battler);
+            effect = TryImmunityAbilityHealStatusForAbility(battler, checkAbility);
             if (effect)
             {
-                gLastUsedAbility = ability;
-                gBattleScripting.abilityPopupOverwrite = ability;
-                RecordAbilityBattle(battler, ability);
+                if (CustomPassive_IsPassiveTrigger(battler, checkAbility))
+                {
+                    gLastUsedAbility = checkAbility;
+                    gBattleScripting.abilityPopupOverwrite = checkAbility;
+                    RecordAbilityBattle(battler, checkAbility);
+                }
                 return effect;
             }
             break;
@@ -5240,7 +5244,7 @@ static bool32 IsAbilityOnFieldWithArr(enum Ability ability, enum Ability abiliti
     return FALSE;
 }
 
-bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability, enum Ability abilities[], enum BattlerId *abilityBattler)
+bool32 IsAbilityOnSideWithArrInternal(enum BattlerId effectBattler, enum Ability ability, enum Ability abilities[], enum BattlerId *abilityBattler, bool32 checkPassive)
 {
     for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
     {
@@ -5254,7 +5258,7 @@ bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability
         }
     }
 #if CUSTOM_PASSIVE_ABILITY
-    if (ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    if (checkPassive && ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
         for (enum BattlerId battler = 0; battler < gBattlersCount; battler++)
         {
@@ -5268,9 +5272,16 @@ bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability
             }
         }
     }
+#else
+    (void)checkPassive;
 #endif
 
     return FALSE;
+}
+
+bool32 IsAbilityOnSideWithArr(enum BattlerId effectBattler, enum Ability ability, enum Ability abilities[], enum BattlerId *abilityBattler)
+{
+    return IsAbilityOnSideWithArrInternal(effectBattler, ability, abilities, abilityBattler, TRUE);
 }
 
 u32 IsAbilityOnSideInternal(enum BattlerId battler, enum Ability ability, bool32 checkPassive)
@@ -5695,12 +5706,21 @@ bool32 IsSafeguardProtected(enum BattlerId battlerAtk, enum BattlerId battlerDef
     return IsSafeguardProtectedInternal(battlerAtk, battlerDef, abilityAtk, TRUE);
 }
 
-static bool32 IsNormalGeneralStatusImmune(enum BattlerId battlerDef, enum Ability abilityDef)
+static bool32 IsNormalGeneralStatusImmune(enum BattlerId battlerDef, enum Ability abilityDef, bool32 checkPassive)
 {
-    return abilityDef == ABILITY_COMATOSE
-        || abilityDef == ABILITY_PURIFYING_SALT
-        || IsLeafGuardProtectedInternal(battlerDef, abilityDef, FALSE)
-        || IsShieldsDownProtectedInternal(battlerDef, abilityDef, FALSE);
+    if (abilityDef == ABILITY_COMATOSE
+     || abilityDef == ABILITY_PURIFYING_SALT
+     || IsShieldsDownProtectedInternal(battlerDef, abilityDef, FALSE))
+        return TRUE;
+    if (abilityDef == ABILITY_LEAF_GUARD)
+    {
+        enum HoldEffect holdEffect = checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, abilityDef);
+        if (IsBattlerWeatherAffected(holdEffect, GetWeather(), B_WEATHER_SUN))
+            return TRUE;
+    }
+    if (!gBattleStruct->ignoreOrbFailure && IsFlowerVeilProtectedInternal(battlerDef, FALSE))
+        return TRUE;
+    return FALSE;
 }
 
 bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum Ability abilityAtk, enum Ability abilityDef, enum MoveEffect effect, enum ResultOption option, bool32 checkPassive)
@@ -5708,7 +5728,8 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
     const u8 *battleScript = NULL;
     u32 sideBattler = 0;
     bool32 abilityAffected = FALSE;
-    enum Ability passiveDef = (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON()) ? CustomPassive_GetSecondAbility(battlerDef, abilityDef) : ABILITY_NONE;
+    enum Ability origAbilityDef = abilityDef;
+    enum Ability passiveDef = (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON()) ? CustomPassive_GetSecondAbility(battlerDef, origAbilityDef) : ABILITY_NONE;
     gBattlerAbility = battlerDef;
 
     // Move specific checks
@@ -5726,23 +5747,33 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, checkPassive)))
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, FALSE)))
         {
             abilityAffected = TRUE;
             gBattlerAbility = sideBattler - 1;
             abilityDef = ABILITY_PASTEL_VEIL;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (abilityDef == ABILITY_IMMUNITY)
+        else if (origAbilityDef == ABILITY_IMMUNITY)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (passiveDef == ABILITY_IMMUNITY && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        else if (checkPassive && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
-            abilityAffected = TRUE;
-            abilityDef = ABILITY_IMMUNITY;
-            battleScript = BattleScript_AbilityProtectedTarget;
+            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_PASTEL_VEIL, TRUE)))
+            {
+                abilityAffected = TRUE;
+                gBattlerAbility = sideBattler - 1;
+                abilityDef = ABILITY_PASTEL_VEIL;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+            else if (passiveDef == ABILITY_IMMUNITY)
+            {
+                abilityAffected = TRUE;
+                abilityDef = ABILITY_IMMUNITY;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
         }
         break;
     case MOVE_EFFECT_PARALYSIS:
@@ -5754,12 +5785,12 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (abilityDef == ABILITY_LIMBER)
+        else if (origAbilityDef == ABILITY_LIMBER)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (passiveDef == ABILITY_LIMBER && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        else if (passiveDef == ABILITY_LIMBER && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
             abilityAffected = TRUE;
             abilityDef = ABILITY_LIMBER;
@@ -5775,18 +5806,18 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (abilityDef == ABILITY_WATER_VEIL || abilityDef == ABILITY_WATER_BUBBLE)
+        else if (origAbilityDef == ABILITY_WATER_VEIL || origAbilityDef == ABILITY_WATER_BUBBLE)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (abilityDef == ABILITY_THERMAL_EXCHANGE)
+        else if (origAbilityDef == ABILITY_THERMAL_EXCHANGE)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
         else if ((passiveDef == ABILITY_WATER_VEIL || passiveDef == ABILITY_WATER_BUBBLE || passiveDef == ABILITY_THERMAL_EXCHANGE)
-              && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+              && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
             abilityAffected = TRUE;
             abilityDef = passiveDef;
@@ -5798,7 +5829,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_AlreadyAsleep;
         }
-        else if (UproarWakeUpCheck(battlerDef))
+        else if (UproarWakeUpCheckInternal(battlerDef, origAbilityDef, checkPassive))
         {
             battleScript = BattleScript_CantMakeAsleep;
         }
@@ -5806,28 +5837,37 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_SleepClauseBlocked;
         }
-        else if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), B_TERRAIN_ELECTRIC, gFieldTimers.terrain, checkPassive))
+        else if (IsBattlerTerrainAffectedInternal(battlerDef, origAbilityDef, checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, origAbilityDef), B_TERRAIN_ELECTRIC, gFieldTimers.terrain, checkPassive))
         {
             battleScript = BattleScript_ElectricTerrainPrevents;
         }
-        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, checkPassive)))
+        else if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, FALSE)))
         {
             abilityAffected = TRUE;
             gBattlerAbility = sideBattler - 1;
             abilityDef = ABILITY_SWEET_VEIL;
             battleScript = BattleScript_AbilityProtectedTarget;
         }
-        else if (abilityDef == ABILITY_VITAL_SPIRIT || abilityDef == ABILITY_INSOMNIA)
+        else if (origAbilityDef == ABILITY_VITAL_SPIRIT || origAbilityDef == ABILITY_INSOMNIA)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
         }
-        else if ((passiveDef == ABILITY_VITAL_SPIRIT || passiveDef == ABILITY_INSOMNIA)
-              && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        else if (checkPassive && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
-            abilityAffected = TRUE;
-            abilityDef = passiveDef;
-            battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
+            if ((sideBattler = IsAbilityOnSideInternal(battlerDef, ABILITY_SWEET_VEIL, TRUE)))
+            {
+                abilityAffected = TRUE;
+                gBattlerAbility = sideBattler - 1;
+                abilityDef = ABILITY_SWEET_VEIL;
+                battleScript = BattleScript_AbilityProtectedTarget;
+            }
+            else if (passiveDef == ABILITY_VITAL_SPIRIT || passiveDef == ABILITY_INSOMNIA)
+            {
+                abilityAffected = TRUE;
+                abilityDef = passiveDef;
+                battleScript = BattleScript_PrintAbilityMadeIneffectiveRet;
+            }
         }
         break;
     case MOVE_EFFECT_FREEZE:
@@ -5836,16 +5876,16 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         {
             battleScript = BattleScript_AlreadyBurned;
         }
-        else if (IS_BATTLER_OF_TYPE(battlerDef, TYPE_ICE) || IsBattlerWeatherAffected(GetBattlerHoldEffect(battlerDef), GetWeather(), B_WEATHER_SUN))
+        else if (IS_BATTLER_OF_TYPE(battlerDef, TYPE_ICE) || IsBattlerWeatherAffected(checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, origAbilityDef), GetWeather(), B_WEATHER_SUN))
         {
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (abilityDef == ABILITY_MAGMA_ARMOR)
+        else if (origAbilityDef == ABILITY_MAGMA_ARMOR)
         {
             abilityAffected = TRUE;
             battleScript = BattleScript_DoesntAffectScripting;
         }
-        else if (passiveDef == ABILITY_MAGMA_ARMOR && !IsNormalGeneralStatusImmune(battlerDef, abilityDef))
+        else if (passiveDef == ABILITY_MAGMA_ARMOR && !IsNormalGeneralStatusImmune(battlerDef, origAbilityDef, checkPassive))
         {
             abilityAffected = TRUE;
             abilityDef = ABILITY_MAGMA_ARMOR;
@@ -5860,10 +5900,31 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         return FALSE;
 
     // Checks that apply to all non volatile statuses
-    if (abilityDef == ABILITY_COMATOSE || abilityDef == ABILITY_PURIFYING_SALT)
+    if (origAbilityDef == ABILITY_COMATOSE || origAbilityDef == ABILITY_PURIFYING_SALT)
     {
         abilityAffected = TRUE;
         battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (IsBattlerTerrainAffectedInternal(battlerDef, origAbilityDef, checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, origAbilityDef), B_TERRAIN_MISTY, gFieldTimers.terrain, checkPassive))
+    {
+        battleScript = BattleScript_MistyTerrainPrevents;
+    }
+    else if (origAbilityDef == ABILITY_LEAF_GUARD && IsBattlerWeatherAffected(checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, origAbilityDef), GetWeather(), B_WEATHER_SUN))
+    {
+        abilityAffected = TRUE;
+        battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (IsShieldsDownProtectedInternal(battlerDef, origAbilityDef, FALSE))
+    {
+        abilityAffected = TRUE;
+        battleScript = BattleScript_AbilityProtectedTarget;
+    }
+    else if (!gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, FALSE)))
+    {
+        abilityAffected = TRUE;
+        gBattlerAbility = sideBattler - 1;
+        abilityDef = ABILITY_FLOWER_VEIL;
+        battleScript = BattleScript_FlowerVeilProtects;
     }
     else if (passiveDef == ABILITY_COMATOSE || passiveDef == ABILITY_PURIFYING_SALT)
     {
@@ -5871,24 +5932,10 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         abilityDef = passiveDef;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (IsBattlerTerrainAffectedInternal(battlerDef, abilityDef, GetBattlerHoldEffect(battlerDef), B_TERRAIN_MISTY, gFieldTimers.terrain, checkPassive))
-    {
-        battleScript = BattleScript_MistyTerrainPrevents;
-    }
-    else if (IsLeafGuardProtectedInternal(battlerDef, abilityDef, FALSE))
-    {
-        abilityAffected = TRUE;
-        battleScript = BattleScript_AbilityProtectedTarget;
-    }
-    else if (checkPassive && IsLeafGuardProtectedInternal(battlerDef, passiveDef, FALSE))
+    else if (passiveDef == ABILITY_LEAF_GUARD && IsBattlerWeatherAffected(GetBattlerHoldEffect(battlerDef), GetWeather(), B_WEATHER_SUN))
     {
         abilityAffected = TRUE;
         abilityDef = ABILITY_LEAF_GUARD;
-        battleScript = BattleScript_AbilityProtectedTarget;
-    }
-    else if (IsShieldsDownProtectedInternal(battlerDef, abilityDef, FALSE))
-    {
-        abilityAffected = TRUE;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
     else if (checkPassive && IsShieldsDownProtectedInternal(battlerDef, passiveDef, FALSE))
@@ -5897,7 +5944,7 @@ bool32 CanSetNonVolatileStatusInternal(enum BattlerId battlerAtk, enum BattlerId
         abilityDef = ABILITY_SHIELDS_DOWN;
         battleScript = BattleScript_AbilityProtectedTarget;
     }
-    else if (!gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, checkPassive)))
+    else if (checkPassive && !gBattleStruct->ignoreOrbFailure && (sideBattler = IsFlowerVeilProtectedInternal(battlerDef, TRUE)))
     {
         abilityAffected = TRUE;
         gBattlerAbility = sideBattler - 1;
@@ -10935,7 +10982,7 @@ bool32 IsMoveEffectBlockedByTargetInternal(enum BattlerId battlerDef, enum Abili
         return TRUE;
     }
 #endif
-    else if (GetBattlerHoldEffect(battlerDef) == HOLD_EFFECT_COVERT_CLOAK)
+    else if ((checkPassive ? GetBattlerHoldEffect(battlerDef) : GetBattlerHoldEffectInternal(battlerDef, abilityDef)) == HOLD_EFFECT_COVERT_CLOAK)
     {
         RecordItemEffectBattle(battlerDef, HOLD_EFFECT_COVERT_CLOAK);
         return TRUE;

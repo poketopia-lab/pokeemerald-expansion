@@ -4503,7 +4503,7 @@ BattleScript_MicleBerryActivateRet_Anim:
 
 BattleScript_JabocaRowapBerryActivates::
 	call BattleScript_ItemPopUpScripting
-	jumpifability BS_TARGET, ABILITY_RIPEN, BattleScript_JabocaRowapBerryActivate_Ripen
+	jumpifability BS_SCRIPTING, ABILITY_RIPEN, BattleScript_JabocaRowapBerryActivate_Ripen
 	goto BattleScript_JabocaRowapBerryActivate_Anim
 BattleScript_JabocaRowapBerryActivate_Ripen:
 	waitabilitypopup

@@ -22,11 +22,11 @@ static void TryPlayStatChangeAnimation(struct BattleCalcValues *cv, struct StatC
 // Failure handling
 static bool32 IsSubstituteBlocked(struct BattleCalcValues *cv, struct StatChange *st);
 static bool32 IsMistProtected(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive);
-static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive);
+static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly);
 static bool32 IsClearAmuletBlocked(struct BattleCalcValues *cv, struct StatChange *st);
-static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive);
-static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive);
-static bool32 IsMirrorArmorReflected(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive);
+static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly, bool32 allowPassiveContrary);
+static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly);
+static bool32 IsMirrorArmorReflected(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly);
 
 // Utility
 static bool32 CanAbilityPreventStatLoss(enum Ability ability);
@@ -303,12 +303,26 @@ enum StatChangeResult TryStatChange(struct BattleCalcValues *cv, struct StatChan
 static enum StatChangeResult CanDecreaseStatInternal(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive)
 {
     if (IsMistProtected(cv, st, checkPassive)
-     || IsIntimidateBlocked(cv, st, checkPassive)
-     || IsFlowerVeilBlocked(cv, st, checkPassive)
+     || IsIntimidateBlocked(cv, st, FALSE, checkPassive)
+     || IsFlowerVeilBlocked(cv, st, FALSE)
      || IsClearAmuletBlocked(cv, st)
-     || IsAbilityBlocked(cv, st, checkPassive)
-     || IsMirrorArmorReflected(cv, st, checkPassive))
+     || IsAbilityBlocked(cv, st, FALSE)
+     || IsMirrorArmorReflected(cv, st, FALSE))
         return STAT_CHANGE_DIDNT_WORK;
+#if CUSTOM_PASSIVE_ABILITY
+    if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        if (st->onlyChecking && st->ignoreCertainFailure
+         && !st->ignoreMirrorArmored && !st->certain
+         && cv->abilities[cv->battlerDef] == ABILITY_MIRROR_ARMOR)
+            return STAT_CHANGE_WORKED;
+        if (IsIntimidateBlocked(cv, st, TRUE, TRUE)
+         || IsFlowerVeilBlocked(cv, st, TRUE)
+         || IsAbilityBlocked(cv, st, TRUE)
+         || IsMirrorArmorReflected(cv, st, TRUE))
+            return STAT_CHANGE_DIDNT_WORK;
+    }
+#endif
     return STAT_CHANGE_WORKED;
 }
 
@@ -608,20 +622,24 @@ static bool32 IsMistProtected(struct BattleCalcValues *cv, struct StatChange *st
     return TRUE;
 }
 
-static enum BattlerId StatChange_IsFlowerVeilProtected(struct BattleCalcValues *cv, bool32 checkPassive)
+static enum BattlerId StatChange_IsFlowerVeilProtected(struct BattleCalcValues *cv, bool32 passiveOnly)
 {
     if (!IS_BATTLER_OF_TYPE(cv->battlerDef, TYPE_GRASS))
         return MAX_BATTLERS_COUNT;
 
-    for (enum BattlerId battler = B_BATTLER_0; battler < gBattlersCount; battler++)
+    if (!passiveOnly)
     {
-        if (!IsBattlerAlly(cv->battlerDef, battler))
-            continue;
-        if (cv->abilities[battler] == ABILITY_FLOWER_VEIL)
-            return battler;
+        for (enum BattlerId battler = B_BATTLER_0; battler < gBattlersCount; battler++)
+        {
+            if (!IsBattlerAlly(cv->battlerDef, battler))
+                continue;
+            if (cv->abilities[battler] == ABILITY_FLOWER_VEIL)
+                return battler;
+        }
+        return MAX_BATTLERS_COUNT;
     }
 #if CUSTOM_PASSIVE_ABILITY
-    if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
         for (enum BattlerId battler = B_BATTLER_0; battler < gBattlersCount; battler++)
         {
@@ -636,12 +654,12 @@ static enum BattlerId StatChange_IsFlowerVeilProtected(struct BattleCalcValues *
     return MAX_BATTLERS_COUNT;
 }
 
-static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive)
+static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly)
 {
     if (st->certain)
         return FALSE;
 
-    enum BattlerId flowerVeilBattler = StatChange_IsFlowerVeilProtected(cv, checkPassive);
+    enum BattlerId flowerVeilBattler = StatChange_IsFlowerVeilProtected(cv, passiveOnly);
 
     if (flowerVeilBattler == MAX_BATTLERS_COUNT)
         return FALSE;
@@ -653,7 +671,7 @@ static bool32 IsFlowerVeilBlocked(struct BattleCalcValues *cv, struct StatChange
         gBattlerAbility = flowerVeilBattler;
         gLastUsedAbility = ABILITY_FLOWER_VEIL;
 #if CUSTOM_PASSIVE_ABILITY
-        if (CustomPassive_IsPassiveTrigger(flowerVeilBattler, ABILITY_FLOWER_VEIL))
+        if (!st->silentFailure && CustomPassive_IsPassiveTrigger(flowerVeilBattler, ABILITY_FLOWER_VEIL))
             gBattleScripting.abilityPopupOverwrite = ABILITY_FLOWER_VEIL;
 #endif
         MarkStatsAsDone(st, NUM_BATTLE_STATS);
@@ -683,115 +701,105 @@ static bool32 IsClearAmuletBlocked(struct BattleCalcValues *cv, struct StatChang
     return TRUE;
 }
 
-static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive)
+static bool32 IsIntimidateBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly, bool32 allowPassiveContrary)
 {
-    enum Ability abilitiesToCheck[2];
-    u32 count = 1;
+    enum Ability curAb = ABILITY_NONE;
 
     if (!st->intimidate)
         return FALSE;
 
-    abilitiesToCheck[0] = cv->abilities[cv->battlerDef];
-#if CUSTOM_PASSIVE_ABILITY
-    if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    if (!passiveOnly)
     {
-        enum Ability passive = CustomPassive_GetSecondAbility(cv->battlerDef, abilitiesToCheck[0]);
-        if (passive != ABILITY_NONE)
-            abilitiesToCheck[count++] = passive;
+        curAb = cv->abilities[cv->battlerDef];
+    }
+#if CUSTOM_PASSIVE_ABILITY
+    else if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        curAb = CustomPassive_GetSecondAbility(cv->battlerDef, cv->abilities[cv->battlerDef]);
     }
 #endif
 
-    for (u32 pass = 0; pass < count; pass++)
+    switch (curAb)
     {
-        enum Ability curAb = abilitiesToCheck[pass];
-        switch (curAb)
+    case ABILITY_INNER_FOCUS:
+    case ABILITY_SCRAPPY:
+    case ABILITY_OWN_TEMPO:
+    case ABILITY_OBLIVIOUS:
+        if (GetConfig(B_UPDATED_INTIMIDATE) < GEN_8)
+            return FALSE;
+        if (!st->onlyChecking)
         {
-        case ABILITY_INNER_FOCUS:
-        case ABILITY_SCRAPPY:
-        case ABILITY_OWN_TEMPO:
-        case ABILITY_OBLIVIOUS:
-            if (GetConfig(B_UPDATED_INTIMIDATE) < GEN_8)
-                continue;
-            if (!st->onlyChecking)
-            {
-                PREPARE_STAT_BUFFER(gBattleTextBuff1, st->stat);
-                st->script = BattleScript_AbilityNoSpecificStatLoss;
-            }
-            break;
-        case ABILITY_GUARD_DOG:
-        {
-            enum BattlerId flowerVeilBattler = StatChange_IsFlowerVeilProtected(cv, checkPassive);
-
-            if (flowerVeilBattler != MAX_BATTLERS_COUNT
-             && GetBattlerRawSpeedOrder(flowerVeilBattler) < GetBattlerRawSpeedOrder(cv->battlerDef))
-                continue;
-
-            if (!CompareStat(cv->battlerDef, STAT_ATK, MIN_STAT_STAGE, CMP_GREATER_THAN, curAb))
-                continue;
-
-            if (!st->onlyChecking)
-            {
-                SetStatChange2(cv->battlerDef, st->stat, -1 * st->stage);
-                st->script = BattleScript_DefiantActivates;
-                gEffectBattler = cv->battlerDef;
-            }
-            break;
+            PREPARE_STAT_BUFFER(gBattleTextBuff1, st->stat);
+            st->script = BattleScript_AbilityNoSpecificStatLoss;
         }
-        default:
-            continue;
-        }
+        break;
+    case ABILITY_GUARD_DOG:
+    {
+        enum BattlerId flowerVeilBattler = StatChange_IsFlowerVeilProtected(cv, passiveOnly);
+
+        if (flowerVeilBattler != MAX_BATTLERS_COUNT
+         && GetBattlerRawSpeedOrder(flowerVeilBattler) < GetBattlerRawSpeedOrder(cv->battlerDef))
+            return FALSE;
+
+        if (!CompareStatInternal(cv->battlerDef, STAT_ATK, MIN_STAT_STAGE, CMP_GREATER_THAN, curAb, allowPassiveContrary))
+            return FALSE;
 
         if (!st->onlyChecking)
         {
-            gLastUsedAbility = curAb;
-            gBattlerAbility = cv->battlerDef;
-            gBattleScripting.battler = cv->battlerDef;
-#if CUSTOM_PASSIVE_ABILITY
-            if (CustomPassive_IsPassiveTrigger(cv->battlerDef, curAb))
-                gBattleScripting.abilityPopupOverwrite = curAb;
-#endif
-            MarkStatsAsDone(st, st->stat);
-            RecordAbilityBattle(cv->battlerDef, curAb);
+            SetStatChange2(cv->battlerDef, st->stat, -1 * st->stage);
+            st->script = BattleScript_DefiantActivates;
+            gEffectBattler = cv->battlerDef;
         }
-        return TRUE;
+        break;
+    }
+    default:
+        return FALSE;
     }
 
-    return FALSE;
+    if (!st->onlyChecking)
+    {
+        gLastUsedAbility = curAb;
+        gBattlerAbility = cv->battlerDef;
+        gBattleScripting.battler = cv->battlerDef;
+#if CUSTOM_PASSIVE_ABILITY
+        if (!st->silentFailure && CustomPassive_IsPassiveTrigger(cv->battlerDef, curAb))
+            gBattleScripting.abilityPopupOverwrite = curAb;
+#endif
+        MarkStatsAsDone(st, st->stat);
+        RecordAbilityBattle(cv->battlerDef, curAb);
+    }
+    return TRUE;
 }
 
-static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive)
+static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly)
 {
-    enum Ability normalAb = cv->abilities[cv->battlerDef];
+    enum Ability checkAb = ABILITY_NONE;
     enum Ability triggeredAb = ABILITY_NONE;
     bool32 preventsAll = FALSE;
 
     if (st->certain)
         return FALSE;
 
-    if (CanAbilityPreventStatLoss(normalAb))
+    if (!passiveOnly)
     {
-        triggeredAb = normalAb;
-        preventsAll = TRUE;
-    }
-    else if (AbilityPreventsSpecificStatDrop(normalAb, st->stat))
-    {
-        triggeredAb = normalAb;
+        checkAb = cv->abilities[cv->battlerDef];
     }
 #if CUSTOM_PASSIVE_ABILITY
-    else if (checkPassive && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    else if (CUSTOM_PASSIVE_IS_MAYBE_ON())
     {
-        enum Ability passiveAb = CustomPassive_GetSecondAbility(cv->battlerDef, normalAb);
-        if (CanAbilityPreventStatLoss(passiveAb))
-        {
-            triggeredAb = passiveAb;
-            preventsAll = TRUE;
-        }
-        else if (AbilityPreventsSpecificStatDrop(passiveAb, st->stat))
-        {
-            triggeredAb = passiveAb;
-        }
+        checkAb = CustomPassive_GetSecondAbility(cv->battlerDef, cv->abilities[cv->battlerDef]);
     }
 #endif
+
+    if (CanAbilityPreventStatLoss(checkAb))
+    {
+        triggeredAb = checkAb;
+        preventsAll = TRUE;
+    }
+    else if (AbilityPreventsSpecificStatDrop(checkAb, st->stat))
+    {
+        triggeredAb = checkAb;
+    }
 
     if (triggeredAb == ABILITY_NONE)
         return FALSE;
@@ -813,7 +821,7 @@ static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *s
         gBattlerAbility = cv->battlerDef;
         gLastUsedAbility = triggeredAb;
 #if CUSTOM_PASSIVE_ABILITY
-        if (CustomPassive_IsPassiveTrigger(cv->battlerDef, triggeredAb))
+        if (!st->silentFailure && CustomPassive_IsPassiveTrigger(cv->battlerDef, triggeredAb))
             gBattleScripting.abilityPopupOverwrite = triggeredAb;
 #endif
         RecordAbilityBattle(cv->battlerDef, triggeredAb);
@@ -822,10 +830,20 @@ static bool32 IsAbilityBlocked(struct BattleCalcValues *cv, struct StatChange *s
     return TRUE;
 }
 
-static bool32 IsMirrorArmorReflected(struct BattleCalcValues *cv, struct StatChange *st, bool32 checkPassive)
+static bool32 IsMirrorArmorReflected(struct BattleCalcValues *cv, struct StatChange *st, bool32 passiveOnly)
 {
-    bool32 hasMirrorArmor = (cv->abilities[cv->battlerDef] == ABILITY_MIRROR_ARMOR)
-                         || (checkPassive && CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_MIRROR_ARMOR));
+    bool32 hasMirrorArmor = FALSE;
+
+    if (!passiveOnly)
+    {
+        hasMirrorArmor = (cv->abilities[cv->battlerDef] == ABILITY_MIRROR_ARMOR);
+    }
+#if CUSTOM_PASSIVE_ABILITY
+    else if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        hasMirrorArmor = (CustomPassive_GetSecondAbility(cv->battlerDef, cv->abilities[cv->battlerDef]) == ABILITY_MIRROR_ARMOR);
+    }
+#endif
 
     if (!hasMirrorArmor
      || st->ignoreMirrorArmored
@@ -1059,7 +1077,7 @@ void ClearBothStatChangeQueues(void)
     gBattleStruct->statChangeBattler  = 0;
 }
 
-bool32 CompareStat(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpKind, enum Ability ability)
+bool32 CompareStatInternal(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpKind, enum Ability ability, bool32 checkPassive)
 {
     bool32 ret = FALSE;
     u32 statValue = gBattleMons[battler].statStages[statId];
@@ -1068,8 +1086,10 @@ bool32 CompareStat(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpK
     // we need to do some modification at run-time.
     bool32 hasContrary = (ability == ABILITY_CONTRARY);
 #if CUSTOM_PASSIVE_ABILITY
-    if (!hasContrary && ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+    if (!hasContrary && checkPassive && ability != ABILITY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
         hasContrary = CustomPassive_HasBattlerAbility(battler, ABILITY_CONTRARY);
+#else
+    (void)checkPassive;
 #endif
     if (hasContrary)
     {
@@ -1113,6 +1133,11 @@ bool32 CompareStat(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpK
     }
 
     return ret;
+}
+
+bool32 CompareStat(enum BattlerId battler, enum Stat statId, u32 cmpTo, u32 cmpKind, enum Ability ability)
+{
+    return CompareStatInternal(battler, statId, cmpTo, cmpKind, ability, TRUE);
 }
 
 static void SetAdditionalEffectsOnStatChange(struct BattleCalcValues *cv, struct StatChange *st)

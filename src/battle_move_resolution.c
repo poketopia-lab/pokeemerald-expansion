@@ -4326,7 +4326,7 @@ static enum MoveEndResult MoveEndStatusImmunityAbilities(struct BattleCalcValues
                 else
                     gBattleStruct->eventState.moveEndBattler++;
 
-                if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, 0, 0, TRUE))
+                if (AbilityBattleEffects(ABILITYEFFECT_IMMUNITY, battlerDef, normalAbility, 0, TRUE))
                     return MOVEEND_RESULT_RUN_SCRIPT;
                 continue;
             }
