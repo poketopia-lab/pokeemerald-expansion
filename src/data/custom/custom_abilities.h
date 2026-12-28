@@ -79,3 +79,11 @@
         .aiRating = 8,
         .breakable = FALSE,
     },
+
+    [ABILITY_CUSTOM_FAST_EATER] =
+    {
+        .name = _("Fast Eater"),
+        .description = COMPOUND_STRING("Eats held Berry on entry or Recycle."),
+        .aiRating = 7,
+        .breakable = FALSE,
+    },
