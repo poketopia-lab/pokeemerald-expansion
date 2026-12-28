@@ -1739,7 +1739,11 @@ void TryToRevertMimicryAndFlags(void)
 s32 GetDrainedBigRootHp(enum BattlerId battler, s32 hp)
 {
     if (GetBattlerHoldEffect(battler) == HOLD_EFFECT_BIG_ROOT)
+#if CUSTOM_BALANCE
+        hp = (hp * (1000 + (s32)GetBattlerHoldEffectParam(battler) * 10)) / 1000;
+#else
         hp = (hp * 1300) / 1000;
+#endif
     if (hp == 0)
         hp = 1;
 
@@ -7681,8 +7685,22 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
         break;
     case HOLD_EFFECT_PUNCHING_GLOVE:
         if (IsPunchingMove(move))
-           modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.1));
+#if CUSTOM_BALANCE
+            modifier = CustomPassive_SafeUq412Multiply(modifier, (holdEffectParamAtk != 0) ? holdEffectModifier : UQ_4_12(1.1));
+#else
+            modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.1));
+#endif
         break;
+#if CUSTOM_BALANCE
+    case HOLD_EFFECT_PROTECTIVE_PADS:
+        if (holdEffectParamAtk != 0 && MoveMakesContact(move))
+            modifier = CustomPassive_SafeUq412Multiply(modifier, holdEffectModifier);
+        break;
+    case HOLD_EFFECT_BINDING_BAND:
+        if (holdEffectParamAtk != 0 && MoveHasAdditionalEffect(move, MOVE_EFFECT_WRAP))
+            modifier = CustomPassive_SafeUq412Multiply(modifier, holdEffectModifier);
+        break;
+#endif
     case HOLD_EFFECT_OGERPON_MASK:
         if (GetBaseSpecies(gBattleMons[battlerAtk].species) == SPECIES_OGERPON)
            modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.2));
@@ -9258,11 +9276,26 @@ static inline void MulByTypeEffectiveness(struct DamageContext *ctx, uq4_12_t *m
 {
     uq4_12_t mod = GetTypeModifier(ctx->moveType, defType);
 
-    if (mod == UQ_4_12(0.0) && ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET)
+    if (mod == UQ_4_12(0.0) && (ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET
+#if CUSTOM_BALANCE
+     || (ctx->holdEffects[ctx->battlerAtk] == HOLD_EFFECT_RING_TARGET
+      && CustomBalance_IsItemsActiveFast()
+      && GetBattlerHoldEffectParam(ctx->battlerAtk) != 0)
+#endif
+    ))
     {
         mod = UQ_4_12(1.0);
         if (ctx->updateFlags)
-            RecordItemEffectBattle(ctx->battlerDef, HOLD_EFFECT_RING_TARGET);
+        {
+            if (ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET)
+                RecordItemEffectBattle(ctx->battlerDef, HOLD_EFFECT_RING_TARGET);
+#if CUSTOM_BALANCE
+            if (ctx->holdEffects[ctx->battlerAtk] == HOLD_EFFECT_RING_TARGET
+             && CustomBalance_IsItemsActiveFast()
+             && GetBattlerHoldEffectParam(ctx->battlerAtk) != 0)
+                RecordItemEffectBattle(ctx->battlerAtk, HOLD_EFFECT_RING_TARGET);
+#endif
+        }
     }
     else if ((ctx->moveType == TYPE_FIGHTING || ctx->moveType == TYPE_NORMAL) && defType == TYPE_GHOST && gBattleMons[ctx->battlerDef].volatiles.foresight && mod == UQ_4_12(0.0))
     {
@@ -9398,7 +9431,13 @@ static inline uq4_12_t CalcTypeEffectivenessMultiplierInternal(struct DamageCont
     else if (ctx->moveType == TYPE_GROUND
         && !IsBattlerGroundedInverseCheck(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], INVERSE_BATTLE, ctx->isAnticipation, CustomPassive_GetCalcBattlerQueryMode(ctx, ctx->battlerDef))
         && !(MoveIgnoresTypeIfFlyingAndUngrounded(ctx->move))
-        && !(ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING) && !IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], CustomPassive_GetCalcBattlerQueryMode(ctx, ctx->battlerDef))))
+        && !((ctx->holdEffects[ctx->battlerDef] == HOLD_EFFECT_RING_TARGET
+#if CUSTOM_BALANCE
+         || (ctx->holdEffects[ctx->battlerAtk] == HOLD_EFFECT_RING_TARGET
+          && CustomBalance_IsItemsActiveFast()
+          && GetBattlerHoldEffectParam(ctx->battlerAtk) != 0)
+#endif
+        ) && IS_BATTLER_OF_TYPE(ctx->battlerDef, TYPE_FLYING) && !IsBattlerUngroundedByAbilityItemOrEffect(ctx->battlerDef, ctx->abilities[ctx->battlerDef], ctx->holdEffects[ctx->battlerDef], CustomPassive_GetCalcBattlerQueryMode(ctx, ctx->battlerDef))))
     {
         enum Ability levitateAb = ABILITY_NONE;
         modifier = UQ_4_12(0.0);
@@ -12034,6 +12073,12 @@ u32 GetTotalAccuracyInternal(struct BattleCalcValues *cv, u32 weather, u32 check
         if (HasBattlerActedThisTurn(battlerDef) && !BattlerJustSwitchedIn(battlerDef))
             calc = (calc * (100 + atkParam)) / 100;
         break;
+#if CUSTOM_BALANCE
+    case HOLD_EFFECT_GRIP_CLAW:
+        if (atkParam != 0 && MoveHasAdditionalEffect(cv->move, MOVE_EFFECT_WRAP))
+            calc = (calc * (100 + atkParam)) / 100;
+        break;
+#endif
     default:
         break;
     }

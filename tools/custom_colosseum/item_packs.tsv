@@ -45,6 +45,7 @@ DEFENSE	ITEM_UTILITY_UMBRELLA	Negates Sun/Rain modifiers
 DEFENSE	ITEM_PROTECTIVE_PADS	Negates contact recoil/effects
 DEFENSE	ITEM_SHED_SHELL	Guaranteed switch out of trapping
 DEFENSE	ITEM_BIG_ROOT	Boosts draining move recovery
+DEFENSE	ITEM_FLOAT_STONE	Halves holder weight (+10% Speed in Balance Mode)
 BERRIES	ITEM_CHERI_BERRY	Status cure (paralysis)
 BERRIES	ITEM_CHESTO_BERRY	Status cure (sleep)
 BERRIES	ITEM_PECHA_BERRY	Status cure (poison)
@@ -117,6 +118,19 @@ FIELD	ITEM_GRASSY_SEED	Grassy Terrain +1 Def
 FIELD	ITEM_MISTY_SEED	Misty Terrain +1 SpD
 FIELD	ITEM_BLUNDER_POLICY	+2 Spe on miss
 FIELD	ITEM_MIRROR_HERB	Copies foe stat boosts once
+FIELD	ITEM_BERSERK_GENE	Switch-in +2 Atk and confusion (2-5 turns in Balance Mode)
+FIELD	ITEM_RING_TARGET	Negates type immunities (also offensive pierce in Balance Mode)
+FIELD	ITEM_ABSORB_BULB	Water hit SpA boost (+2 in Balance Mode)
+FIELD	ITEM_CELL_BATTERY	Electric hit Atk boost (+2 in Balance Mode)
+FIELD	ITEM_LUMINOUS_MOSS	Water hit SpD boost (+2 in Balance Mode)
+FIELD	ITEM_SNOWBALL	Ice hit Atk boost (+2 in Balance Mode)
+FIELD	ITEM_ADRENALINE_ORB	Intimidate Spe boost (also negates Intimidate Atk drop in Balance Mode)
+FIELD	ITEM_BINDING_BAND	1/6 trapping damage (+20% trap move power in Balance Mode)
+FIELD	ITEM_GRIP_CLAW	7-turn trapping duration (+20% trap move accuracy in Balance Mode)
+FIELD	ITEM_STICKY_BARB	1/8 end-turn chip and contact transfer
+FIELD	ITEM_IRON_BALL	Halves Speed and grounds holder (Trick/Fling/Gyro Ball)
+FIELD	ITEM_LAGGING_TAIL	Moves last within priority bracket (Trick tech)
+FIELD	ITEM_DESTINY_KNOT	Mirrors infatuation to attacker
 MEGA_1	ITEM_AUDINITE	Low usage (Smogon D); passive support outclassed
 MEGA_1	ITEM_SABLENITE	Base Prankster competition; Spe 20 stall niche
 MEGA_1	ITEM_EXCADRITE	Base Sand Rush/Mold Breaker competition; Piercing Drill misses Earthquake
@@ -218,6 +232,9 @@ MEGA_5	ITEM_PIXIE_PLATE	Arceus Fairy signature plate
 MEGA_5	ITEM_ADAMANT_CRYSTAL	Dialga Origin signature item
 MEGA_5	ITEM_LUSTROUS_GLOBE	Palkia Origin signature item
 MEGA_5	ITEM_GRISEOUS_CORE	Giratina Origin signature item
+MEGA_5	ITEM_ADAMANT_ORB	Dialga signature Steel/Dragon boost
+MEGA_5	ITEM_LUSTROUS_ORB	Palkia signature Water/Dragon boost
+MEGA_5	ITEM_GRISEOUS_ORB	Giratina signature Ghost/Dragon boost
 MEGA_5	ITEM_RED_ORB	Primal Groudon signature orb
 MEGA_5	ITEM_BLUE_ORB	Primal Kyogre signature orb
 MEGA_5	ITEM_SOUL_DEW	Latias/Latios signature Dragon/Psychic boost

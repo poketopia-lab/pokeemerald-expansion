@@ -64,6 +64,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #if CUSTOM_MGBA_EXT
 #include "custom/battle_msg_hd.h"
 #endif
@@ -4550,6 +4553,14 @@ u32 GetBattlerTotalSpeedStatInternal(enum BattlerId battler, enum Ability abilit
         speed /= 2;
     else if (holdEffect == HOLD_EFFECT_IRON_BALL)
         speed /= 2;
+#if CUSTOM_BALANCE
+    else if (holdEffect == HOLD_EFFECT_FLOAT_STONE && CustomBalance_IsItemsActiveFast())
+    {
+        u32 speedBoost = GetBattlerHoldEffectParam(battler);
+        if (speedBoost != 0)
+            speed = (speed * (100 + speedBoost)) / 100;
+    }
+#endif
     else if (holdEffect == HOLD_EFFECT_CHOICE_SCARF && GetActiveGimmick(battler) != GIMMICK_DYNAMAX)
         speed = (speed * 150) / 100;
     else if (holdEffect == HOLD_EFFECT_QUICK_POWDER && gBattleMons[battler].species == SPECIES_DITTO && !(gBattleMons[battler].volatiles.transformed))

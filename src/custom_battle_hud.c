@@ -256,6 +256,7 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
     bool32 publicUngroundedByEffect;
     bool32 publicIsGrounded;
     bool32 defHasRingTarget;
+    bool32 ringTargetActive;
     enum Type defTypes[3];
     uq4_12_t totalMod = UQ_4_12(1.0);
     u32 i;
@@ -369,10 +370,20 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
 
     // 3. Ground immunity via unpopped Air Balloon, revealed Levitate, Magnet Rise, Telekinesis, or ungrounded Flying.
     defHasRingTarget = (!defIsOpponent && IsBattlerItemPubliclyActive(defBattler, ITEM_RING_TARGET));
+    ringTargetActive = defHasRingTarget;
+#if CUSTOM_BALANCE
+    if (!ringTargetActive
+     && CustomBalance_IsItemsActive()
+     && IsBattlerItemPubliclyActive(atkBattler, ITEM_RING_TARGET)
+     && GetItemHoldEffectParam(ITEM_RING_TARGET) != 0u)
+    {
+        ringTargetActive = TRUE;
+    }
+#endif
     if (moveType == TYPE_GROUND
      && !publicIsGrounded
      && !MoveIgnoresTypeIfFlyingAndUngrounded(move)
-     && !(defHasRingTarget && !publicUngroundedByEffect))
+     && !(ringTargetActive && !publicUngroundedByEffect))
     {
         return CUSTOM_MGBA_EFF_IMMUNE;
     }
@@ -406,7 +417,7 @@ enum CustomMgbaTypeEffCode CustomBattleHud_ComputePublicMoveEff(
                 continue;
 
             mod = GetTypeModifier(moveType, t);
-            if (mod == UQ_4_12(0.0) && defHasRingTarget)
+            if (mod == UQ_4_12(0.0) && ringTargetActive)
                 mod = UQ_4_12(1.0);
             else if ((moveType == TYPE_FIGHTING || moveType == TYPE_NORMAL) && t == TYPE_GHOST
                   && (defMon->volatiles.foresight || atkAbility == ABILITY_SCRAPPY || atkAbility == ABILITY_MINDS_EYE)

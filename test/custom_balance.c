@@ -307,9 +307,33 @@ TEST("CustomBalance held item holdEffect and holdEffectParam overrides")
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_ZOOM_LENS), 25u);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_SHELL_BELL), 6u);
 
+    // Signature 2-type boost items upgraded 20% -> 30% (Soul Dew + Sinnoh orbs/crystals).
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SOUL_DEW), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_ADAMANT_ORB), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_ADAMANT_CRYSTAL), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUSTROUS_ORB), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUSTROUS_GLOBE), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_GRISEOUS_ORB), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_GRISEOUS_CORE), 30u);
+
+    // Aggressive underused item buffs (Big Root, Punching Glove, Protective Pads, Float Stone, Ring Target,
+    // hit-trigger boosters, Adrenaline Orb, Binding Band, Grip Claw, Berserk Gene).
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_BIG_ROOT), 50u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_PUNCHING_GLOVE), 15u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_PROTECTIVE_PADS), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_FLOAT_STONE), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_RING_TARGET), 1u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_ABSORB_BULB), 2u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_CELL_BATTERY), 2u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUMINOUS_MOSS), 2u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SNOWBALL), 2u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_ADRENALINE_ORB), 1u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_BINDING_BAND), 20u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_GRIP_CLAW), 20u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_BERSERK_GENE), 1u);
+
     // Retired provisional overrides remain strictly vanilla (no Scope Lens duplicate, no uneven buffs).
     EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SOUL_DEW), gItemsInfo[ITEM_SOUL_DEW].holdEffectParam);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_METRONOME), gItemsInfo[ITEM_METRONOME].holdEffectParam);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_SILVER_POWDER), gItemsInfo[ITEM_SILVER_POWDER].holdEffectParam);
 
@@ -973,24 +997,29 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
     gSaveBlock3Ptr->custom = savedCustom;
 }
 
-TEST("CustomBalance independent 3-toggle matrix via CustomOptionMenu_CommitDraft restores 100% vanilla when OFF")
+TEST("CustomBalance independent 6-toggle matrix via CustomOptionMenu_CommitDraft restores 100% vanilla when OFF")
 {
     static const struct
     {
-        bool8 bal;
+        bool8 stats;
+        bool8 abil;
+        bool8 items;
+        bool8 moves;
         bool8 bonus;
         bool8 passive;
         u8 expectedMask;
     } sMatrix[] = {
-        { FALSE, FALSE, FALSE, 0x00u },
-        { TRUE,  FALSE, FALSE, 0x0Fu },
-        { FALSE, TRUE,  FALSE, 0x10u },
-        { FALSE, FALSE, TRUE,  0x20u },
-        { TRUE,  TRUE,  FALSE, 0x1Fu },
-        { TRUE,  FALSE, TRUE,  0x2Fu },
-        { FALSE, TRUE,  TRUE,  0x30u },
-        { TRUE,  TRUE,  TRUE,  0x3Fu },
-        { FALSE, FALSE, FALSE, 0x00u },
+        { FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 0x00u },
+        { TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE, 0x01u },
+        { FALSE, TRUE,  FALSE, FALSE, FALSE, FALSE, 0x02u },
+        { FALSE, FALSE, TRUE,  FALSE, FALSE, FALSE, 0x04u },
+        { FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE, 0x08u },
+        { TRUE,  TRUE,  TRUE,  TRUE,  FALSE, FALSE, 0x0Fu },
+        { FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, 0x10u },
+        { FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  0x20u },
+        { FALSE, FALSE, TRUE,  FALSE, TRUE,  TRUE,  0x34u },
+        { TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  TRUE,  0x3Fu },
+        { FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 0x00u },
     };
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
     struct CustomOptionDraft draft;
@@ -1000,31 +1029,38 @@ TEST("CustomBalance independent 3-toggle matrix via CustomOptionMenu_CommitDraft
 
     for (i = 0; i < ARRAY_COUNT(sMatrix); i++)
     {
-        bool32 bal = sMatrix[i].bal;
+        bool32 stats = sMatrix[i].stats;
+        bool32 abil = sMatrix[i].abil;
+        bool32 items = sMatrix[i].items;
+        bool32 moves = sMatrix[i].moves;
         bool32 bonus = sMatrix[i].bonus;
         bool32 passive = sMatrix[i].passive;
 
         CustomOptionMenu_LoadDraft(&draft);
-        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MODE, bal ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_STATS_TYPES, stats ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_ABILITIES, abil ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_ITEMS, items ? 0u : 1u);
+        CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MOVES, moves ? 0u : 1u);
         CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES, bonus ? 0u : 1u);
         CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ABILITY, passive ? 0u : 1u);
         CustomOptionMenu_CommitDraft(&draft);
 
-        /* Verify exact SaveBlock3 flags (bits 24..27, bit 28, bit 29) without cross-toggling. */
-        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON), bal);
-        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON), bal);
-        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON), bal);
-        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON), bal);
+        /* Verify exact SaveBlock3 flags (bits 24..29) without cross-toggling. */
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON), stats);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON), abil);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON), items);
+        EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON), moves);
         EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON), bonus);
         EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), passive);
         EXPECT_EQ(CustomBalance_GetActiveModeMask(), sMatrix[i].expectedMask);
 
-        /* Core Balance getters obey ONLY balanceMode. */
-        EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PARASECT), bal ? 115u : gSpeciesInfo[SPECIES_PARASECT].baseAttack);
-        EXPECT_EQ(GetSpeciesType(SPECIES_PARASECT, 1), bal ? TYPE_GHOST : gSpeciesInfo[SPECIES_PARASECT].types[1]);
-        EXPECT_EQ(GetSpeciesAbility(SPECIES_FARFETCHD, 0), bal ? ABILITY_SHARPNESS : gSpeciesInfo[SPECIES_FARFETCHD].abilities[0]);
-        EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), bal ? 12u : gItemsInfo[ITEM_MUSCLE_BAND].holdEffectParam);
-        EXPECT_EQ(GetMovePower(MOVE_CUT), bal ? 70u : gMovesInfo[MOVE_CUT].power);
+        /* Each balance category obeys ONLY its own flag bit. */
+        EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PARASECT), stats ? 115u : gSpeciesInfo[SPECIES_PARASECT].baseAttack);
+        EXPECT_EQ(GetSpeciesType(SPECIES_PARASECT, 1), stats ? TYPE_GHOST : gSpeciesInfo[SPECIES_PARASECT].types[1]);
+        EXPECT_EQ(GetSpeciesAbility(SPECIES_FARFETCHD, 0), abil ? ABILITY_SHARPNESS : gSpeciesInfo[SPECIES_FARFETCHD].abilities[0]);
+        EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), items ? 12u : gItemsInfo[ITEM_MUSCLE_BAND].holdEffectParam);
+        EXPECT_EQ(GetItemHoldEffectParam(ITEM_SOUL_DEW), items ? 30u : gItemsInfo[ITEM_SOUL_DEW].holdEffectParam);
+        EXPECT_EQ(GetMovePower(MOVE_CUT), moves ? 70u : gMovesInfo[MOVE_CUT].power);
 
         /* Bonus learnables obey ONLY bonusMoves. */
         EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_PARASECT, MOVE_POLTERGEIST), bonus);

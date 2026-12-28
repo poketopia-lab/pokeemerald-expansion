@@ -2027,7 +2027,7 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         # Validate real TSVs and check sort order, Unown propagation, and test/battle collisions.
         data = load_balance_data(data_dir, meta)
         assert len(data.species_overrides) >= 73, f"Unexpected species override count: {len(data.species_overrides)}"
-        assert len(data.item_overrides) == 11, f"Unexpected item override count: {len(data.item_overrides)}"
+        assert len(data.item_overrides) == 31, f"Unexpected item override count: {len(data.item_overrides)}"
         assert len(data.move_overrides) == 21, f"Unexpected move override count: {len(data.move_overrides)}"
         # 32+ curated base species with Unown expanded to 28 forms => at least 59 entries.
         assert len(data.bonus_moves) >= 59, f"Unexpected bonus move entry count: {len(data.bonus_moves)}"

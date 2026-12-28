@@ -431,10 +431,31 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
-        .id = CUSTOM_OPT_BALANCE_MODE,
+        .id = CUSTOM_OPT_BALANCE_STATS_TYPES,
         .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BALANCE MODE"),
-        .description = COMPOUND_STRING("Toggle Poketopia stat/item/move balance."),
+        .label = COMPOUND_STRING("BAL: POKEMON"),
+        .description = COMPOUND_STRING("Toggle species base stat and type balance."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_ABILITIES,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BAL: ABILITY"),
+        .description = COMPOUND_STRING("Toggle species ability balance overrides."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_ITEMS,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BAL: ITEMS"),
+        .description = COMPOUND_STRING("Toggle held item balance overrides."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_MOVES,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BAL: MOVES"),
+        .description = COMPOUND_STRING("Toggle move power/acc/PP/priority balance."),
         .choiceCount = 2,
     },
     {
@@ -649,10 +670,16 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->stateEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT) ? TRUE : FALSE;
     draft->itemPackFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK) ? TRUE : FALSE;
 #if CUSTOM_BALANCE
-    draft->balanceMode = CustomBalance_IsBalanceModeActive() ? TRUE : FALSE;
+    draft->balanceStatsTypes = CustomBalance_IsStatsTypesActive() ? TRUE : FALSE;
+    draft->balanceAbilities = CustomBalance_IsAbilitiesActive() ? TRUE : FALSE;
+    draft->balanceItems = CustomBalance_IsItemsActive() ? TRUE : FALSE;
+    draft->balanceMoves = CustomBalance_IsMovesActive() ? TRUE : FALSE;
     draft->bonusMoves = CustomBalance_IsBonusMovesActive() ? TRUE : FALSE;
 #else
-    draft->balanceMode = FALSE;
+    draft->balanceStatsTypes = FALSE;
+    draft->balanceAbilities = FALSE;
+    draft->balanceItems = FALSE;
+    draft->balanceMoves = FALSE;
     draft->bonusMoves = FALSE;
 #endif
 #if CUSTOM_PASSIVE_ABILITY
@@ -733,7 +760,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         // Recalculate party stats and clamp PP only when any core balance bit (24..27) flips.
         u8 prevBalance = CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL;
 
-        CustomBalance_SetBalanceModeEnabled(draft->balanceMode != FALSE);
+        CustomBalance_SetStatsTypesEnabled(draft->balanceStatsTypes != FALSE);
+        CustomBalance_SetAbilitiesEnabled(draft->balanceAbilities != FALSE);
+        CustomBalance_SetItemsEnabled(draft->balanceItems != FALSE);
+        CustomBalance_SetMovesEnabled(draft->balanceMoves != FALSE);
         CustomBalance_SetBonusMovesEnabled(draft->bonusMoves != FALSE);
         if ((CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL) != prevBalance)
             CustomBalance_OnModeChanged();
@@ -797,8 +827,14 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->stateEditFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_ITEM_PACK_FREE:
         return draft->itemPackFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
-    case CUSTOM_OPT_BALANCE_MODE:
-        return draft->balanceMode ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BALANCE_STATS_TYPES:
+        return draft->balanceStatsTypes ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BALANCE_ABILITIES:
+        return draft->balanceAbilities ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BALANCE_ITEMS:
+        return draft->balanceItems ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BALANCE_MOVES:
+        return draft->balanceMoves ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BONUS_MOVES:
         return draft->bonusMoves ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_PASSIVE_ABILITY:
@@ -884,8 +920,17 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
     case CUSTOM_OPT_ITEM_PACK_FREE:
         draft->itemPackFree = (choice == 0);
         break;
-    case CUSTOM_OPT_BALANCE_MODE:
-        draft->balanceMode = (choice == 0);
+    case CUSTOM_OPT_BALANCE_STATS_TYPES:
+        draft->balanceStatsTypes = (choice == 0);
+        break;
+    case CUSTOM_OPT_BALANCE_ABILITIES:
+        draft->balanceAbilities = (choice == 0);
+        break;
+    case CUSTOM_OPT_BALANCE_ITEMS:
+        draft->balanceItems = (choice == 0);
+        break;
+    case CUSTOM_OPT_BALANCE_MOVES:
+        draft->balanceMoves = (choice == 0);
         break;
     case CUSTOM_OPT_BONUS_MOVES:
         draft->bonusMoves = (choice == 0);
@@ -1070,7 +1115,10 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_MOVE_EDIT_FREE:
     case CUSTOM_OPT_STATE_EDIT_FREE:
     case CUSTOM_OPT_ITEM_PACK_FREE:
-    case CUSTOM_OPT_BALANCE_MODE:
+    case CUSTOM_OPT_BALANCE_STATS_TYPES:
+    case CUSTOM_OPT_BALANCE_ABILITIES:
+    case CUSTOM_OPT_BALANCE_ITEMS:
+    case CUSTOM_OPT_BALANCE_MOVES:
     case CUSTOM_OPT_BONUS_MOVES:
     case CUSTOM_OPT_PASSIVE_ABILITY:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
