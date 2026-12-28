@@ -281,17 +281,37 @@ TEST("CustomBalance held item holdEffect and holdEffectParam overrides")
     CustomSave_InitDefaults();
     EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_WIDE_LENS), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_BRIGHT_POWDER), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LAX_INCENSE), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_KINGS_ROCK), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_RAZOR_FANG), 10u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_QUICK_CLAW), 20u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_FOCUS_BAND), 10u);
 
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
 
-    // Both EFFECT and PARAM overridden on Luck Incense -> Scope Lens behavior.
-    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_SCOPE_LENS);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), 0u);
+    // Symmetric RNG suppression: evasion (5%), flinch (5%), Quick Claw (15%), Focus Band (15%).
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_BRIGHT_POWDER), 5u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LAX_INCENSE), 5u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_KINGS_ROCK), 5u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_RAZOR_FANG), 5u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_QUICK_CLAW), 15u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_FOCUS_BAND), 15u);
 
-    // PARAM-only override on Wide Lens preserves vanilla holdEffect.
+    // Generic boosters and drain recovery stay hierarchically below 20% type items / 30% Life Orb.
+    EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 12u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_WISE_GLASSES), 12u);
     EXPECT_EQ(GetItemHoldEffect(ITEM_WIDE_LENS), HOLD_EFFECT_WIDE_LENS);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_WIDE_LENS), 15u);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SOUL_DEW), 30u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_WIDE_LENS), 12u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_ZOOM_LENS), 25u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SHELL_BELL), 6u);
+
+    // Retired provisional overrides remain strictly vanilla (no Scope Lens duplicate, no uneven buffs).
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SOUL_DEW), gItemsInfo[ITEM_SOUL_DEW].holdEffectParam);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_METRONOME), gItemsInfo[ITEM_METRONOME].holdEffectParam);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_SILVER_POWDER), gItemsInfo[ITEM_SILVER_POWDER].holdEffectParam);
 
     // Untouched item retains vanilla effect and param.
     EXPECT_EQ(GetItemHoldEffect(ITEM_LEFTOVERS), gItemsInfo[ITEM_LEFTOVERS].holdEffect);
@@ -1003,7 +1023,7 @@ TEST("CustomBalance independent 3-toggle matrix via CustomOptionMenu_CommitDraft
         EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PARASECT), bal ? 115u : gSpeciesInfo[SPECIES_PARASECT].baseAttack);
         EXPECT_EQ(GetSpeciesType(SPECIES_PARASECT, 1), bal ? TYPE_GHOST : gSpeciesInfo[SPECIES_PARASECT].types[1]);
         EXPECT_EQ(GetSpeciesAbility(SPECIES_FARFETCHD, 0), bal ? ABILITY_SHARPNESS : gSpeciesInfo[SPECIES_FARFETCHD].abilities[0]);
-        EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), bal ? 15u : gItemsInfo[ITEM_MUSCLE_BAND].holdEffectParam);
+        EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), bal ? 12u : gItemsInfo[ITEM_MUSCLE_BAND].holdEffectParam);
         EXPECT_EQ(GetMovePower(MOVE_CUT), bal ? 70u : gMovesInfo[MOVE_CUT].power);
 
         /* Bonus learnables obey ONLY bonusMoves. */
@@ -1041,8 +1061,8 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
     /* Step 1: OFF -> exact vanilla held items, moves, and Spore PP = 15. */
     EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 10u);
-    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), gItemsInfo[ITEM_LUCK_INCENSE].holdEffectParam);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LAX_INCENSE), HOLD_EFFECT_EVASION_UP);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LAX_INCENSE), 10u);
 
     EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_NORMAL);
     EXPECT_EQ(GetMovePower(MOVE_CUT), 50u);
@@ -1060,9 +1080,9 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
     CustomBalance_OnModeChanged();
 
     EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 15u);
-    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_SCOPE_LENS);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), 0u);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 12u);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LAX_INCENSE), HOLD_EFFECT_EVASION_UP);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LAX_INCENSE), 5u);
 
     EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_GRASS);
     EXPECT_EQ(GetMovePower(MOVE_CUT), 70u);
@@ -1080,8 +1100,8 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
 
     EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 10u);
-    EXPECT_EQ(GetItemHoldEffect(ITEM_LUCK_INCENSE), HOLD_EFFECT_DOUBLE_PRIZE);
-    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LUCK_INCENSE), gItemsInfo[ITEM_LUCK_INCENSE].holdEffectParam);
+    EXPECT_EQ(GetItemHoldEffect(ITEM_LAX_INCENSE), HOLD_EFFECT_EVASION_UP);
+    EXPECT_EQ(GetItemHoldEffectParam(ITEM_LAX_INCENSE), 10u);
 
     EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_NORMAL);
     EXPECT_EQ(GetMovePower(MOVE_CUT), 50u);

@@ -771,6 +771,23 @@ TEST("CustomColosseum phased Mega and Z packs enforce progression gates and cove
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MEWTWONITE_Y), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RUSTED_SWORD), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CORNERSTONE_MASK), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RED_ORB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ADAMANT_CRYSTAL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SOUL_DEW), TRUE);
+
+    /* Verify expanded competitive general held items across Choice / Defense / Field packs */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* CHOICE */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* DEFENSE */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(3), CUSTOM_COLOSSEUM_OK); /* FIELD */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_PUNCHING_GLOVE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_WIDE_LENS), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BLACK_SLUDGE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ABILITY_SHIELD), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TOXIC_ORB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_WHITE_HERB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EJECT_BUTTON), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TERRAIN_EXTENDER), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIRROR_HERB), TRUE);
 
     /* Exhaustive check: every HOLD_EFFECT_MEGA_STONE (92) and HOLD_EFFECT_Z_CRYSTAL (35) is now owned */
     for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
