@@ -1431,3 +1431,119 @@ TEST("CustomBalance Wave 3 overrides, form propagation, and OFF vanilla parity")
     EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_FIGHTING);
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 4 sub-legendary, C-tier overrides, Sawsbuck propagation, and OFF vanilla parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 4 sub-legendaries and C-tier forms. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ARTICUNO, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_REGIGIGAS, 0), ABILITY_SLOW_START);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_REGIGIGAS), 160);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GOLDUCK, 1), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_OCTILLERY, 0), ABILITY_SUCTION_CUPS);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SAWSBUCK_WINTER), 100);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TOEDSCRUEL, 0), ABILITY_MYCELIUM_MIGHT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TOEDSCRUEL, 1), ABILITY_NONE);
+
+    /* ON: Wave 4 stats, types, abilities, and Sawsbuck seasonal propagation. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ARTICUNO, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ARTICUNO), 110);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_ARTICUNO), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_REGICE), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_UXIE), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_MESPRIT), 580u);
+
+    /* Regigigas keeps its iconic 670 BST and Slow Start ability (handled by 5 -> 4 turn ability balance). */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_REGIGIGAS, 0), ABILITY_SLOW_START);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_REGIGIGAS), 670u);
+
+    /* Victini (canonical 600 redistribution) and Jirachi (canonical all-100 600 kept). */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_VICTINI), 90);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_VICTINI), 110);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VICTINI, 1), ABILITY_POWER_SPOT);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_VICTINI), 600u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_JIRACHI), 100);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_JIRACHI), 100);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_JIRACHI), 100);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_JIRACHI, 1), ABILITY_SHELL_ARMOR);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_JIRACHI), 600u);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_MESPRIT, 0), TYPE_PSYCHIC);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MESPRIT, 1), TYPE_FAIRY);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_GOLDUCK, 0), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GOLDUCK, 1), TYPE_PSYCHIC);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_OCTILLERY, 0), ABILITY_MEGA_LAUNCHER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MR_RIME, 0), ABILITY_DANCER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TOEDSCRUEL, 0), ABILITY_MYCELIUM_MIGHT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TOEDSCRUEL, 1), ABILITY_NONE);
+
+    /* Sawsbuck x4 seasonal propagation. */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SAWSBUCK_WINTER), 112);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_SAWSBUCK_AUTUMN), 109);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SAWSBUCK_SUMMER, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_CLOSE_COMBAT);
+
+    /* Gourgeist 4 sizes keep distinct HP/Speed ladders. */
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_GOURGEIST_SMALL), 105);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GOURGEIST_SUPER), 95);
+
+    /* Restore OFF and verify exact revert. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ARTICUNO, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GOLDUCK, 1), TYPE_WATER);
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Slow Start ends after 4 turns when ON and 5 turns when OFF")
+{
+    bool32 abilitiesOn;
+
+    PARAMETRIZE { abilitiesOn = FALSE; }
+    PARAMETRIZE { abilitiesOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_REGIGIGAS) { Ability(ABILITY_SLOW_START); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_SLOW_START);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        if (abilitiesOn)
+        {
+            ABILITY_POPUP(player, ABILITY_SLOW_START);
+            MESSAGE("Regigigas finally got its act together!");
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        }
+        else
+        {
+            NOT MESSAGE("Regigigas finally got its act together!");
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+            ABILITY_POPUP(player, ABILITY_SLOW_START);
+            MESSAGE("Regigigas finally got its act together!");
+        }
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
