@@ -583,6 +583,10 @@ const union AnimCmd *const sBackAnims_OldManPokedude[] = {
         .animation = anim,                                                                   \
     }}
 
+#if CUSTOM_TRAINER_SPRITES
+#include "custom/trainer_pic_decls.h"
+#endif
+
 const struct TrainerPicInfo gTrainerPicInfo[TRAINER_PIC_COUNT] =
 {
     [TRAINER_PIC_NONE] =
@@ -1226,4 +1230,7 @@ const struct TrainerPicInfo gTrainerPicInfo[TRAINER_PIC_COUNT] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_PainterFrlg, gTrainerPalette_PainterFrlg),
     },
+#if CUSTOM_TRAINER_SPRITES
+#include "custom/trainer_pic_entries.h"
+#endif
 };

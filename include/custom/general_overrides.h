@@ -179,4 +179,13 @@
 #define CUSTOM_ABILITIES TRUE
 #endif
 
+/*
+ * Enable additional trainer front sprites imported from Pokabbie/pokeemerald-rogue
+ * (expansion branch) appended after TRAINER_PIC_COUNT_VANILLA without shifting
+ * upstream TrainerPicID values.
+ */
+#ifndef CUSTOM_TRAINER_SPRITES
+#define CUSTOM_TRAINER_SPRITES TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
