@@ -2,6 +2,7 @@
 #include "global.h"
 #include "battle.h"
 #include "battle_util.h"
+#include "config_changes.h"
 #include "custom/abilities.h"
 #include "custom/balance.h"
 #include "custom/battle_rules.h"
@@ -1545,5 +1546,130 @@ TEST("CustomBalance Wave 3 overrides, form propagation, and OFF vanilla parity")
     CustomBalance_SetBonusMovesEnabled(FALSE);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLYGON), 80);
     EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_FIGHTING);
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Phase 2 toggles 22 Champions battle configs, 8 move flags, and Milk Drink target")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    static const enum ConfigTag sChampionsRuleTags[] = {
+        CONFIG_B_PARALYSIS_CHANCE,
+        CONFIG_B_SLEEP_TURNS,
+        CONFIG_B_FREEZE_TURNS,
+        CONFIG_B_MEGA_EVO_SPEED_SWAP,
+        CONFIG_B_KNOCK_OFF_REMOVAL,
+        CONFIG_B_FIRST_TURN_MOVE,
+        CONFIG_B_SALT_CURE_DAMAGE,
+        CONFIG_B_BELCH_SELECTABLE,
+        CONFIG_B_STUFF_CHEEKS_SELECTABLE,
+        CONFIG_B_SPIT_UP_SELECTABLE,
+        CONFIG_B_MOVES_THAT_REMOVE_TYPE,
+        CONFIG_B_LAST_RESORT_SELECTABLE,
+        CONFIG_B_FAINT_MOVE_EFFECT_TIMING,
+        CONFIG_B_SHEER_FORCE_TIMING,
+        CONFIG_B_ENCORE_PRIORITY,
+        CONFIG_B_RAGE_FIST,
+        CONFIG_B_MOVE_EFFECTS_BEFORE_MOVES,
+        CONFIG_B_QUEUED_SWITCH_TIMINGS,
+        CONFIG_B_UNSEEN_FIST_PIERCING_DRILL,
+        CONFIG_B_RUN_AWAY,
+        CONFIG_B_EMERGENCY_EXIT,
+        CONFIG_B_FAINTING_KEEPS_FORM,
+    };
+    u32 i;
+
+    CustomSave_InitDefaults();
+
+    /* Champions Mode OFF: all 22 rules and 8 move flags + Milk Drink target revert to GEN_9. */
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    EXPECT_EQ(GetConfig(B_PARALYSIS_CHANCE), GEN_9);
+    EXPECT_EQ(GetConfig(B_SLEEP_TURNS), GEN_9);
+    EXPECT_EQ(GetConfig(B_FREEZE_TURNS), GEN_9);
+    EXPECT_EQ(GetConfig(B_MEGA_EVO_SPEED_SWAP), GEN_9);
+    EXPECT_EQ(GetConfig(B_KNOCK_OFF_REMOVAL), GEN_9);
+    EXPECT_EQ(GetConfig(B_FIRST_TURN_MOVE), GEN_9);
+    EXPECT_EQ(GetConfig(B_SALT_CURE_DAMAGE), GEN_9);
+    EXPECT_EQ(GetConfig(B_BELCH_SELECTABLE), GEN_9);
+    EXPECT_EQ(GetConfig(B_STUFF_CHEEKS_SELECTABLE), GEN_9);
+    EXPECT_EQ(GetConfig(B_SPIT_UP_SELECTABLE), GEN_9);
+    EXPECT_EQ(GetConfig(B_MOVES_THAT_REMOVE_TYPE), GEN_9);
+    EXPECT_EQ(GetConfig(B_LAST_RESORT_SELECTABLE), GEN_9);
+    EXPECT_EQ(GetConfig(B_FAINT_MOVE_EFFECT_TIMING), GEN_9);
+    EXPECT_EQ(GetConfig(B_SHEER_FORCE_TIMING), GEN_9);
+    EXPECT_EQ(GetConfig(B_ENCORE_PRIORITY), GEN_9);
+    EXPECT_EQ(GetConfig(B_RAGE_FIST), GEN_9);
+    EXPECT_EQ(GetConfig(B_MOVE_EFFECTS_BEFORE_MOVES), GEN_9);
+    EXPECT_EQ(GetConfig(B_QUEUED_SWITCH_TIMINGS), GEN_9);
+    EXPECT_EQ(GetConfig(B_UNSEEN_FIST_PIERCING_DRILL), GEN_9);
+    EXPECT_EQ(GetConfig(B_RUN_AWAY), GEN_9);
+    EXPECT_EQ(GetConfig(B_EMERGENCY_EXIT), GEN_9);
+    EXPECT_EQ(GetConfig(B_FAINTING_KEEPS_FORM), GEN_9);
+    EXPECT_EQ(GetConfig(B_CRIT_CHANCE), GEN_9);
+    for (i = 0; i < ARRAY_COUNT(sChampionsRuleTags); i++)
+        EXPECT_EQ(GetConfigInternal(sChampionsRuleTags[i]), GEN_9);
+    EXPECT_EQ(GetConfigInternal(CONFIG_B_CRIT_CHANCE), GEN_9);
+
+    EXPECT_EQ(IsSlicingMove(MOVE_METAL_CLAW), FALSE);
+    EXPECT_EQ(IsSlicingMove(MOVE_CRUSH_CLAW), FALSE);
+    EXPECT_EQ(IsSlicingMove(MOVE_DRAGON_CLAW), FALSE);
+    EXPECT_EQ(IsSlicingMove(MOVE_SHADOW_CLAW), FALSE);
+    EXPECT_EQ(IsSlicingMove(MOVE_DIRE_CLAW), FALSE);
+    EXPECT_EQ(IsPunchingMove(MOVE_DOUBLE_SHOCK), FALSE);
+    EXPECT_EQ(IsSoundMove(MOVE_DRAGON_CHEER), FALSE);
+    EXPECT_EQ(MoveIgnoresSubstitute(MOVE_HOWL), FALSE);
+    EXPECT_EQ(CustomBalance_GetMoveTarget(MOVE_MILK_DRINK, TARGET_USER), TARGET_USER);
+
+    /* Champions Mode ON: all 22 rules report GEN_CHAMPIONS, 8 move flags + Milk Drink target activate. */
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+    EXPECT_EQ(GetConfig(B_PARALYSIS_CHANCE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_SLEEP_TURNS), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_FREEZE_TURNS), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_MEGA_EVO_SPEED_SWAP), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_KNOCK_OFF_REMOVAL), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_FIRST_TURN_MOVE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_SALT_CURE_DAMAGE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_BELCH_SELECTABLE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_STUFF_CHEEKS_SELECTABLE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_SPIT_UP_SELECTABLE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_MOVES_THAT_REMOVE_TYPE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_LAST_RESORT_SELECTABLE), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_FAINT_MOVE_EFFECT_TIMING), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_SHEER_FORCE_TIMING), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_ENCORE_PRIORITY), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_RAGE_FIST), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_MOVE_EFFECTS_BEFORE_MOVES), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_QUEUED_SWITCH_TIMINGS), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_UNSEEN_FIST_PIERCING_DRILL), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_RUN_AWAY), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_EMERGENCY_EXIT), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_FAINTING_KEEPS_FORM), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfig(B_CRIT_CHANCE), GEN_9);
+    for (i = 0; i < ARRAY_COUNT(sChampionsRuleTags); i++)
+        EXPECT_EQ(GetConfigInternal(sChampionsRuleTags[i]), GEN_CHAMPIONS);
+    EXPECT_EQ(GetConfigInternal(CONFIG_B_CRIT_CHANCE), GEN_9);
+
+    EXPECT_EQ(IsSlicingMove(MOVE_METAL_CLAW), TRUE);
+    EXPECT_EQ(IsSlicingMove(MOVE_CRUSH_CLAW), TRUE);
+    EXPECT_EQ(IsSlicingMove(MOVE_DRAGON_CLAW), TRUE);
+    EXPECT_EQ(IsSlicingMove(MOVE_SHADOW_CLAW), TRUE);
+    EXPECT_EQ(IsSlicingMove(MOVE_DIRE_CLAW), TRUE);
+    EXPECT_EQ(IsSlicingMove(MOVE_TACKLE), FALSE);
+    EXPECT_EQ(IsPunchingMove(MOVE_DOUBLE_SHOCK), TRUE);
+    EXPECT_EQ(IsPunchingMove(MOVE_TACKLE), FALSE);
+    EXPECT_EQ(IsSoundMove(MOVE_DRAGON_CHEER), TRUE);
+    EXPECT_EQ(IsSoundMove(MOVE_TACKLE), FALSE);
+    EXPECT_EQ(MoveIgnoresSubstitute(MOVE_HOWL), TRUE);
+    EXPECT_EQ(MoveIgnoresSubstitute(MOVE_TACKLE), FALSE);
+    EXPECT_EQ(CustomBalance_GetMoveTarget(MOVE_MILK_DRINK, TARGET_USER), TARGET_USER_OR_ALLY);
+    EXPECT_EQ(CustomBalance_GetMoveTarget(MOVE_RECOVER, TARGET_USER), TARGET_USER);
+
+    /* Invalid SaveBlock3 header fails closed even when bit 31 is clear. */
+    gSaveBlock3Ptr->custom.magic = 0;
+    EXPECT_EQ(GetConfig(B_SALT_CURE_DAMAGE), GEN_9);
+    EXPECT_EQ(GetConfig(B_FAINTING_KEEPS_FORM), GEN_9);
+    EXPECT_EQ(GetConfigInternal(CONFIG_B_SALT_CURE_DAMAGE), GEN_9);
+    EXPECT_EQ(IsSlicingMove(MOVE_DRAGON_CLAW), FALSE);
+    EXPECT_EQ(CustomBalance_GetMoveTarget(MOVE_MILK_DRINK, TARGET_USER), TARGET_USER);
+
     gSaveBlock3Ptr->custom = savedCustom;
 }
