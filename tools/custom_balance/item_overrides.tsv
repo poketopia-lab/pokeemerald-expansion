@@ -16,3 +16,23 @@ ITEM_BRIGHT_POWDER		5	10% -> 5% evasion nerf
 ITEM_LAX_INCENSE		5	10% -> 5% evasion nerf (symmetric with Bright Powder)
 ITEM_KINGS_ROCK		5	10% -> 5% flinch chance nerf
 ITEM_RAZOR_FANG		5	10% -> 5% flinch chance nerf (symmetric with King's Rock)
+ITEM_SOUL_DEW		30	20% -> 30% Latias/Latios Psychic & Dragon boost
+ITEM_ADAMANT_ORB		30	20% -> 30% Dialga Steel & Dragon boost
+ITEM_ADAMANT_CRYSTAL		30	20% -> 30% Dialga-Origin Steel & Dragon boost
+ITEM_LUSTROUS_ORB		30	20% -> 30% Palkia Water & Dragon boost
+ITEM_LUSTROUS_GLOBE		30	20% -> 30% Palkia-Origin Water & Dragon boost
+ITEM_GRISEOUS_ORB		30	20% -> 30% Giratina Ghost & Dragon boost
+ITEM_GRISEOUS_CORE		30	20% -> 30% Giratina-Origin Ghost & Dragon boost
+ITEM_BIG_ROOT		50	30% -> 50% draining recovery boost
+ITEM_PUNCHING_GLOVE		15	10% -> 15% punching move boost (keeps non-contact)
+ITEM_PROTECTIVE_PADS		10	0% -> 10% contact move boost (keeps contact recoil protection)
+ITEM_FLOAT_STONE		10	Halves weight + 10% Speed boost (no move lock)
+ITEM_RING_TARGET		1	1 = offensive attacks also ignore defender type-chart immunities
+ITEM_ABSORB_BULB		2	+1 -> +2 SpA on Water-type hit
+ITEM_CELL_BATTERY		2	+1 -> +2 Atk on Electric-type hit
+ITEM_LUMINOUS_MOSS		2	+1 -> +2 SpD on Water-type hit
+ITEM_SNOWBALL		2	+1 -> +2 Atk on Ice-type hit
+ITEM_ADRENALINE_ORB		1	1 = +1 Spe and negates Intimidate Atk drop
+ITEM_BINDING_BAND		20	1/6 trap chip + 20% trapping move power boost
+ITEM_GRIP_CLAW		20	7-turn trap + 20% trapping move accuracy boost
+ITEM_BERSERK_GENE		1	1 = softens permanent confusion to standard 2-5 turn confusion

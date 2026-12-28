@@ -12,6 +12,10 @@
 #include "data/hold_effects.h"
 #include "constants/berry.h"
 #include "custom/passive.h"
+#if CUSTOM_BALANCE
+#include "random.h"
+#include "custom/balance.h"
+#endif
 
 bool32 IsOnSwitchInActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].onSwitchIn; }
 bool32 IsMirrorHerbActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].mirrorHerb; }
@@ -131,7 +135,14 @@ static enum ItemEffect TryBerserkGene(enum BattlerId battler)
         return ITEM_NO_EFFECT;
 
     if (CanBeConfused(battler, battler))
-        gBattleMons[battler].volatiles.confusionTimer = PERMANENT_VOLATILE;
+    {
+#if CUSTOM_BALANCE
+        if (CustomBalance_IsItemsActiveFast() && GetBattlerHoldEffectParam(battler) != 0)
+            gBattleMons[battler].volatiles.confusionTimer = RandomUniform(RNG_CONFUSION_TURNS, 2, B_CONFUSION_TURNS);
+        else
+#endif
+            gBattleMons[battler].volatiles.confusionTimer = PERMANENT_VOLATILE;
+    }
 
     SetStatChange(battler, STAT_ATK, 2);
     BattleScriptCall(BattleScript_BerserkGene);
@@ -274,7 +285,12 @@ static enum ItemEffect TrySnowball(enum BattlerId battlerDef)
     if (IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
      && GetBattleMoveType(gCurrentMove) == TYPE_ICE)
     {
+#if CUSTOM_BALANCE
+        u32 stages = CustomBalance_IsItemsActiveFast() ? GetBattlerHoldEffectParam(battlerDef) : 0;
+        SetStatChange(battlerDef, STAT_ATK, (stages != 0) ? stages : 1);
+#else
         SetStatChange(battlerDef, STAT_ATK, 1);
+#endif
         BattleScriptCall(BattleScript_ItemStatChange);
         effect = ITEM_STATS_CHANGE;
     }
@@ -289,7 +305,12 @@ static enum ItemEffect TryLuminousMoss(enum BattlerId battlerDef)
     if (IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
      && GetBattleMoveType(gCurrentMove) == TYPE_WATER)
     {
+#if CUSTOM_BALANCE
+        u32 stages = CustomBalance_IsItemsActiveFast() ? GetBattlerHoldEffectParam(battlerDef) : 0;
+        SetStatChange(battlerDef, STAT_SPDEF, (stages != 0) ? stages : 1);
+#else
         SetStatChange(battlerDef, STAT_SPDEF, 1);
+#endif
         BattleScriptCall(BattleScript_ItemStatChange);
         effect = ITEM_STATS_CHANGE;
     }
@@ -304,7 +325,12 @@ static enum ItemEffect TryCellBattery(enum BattlerId battlerDef)
     if (IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
      && GetBattleMoveType(gCurrentMove) == TYPE_ELECTRIC)
     {
+#if CUSTOM_BALANCE
+        u32 stages = CustomBalance_IsItemsActiveFast() ? GetBattlerHoldEffectParam(battlerDef) : 0;
+        SetStatChange(battlerDef, STAT_ATK, (stages != 0) ? stages : 1);
+#else
         SetStatChange(battlerDef, STAT_ATK, 1);
+#endif
         BattleScriptCall(BattleScript_ItemStatChange);
         effect = ITEM_STATS_CHANGE;
     }
@@ -319,7 +345,12 @@ static enum ItemEffect TryAbsorbBulb(enum BattlerId battlerDef)
     if (IsBattlerTurnDamaged(battlerDef, EXCLUDING_SUBSTITUTES)
      && GetBattleMoveType(gCurrentMove) == TYPE_WATER)
     {
+#if CUSTOM_BALANCE
+        u32 stages = CustomBalance_IsItemsActiveFast() ? GetBattlerHoldEffectParam(battlerDef) : 0;
+        SetStatChange(battlerDef, STAT_SPATK, (stages != 0) ? stages : 1);
+#else
         SetStatChange(battlerDef, STAT_SPATK, 1);
+#endif
         BattleScriptCall(BattleScript_ItemStatChange);
         effect = ITEM_STATS_CHANGE;
     }

@@ -212,6 +212,30 @@ bool32 CustomBalance_IsBalanceModeActive(void)
     return (CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL) != 0;
 }
 
+/*
+ * Sets or clears one persistent balance/bonus flag bit in SaveBlock3.
+ *
+ * Params:
+ *   flagId  - SaveBlock3 customFlags bit index.
+ *   enabled - Non-zero sets flagId; zero clears flagId.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   Initializes CustomSaveData defaults first when the header is invalid.
+ */
+static void SetSaveFlagState(u16 flagId, bool32 enabled)
+{
+    // Ensure a valid CustomSaveData header exists before mutating persistent bits.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Update only the requested bit.
+    if (enabled)
+        CustomSave_SetFlag(flagId);
+    else
+        CustomSave_ClearFlag(flagId);
+}
+
 void CustomBalance_SetBalanceModeEnabled(bool32 enabled)
 {
     // Ensure a valid CustomSaveData header exists before mutating persistent bits.
@@ -235,17 +259,34 @@ void CustomBalance_SetBalanceModeEnabled(bool32 enabled)
     }
 }
 
+void CustomBalance_SetStatsTypesEnabled(bool32 enabled)
+{
+    // Toggle bit 24 (species base stats and type overrides) independently.
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON, enabled);
+}
+
+void CustomBalance_SetAbilitiesEnabled(bool32 enabled)
+{
+    // Toggle bit 25 (species normal/hidden ability overrides) independently.
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON, enabled);
+}
+
+void CustomBalance_SetItemsEnabled(bool32 enabled)
+{
+    // Toggle bit 26 (held item effect/param overrides) independently.
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON, enabled);
+}
+
+void CustomBalance_SetMovesEnabled(bool32 enabled)
+{
+    // Toggle bit 27 (move power/acc/PP/type/priority overrides) independently.
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON, enabled);
+}
+
 void CustomBalance_SetBonusMovesEnabled(bool32 enabled)
 {
-    // Ensure a valid CustomSaveData header exists before mutating bit 28.
-    if (!CustomSave_IsValid())
-        CustomSave_InitDefaults();
-
     // Toggle only bit 28 so core balance flags (24..27) stay independent.
-    if (enabled)
-        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
-    else
-        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON, enabled);
 }
 
 u8 CustomBalance_GetActiveModeMask(void)
@@ -620,6 +661,26 @@ bool32 CustomBalance_IsBalanceModeActive(void)
 }
 
 void CustomBalance_SetBalanceModeEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+void CustomBalance_SetStatsTypesEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+void CustomBalance_SetAbilitiesEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+void CustomBalance_SetItemsEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+void CustomBalance_SetMovesEnabled(bool32 enabled)
 {
     (void)enabled;
 }

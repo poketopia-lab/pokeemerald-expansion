@@ -11,6 +11,9 @@
 #include "move.h"
 #include "custom/abilities.h"
 #include "custom/passive.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 // Stat change
 static enum StatChangeResult CanDecreaseStat(struct BattleCalcValues *cv, struct StatChange *st);
@@ -322,6 +325,26 @@ static enum StatChangeResult CanDecreaseStatInternal(struct BattleCalcValues *cv
          || IsAbilityBlocked(cv, st, TRUE, checkPassive)
          || IsMirrorArmorReflected(cv, st, TRUE, checkPassive))
             return STAT_CHANGE_DIDNT_WORK;
+    }
+#endif
+#if CUSTOM_BALANCE
+    if (st->intimidate
+     && !st->certain
+     && cv->holdEffects[cv->battlerDef] == HOLD_EFFECT_ADRENALINE_ORB
+     && CustomBalance_IsItemsActiveFast()
+     && GetBattlerHoldEffectParam(cv->battlerDef) != 0)
+    {
+        if (!st->onlyChecking && checkPassive == PASSIVE_QUERY_LIVE)
+        {
+            gBattleScripting.battler = cv->battlerDef;
+            gLastUsedItem = gBattleMons[cv->battlerDef].item;
+            gBattleStruct->adrenalineOrbActivated = TRUE;
+            SetStatChange2(cv->battlerDef, STAT_SPEED, 1);
+            st->script = BattleScript_AdrenalineOrbActivates;
+            MarkStatsAsDone(st, NUM_BATTLE_STATS);
+            RecordItemEffectBattle(cv->battlerDef, HOLD_EFFECT_ADRENALINE_ORB);
+        }
+        return STAT_CHANGE_DIDNT_WORK;
     }
 #endif
     return STAT_CHANGE_WORKED;

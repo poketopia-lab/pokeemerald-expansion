@@ -204,6 +204,58 @@ bool32 CustomBalance_IsBalanceModeActive(void);
 void CustomBalance_SetBalanceModeEnabled(bool32 enabled);
 
 /*
+ * Enables or disables species base-stat and type overrides (bit 24) independently.
+ *
+ * Params:
+ *   enabled - Non-zero sets bit 24; zero clears bit 24.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   If CustomSave_IsValid() was FALSE, CustomSave_InitDefaults() runs first.
+ *   Other balance, bonus-move, and passive flags remain unchanged.
+ */
+void CustomBalance_SetStatsTypesEnabled(bool32 enabled);
+
+/*
+ * Enables or disables species normal/hidden ability overrides (bit 25) independently.
+ *
+ * Params:
+ *   enabled - Non-zero sets bit 25; zero clears bit 25.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   If CustomSave_IsValid() was FALSE, CustomSave_InitDefaults() runs first.
+ *   Other balance, bonus-move, and passive flags remain unchanged.
+ */
+void CustomBalance_SetAbilitiesEnabled(bool32 enabled);
+
+/*
+ * Enables or disables held item effect/param overrides (bit 26) independently.
+ *
+ * Params:
+ *   enabled - Non-zero sets bit 26; zero clears bit 26.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   If CustomSave_IsValid() was FALSE, CustomSave_InitDefaults() runs first.
+ *   Other balance, bonus-move, and passive flags remain unchanged.
+ */
+void CustomBalance_SetItemsEnabled(bool32 enabled);
+
+/*
+ * Enables or disables move power/accuracy/PP/type/priority overrides (bit 27) independently.
+ *
+ * Params:
+ *   enabled - Non-zero sets bit 27; zero clears bit 27.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   If CustomSave_IsValid() was FALSE, CustomSave_InitDefaults() runs first.
+ *   Other balance, bonus-move, and passive flags remain unchanged.
+ */
+void CustomBalance_SetMovesEnabled(bool32 enabled);
+
+/*
  * Enables or disables per-species bonus egg moves (bit 28) independently.
  *
  * Params:
