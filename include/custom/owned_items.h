@@ -215,4 +215,18 @@ bool32 CustomOwnedItems_IsHeldItemCandidate(enum Item item, enum CustomHeldItemC
  */
 void CustomOwnedItems_OnClearBag(void);
 
+/*
+ * Unconditionally clears all 1-bit ownedItemFlags (regardless of ON/OFF mode) and
+ * empties non-Key, non-Mail items from SaveBlock1.bag while preserving Key Items
+ * (such as ITEM_OMNI_RING) and Mail slots.
+ *
+ * Preconditions:
+ *   gSaveBlock1Ptr and gSaveBlock3Ptr point to valid save storage.
+ * Postconditions:
+ *   CustomSave_CountOwnedItems() == 0; POCKET_POKE_BALLS, POCKET_TM_HM, and
+ *   POCKET_BERRIES are empty; POCKET_ITEMS contains only Mail (if any), compacted;
+ *   POCKET_KEY_ITEMS is untouched.
+ */
+void CustomOwnedItems_ResetItemsAndBagNonKey(void);
+
 #endif // GUARD_CUSTOM_OWNED_ITEMS_H

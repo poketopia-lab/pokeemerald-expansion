@@ -883,6 +883,30 @@ u16 CustomColosseum_GetVictoryBgm(bool32 isLeaderBattle);
 void CustomColosseum_PlayBgmIfChanged(u16 songNum, bool32 forceRestart);
 
 /*
+ * Clears all BP-exchange item pack unlock bits (bits 4..15,
+ * CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK) in SaveBlock3.custom.colosseum.unlockFlags
+ * without altering rental/pass unlocks (bits 0..3), BP, lifetimeBp, cups[], or quest.
+ *
+ * Preconditions:
+ *   gSaveBlock3Ptr points to valid SaveBlock3 storage; initializes defaults if invalid.
+ * Postconditions:
+ *   Subsequent EnsureSaveReady() / CustomColosseum_SyncUnlockedItemPacks() calls will
+ *   not re-grant any item pack until repurchased.
+ */
+void CustomColosseum_ResetItemPacks(void);
+
+/*
+ * Sets spendable Colosseum BP directly to `amount` (clamped at CUSTOM_COLOSSEUM_MAX_BP)
+ * without modifying cumulative `lifetimeBp` so additive Poketopia Rating never drops.
+ *
+ * Params:
+ *   amount - Target spendable BP balance.
+ * Preconditions:
+ *   gSaveBlock3Ptr points to valid SaveBlock3 storage.
+ */
+void CustomColosseum_SetBp(u16 amount);
+
+/*
  * Returns the gimmick bitmask matched to a Factory Rental Team's rule tier
  * (All-Gimmicks for Unrestricted rentals, Tera-only for Standard and GS rentals).
  *

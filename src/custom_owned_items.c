@@ -274,3 +274,42 @@ void CustomOwnedItems_OnClearBag(void)
     if (CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON)
         CustomSave_ClearAllOwnedItems();
 }
+
+void CustomOwnedItems_ResetItemsAndBagNonKey(void)
+{
+    static const enum Pocket sFullClearPockets[] =
+    {
+        POCKET_POKE_BALLS,
+        POCKET_TM_HM,
+        POCKET_BERRIES,
+    };
+    u32 p;
+    u32 i;
+
+    // Clear 1-bit infinite pool unconditionally so mode OFF saves also reset cleanly.
+    CustomSave_ClearAllOwnedItems();
+
+    // Ensure gBagPockets pointers are wired before mutating slots (safe in unit tests too).
+    if (gBagPockets[POCKET_ITEMS].itemSlots == NULL)
+        SetBagItemsPointers();
+
+    // Clear non-Key, non-Mail pockets completely while leaving POCKET_KEY_ITEMS untouched.
+    for (p = 0; p < ARRAY_COUNT(sFullClearPockets); p++)
+    {
+        struct BagPocket *pocket = &gBagPockets[sFullClearPockets[p]];
+        for (i = 0; i < pocket->capacity; i++)
+            BagPocket_SetSlotItemIdAndCount(pocket, i, ITEM_NONE, 0);
+    }
+
+    // In POCKET_ITEMS, keep Mail slots intact because Mail owns SaveBlock1.mail[] entries.
+    {
+        struct BagPocket *itemsPocket = &gBagPockets[POCKET_ITEMS];
+        for (i = 0; i < itemsPocket->capacity; i++)
+        {
+            enum Item itemId = BagPocket_GetSlotData(itemsPocket, i).itemId;
+            if (itemId != ITEM_NONE && !ItemIsMail(itemId))
+                BagPocket_SetSlotItemIdAndCount(itemsPocket, i, ITEM_NONE, 0);
+        }
+        CompactItemsInBagPocket(POCKET_ITEMS);
+    }
+}

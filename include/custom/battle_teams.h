@@ -184,4 +184,13 @@ void CustomBattleTeams_OnBoxPermuted(u8 boxId, const u8 *oldPosToNewPos);
  */
 bool32 CustomBattleTeams_ClearBoxSlotReferences(u8 boxId, u8 boxPosition);
 
+/*
+ * Resets heldItemOverride to ITEM_NONE across every slot of all 6 Battle Teams
+ * while preserving registered PC Box references (boxId / boxPosition).
+ *
+ * Preconditions:
+ *   gSaveBlock3Ptr points to valid SaveBlock3 storage.
+ */
+void CustomBattleTeams_ClearAllHeldItemOverrides(void);
+
 #endif // GUARD_CUSTOM_BATTLE_TEAMS_H

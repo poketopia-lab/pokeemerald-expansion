@@ -397,6 +397,14 @@ extern const u8 Debug_EventScript_Script_13[];
 extern const u8 Debug_EventScript_Script_14[];
 extern const u8 Debug_EventScript_Script_15[];
 extern const u8 Debug_EventScript_Script_16[];
+#if CUSTOM_COLOSSEUM
+extern const u8 Debug_EventScript_Poketopia_SoftReset[];
+extern const u8 Debug_EventScript_Poketopia_ResetItemsPacks[];
+extern const u8 Debug_EventScript_Poketopia_ClearPartyItems[];
+extern const u8 Debug_EventScript_Poketopia_ResetStarters[];
+extern const u8 Debug_EventScript_Poketopia_ToggleSandbox[];
+extern const u8 Debug_EventScript_Poketopia_TogglePackFree[];
+#endif
 extern const u8 DebugScript_DaycareMonsNotCompatible[];
 extern const u8 DebugScript_OneDaycareMons[];
 extern const u8 DebugScript_ZeroDaycareMons[];
@@ -712,6 +720,19 @@ static const struct DebugMenuOption sDebugMenu_Actions_Scripts[] =
     { NULL }
 };
 
+#if CUSTOM_COLOSSEUM
+static const struct DebugMenuOption sDebugMenu_Actions_Poketopia[] =
+{
+    { COMPOUND_STRING("Soft Reset (NG+)"),  DebugAction_ExecuteScript, Debug_EventScript_Poketopia_SoftReset },
+    { COMPOUND_STRING("Reset Items/Packs"), DebugAction_ExecuteScript, Debug_EventScript_Poketopia_ResetItemsPacks },
+    { COMPOUND_STRING("Clear Party Items"), DebugAction_ExecuteScript, Debug_EventScript_Poketopia_ClearPartyItems },
+    { COMPOUND_STRING("Reset Starter Team"), DebugAction_ExecuteScript, Debug_EventScript_Poketopia_ResetStarters },
+    { COMPOUND_STRING("Toggle Sandbox"),    DebugAction_ExecuteScript, Debug_EventScript_Poketopia_ToggleSandbox },
+    { COMPOUND_STRING("Toggle Pack Free"),  DebugAction_ExecuteScript, Debug_EventScript_Poketopia_TogglePackFree },
+    { NULL }
+};
+#endif
+
 static const struct DebugMenuOption sDebugMenu_Actions_Trainers[] =
 {
     { COMPOUND_STRING("Choose trainer from map"), DebugAction_Selection_Init, &sTrainerFromMapSelection},
@@ -801,6 +822,9 @@ static const struct DebugMenuOption sDebugMenu_Actions_Main[] =
     { COMPOUND_STRING("Give X…"),       DebugAction_OpenSubMenu, sDebugMenu_Actions_Give, },
     { COMPOUND_STRING("Player…"),       DebugAction_OpenSubMenu, sDebugMenu_Actions_Player, },
     { COMPOUND_STRING("Scripts…"),      DebugAction_OpenSubMenu, sDebugMenu_Actions_Scripts, },
+#if CUSTOM_COLOSSEUM
+    { COMPOUND_STRING("Poketopia…"),    DebugAction_OpenSubMenu, sDebugMenu_Actions_Poketopia, },
+#endif
     { COMPOUND_STRING("Trainers…"),     DebugAction_OpenSubMenuTrainers, sDebugMenu_Actions_Trainers, },
     { COMPOUND_STRING("Encounters…"),   DebugAction_OpenSubMenu, sDebugMenu_Actions_Encounters, },
     { COMPOUND_STRING("Flags & Vars…"), DebugAction_OpenSubMenuFlagsVars, sDebugMenu_Actions_Flags, },
