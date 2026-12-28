@@ -1363,3 +1363,71 @@ SINGLE_BATTLE_TEST("CustomBalance Cramorant Gulp Missile reloads on Scald and de
         CustomBalance_SetAbilitiesEnabled(FALSE);
     }
 }
+
+TEST("CustomBalance Wave 3 overrides, form propagation, and OFF vanilla parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 3 representative species and form groups. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLYGON, 1), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_BELLOSSOM, 1), TYPE_GRASS);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VELUZA, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ORICORIO_SENSU), 98);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_YELLOW), 96);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SQUAWKABILLY_YELLOW, 2), ABILITY_SHEER_FORCE);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_NOICE), 130);
+
+    /* ON: Wave 3 stats, types, abilities, and form-group propagation. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLYGON), 105);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLYGON, 1), ABILITY_SAND_STREAM);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLYGON, 2), ABILITY_COMPOUND_EYES);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_BELLOSSOM, 0), TYPE_GRASS);
+    EXPECT_EQ(GetSpeciesType(SPECIES_BELLOSSOM, 1), TYPE_FAIRY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_BELLOSSOM, 1), ABILITY_DANCER);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 0), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_STEEL);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FALINKS, 1), ABILITY_STAMINA);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VELUZA, 1), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_VELUZA), 92);
+
+    /* Oricorio x4 preserves per-style type1 while propagating stats and bonus moves. */
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ORICORIO_SENSU), 112);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ORICORIO_POM_POM), 108);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ORICORIO_SENSU, 0), TYPE_GHOST);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ORICORIO_POM_POM, 0), TYPE_ELECTRIC);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ORICORIO_SENSU, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_FIERY_DANCE);
+
+    /* Squawkabilly x4 preserves per-color hidden abilities (Guts vs Sheer Force). */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_GREEN), 112);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_YELLOW), 112);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SQUAWKABILLY_GREEN, 2), ABILITY_GUTS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SQUAWKABILLY_YELLOW, 2), ABILITY_SHEER_FORCE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SQUAWKABILLY_WHITE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_CLOSE_COMBAT);
+
+    /* Eiscue Ice & Noice synced to 520 BST. */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_ICE), 98);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_ICE), 62);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_NOICE), 98);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_NOICE), 142);
+
+    /* Restore OFF and verify exact revert. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLYGON), 80);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_FIGHTING);
+    gSaveBlock3Ptr->custom = savedCustom;
+}
