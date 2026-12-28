@@ -1182,9 +1182,12 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
 
     cur = *cursor;
 
-    // Battle Mode (Bag OFF): Sun/Moon spatial layout [Left: 2=POKEMON] [Right: 0=FIGHT].
+    // Battle Mode (Bag OFF): [Ctr-Bot: 2=POKEMON] [Right: 0=FIGHT].
+    // Accept both vertical (DOWN/UP) and horizontal (LEFT/RIGHT) transitions so
+    // pressing DOWN from FIGHT always reaches POKEMON, matching modern Pokemon UI muscle memory.
     if (!bagEnabled)
     {
+        // Normalize stale hidden-slot cursors (BAG/RUN/out-of-range) back to FIGHT.
         if (cur != 0u && cur != 2u)
         {
             *cursor = 0u;
@@ -1192,11 +1195,12 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         }
 
         next = cur;
-        if (newKeys & DPAD_LEFT)
+        if (newKeys & (DPAD_LEFT | DPAD_DOWN))
             next = 2u;
-        else if (newKeys & DPAD_RIGHT)
+        else if (newKeys & (DPAD_RIGHT | DPAD_UP))
             next = 0u;
 
+        // Commit only when the slot actually changed so caller SE fires on real movement.
         if (next != cur)
         {
             *cursor = next;
@@ -1206,12 +1210,13 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
     }
 
     // Normal Mode Trainer Battle (Bag ON, !isWild):
-    //   [Top-Left: 2=POKEMON]   [Right: 0=FIGHT]
-    //   [Bot-Left: 1=BAG]       [Right: 0=FIGHT]
+    //   [Top-Left: Context]   [Ctr-Top: 1=BAG]       [Right: 0=FIGHT]
+    //   [Bot-Left: Cancel]    [Ctr-Bot: 2=POKEMON]   [Right: 0=FIGHT]
     // RUN (3) is top-left L3/F only.
     if (!isWild)
     {
-        if (cur == 3u || cur > 3u)
+        // Normalize RUN or out-of-range cursor back to FIGHT in trainer battles.
+        if (cur >= 3u)
         {
             *cursor = 0u;
             return TRUE;
@@ -1221,24 +1226,25 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
         if (newKeys & DPAD_LEFT)
         {
             if (cur == 0u)
-                next = 2u;
+                next = 1u;
         }
         else if (newKeys & DPAD_RIGHT)
         {
-            if (cur == 2u || cur == 1u)
+            if (cur == 1u || cur == 2u)
                 next = 0u;
         }
         else if (newKeys & DPAD_DOWN)
         {
-            if (cur == 2u || cur == 0u)
-                next = 1u;
+            if (cur == 0u || cur == 1u)
+                next = 2u;
         }
         else if (newKeys & DPAD_UP)
         {
-            if (cur == 1u)
-                next = 2u;
+            if (cur == 2u)
+                next = 1u;
         }
 
+        // Commit only when the slot actually changed.
         if (next != cur)
         {
             *cursor = next;
@@ -1248,8 +1254,8 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
     }
 
     // Normal Mode Wild Battle (Bag ON, isWild):
-    //   [Top-Left: 2=POKEMON]   [Context]           [Right: 0=FIGHT]
-    //   [Bot-Left: 1=BAG]       [Ctr-Bot: 3=RUN]    [Right: 0=FIGHT]
+    //   [Top-Left: Context]   [Ctr-Top: 1=BAG]       [Right: 0=FIGHT]
+    //   [Bot-Left: 3=RUN]     [Ctr-Bot: 2=POKEMON]   [Right: 0=FIGHT]
     if (cur > 3u)
     {
         *cursor = 0u;
@@ -1260,30 +1266,29 @@ bool32 CustomBattleUi_StepActionCursor(u8 *cursor, u16 newKeys, bool32 bagEnable
     if (newKeys & DPAD_LEFT)
     {
         if (cur == 0u)
-            next = 2u;
-        else if (cur == 3u)
             next = 1u;
+        else if (cur == 1u || cur == 2u)
+            next = 3u;
     }
     else if (newKeys & DPAD_RIGHT)
     {
-        if (cur == 2u || cur == 3u)
+        if (cur == 3u)
+            next = 2u;
+        else if (cur == 1u || cur == 2u)
             next = 0u;
-        else if (cur == 1u)
-            next = 3u;
     }
     else if (newKeys & DPAD_DOWN)
     {
-        if (cur == 2u)
-            next = 1u;
-        else if (cur == 0u)
-            next = 3u;
+        if (cur == 0u || cur == 1u)
+            next = 2u;
     }
     else if (newKeys & DPAD_UP)
     {
-        if (cur == 1u || cur == 3u)
-            next = 2u;
+        if (cur == 2u || cur == 3u)
+            next = 1u;
     }
 
+    // Commit only when the slot actually changed.
     if (next != cur)
     {
         *cursor = next;
