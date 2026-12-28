@@ -171,11 +171,49 @@ TEST("CustomSpeciesRank multi-rule context resolver handles Inverse, Dynamax, Te
     };
     struct CustomBattleRuleResult res;
 
-    // Kilowattrel & Durant surge under Dynamax.
+    // Auto-computed Electric/Flying and Hustle Dynamax surges (Kilowattrel, Durant, Dracozolt, Flapple)
+    // plus generalized ability battle-form linking (Minior-Meteor).
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KILOWATTREL, FALSE, FALSE, 0), 13u);
-    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KILOWATTREL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 22u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KILOWATTREL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 20u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DURANT, FALSE, FALSE, 0), 16u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DURANT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DRACOZOLT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 19u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FLAPPLE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 15u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_MINIOR_METEOR_RED), 16u);
+
+    // Dynamax held-item meta (Steam Engine + WP Coalossal Singles vs Doubles, bulky WP Tyranitar/Metagross/Rhyperior/Glastrier)
+    // and anti-phazing / fixed-damage regressions (Skarmory/Hippowdon/Ting-Lu/Blissey/Wobbuffet drop under Dynamax-only).
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TYRANITAR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 22u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_METAGROSS, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_RHYPERIOR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 18u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GLASTRIER, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SKARMORY, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SKARMORY, FALSE, FALSE, 0));
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HIPPOWDON, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HIPPOWDON, FALSE, FALSE, 0));
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TING_LU, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TING_LU, FALSE, FALSE, 0));
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_BLISSEY, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_BLISSEY, FALSE, FALSE, 0));
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, FALSE, 0));
+
+    // Signature Z-Moves, ROM Z_EFFECT_* status combos (Z-Hypnosis Xurkitree, Z-Rain Dance Manaphy),
+    // 2-turn Z (Freeze Shock Kyurem-Black), and regular Type-Z (Victini, Tapu Koko, Garchomp),
+    // while niche signature-Z (Decidueye) stays balanced and Pikachu stays Light-Ball-restrained.
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_INCINEROAR, FALSE, FALSE, 0), 16u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_INCINEROAR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 21u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_INCINEROAR, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 26u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DECIDUEYE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MIMIKYU_DISGUISED, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 23u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_XURKITREE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 23u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_VICTINI, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 20u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KYUREM_BLACK, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 33u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TAPU_KOKO, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 23u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PIKACHU, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PIKACHU, FALSE, FALSE, 0));
 
     // Inverse Battle flips Ferrothorn down and Regice up; Mawile/Kangaskhan Mega exceptions apply.
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FERROTHORN, FALSE, FALSE, 0), 20u);

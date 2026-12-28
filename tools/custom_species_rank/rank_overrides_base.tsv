@@ -31,8 +31,6 @@ SPECIES_SPINDA	3	3	4	4	Flat 60-all stat line
 SPECIES_LEDIAN	4	4	4	4	Low offensive and HP profile despite high SpDef
 SPECIES_DELIBIRD	4	4	6	6	Weak stats; Ice gains defensive value in Inverse
 SPECIES_CASTFORM_NORMAL	4	4	5	5	Flat 70-all weather gimmick base form
-SPECIES_CHERRIM_OVERCAST	5	8	6	9	Weak solo stats; Flower Gift +1.5x Atk/SpD ally aura gives real Doubles sun niche
-SPECIES_CHERRIM_SUNSHINE	6	9	7	10	Active Sun form matching Flower Gift Doubles niche
 SPECIES_KRICKETUNE	5	4	6	5	Fragile Sticky Web early-route final stage
 SPECIES_SUNFLORA	5	5	6	6	30-Speed fragile sun Grass attacker
 SPECIES_PLUSLE	6	7	6	7	Fragile Electric with minor Doubles support tools
@@ -46,22 +44,14 @@ SPECIES_HAPPINY	3	4	4	5	Pre-evolution Chansey-line floor with Eviolite/Friend Gu
 SPECIES_FARFETCHD	7	6	8	7	Leek crit boost remains held back by low stats
 SPECIES_GLALIE	8	7	11	10	Nerfed Moody (no evasion) and Sheer Cold; Mono-Ice shines in Inverse
 SPECIES_MEGANIUM	9	10	12	12	Passive Grass starter; Inverse Grass resists and 7-type SE lift
-SPECIES_REGIGIGAS	9	12	13	15	5-turn Slow Start cripples Singles; Neutralizing Gas Doubles and Inverse Normal STAB lift
-SPECIES_SLAKING	10	11	14	14	Truant severely caps Singles; Neutralizing Gas/Skill Swap Doubles and Inverse Normal STAB lift
-SPECIES_ARCHEOPS	12	11	13	12	Defeatist below 50% HP severely limits high 567 BST ceiling
 SPECIES_WISHIWASHI_SOLO	12	13	11	12	Schooling transforms into 620-BST School form above 25% HP; held back by 45 HP and <25% collapse
 SPECIES_WISHIWASHI_SCHOOL	14	15	13	14	Active 620-BST mixed Trick Room cannon above 25% HP
 SPECIES_SHEDINJA	10	9	5	4	Wonder Guard niche in Normal; 9+ weaknesses in Inverse (Tera handled in rule overrides)
 SPECIES_WOBBUFFET	13	9	14	10	Shadow Tag 1-for-1 Counter/Mirror Coat/Encore Singles trapper (Champions Run Away counterplay)
 SPECIES_WYNAUT	9	6	10	7	Eviolite Shadow Tag Encore Singles niche trapper
 SPECIES_SHUCKLE	12	11	14	13	Contrary Shell Smash / Sticky Web / Stealth Rock / Power Split utility specialist
-SPECIES_DURANT	16	15	12	11	Hustle 109 Atk/109 Spe + Champions 100 BP First Impression + Truant Entrainment (surges under Dynamax)
 SPECIES_WEEZING	14	15	13	14	Neutralizing Gas/Levitate defensive Poison utility
 SPECIES_WEEZING_GALAR	15	17	13	15	Neutralizing Gas + Poison/Fairy typing Doubles enabler (Regigigas/Slaking synergy)
-SPECIES_AEGISLASH_SHIELD	18	19	14	15	Stance Change 140/140 wallbreaker trimmed by Champions 8-PP King's Shield; Steel hurt in Inverse
-SPECIES_AEGISLASH_BLADE	18	19	14	15	Blade stance paired with Shield base evaluation
-SPECIES_EISCUE_ICE	12	11	15	14	Ice Face physical shield + Belly Drum; Mono-Ice shines in Inverse
-SPECIES_MINIOR_CORE_RED	13	12	14	13	Shields Down status immunity + Shell Smash setup sweeper
 SPECIES_ZOROARK	15	14	15	14	Illusion mindgames + Champions 90 BP Night Daze
 SPECIES_ZOROARK_HISUI	17	16	15	14	Illusion + Normal/Ghost typing (3 immunities) fast special attacker
 SPECIES_MAUSHOLD_THREE	17	20	19	21	Technician Population Bomb + Friend Guard / Follow Me / Tidy Up VGC support
@@ -113,7 +103,6 @@ SPECIES_ZEBSTRIKA	11	11	11	11	Thin movepool fast Electric
 SPECIES_BOUFFALANT	11	11	14	13	Slow Normal breaker; Inverse Normal STAB helps
 SPECIES_EELEKTROSS	12	12	12	12	Slow no-weakness pivot
 SPECIES_MUSHARNA	11	13	13	14	Bulky Trick Room Psychic
-SPECIES_KILOWATTREL	13	15	13	15	Fast Volt Absorb/Competitive Tailwind flyer (skyrockets under Dynamax)
 # --- Major Singles/Doubles Staples (Champions-Adjusted) ---
 SPECIES_FERROTHORN	20	17	13	11	Premier Singles hazard/defensive wall; Steel collapses in Inverse
 SPECIES_FARIGIRAF	14	22	17	23	Armor Tail + Trick Room + Helping Hand VGC staple
@@ -140,8 +129,6 @@ SPECIES_ARCHALUDON	20	22	16	18	Stamina + Electro Shot rain monster; Steel hurt i
 SPECIES_KINGAMBIT	22	20	17	15	Supreme Overlord Sucker Punch endgame; Steel hurt in Inverse
 SPECIES_DRAGONITE	21	21	23	23	Multiscale Extreme Speed (Normal E-Speed and Tera excel)
 SPECIES_GARCHOMP	20	19	20	19	Optimized 600 BST Ground/Dragon benchmark
-SPECIES_PALAFIN_ZERO	22	20	21	19	Zero-to-Hero 650 BST Jet Punch (Champions keeps Hero form on Revival Blessing)
-SPECIES_PALAFIN_HERO	24	22	23	21	Active 650 BST 160-Atk Hero form
 SPECIES_DONDOZO	20	22	19	21	Unaware physical wall + Tatsugiri Commander Doubles core
 SPECIES_TATSUGIRI_CURLY	14	19	14	19	Commander +2 all stats Doubles enabler
 SPECIES_WHIMSICOTT	14	21	15	21	Prankster Tailwind + Encore Doubles staple
