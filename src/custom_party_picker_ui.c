@@ -668,6 +668,10 @@ enum CustomPartyPickerAction CustomPartyPickerUi_StepInput(u16 gbaNewKeys, u16 n
     {
         if (!sPickerState.focusedValid)
         {
+            u16 packed = (u16)((sPickerState.cupId & 0xFu)
+                             | ((sPickerState.category & 3u) << 4)
+                             | ((sPickerState.listCursor & 0xFu) << 6));
+            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PARTY_PICKER_REJECTED, sPickerState.focusedViolation, packed);
             SetPickerStatus(DescribePickerRejection(sPickerState.category, sPickerState.focusedViolation));
             PlaySE(SE_FAILURE);
             sPickerState.dirty = TRUE;

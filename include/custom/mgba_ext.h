@@ -18,6 +18,8 @@ struct Pokemon;
 #define REG_CUSTOM_MGBA_EXT_PTR     ((vu32 *)0x04FFF804)
 #define REG_CUSTOM_MGBA_EXT_VKEYS   ((vu16 *)0x04FFF808)
 #define REG_CUSTOM_MGBA_EXT_MODE    ((vu16 *)0x04FFF80A)
+#define REG_CUSTOM_MGBA_EXT_DIAG0   ((vu16 *)0x04FFF80C)
+#define REG_CUSTOM_MGBA_EXT_DIAG1   ((vu16 *)0x04FFF80E)
 
 #define CUSTOM_MGBA_EXT_PROBE_MAGIC       0x5054u /* 'P','T' written by ROM */
 #define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
@@ -62,6 +64,31 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_OPTION_MENU_V1    0x0011u
 #define CUSTOM_MGBA_CMD_SUMMARY_UI_V1     0x0012u
 #define CUSTOM_MGBA_CMD_PARTY_PICKER_V1   0x0013u
+#define CUSTOM_MGBA_CMD_DIAG_EVENT_V1     0x0014u
+
+/*
+ * Structured diagnostic event IDs emitted via REG_CUSTOM_MGBA_EXT_DIAG0/DIAG1
+ * + CUSTOM_MGBA_CMD_DIAG_EVENT_V1 (0x0014) for host-side play-session JSONL logging.
+ * Zero EWRAM transfer buffer overhead; stock mGBA ignores writes safely.
+ */
+enum CustomMgbaDiagEvent
+{
+    CUSTOM_MGBA_DIAG_NONE = 0,
+    CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED = 1,
+    CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED = 2,
+    CUSTOM_MGBA_DIAG_COLOSSEUM_START_REJECTED = 3,
+    CUSTOM_MGBA_DIAG_COLOSSEUM_RUN_START = 4,
+    CUSTOM_MGBA_DIAG_COLOSSEUM_BATTLE_RESULT = 5,
+    CUSTOM_MGBA_DIAG_PARTY_PICKER_REJECTED = 6,
+    CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL = 7,
+};
+
+struct CustomMgbaDiagRecord
+{
+    u8 eventId;
+    u8 detail;
+    u16 arg1;
+};
 
 #define CUSTOM_MGBA_AI_SELECT_STATUS_PENDING     0u
 #define CUSTOM_MGBA_AI_SELECT_STATUS_OK          1u
@@ -2797,6 +2824,30 @@ void CustomMgbaExt_PublishPartyPicker(const struct CustomMgbaPartyPickerPacket *
  * Returns a read-only pointer to the most recently published HPTJ buffer.
  */
 const struct CustomMgbaPartyPickerPacket *CustomMgbaExt_GetLastPartyPickerPacket(void);
+
+/*
+ * Emits a lightweight structured diagnostic event to the Poketopia mGBA host
+ * play logger via REG_CUSTOM_MGBA_EXT_DIAG0/DIAG1 and CUSTOM_MGBA_CMD_DIAG_EVENT_V1,
+ * and records the payload in a 4-byte EWRAM slot for automated unit tests.
+ *
+ * Params:
+ *   eventId - enum CustomMgbaDiagEvent identifier.
+ *   detail  - Event-specific 8-bit reason/violation/outcome code.
+ *   arg1    - Event-specific packed 16-bit context fields.
+ * Preconditions:
+ *   None (no-op on stock mGBA / real GBA for host I/O; always updates test record).
+ */
+void CustomMgbaExt_EmitDiagEvent(enum CustomMgbaDiagEvent eventId, u8 detail, u16 arg1);
+
+/*
+ * Returns a read-only pointer to the most recently emitted diagnostic event record.
+ */
+const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void);
+
+/*
+ * Clears the cached last diagnostic event record (used by unit tests).
+ */
+void CustomMgbaExt_ClearLastDiagEvent(void);
 
 #endif // CUSTOM_MGBA_EXT
 

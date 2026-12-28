@@ -570,3 +570,69 @@ TEST("CustomTeamPreview packs effective nature bits for player entries only")
 
     CustomMgbaExt_HideOverlay();
 }
+
+TEST("CustomTeamPreview emits diagnostic events on START rejection and confirmation")
+{
+    struct Pokemon player[4];
+    struct Pokemon opp[4];
+    struct CustomBattleRules rules;
+    const struct CustomMgbaDiagRecord *diag;
+    static const enum Species sSpecies[4] = {
+        SPECIES_KORAIDON, SPECIES_INCINEROAR, SPECIES_RILLABOOM, SPECIES_AMOONGUSS
+    };
+    static const enum Item sItems[4] = {
+        ITEM_CLEAR_AMULET, ITEM_SITRUS_BERRY, ITEM_ASSAULT_VEST, ITEM_ROCKY_HELMET
+    };
+    u32 i;
+
+    for (i = 0; i < 4; i++)
+    {
+        CreateMon(&player[i], sSpecies[i], 50, 31, OTID_STRUCT_PLAYER_ID);
+        SetMonData(&player[i], MON_DATA_HELD_ITEM, &sItems[i]);
+        CalculateMonStats(&player[i]);
+        CreateOpponentMon(&opp[i], SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF);
+    }
+
+    /* Case 1: Strict Standard rules (0 Restricted) -> START before 4 picks emits 0xFF, then 4 picks emits RESTRICTED_LIMIT. */
+    memset(&rules, 0, sizeof(rules));
+    rules.minPartySize = 4;
+    rules.maxPartySize = 4;
+    rules.normalizeLevel = 50;
+    rules.restrictedPolicy = CUSTOM_RESTRICTED_NONE;
+
+    CustomMgbaExt_ClearLastDiagEvent();
+    EXPECT_EQ(CustomTeamPreview_InitFromParties(player, 4, opp, 4, 4, &rules), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), TRUE);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED);
+    EXPECT_EQ(diag->detail, 0xFFu);
+    EXPECT_EQ(diag->arg1 & 0xFu, 1u);
+    EXPECT_EQ((diag->arg1 >> 4) & 0xFu, 4u);
+
+    for (i = 1; i < 4; i++)
+    {
+        EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_DOWN, 0), TRUE);
+        EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    }
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), TRUE);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED);
+    EXPECT_EQ(diag->detail, CUSTOM_RULE_ERR_RESTRICTED_LIMIT);
+    EXPECT_EQ((diag->arg1 >> 8) & 0xFu, CUSTOM_RESTRICTED_NONE);
+
+    /* Case 2: GS rules (Max 2 Restricted) -> START confirms and emits PREVIEW_CONFIRMED. */
+    rules.restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
+    CustomMgbaExt_ClearLastDiagEvent();
+    EXPECT_EQ(CustomTeamPreview_InitFromParties(player, 4, opp, 4, 4, &rules), TRUE);
+    for (i = 0; i < 4; i++)
+    {
+        if (i > 0)
+            EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_DOWN, 0), TRUE);
+        EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    }
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), FALSE);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED);
+    EXPECT_EQ(diag->detail, 4u);
+}

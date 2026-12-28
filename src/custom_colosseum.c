@@ -1729,6 +1729,39 @@ bool32 CustomColosseum_BuildBattleRules(enum CustomColosseumId colosseumId, enum
     return TRUE;
 }
 
+bool32 CustomColosseum_BuildActiveRunRules(struct CustomBattleRules *outRules)
+{
+    const struct CustomColosseumCupDef *cup;
+
+    // Reject NULL output or calls outside an active Colosseum challenge run.
+    if (outRules == NULL || !sRunState.runActive)
+        return FALSE;
+
+    // Seed baseline cup/format clauses before applying active-run overrides.
+    if (!CustomColosseum_BuildBattleRules((enum CustomColosseumId)sRunState.colosseumId,
+                                          (enum CustomColosseumFormat)sRunState.format,
+                                          outRules))
+        return FALSE;
+
+    cup = &sCupDefs[sRunState.colosseumId];
+
+    // Factory Colosseum honors the chosen rental team's policy tier (Standard / GS / Unlimited).
+    if (cup->rentalOnly && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+    {
+        const struct CustomColosseumRentalDef *rental = CustomColosseum_GetRentalDef(sRunState.entryIndex);
+        if (rental != NULL)
+            outRules->restrictedPolicy = rental->restrictedPolicy;
+    }
+    // Neon Colosseum allows restricted/mythical mons legally acquired via Neon Trade under Cauldron Lv.1+.
+    else if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
+    {
+        outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+    }
+
+    // Returns TRUE once outRules matches the active run's effective preview rules.
+    return TRUE;
+}
+
 u64 CustomColosseum_ComputeAiFlagsForBattle(
     enum CustomColosseumFormat format,
     enum CustomColosseumRank rank,

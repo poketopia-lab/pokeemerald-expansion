@@ -8,6 +8,7 @@
 #include "custom/owned_items.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
+#include "custom/team_preview.h"
 #include "test/test.h"
 
 static void ResetColosseumUiTestEnv(void)
@@ -389,6 +390,159 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
         EXPECT_EQ(pkt.intermissionSubMode, CUSTOM_MGBA_COLOSSEUM_SUB_READY);
         EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_TRADE_DONE, 0u);
     }
+
+    ResetColosseumUiTestEnv();
+}
+
+static void PickFirstNAndConfirmTeamPreview(u8 pickCount)
+{
+    u8 i;
+
+    // Select slots 0..(pickCount - 1) in order, then confirm with START.
+    for (i = 0; i < pickCount; i++)
+    {
+        if (i > 0)
+            EXPECT_EQ(CustomTeamPreview_StepInput(DPAD_DOWN, 0), TRUE);
+        EXPECT_EQ(CustomTeamPreview_StepInput(A_BUTTON, 0), TRUE);
+    }
+    EXPECT_EQ(CustomTeamPreview_GetState()->selectedCount, pickCount);
+    EXPECT_EQ(CustomTeamPreview_StepInput(START_BUTTON, 0), FALSE);
+}
+
+TEST("CustomColosseumUi Factory Team Preview allows START confirmation on GS and All-Star rentals")
+{
+    static const u8 sRestrictedRentals[3] = { 4u, 5u, 7u };
+    u32 r;
+
+    for (r = 0; r < ARRAY_COUNT(sRestrictedRentals); r++)
+    {
+        u8 rentalId = sRestrictedRentals[r];
+        const struct CustomTeamPreviewState *preview;
+        u8 fmt;
+
+        for (fmt = 0; fmt < CUSTOM_COLOSSEUM_FORMAT_COUNT; fmt++)
+        {
+            u8 pickCount = CustomColosseum_GetPickCount((enum CustomColosseumFormat)fmt);
+
+            ResetColosseumUiTestEnv();
+            CustomColosseum_SetSandboxUnlocked(TRUE);
+            CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+
+            /* Drive Lobby -> Factory -> Setup -> target rental -> Intermission -> HPT1 Team Preview. */
+            CustomColosseumUi_Init();
+            EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
+            EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
+            EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_FACTORY);
+            if (CustomColosseumUi_GetState()->selectedFormat != fmt)
+                EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+            EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Enter Setup */
+            EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Row 3: Cauldron */
+            EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Row 2: Party */
+            while (CustomColosseumUi_GetState()->entryIndex != rentalId)
+                EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+            EXPECT_EQ(CustomColosseumUi_GetState()->entryValid, 1u);
+            EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch Run -> Intermission */
+            EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+
+            /* Intermission [A] queues HPT1 preview -> BeginPendingTeamPreview opens it -> pick restricted slots + START. */
+            EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+            EXPECT_EQ(CustomColosseumUi_GetState()->pendingBattlePreview, TRUE);
+            EXPECT_EQ(CustomColosseumUi_BeginPendingTeamPreview(), TRUE);
+            EXPECT_EQ(CustomColosseumUi_GetState()->inTeamPreview, TRUE);
+
+            PickFirstNAndConfirmTeamPreview(pickCount);
+
+            preview = CustomTeamPreview_GetState();
+            EXPECT_EQ(preview->confirmed, TRUE);
+            EXPECT_EQ(preview->builtEntryCount, pickCount);
+            EXPECT_EQ(preview->lastRuleResult.violation, CUSTOM_RULE_OK);
+        }
+    }
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi Neon Trade restricted mon passes Team Preview START confirmation")
+{
+    const struct CustomTeamPreviewState *preview;
+    u8 oppRestrictedSlot = PARTY_SIZE;
+    u32 i;
+
+    ResetColosseumUiTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomColosseumUi_Init();
+
+    /* Select Neon Colosseum (cup 7 = 1x UP from Gate), Doubles, Cauldron Lv.4 (Unrestricted opponents). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
+    if (CustomColosseumUi_GetState()->selectedFormat != CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+        EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);    /* Setup (Row 4 Start) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);     /* Row 3 Cauldron */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE);   /* Cauldron Lv.4 */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);/* Start Run */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+
+    /* Find a Restricted Legendary or Mythical from the defeated Unrestricted opponent roster and Neon-trade into slot 0. */
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Pokemon copy = CustomColosseum_GetRunState()->lastDefeatedOpponentRoster[i];
+        enum Species sp = (enum Species)GetMonData(&copy, MON_DATA_SPECIES);
+        if ((CustomBattleRules_IsRestrictedSpecies(sp) || CustomBattleRules_IsMythicalSpecies(sp))
+         && CustomColosseum_CanTradeNeonSlot((u8)i, 0u, NULL))
+        {
+            oppRestrictedSlot = (u8)i;
+            break;
+        }
+    }
+    EXPECT_LT(oppRestrictedSlot, PARTY_SIZE);
+    EXPECT_EQ(CustomColosseum_ExecuteNeonTrade(oppRestrictedSlot, 0u, NULL), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 2 Team Preview: select slots 0..3 (including the newly traded legendary in slot 0) and confirm with START. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_BeginPendingTeamPreview(), TRUE);
+    PickFirstNAndConfirmTeamPreview(CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT);
+
+    preview = CustomTeamPreview_GetState();
+    EXPECT_EQ(preview->confirmed, TRUE);
+    EXPECT_EQ(preview->builtEntryCount, CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT);
+    EXPECT_EQ(preview->lastRuleResult.violation, CUSTOM_RULE_OK);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi emits diagnostic events on rejected start, run start, and battle finish")
+{
+    const struct CustomMgbaDiagRecord *diag;
+
+    ResetColosseumUiTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomColosseumUi_Init();
+
+    /* Attempting to start Gate with empty party must emit COLOSSEUM_START_REJECTED. */
+    CustomMgbaExt_ClearLastDiagEvent();
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_COLOSSEUM_START_REJECTED);
+    EXPECT_EQ(diag->detail, CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION);
+
+    /* Seeding a valid party and starting must emit COLOSSEUM_RUN_START. */
+    SeedUiValidParty();
+    CustomColosseumUi_Init();
+    CustomMgbaExt_ClearLastDiagEvent();
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_COLOSSEUM_RUN_START);
+    EXPECT_EQ(diag->detail & 0xFu, CUSTOM_COLOSSEUM_GATE);
+
+    /* Finishing battle 1 must emit COLOSSEUM_BATTLE_RESULT with outcome B_OUTCOME_WON. */
+    CustomMgbaExt_ClearLastDiagEvent();
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+    diag = CustomMgbaExt_GetLastDiagEvent();
+    EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_COLOSSEUM_BATTLE_RESULT);
+    EXPECT_EQ(diag->detail, B_OUTCOME_WON);
 
     ResetColosseumUiTestEnv();
 }

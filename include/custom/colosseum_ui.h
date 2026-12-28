@@ -131,6 +131,20 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt);
 void CustomColosseumUi_Publish(void);
 
 /*
+ * Launches HPT1 Team Preview when sUiState.pendingBattlePreview is TRUE
+ * (invoked by Task_CustomColosseumUi and automated UI integration tests).
+ *
+ * Preconditions:
+ *   An active Colosseum run is in Intermission and pendingBattlePreview was set.
+ * Postconditions:
+ *   Clears pendingBattlePreview; on success sets inTeamPreview == TRUE and
+ *   publishes HPT1. On failure leaves inTeamPreview == FALSE and republishes HPT7.
+ * Returns:
+ *   TRUE when Team Preview started; FALSE if no preview was pending or init failed.
+ */
+bool32 CustomColosseumUi_BeginPendingTeamPreview(void);
+
+/*
  * Records a completed battle outcome (B_OUTCOME_WON vs defeat/forfeit) into
  * CustomColosseum_RecordBattleOutcome() and transitions the UI cleanly to either
  * the next round's Intermission screen or the Cup Result screen with newly
