@@ -173,8 +173,33 @@ static const char *DescribeColosseumError(enum CustomColosseumResult err, const 
         return "BPが足りません";
     case CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED:
         return "すでに解放済みです";
+    case CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP:
+        return "条件未達成のため交換できません";
     default:
         return "操作を実行できませんでした";
+    }
+}
+
+/*
+ * Returns a specific Japanese progression-gate hint for a locked BP Exchange entry.
+ */
+static const char *DescribeLockedShopGate(u8 shopId)
+{
+    const struct CustomColosseumShopDef *shop = CustomColosseum_GetShopDef(shopId);
+
+    if (shop == NULL)
+        return DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP, NULL);
+
+    switch (shop->progressionGate)
+    {
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1:
+        return "基本コロシアムを1施設制覇すると解放されます";
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2:
+        return "基本コロシアムを2施設制覇すると解放されます";
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
+        return "キャッスル制覇または基本3施設制覇で解放されます";
+    default:
+        return DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP, NULL);
     }
 }
 
@@ -1048,7 +1073,10 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             }
             else
             {
-                SetStatusText(DescribeColosseumError(res, NULL));
+                if (res == CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP)
+                    SetStatusText(DescribeLockedShopGate(sUiState.shopCursor));
+                else
+                    SetStatusText(DescribeColosseumError(res, NULL));
                 PlaySE(SE_FAILURE);
             }
             sUiState.dirty = TRUE;

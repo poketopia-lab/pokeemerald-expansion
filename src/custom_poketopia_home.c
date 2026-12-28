@@ -583,11 +583,7 @@ u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
         goalMask |= CUSTOM_HOME_GOAL_GATE_CLEAR;
     if (HasRecruitedNewMon(pcMonCount))
         goalMask |= CUSTOM_HOME_GOAL_FIRST_SCOUT;
-    if ((unlockFlags & (CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE
-                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE
-                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES
-                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD
-                      | CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK)) != 0)
+    if ((unlockFlags & CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK) != 0)
         goalMask |= CUSTOM_HOME_GOAL_ITEM_PACK;
     if (anyMasterCleared)
         goalMask |= CUSTOM_HOME_GOAL_MASTER_CLEAR;

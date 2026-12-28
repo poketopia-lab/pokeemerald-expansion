@@ -119,7 +119,7 @@ struct CustomMgbaDiagRecord
 #define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT       5u
 #define CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT 3u
 #define CUSTOM_MGBA_COLOSSEUM_TOTAL_CUP_COUNT (CUSTOM_MGBA_COLOSSEUM_CUP_COUNT + CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT)
-#define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT      9u
+#define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT      16u
 #define CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT 9u
 #define CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE  8u
 
@@ -894,7 +894,7 @@ struct CustomMgbaColosseumPacket
     /*0x01C*/ u16 totalLosses;         /* Lifetime colosseum battle losses */
     /*0x01E*/ u16 currentStreak;       /* Active cross-battle win streak */
     /*0x020*/ u32 lifetimeBp;          /* Lifetime cumulative BP earned */
-    /*0x024*/ u32 shopPurchasedMask;   /* Bit i == 1 if shop item i [0..8] purchased */
+    /*0x024*/ u32 shopPurchasedMask;   /* Bit i == 1 if shop item i [0..15] purchased */
     /*0x028*/ u8 rentalUnlockedMask;   /* Bit r == 1 if rental r [0..5] unlocked */
     /*0x029*/ u8 rentalEligibleMask;   /* Bit r == 1 if rental r [0..5] eligible for selectedCup */
     /*0x02A*/ u8 battleIndex;          /* Active round [0..6]; 6 == Leader */

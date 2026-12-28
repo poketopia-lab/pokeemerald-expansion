@@ -418,7 +418,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), TRUE);
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED);
 
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(12), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3), TRUE);
     EXPECT_EQ(CustomColosseum_GetBp(), 69);
 
@@ -426,7 +426,10 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 15);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
     EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 0);
-    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(6), 0); /* Rental still costs BP */
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(4), 0);   /* Mega Tier 1 also free */
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(11), 0);  /* Z Tier 3 also free */
+    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(13), 0);  /* Rental still costs BP */
+    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(14), 0);  /* Castle Pass still costs BP */
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack -> 0 BP */
     EXPECT_EQ(CustomColosseum_GetBp(), 69);
     EXPECT_EQ(CustomColosseum_IsShopItemPurchased(1), TRUE);
@@ -661,13 +664,131 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
         EXPECT_NE(indices[0], indices[2]);
     }
 
-    /* 5. Verify expanded BP shop packs grant new Mega Stones & Light Clay */
-    CustomColosseum_AddBp(100);
+    /* 5. Verify expanded BP shop packs grant new Mega Stones, Z-Crystals & Light Clay */
+    CustomColosseum_AddBp(150);
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LIGHT_CLAY), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* Gimmick Pack */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* Mega Pack 1 (no gate) */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AUDINITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SABLENITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EXCADRITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), FALSE);
+    /* Clear 3 base cups to unlock Mega Packs 4 and 5 */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank = 1;
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK); /* Mega Pack 4 */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAMENCITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TYRANITARITE), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(8), CUSTOM_COLOSSEUM_OK); /* Mega Pack 5 + Legendaries */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HEARTHFLAME_MASK), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CORNERSTONE_MASK), TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum phased Mega and Z packs enforce progression gates and cover all 92 Mega Stones and 35 Z-Crystals")
+{
+    u32 item;
+    u32 megaOwned = 0;
+    u32 zOwned = 0;
+
+    ResetColosseumTestEnv();
+    CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
+    CustomColosseum_AddBp(500);
+
+    /* Fresh save: Mega 1/2 and Z-1 are unlocked; Mega 3/4/5 and Z-2/3 are gated */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(4), TRUE);   /* MEGA_1 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(5), TRUE);   /* MEGA_2 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), FALSE);  /* MEGA_3 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), FALSE);  /* MEGA_4 (Clear 2) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);  /* MEGA_5 (Castle or 3) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(9), TRUE);   /* Z_1 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), FALSE); /* Z_2 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE); /* Z_3 (Clear 2) */
+
+    /* Locked shop purchase fails without spending BP; ITEM_PACK_FREE does not bypass gate */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_GetBp(), 500);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
+
+    /* Tier 1 early unlocks: underused & high opportunity-cost stones/Z */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* MEGA_1: 10 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK); /* MEGA_2: 15 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(9), CUSTOM_COLOSSEUM_OK); /* Z_1: 10 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 465);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AUDINITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SABLENITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EXCADRITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GARCHOMPITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_INCINIUM_Z), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_X), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), FALSE);
+
+    /* Clearing 1 base cup unlocks MEGA_3 (Charizard X) and Z_2, while MEGA_4 (Charizard Y) & Z_3 stay locked */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_OK);  /* MEGA_3: 22 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(10), CUSTOM_COLOSSEUM_OK); /* Z_2: 20 BP */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_X), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_NORMALIUM_Z), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), FALSE);
+
+    /* Clearing 2 base cups unlocks MEGA_4 (Charizard Y / Salamence / Tyranitar / WCS tops) & Z_3 (Mimikium Z) */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].doublesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK);  /* MEGA_4: 30 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(11), CUSTOM_COLOSSEUM_OK); /* Z_3: 30 BP */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAMENCITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TYRANITARITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FLOETTITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STARAPTITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FROSLASSITE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_KOMMONIUM_Z), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ULTRANECROZIUM_Z), TRUE);
+
+    /* Clearing Castle unlocks MEGA_5 (legendary Megas + signature items); Sandbox also bypasses */
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), TRUE);
+    CustomColosseum_SetSandboxUnlocked(FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(8), CUSTOM_COLOSSEUM_OK); /* MEGA_5: 40 BP */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MEWTWONITE_Y), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RUSTED_SWORD), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CORNERSTONE_MASK), TRUE);
+
+    /* Exhaustive check: every HOLD_EFFECT_MEGA_STONE (92) and HOLD_EFFECT_Z_CRYSTAL (35) is now owned */
+    for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
+    {
+        enum HoldEffect he = GetItemHoldEffect((enum Item)item);
+        if (he == HOLD_EFFECT_MEGA_STONE)
+        {
+            EXPECT_EQ(CustomOwnedItems_HasItem((enum Item)item), TRUE);
+            megaOwned++;
+        }
+        else if (he == HOLD_EFFECT_Z_CRYSTAL)
+        {
+            EXPECT_EQ(CustomOwnedItems_HasItem((enum Item)item), TRUE);
+            zOwned++;
+        }
+    }
+    EXPECT_EQ(megaOwned, 92u);
+    EXPECT_EQ(zOwned, 35u);
 
     ResetColosseumTestEnv();
 }

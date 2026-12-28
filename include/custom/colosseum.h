@@ -34,7 +34,8 @@
 #define CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT     4u
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
 #define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
-#define CUSTOM_COLOSSEUM_SHOP_COUNT             9u
+#define CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT   12u
+#define CUSTOM_COLOSSEUM_SHOP_COUNT             16u
 #define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
@@ -48,7 +49,7 @@
                                                     | (1u << GIMMICK_DYNAMAX) \
                                                     | (1u << GIMMICK_TERA)))
 
-/* Unlock bitflags persisted in CustomColosseumSaveData.unlockFlags. */
+/* Unlock bitflags persisted in CustomColosseumSaveData.unlockFlags (u32). */
 #define CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3        (1u << 0)
 #define CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5        (1u << 1)
 #define CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE     (1u << 2)
@@ -57,7 +58,28 @@
 #define CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE    (1u << 5)
 #define CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES    (1u << 6)
 #define CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD      (1u << 7)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK    (1u << 8)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1     (1u << 8)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2     (1u << 9)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3     (1u << 10)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4     (1u << 11)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5     (1u << 12)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1        (1u << 13)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2        (1u << 14)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3        (1u << 15)
+
+#define CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK \
+    (CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3)
 
 enum CustomColosseumId
 {
@@ -117,6 +139,18 @@ enum CustomColosseumShopKind
     CUSTOM_COLOSSEUM_SHOP_CUP_PASS = 2,
 };
 
+/*
+ * Progression gate required before a BP Exchange item can be purchased.
+ * SANDBOX_UNLOCK (customFlags bit 11) bypasses all gates.
+ */
+enum CustomColosseumShopGate
+{
+    CUSTOM_COLOSSEUM_SHOP_GATE_NONE = 0,        /* Purchasable from a fresh save */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1 = 1,     /* >= 1 base cup (cups[0..4]) cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2 = 2,     /* >= 2 base cups (cups[0..4]) cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3 = 3, /* Castle cleared OR >= 3 base cups cleared */
+};
+
 enum CustomColosseumAiStyle
 {
     CUSTOM_COLOSSEUM_AI_BALANCED = 0,
@@ -140,6 +174,7 @@ enum CustomColosseumResult
     CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP,
     CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED,
     CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED,
+    CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP,
 };
 
 /*
@@ -233,6 +268,7 @@ struct CustomColosseumShopDef
     u16 costBp;
     u32 unlockFlagBit;
     u8 targetId;                 /* Rental ID, Colosseum ID, or internal pack index */
+    u8 progressionGate;          /* enum CustomColosseumShopGate */
     const char *nameUtf8;
     const char *descUtf8;
 };
@@ -470,13 +506,25 @@ const struct CustomColosseumCupRecord *CustomColosseum_GetCupRecord(enum CustomC
 u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId);
 
 /*
+ * Reports whether a BP Exchange entry's progression gate is currently met.
+ * Already-purchased items and SANDBOX_UNLOCK (bit 11) always return TRUE.
+ *
+ * Params:
+ *   shopId - Zero-based shop index in [0, CUSTOM_COLOSSEUM_SHOP_COUNT).
+ * Returns:
+ *   TRUE when shopId is in range and purchasable (or already owned); FALSE if
+ *   shopId is out of range or locked behind an unmet Colosseum clear milestone.
+ */
+bool32 CustomColosseum_IsShopItemUnlocked(u8 shopId);
+
+/*
  * Purchases a BP Exchange entry (item pack, rental unlock, or cup pass).
  * Item packs route cost/free/balance checks through CustomEconomy so
  * ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11) apply consistently.
  *
  * Returns:
  *   CUSTOM_COLOSSEUM_OK on purchase (deducts BP, sets unlock bit, grants pack items);
- *   CUSTOM_COLOSSEUM_ERR_INVALID_ARG / ALREADY_UNLOCKED / INSUFFICIENT_BP on failure.
+ *   CUSTOM_COLOSSEUM_ERR_INVALID_ARG / ALREADY_UNLOCKED / LOCKED_SHOP / INSUFFICIENT_BP on failure.
  */
 enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId);
 bool32 CustomColosseum_IsShopItemPurchased(u8 shopId);

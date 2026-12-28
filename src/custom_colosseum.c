@@ -29,17 +29,15 @@
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
+#include "data/custom/generated_item_packs.h"
 
 #define COLOSSEUM_TIER_STANDARD     0u
 #define COLOSSEUM_TIER_GS           1u
 #define COLOSSEUM_TIER_UNRESTRICTED 2u
 #define COLOSSEUM_TIER_COUNT        3u
 
-#define COLOSSEUM_ITEM_PACK_CHOICE  0u
-#define COLOSSEUM_ITEM_PACK_DEFENSE 1u
-#define COLOSSEUM_ITEM_PACK_BERRIES 2u
-#define COLOSSEUM_ITEM_PACK_FIELD   3u
-#define COLOSSEUM_ITEM_PACK_GIMMICK 4u
+STATIC_ASSERT(CUSTOM_COLOSSEUM_ITEM_PACK_COUNT == CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT,
+              CustomColosseumItemPackShopCountMismatch);
 
 static EWRAM_DATA struct CustomColosseumRunState sRunState = {0};
 
@@ -1031,72 +1029,32 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
 };
 
 /* =========================================================================
- * BP Exchange Catalog (Item Packs, Premium Rentals, Early Cup Passes)
+ * BP Exchange Catalog (Item Packs, Phased Mega/Z Tiers, Rentals, Cup Passes)
+ *
+ * Item lists are generated into data/custom/generated_item_packs.h from
+ * tools/custom_colosseum/item_packs.tsv. Mega Stones (92) and Z-Crystals (35)
+ * are ordered from high opportunity-cost / low-usage tiers first to top
+ * tournament staples and legendaries last, gated by base cup clears.
  * ========================================================================= */
 
 static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT] =
 {
-    { 0, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,  COLOSSEUM_ITEM_PACK_CHOICE,  "こだわり・火力パック",   "ハチマキ/メガネ/スカーフ/命の珠/タスキを解放" },
-    { 1, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE, COLOSSEUM_ITEM_PACK_DEFENSE, "耐久・対策道具パック",   "残飯/チョッキ/ゴツメ/マント/チャーム等を解放" },
-    { 2, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, "対戦きのみパック",       "戦闘効果のある対戦きのみ全47種をまとめて解放" },
-    { 3, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   "展開・特殊道具パック",   "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
-    { 4, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 25, CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK, COLOSSEUM_ITEM_PACK_GIMMICK, "ギミック・専用道具パック","メガ石/Zクリスタル/くちた剣盾/お面等を解放" },
-    { 5, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           "レンタル: ハイパー攻め", "サーフゴー＋カイリュー＋オーガポン構築を解放" },
-    { 6, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           "レンタル: オールスター", "全ギミック対応ファクトリー構築を解放" },
-    { 7, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,  CUSTOM_COLOSSEUM_CASTLE,     "キャッスル招待状",       "GSルール・キャッスルコロシアムを即時解放" },
-    { 8, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,CUSTOM_COLOSSEUM_STARVIEW,   "スタービュー招待状",     "全解禁・スタービューコロシアムを即時解放" },
-};
-
-static const enum Item sItemPack_Choice[] =
-{
-    ITEM_CHOICE_BAND, ITEM_CHOICE_SPECS, ITEM_CHOICE_SCARF, ITEM_LIFE_ORB, ITEM_FOCUS_SASH,
-};
-
-static const enum Item sItemPack_Defense[] =
-{
-    ITEM_LEFTOVERS, ITEM_ASSAULT_VEST, ITEM_ROCKY_HELMET, ITEM_HEAVY_DUTY_BOOTS,
-    ITEM_EVIOLITE, ITEM_COVERT_CLOAK, ITEM_CLEAR_AMULET, ITEM_SAFETY_GOGGLES,
-    ITEM_LIGHT_CLAY, ITEM_AIR_BALLOON,
-};
-
-static const enum Item sItemPack_Berries[] =
-{
-    /* Status, PP, HP, and confusion recovery (10) */
-    ITEM_CHERI_BERRY, ITEM_CHESTO_BERRY, ITEM_PECHA_BERRY, ITEM_RAWST_BERRY,
-    ITEM_ASPEAR_BERRY, ITEM_LEPPA_BERRY, ITEM_ORAN_BERRY, ITEM_PERSIM_BERRY,
-    ITEM_LUM_BERRY, ITEM_SITRUS_BERRY,
-    /* Pinch 33% heal flavor berries (5) */
-    ITEM_FIGY_BERRY, ITEM_WIKI_BERRY, ITEM_MAGO_BERRY, ITEM_AGUAV_BERRY,
-    ITEM_IAPAPA_BERRY,
-    /* Type-resist berries (18) */
-    ITEM_CHILAN_BERRY, ITEM_OCCA_BERRY, ITEM_PASSHO_BERRY, ITEM_WACAN_BERRY,
-    ITEM_RINDO_BERRY, ITEM_YACHE_BERRY, ITEM_CHOPLE_BERRY, ITEM_KEBIA_BERRY,
-    ITEM_SHUCA_BERRY, ITEM_COBA_BERRY, ITEM_PAYAPA_BERRY, ITEM_TANGA_BERRY,
-    ITEM_CHARTI_BERRY, ITEM_KASIB_BERRY, ITEM_HABAN_BERRY, ITEM_COLBUR_BERRY,
-    ITEM_BABIRI_BERRY, ITEM_ROSELI_BERRY,
-    /* Stat-boost and special battle berries (14) */
-    ITEM_LIECHI_BERRY, ITEM_GANLON_BERRY, ITEM_SALAC_BERRY, ITEM_PETAYA_BERRY,
-    ITEM_APICOT_BERRY, ITEM_LANSAT_BERRY, ITEM_STARF_BERRY, ITEM_ENIGMA_BERRY,
-    ITEM_MICLE_BERRY, ITEM_CUSTAP_BERRY, ITEM_JABOCA_BERRY, ITEM_ROWAP_BERRY,
-    ITEM_KEE_BERRY, ITEM_MARANGA_BERRY,
-};
-
-STATIC_ASSERT(ARRAY_COUNT(sItemPack_Berries) == 47, CustomColosseumBerryPackCount);
-
-static const enum Item sItemPack_Field[] =
-{
-    ITEM_BOOSTER_ENERGY, ITEM_FLAME_ORB, ITEM_MENTAL_HERB, ITEM_POWER_HERB,
-    ITEM_WEAKNESS_POLICY, ITEM_THROAT_SPRAY, ITEM_LOADED_DICE, ITEM_ELECTRIC_SEED,
-    ITEM_PSYCHIC_SEED, ITEM_DAMP_ROCK, ITEM_HEAT_ROCK, ITEM_SMOOTH_ROCK,
-    ITEM_EXPERT_BELT,
-};
-
-static const enum Item sItemPack_Gimmick[] =
-{
-    ITEM_CHARIZARDITE_Y, ITEM_METAGROSSITE, ITEM_SALAMENCITE, ITEM_GENGARITE,
-    ITEM_LUCARIONITE, ITEM_GARDEVOIRITE, ITEM_MEWTWONITE_Y, ITEM_ULTRANECROZIUM_Z,
-    ITEM_RUSTED_SWORD, ITEM_RUSTED_SHIELD, ITEM_WELLSPRING_MASK, ITEM_HEARTHFLAME_MASK,
-    ITEM_PIXIE_PLATE,
+    { 0,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,  COLOSSEUM_ITEM_PACK_CHOICE,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "こだわり・火力パック",    "ハチマキ/メガネ/スカーフ/命の珠/タスキを解放" },
+    { 1,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE, COLOSSEUM_ITEM_PACK_DEFENSE, CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "耐久・対策道具パック",    "残飯/チョッキ/ゴツメ/マント/チャーム等を解放" },
+    { 2,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "対戦きのみパック",        "戦闘効果のある対戦きのみ全47種をまとめて解放" },
+    { 3,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "展開・特殊道具パック",    "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
+    { 4,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1,  COLOSSEUM_ITEM_PACK_MEGA_1,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "メガ石①: 開拓・低採用",  "タブンネ/ヤミラミ/ドリュウズ/通常ガブ等19種" },
+    { 5,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2,  COLOSSEUM_ITEM_PACK_MEGA_2,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "メガ石②: 中堅・役割特化", "フシギバナ/ヤドラン/チルタリス/ZA中堅等24種" },
+    { 6,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 22, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3,  COLOSSEUM_ITEM_PACK_MEGA_3,  CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,     "メガ石③: 上位・X先行",   "リザX/クチート/ハッサム/カイリュー等26種" },
+    { 7,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4,  COLOSSEUM_ITEM_PACK_MEGA_4,  CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,     "メガ石④: 環境王者・Y後発","リザY/マンダ/バンギ/ゲンガー/フラエッテ等13種" },
+    { 8,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 40, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5,  COLOSSEUM_ITEM_PACK_MEGA_5,  CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3, "メガ石⑤・伝説専用",      "ミュウツーXY/ディアンシー/くちた剣盾/お面等16種" },
+    { 9,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1,     COLOSSEUM_ITEM_PACK_Z_1,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "Zクリスタル①: 開拓専用Z", "ガオガエンZ/カビゴンZ/ジュナイパーZ/カプZ等7種" },
+    { 10, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 20, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2,     COLOSSEUM_ITEM_PACK_Z_2,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,     "Zクリスタル②: 汎用＋中堅","汎用18タイプZ＋アシレーヌZ/ルガルガンZ等22種" },
+    { 11, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3,     COLOSSEUM_ITEM_PACK_Z_3,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,     "Zクリスタル③: 上位・禁伝","ミミッキュZ/ジャラランガZ/ネクロZ/マーシャドーZ等6種" },
+    { 12, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "レンタル: ハイパー攻め",  "サーフゴー＋カイリュー＋オーガポン構築を解放" },
+    { 13, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "レンタル: オールスター",  "全ギミック対応ファクトリー構築を解放" },
+    { 14, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,  CUSTOM_COLOSSEUM_CASTLE,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "キャッスル招待状",        "GSルール・キャッスルコロシアムを即時解放" },
+    { 15, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,CUSTOM_COLOSSEUM_STARVIEW,   CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "スタービュー招待状",      "全解禁・スタービューコロシアムを即時解放" },
 };
 
 /* =========================================================================
@@ -1237,39 +1195,17 @@ static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
 
 static void GrantItemPack(u8 packId)
 {
-    const enum Item *items = NULL;
-    u32 count = 0;
+    const struct CustomColosseumItemPackSpan *span;
     u32 i;
 
-    switch (packId)
-    {
-    case COLOSSEUM_ITEM_PACK_CHOICE:
-        items = sItemPack_Choice;
-        count = ARRAY_COUNT(sItemPack_Choice);
-        break;
-    case COLOSSEUM_ITEM_PACK_DEFENSE:
-        items = sItemPack_Defense;
-        count = ARRAY_COUNT(sItemPack_Defense);
-        break;
-    case COLOSSEUM_ITEM_PACK_BERRIES:
-        items = sItemPack_Berries;
-        count = ARRAY_COUNT(sItemPack_Berries);
-        break;
-    case COLOSSEUM_ITEM_PACK_FIELD:
-        items = sItemPack_Field;
-        count = ARRAY_COUNT(sItemPack_Field);
-        break;
-    case COLOSSEUM_ITEM_PACK_GIMMICK:
-        items = sItemPack_Gimmick;
-        count = ARRAY_COUNT(sItemPack_Gimmick);
-        break;
-    default:
+    // Guard out-of-range pack ID before indexing ROM span table.
+    if (packId >= CUSTOM_COLOSSEUM_ITEM_PACK_COUNT)
         return;
-    }
 
-    // Grant every item in the pack into CustomOwnedItems (respects infinite ON/OFF).
-    for (i = 0; i < count; i++)
-        CustomOwnedItems_GrantItem(items[i]);
+    span = &sCustomColosseumItemPackSpans[packId];
+    // Grant every item in the TSV-generated span into CustomOwnedItems.
+    for (i = 0; i < span->count; i++)
+        CustomOwnedItems_GrantItem((enum Item)sCustomColosseumItemPackPool[span->offset + i]);
 }
 
 static void ShuffleOpponentOrder(u8 order[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP])
@@ -2211,6 +2147,40 @@ u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId)
     return shop->costBp;
 }
 
+bool32 CustomColosseum_IsShopItemUnlocked(u8 shopId)
+{
+    const struct CustomColosseumShopDef *shop;
+    const struct CustomColosseumSaveData *save;
+
+    // Guard out-of-range shop index.
+    if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
+        return FALSE;
+
+    EnsureSaveReady();
+    shop = &sShopDefs[shopId];
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Already-owned entries and Sandbox Unlock always satisfy progression gates.
+    if ((save->unlockFlags & shop->unlockFlagBit) != 0 || CustomColosseum_IsSandboxUnlocked())
+        return TRUE;
+
+    switch (shop->progressionGate)
+    {
+    case CUSTOM_COLOSSEUM_SHOP_GATE_NONE:
+        return TRUE;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1:
+        return CountClearedBaseCups() >= 1u;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2:
+        return CountClearedBaseCups() >= 2u;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
+        return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
+             || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0
+             || CountClearedBaseCups() >= 3u);
+    default:
+        return FALSE;
+    }
+}
+
 void CustomColosseum_SyncUnlockedItemPacks(void)
 {
     // Idempotent 1-bit backfill; leaves BP, unlockFlags, and SaveBlock1.bag untouched.
@@ -2234,6 +2204,10 @@ enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
     // Prevent double purchase of already-unlocked packs, rentals, or passes.
     if ((save->unlockFlags & shop->unlockFlagBit) != 0)
         return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
+
+    // Enforce progression gates before deducting any BP (SANDBOX_UNLOCK bypasses inside helper).
+    if (!CustomColosseum_IsShopItemUnlocked(shopId))
+        return CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP;
 
     // Deduct BP atomically before applying unlock effects, honoring custom_economy free flags.
 #if CUSTOM_ECONOMY

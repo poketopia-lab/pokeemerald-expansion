@@ -476,6 +476,8 @@ $(C_BUILDDIR)/custom_scout.o: $(C_SUBDIR)/custom_scout.c $(DATA_SRC_SUBDIR)/cust
 $(C_BUILDDIR)/custom_scout.d: $(DATA_SRC_SUBDIR)/custom/generated_scout_catalog.h
 $(C_BUILDDIR)/custom_passive.o: $(C_SUBDIR)/custom_passive.c $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 $(C_BUILDDIR)/custom_passive.d: $(DATA_SRC_SUBDIR)/custom/generated_passive.h
+$(C_BUILDDIR)/custom_colosseum.o: $(C_SUBDIR)/custom_colosseum.c $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
+$(C_BUILDDIR)/custom_colosseum.d: $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
 $(C_SUBDIR)/mining_minigame.c: $(DATA_SRC_SUBDIR)/mining_minigame/enums.h $(DATA_SRC_SUBDIR)/mining_minigame/objects.h $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h
 
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
@@ -606,6 +608,12 @@ CUSTOM_PASSIVE_GEN_DEPS := $(TOOLS_DIR)/custom_passive/gen_passive.py $(TOOLS_DI
 $(DATA_SRC_SUBDIR)/custom/generated_passive.h: $(CUSTOM_PASSIVE_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_passive/gen_passive.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_passive.h
+
+CUSTOM_ITEM_PACKS_GEN_DEPS := $(TOOLS_DIR)/custom_colosseum/gen_item_packs.py $(TOOLS_DIR)/custom_colosseum/item_packs.tsv $(DATA_SRC_SUBDIR)/items.h
+$(DATA_SRC_SUBDIR)/custom/generated_item_packs.h: $(CUSTOM_ITEM_PACKS_GEN_DEPS)
+	python3 $(TOOLS_DIR)/custom_colosseum/gen_item_packs.py --repo-root . --output $@
+AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
+generated: $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 
 $(DATA_SRC_SUBDIR)/mining_minigame/tile_data.h: $(MINING_DEPS)

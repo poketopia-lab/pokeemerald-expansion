@@ -164,7 +164,7 @@ TEST("CustomPartyPickerUi locks Factory to all-tier Rentals, rejects locked rent
     CustomPartyPickerUi_GetSelection(&src, &idx, &shop);
     EXPECT_EQ(src, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
     EXPECT_EQ(idx, 3u);
-    EXPECT_EQ(shop, 5u);
+    EXPECT_EQ(shop, 12u);
 
     ResetPickerTestEnv();
 }

@@ -16,11 +16,7 @@
 
 #if CUSTOM_QUEST
 
-#define QUEST_PACK_ALL_MASK (CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE \
-                           | CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE \
-                           | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES \
-                           | CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD \
-                           | CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK)
+#define QUEST_PACK_ALL_MASK CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK
 
 static EWRAM_DATA struct CustomQuestBattleTracker sBattleTracker = {0};
 static EWRAM_DATA struct CustomQuestToastBatch sToastQueue[CUSTOM_QUEST_TOAST_QUEUE_CAPACITY] = {0};
@@ -515,12 +511,12 @@ static const struct CustomQuestDef sQuestDefs[CUSTOM_QUEST_ACTIVE_COUNT] =
         .prereqQuestId = 32,
         .ruleKind = CUSTOM_QUEST_RULE_PACK_COUNT,
         .ruleParam = 0,
-        .targetValue = 5,
+        .targetValue = CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT,
         .rewardBp = 40,
         .rewardMoneyHundred = 100,
         .rewardUnlockBit = 0,
         .nameUtf8 = "道具コレクター",
-        .conditionUtf8 = "BP 交換の対戦道具パック全 5 種をすべて解放する",
+        .conditionUtf8 = "BP 交換の対戦道具パック全 12 種をすべて解放する",
         .rewardNoteUtf8 = "¥10,000 / 40 BP",
     },
     {
@@ -830,13 +826,6 @@ static u16 ComputeMaxStreak(void)
 
 static u16 CountUnlockedItemPacks(void)
 {
-    static const u32 sPackBits[5] = {
-        CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,
-        CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE,
-        CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES,
-        CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,
-        CUSTOM_COLOSSEUM_UNLOCK_PACK_GIMMICK,
-    };
     u32 flags;
     u16 count = 0;
     u32 i;
@@ -844,9 +833,12 @@ static u16 CountUnlockedItemPacks(void)
     if (!CustomSave_IsValid())
         return 0;
     flags = gSaveBlock3Ptr->custom.colosseum.unlockFlags & QUEST_PACK_ALL_MASK;
-    for (i = 0; i < ARRAY_COUNT(sPackBits); i++)
+    for (i = 0; i < CUSTOM_COLOSSEUM_SHOP_COUNT; i++)
     {
-        if ((flags & sPackBits[i]) != 0)
+        const struct CustomColosseumShopDef *shop = CustomColosseum_GetShopDef((u8)i);
+        if (shop != NULL
+         && shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK
+         && (flags & shop->unlockFlagBit) != 0)
             count++;
     }
     return count;
