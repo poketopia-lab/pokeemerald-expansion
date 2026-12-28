@@ -1212,8 +1212,8 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Mega Evolution updates passive, fires ne
         else
         {
             EXPECT_EQ(opponent->species, SPECIES_CHARIZARD_MEGA_X);
-            EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_STALWART);
-            // Pre-Mega Wind Rider reveal MUST NOT carry over to Mega X's different passive Stalwart.
+            EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_STAMINA);
+            // Pre-Mega Wind Rider reveal MUST NOT carry over to Mega X's different passive Stamina.
             EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
             EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
             EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD_MEGA_X, ABILITY_TOUGH_CLAWS), ABILITY_NONE);

@@ -564,12 +564,12 @@ TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter,
     EXPECT_EQ(count, 1u);
     EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_RAICHU);
 
-    // Case 2: Passive Huge Power (Ledian, +14) and Drought (Magmar, +10) beat lead Furret (+6) when ON, while OFF picks Furret first.
+    // Case 2: Passive Huge Power (Ledian, +14) and Drought (Sunkern, +10) beat lead Furret (+6) when ON, while OFF picks Furret first.
     memset(selfParty, 0, sizeof(selfParty));
     memset(oppParty, 0, sizeof(oppParty));
     SeedMon(&selfParty[0], SPECIES_FURRET, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     SeedMon(&selfParty[1], SPECIES_LEDIAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
-    SeedMon(&selfParty[2], SPECIES_MAGMAR, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[2], SPECIES_SUNKERN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     SeedMon(&oppParty[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_CURSE, MOVE_REST, MOVE_EARTHQUAKE);
 
     CustomPassive_SetEnabled(FALSE);
@@ -580,12 +580,12 @@ TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter,
     memset(selfParty, 0, sizeof(selfParty));
     SeedMon(&selfParty[0], SPECIES_FURRET, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     SeedMon(&selfParty[1], SPECIES_LEDIAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
-    SeedMon(&selfParty[2], SPECIES_MAGMAR, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
+    SeedMon(&selfParty[2], SPECIES_SUNKERN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     CustomPassive_SetEnabled(TRUE);
     count = CustomAiTeamSelect_ApplyToParty(selfParty, 3, oppParty, 1, FALSE, 2, 0u, FALSE, NULL);
     EXPECT_EQ(count, 2u);
     EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_LEDIAN);
-    EXPECT_EQ(GetMonData(&selfParty[1], MON_DATA_SPECIES), SPECIES_MAGMAR);
+    EXPECT_EQ(GetMonData(&selfParty[1], MON_DATA_SPECIES), SPECIES_SUNKERN);
 
     CustomPassive_SetEnabled(FALSE);
     gSaveBlock3Ptr->custom = savedCustom;

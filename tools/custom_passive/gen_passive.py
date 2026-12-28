@@ -63,7 +63,7 @@ BAND_MID = "MID"
 BAND_HIGH = "HIGH"
 
 TIER_TO_INDEX: dict[str, int] = {
-    label: idx for idx, (_, _, label) in enumerate(gsr.TIER_BOUNDS)
+    label: idx for idx, (_, _, label) in enumerate(gsr.MACRO_TIER_BOUNDS)
 }
 
 # Band-level aiRating contracts enforcing strict inverse strength scaling vs Phase A rank.
@@ -388,23 +388,17 @@ class PassiveAssignment:
 
 
 def tier_to_band(tier: str) -> str:
-    """Map a Phase A rank tier label ('F'..'EX') to its passive macro-band.
+    """Map a rank tier label ('F'..'EX' or 16-tier 'E-'..'SS+') to its passive macro-band.
 
     Args:
-      tier: Phase A rank tier label from gen_species_rank.TIER_BOUNDS.
+      tier: Rank tier label from gen_species_rank (16-tier or 9-macro).
     Returns:
-      One of BAND_LOW ('F'..'C'), BAND_MID ('B'..'A'), or BAND_HIGH ('S'..'EX').
-    Preconditions:
-      tier is a valid key in TIER_TO_INDEX.
-    Postconditions:
-      Tiers 0..3 map to BAND_LOW, tiers 4..5 map to BAND_MID, and tiers 6..8 map to BAND_HIGH.
-    Edge cases:
-      Raises ValueError if tier is not one of the 9 known tier labels.
+      One of BAND_LOW ('F'..'C+'), BAND_MID ('B-'..'A+'), or BAND_HIGH ('S-'..'EX').
     """
-    # Guard: reject unknown tier strings explicitly rather than misclassifying into HIGH.
-    if tier not in TIER_TO_INDEX:
+    macro = gsr.tier_to_macro(tier)
+    if macro not in TIER_TO_INDEX:
         raise ValueError(f"Unknown rank tier label: '{tier}'")
-    idx = TIER_TO_INDEX[tier]
+    idx = TIER_TO_INDEX[macro]
     if idx <= 3:
         return BAND_LOW
     if idx <= 5:
@@ -869,7 +863,7 @@ def load_passive_overrides(
             raise ValueError(f"{ctx}: passive '{ab_tok}' collides with Balance Mode ability of {rec.symbol}")
 
         # Guard: enforce inverse strength scaling caps on curated overrides.
-        tier = meta.rank_by_id[sid].tier
+        tier = meta.rank_by_id[sid].base_max_tier
         band = tier_to_band(tier)
         if ab_tok in FORBIDDEN_AUTO_ONLY_ABILITIES and band != BAND_LOW:
             raise ValueError(
@@ -939,7 +933,7 @@ def auto_assign_passive(
       candidates collide; raises RuntimeError only if every candidate in the band collides.
     """
     rec = meta.records[species_id]
-    tier = meta.rank_by_id[species_id].tier
+    tier = meta.rank_by_id[species_id].base_max_tier
     band = tier_to_band(tier)
     archetype = classify_stat_archetype(rec)
     excluded = get_excluded_abilities_for_species(species_id, meta) | FORBIDDEN_PASSIVE_ABILITIES
@@ -1015,7 +1009,7 @@ def assign_all_passives(
             continue
         base_id = meta.minor_form_base_by_variant[sid]
         excluded = get_excluded_abilities_for_species(sid, meta)
-        tier = meta.rank_by_id[sid].tier
+        tier = meta.rank_by_id[sid].base_max_tier
         band = tier_to_band(tier)
 
         if base_id in assigned:
@@ -1039,7 +1033,7 @@ def assign_all_passives(
                 species_symbol=meta.records[sid].symbol,
                 passive_ability_id=meta.ability_ids[ab_sym],
                 passive_ability_symbol=ab_sym,
-                tier=meta.rank_by_id[sid].tier,
+                tier=meta.rank_by_id[sid].base_max_tier,
                 source=source,
                 fallback_ability_symbol=fallback_sym,
             )
@@ -1284,15 +1278,15 @@ def run_self_test(repo_root: pathlib.Path, overrides_path: pathlib.Path) -> int:
             )
         source_counts[row.source] += 1
         if row.source == "curated":
-            curated_tiers.add(row.tier)
+            curated_tiers.add(gsr.tier_to_macro(row.tier))
 
     # Verify CUSTOM_ABILITIES curated integration when custom abilities are enabled in enum.
     if meta1.abilities_count > meta1.abilities_count_gen9:
         assert len(custom_rows) >= 8, f"Expected >= 8 ABILITY_CUSTOM_* rows, got {len(custom_rows)}"
 
-    # Verify curated overrides span all 9 Phase A tiers (F..EX).
-    all_tiers = {label for _, _, label in gsr.TIER_BOUNDS}
-    assert curated_tiers == all_tiers, f"Curated overrides missing tiers: {all_tiers - curated_tiers}"
+    # Verify curated overrides span all 9 macro rank buckets (F..EX).
+    all_tiers = {label for _, _, label in gsr.MACRO_TIER_BOUNDS}
+    assert curated_tiers == all_tiers, f"Curated overrides missing macro tiers: {all_tiers - curated_tiers}"
 
     # Verify Unown 28-form Balance Mode non-collision and inheritance consistency.
     unown_ids = _parse_unown_form_ids(repo_root, meta1.species_ids)

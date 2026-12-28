@@ -1,0 +1,6269 @@
+{
+  "_meta": {
+    "entry_count": 1431,
+    "fetched_utc": "2026-12-28T13:11:00Z",
+    "license": "MIT (Pokemon Showdown)",
+    "note": "Offline reference signal only; combined with Champions Mode mechanics, VGC/BSS track record, Inverse chart, and gimmick aptitude.",
+    "raw_ts_sha256": "52064150ad8a91cc228777733f1c136a4e572e492316e004695739c21ad7d0c0",
+    "source_url": "https://raw.githubusercontent.com/smogon/pokemon-showdown/master/data/formats-data.ts"
+  },
+  "entries": {
+    "ababo": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "abomasnow": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "abomasnowmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "abra": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "absol": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "absolmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "absolmegaz": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "accelgor": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aegislash": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "aegislashblade": {
+      "isNonstandard": "Past"
+    },
+    "aerodactyl": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aerodactylmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "aggron": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aggronmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aipom": {
+      "tier": "LC"
+    },
+    "alakazam": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "alakazammega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "alcremie": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "alcremiegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "alomomola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "altaria": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "altariamega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "amaura": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "ambipom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "amoonguss": {
+      "doublesTier": "DOU",
+      "natDexTier": "UU",
+      "tier": "ZU"
+    },
+    "ampharos": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "ampharosmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "annihilape": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "anorith": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "appletun": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "appletungmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "applin": {
+      "tier": "LC"
+    },
+    "araquanid": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "araquanidtotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "arbok": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "arboliva": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "arcanine": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "arcaninehisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "arceus": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "archaludon": {
+      "doublesTier": "DUber",
+      "natDexTier": "RUBL",
+      "tier": "Uber"
+    },
+    "archen": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "archeops": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "arctibax": {
+      "tier": "NFE"
+    },
+    "arctovish": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "arctozolt": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "argalis": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "arghonaut": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "ariados": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "armaldo": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "armarouge": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RUBL"
+    },
+    "aromatisse": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aron": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "arrokuda": {
+      "tier": "LC"
+    },
+    "articuno": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "articunogalar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "astrolotl": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "audino": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "audinomega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aurorus": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "aurumoth": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "avalugg": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "avalugghisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "axew": {
+      "tier": "LC"
+    },
+    "azelf": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "azumarill": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "UU"
+    },
+    "azurill": {
+      "tier": "LC"
+    },
+    "bagon": {
+      "tier": "LC"
+    },
+    "baltoy": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "banette": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "banettemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "barbaracle": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "barbaraclemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "barboach": {
+      "tier": "LC"
+    },
+    "barraskewda": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "basculegion": {
+      "doublesTier": "DUber",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "basculegionf": {
+      "doublesTier": "DUU",
+      "natDexTier": "RUBL",
+      "tier": "RU"
+    },
+    "basculin": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "bastiodon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "baxcalibur": {
+      "doublesTier": "DUU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "baxcaliburmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "bayleef": {
+      "tier": "NFE"
+    },
+    "beartic": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "beautifly": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "beedrill": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "beedrillmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "beheeyem": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "beldum": {
+      "tier": "LC"
+    },
+    "bellibolt": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "bellossom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "bellsprout": {
+      "tier": "LC"
+    },
+    "bergmite": {
+      "tier": "LC"
+    },
+    "bewear": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "bibarel": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "bidoof": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "binacle": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "bisharp": {
+      "doublesTier": "NFE",
+      "natDexTier": "UU",
+      "tier": "RU"
+    },
+    "blacephalon": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "blastoise": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RUBL"
+    },
+    "blastoisegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "blastoisemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "blaziken": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "blazikenmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "blipbug": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "blissey": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "blitzle": {
+      "tier": "LC"
+    },
+    "boldore": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "boltund": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "bombirdier": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "bonsly": {
+      "tier": "LC"
+    },
+    "bouffalant": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "bounsweet": {
+      "tier": "LC"
+    },
+    "braixen": {
+      "tier": "NFE"
+    },
+    "brambleghast": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "bramblin": {
+      "tier": "LC"
+    },
+    "brattler": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "braviary": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "braviaryhisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "breezi": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "breloom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "brionne": {
+      "tier": "NFE"
+    },
+    "bronzong": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "bronzor": {
+      "tier": "LC"
+    },
+    "brutebonnet": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "bruxish": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "budew": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "buizel": {
+      "tier": "LC"
+    },
+    "bulbasaur": {
+      "tier": "LC"
+    },
+    "buneary": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "bunnelby": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "burmy": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "butterfree": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "butterfreegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "buzzwole": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "cacnea": {
+      "tier": "LC"
+    },
+    "cacturne": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "caimanoe": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "calyrex": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "calyrexice": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "calyrexshadow": {
+      "doublesTier": "DUber",
+      "natDexTier": "AG",
+      "tier": "AG"
+    },
+    "camerupt": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "cameruptmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "capsakid": {
+      "tier": "LC"
+    },
+    "carbink": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "caribolt": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "carkol": {
+      "tier": "NFE"
+    },
+    "carnivine": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "carracosta": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "carvanha": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "cascoon": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "castform": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "castformrainy": {
+      "isNonstandard": "Past"
+    },
+    "castformsnowy": {
+      "isNonstandard": "Past"
+    },
+    "castformsunny": {
+      "isNonstandard": "Past"
+    },
+    "caterpie": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "cawdet": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "cawmodore": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "celebi": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "celesteela": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "centiskorch": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "centiskorchgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "ceruledge": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "cetitan": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "cetoddle": {
+      "tier": "LC"
+    },
+    "chandelure": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "chandeluremega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "chansey": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "PU"
+    },
+    "charcadet": {
+      "tier": "LC"
+    },
+    "charizard": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "charizardgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "charizardmegax": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "charizardmegay": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "charjabug": {
+      "tier": "NFE"
+    },
+    "charmander": {
+      "tier": "LC"
+    },
+    "charmeleon": {
+      "tier": "NFE"
+    },
+    "chatot": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "cherrim": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "cherrimsunshine": {
+      "isNonstandard": "Past"
+    },
+    "cherubi": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "chesnaught": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "chesnaughtmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "chespin": {
+      "tier": "LC"
+    },
+    "chewtle": {
+      "tier": "LC"
+    },
+    "chienpao": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "chikorita": {
+      "tier": "LC"
+    },
+    "chimchar": {
+      "tier": "LC"
+    },
+    "chimecho": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "chimechomega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "chinchou": {
+      "tier": "LC"
+    },
+    "chingling": {
+      "tier": "LC"
+    },
+    "chiyu": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "chromera": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "chuggalong": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "chuggon": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "cinccino": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "cinderace": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "cinderacegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "clamperl": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "clauncher": {
+      "tier": "LC"
+    },
+    "clawitzer": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "claydol": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "clefable": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "OU"
+    },
+    "clefablemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "clefairy": {
+      "tier": "NFE"
+    },
+    "cleffa": {
+      "tier": "LC"
+    },
+    "clobbopus": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "clodsire": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "UU"
+    },
+    "cloyster": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "coalossal": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "coalossalgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "cobalion": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "cofagrigus": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "colossoil": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "combee": {
+      "tier": "LC"
+    },
+    "combusken": {
+      "tier": "NFE"
+    },
+    "comfey": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "conkeldurr": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "UU"
+    },
+    "copperajah": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "copperajahgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "coribalis": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "corphish": {
+      "tier": "LC"
+    },
+    "corsola": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "corsolagalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "corviknight": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "corviknightgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "corvisquire": {
+      "tier": "NFE"
+    },
+    "cosmoem": {
+      "tier": "NFE"
+    },
+    "cosmog": {
+      "tier": "LC"
+    },
+    "cottonee": {
+      "tier": "LC"
+    },
+    "crabominable": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "crabominablemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "crabrawler": {
+      "tier": "LC"
+    },
+    "cradily": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "cramorant": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "cranidos": {
+      "tier": "LC"
+    },
+    "crawdaunt": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "cresceidon": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "cresselia": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "croagunk": {
+      "tier": "LC"
+    },
+    "crobat": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "crocalor": {
+      "tier": "NFE"
+    },
+    "croconaw": {
+      "tier": "NFE"
+    },
+    "crucibelle": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "crucibellemega": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "crustle": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "cryogonal": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "cubchoo": {
+      "tier": "LC"
+    },
+    "cubone": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "cufant": {
+      "tier": "LC"
+    },
+    "cupra": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "cursola": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "cutiefly": {
+      "tier": "NFE"
+    },
+    "cyclizar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "cyclohm": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "cyndaquil": {
+      "tier": "LC"
+    },
+    "dachsbun": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "darkrai": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "OU"
+    },
+    "darkraimega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "darmanitan": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "darmanitangalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "darmanitangalarzen": {
+      "isNonstandard": "Past"
+    },
+    "darmanitanzen": {
+      "isNonstandard": "Past"
+    },
+    "dartrix": {
+      "tier": "NFE"
+    },
+    "darumaka": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "darumakagalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "decidueye": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "decidueyehisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "dedenne": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "deerling": {
+      "tier": "LC"
+    },
+    "deino": {
+      "tier": "LC"
+    },
+    "delcatty": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "delibird": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "delphox": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "delphoxmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "deoxys": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "deoxysattack": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "deoxysdefense": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "deoxysspeed": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "OU"
+    },
+    "dewgong": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "dewott": {
+      "tier": "NFE"
+    },
+    "dewpider": {
+      "tier": "LC"
+    },
+    "dhelmise": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dialga": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "dialgaorigin": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "diancie": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "dianciemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "diggersby": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "diglett": {
+      "tier": "NFE"
+    },
+    "diglettalola": {
+      "tier": "LC"
+    },
+    "dipplin": {
+      "tier": "NFE"
+    },
+    "ditto": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "dodrio": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "doduo": {
+      "tier": "LC"
+    },
+    "dolliv": {
+      "tier": "NFE"
+    },
+    "dondozo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "OU"
+    },
+    "donphan": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "dorsoil": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "dottler": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "doublade": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "dracovish": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "dracozolt": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dragalge": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PUBL"
+    },
+    "dragalgemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "dragapult": {
+      "doublesTier": "DUU",
+      "natDexTier": "Uber",
+      "tier": "OU"
+    },
+    "draggalong": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "dragonair": {
+      "tier": "NFE"
+    },
+    "dragonite": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "dragonitemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "drakloak": {
+      "tier": "NFE"
+    },
+    "drampa": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "drampamega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "drapion": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dratini": {
+      "tier": "LC"
+    },
+    "drednaw": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "drednawgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "dreepy": {
+      "tier": "LC"
+    },
+    "drifblim": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "drifloon": {
+      "natDexTier": "NFE",
+      "tier": "LC"
+    },
+    "drilbur": {
+      "tier": "LC"
+    },
+    "drizzile": {
+      "tier": "NFE"
+    },
+    "drowzee": {
+      "tier": "LC"
+    },
+    "druddigon": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dubwool": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "ducklett": {
+      "tier": "LC"
+    },
+    "dudunsparce": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "dugtrio": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "dugtrioalola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "dunsparce": {
+      "tier": "NFE"
+    },
+    "duohm": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "duosion": {
+      "tier": "NFE"
+    },
+    "duraludon": {
+      "doublesTier": "NFE",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "duraludongmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "durant": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dusclops": {
+      "tier": "NFE"
+    },
+    "dusknoir": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "duskull": {
+      "tier": "LC"
+    },
+    "dustox": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "dwebble": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "eelektrik": {
+      "tier": "NFE"
+    },
+    "eelektross": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "eelektrossmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "eevee": {
+      "tier": "LC"
+    },
+    "eeveegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "eeveestarter": {
+      "isNonstandard": "LGPE",
+      "tier": "Illegal"
+    },
+    "eiscue": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "ekans": {
+      "tier": "LC"
+    },
+    "eldegoss": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "electabuzz": {
+      "tier": "NFE"
+    },
+    "electivire": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "electrelk": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "electrike": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "electrode": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "electrodehisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "elekid": {
+      "tier": "LC"
+    },
+    "elgyem": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "embirch": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "emboar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "emboarmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "emolga": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "empoleon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "enamorus": {
+      "doublesTier": "DUU",
+      "natDexTier": "RUBL",
+      "tier": "OU"
+    },
+    "enamorustherian": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RUBL"
+    },
+    "entei": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "equilibra": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "escavalier": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "espathra": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "espeon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "espurr": {
+      "tier": "LC"
+    },
+    "eternatus": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "eternatuseternamax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "excadrill": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "excadrillmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "exeggcute": {
+      "tier": "LC"
+    },
+    "exeggutor": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "exeggutoralola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "exploud": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "falinks": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "falinksmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "farfetchd": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "farfetchdgalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "farigiraf": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "fawnifer": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "fearow": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "feebas": {
+      "tier": "LC"
+    },
+    "fennekin": {
+      "tier": "LC"
+    },
+    "feraligatr": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "feraligatrmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "ferroseed": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "ferrothorn": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "fezandipiti": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "fidgit": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "fidough": {
+      "tier": "LC"
+    },
+    "finizen": {
+      "tier": "LC"
+    },
+    "finneon": {
+      "tier": "LC"
+    },
+    "flaaffy": {
+      "tier": "NFE"
+    },
+    "flabebe": {
+      "tier": "LC"
+    },
+    "flamigo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "flapple": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "flapplegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "flarelm": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "flareon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "fletchinder": {
+      "tier": "NFE"
+    },
+    "fletchling": {
+      "tier": "LC"
+    },
+    "flittle": {
+      "tier": "NFE"
+    },
+    "floatoy": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "floatzel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "floette": {
+      "tier": "NFE"
+    },
+    "floetteeternal": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "floettemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "floragato": {
+      "tier": "NFE"
+    },
+    "florges": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "flox": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "fluttermane": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "flygon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "fomantis": {
+      "tier": "LC"
+    },
+    "foongus": {
+      "tier": "LC"
+    },
+    "forretress": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "fraxure": {
+      "tier": "NFE"
+    },
+    "frigibax": {
+      "tier": "LC"
+    },
+    "frillish": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "froakie": {
+      "tier": "LC"
+    },
+    "frogadier": {
+      "tier": "NFE"
+    },
+    "froslass": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "froslassmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "frosmoth": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "fuecoco": {
+      "tier": "LC"
+    },
+    "furfrou": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "furret": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "gabite": {
+      "tier": "NFE"
+    },
+    "gallade": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "gallademega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "galvantula": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "garbodor": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "garbodorgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "garchomp": {
+      "doublesTier": "DUU",
+      "natDexTier": "OU",
+      "tier": "UUBL"
+    },
+    "garchompmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "(OU)",
+      "tier": "Illegal"
+    },
+    "garchompmegaz": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "gardevoir": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "gardevoirmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "garganacl": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "UUBL"
+    },
+    "gastly": {
+      "tier": "NFE"
+    },
+    "gastrodon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "genesect": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "genesectburn": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "genesectchill": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "genesectdouse": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "genesectshock": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "gengar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RU"
+    },
+    "gengargmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "gengarmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "AG",
+      "tier": "Illegal"
+    },
+    "geodude": {
+      "tier": "LC"
+    },
+    "geodudealola": {
+      "tier": "LC"
+    },
+    "gholdengo": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "gible": {
+      "tier": "LC"
+    },
+    "gigalith": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "gimmighoul": {
+      "tier": "LC"
+    },
+    "gimmighoulroaming": {
+      "tier": "LC"
+    },
+    "girafarig": {
+      "tier": "NFE"
+    },
+    "giratina": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "giratinaorigin": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "glaceon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "glalie": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "glaliemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "glameow": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "glastrier": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "gligar": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "NU"
+    },
+    "glimmet": {
+      "tier": "LC"
+    },
+    "glimmora": {
+      "doublesTier": "DOU",
+      "natDexTier": "UU",
+      "tier": "OU"
+    },
+    "glimmoramega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "gliscor": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "gloom": {
+      "tier": "NFE"
+    },
+    "gogoat": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "golbat": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "goldeen": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "golduck": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "golem": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "golemalola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "golett": {
+      "tier": "LC"
+    },
+    "golisopod": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "golisopodmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "golurk": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "golurkmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "goodra": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "goodrahisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "RU"
+    },
+    "goomy": {
+      "tier": "LC"
+    },
+    "gorebyss": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "gossifleur": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "gothita": {
+      "tier": "LC"
+    },
+    "gothitelle": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "gothorita": {
+      "tier": "NFE"
+    },
+    "gougingfire": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "gourgeist": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "gourgeistlarge": {
+      "isNonstandard": "Past"
+    },
+    "gourgeistsmall": {
+      "isNonstandard": "Past"
+    },
+    "gourgeistsuper": {
+      "isNonstandard": "Past"
+    },
+    "grafaiai": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "granbull": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "grapploct": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "graveler": {
+      "tier": "NFE"
+    },
+    "graveleralola": {
+      "tier": "NFE"
+    },
+    "greattusk": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "greavard": {
+      "tier": "LC"
+    },
+    "greedent": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "greninja": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UU"
+    },
+    "greninjaash": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "greninjamega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "grimer": {
+      "tier": "LC"
+    },
+    "grimeralola": {
+      "tier": "LC"
+    },
+    "grimmsnarl": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "grimmsnarlgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "grookey": {
+      "tier": "LC"
+    },
+    "grotle": {
+      "tier": "NFE"
+    },
+    "groudon": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "groudonprimal": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "grovyle": {
+      "tier": "NFE"
+    },
+    "growlithe": {
+      "tier": "LC"
+    },
+    "growlithehisui": {
+      "tier": "LC"
+    },
+    "grubbin": {
+      "tier": "LC"
+    },
+    "grumpig": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "gulpin": {
+      "tier": "LC"
+    },
+    "gumshoos": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "gumshoostotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "gurdurr": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "ZU"
+    },
+    "guzzlord": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "gyarados": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "RUBL"
+    },
+    "gyaradosmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "hakamoo": {
+      "tier": "NFE"
+    },
+    "happiny": {
+      "tier": "LC"
+    },
+    "hariyama": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "hatenna": {
+      "tier": "LC"
+    },
+    "hatterene": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "hatterenegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "hattrem": {
+      "tier": "NFE"
+    },
+    "haunter": {
+      "tier": "NFE"
+    },
+    "hawlucha": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "RUBL"
+    },
+    "hawluchamega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "haxorus": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "heatmor": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "heatran": {
+      "doublesTier": "DUU",
+      "natDexTier": "OU",
+      "tier": "UU"
+    },
+    "heatranmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "heliolisk": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "helioptile": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "hemogoblin": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "heracross": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "heracrossmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "herdier": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "hippopotas": {
+      "tier": "LC"
+    },
+    "hippowdon": {
+      "doublesTier": "DUU",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "hitmonchan": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "hitmonlee": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "hitmontop": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "honchkrow": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "honedge": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "hooh": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "hoopa": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "hoopaunbound": {
+      "doublesTier": "DUU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "hoothoot": {
+      "tier": "LC"
+    },
+    "hoppip": {
+      "tier": "LC"
+    },
+    "horsea": {
+      "tier": "LC"
+    },
+    "houndoom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "houndoommega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "houndour": {
+      "tier": "LC"
+    },
+    "houndstone": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "huntail": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "hydrapple": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "hydreigon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "hypno": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "igglybuff": {
+      "tier": "LC"
+    },
+    "illumise": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "impidimp": {
+      "tier": "LC"
+    },
+    "incineroar": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "indeedee": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "PUBL"
+    },
+    "indeedeef": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "infernape": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "inkay": {
+      "tier": "LC"
+    },
+    "inteleon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PUBL"
+    },
+    "inteleongmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "ironboulder": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "UUBL"
+    },
+    "ironbundle": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "ironcrown": {
+      "doublesTier": "DUU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "ironhands": {
+      "doublesTier": "DOU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "ironjugulis": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "ironleaves": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "ironmoth": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "OU"
+    },
+    "ironthorns": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "irontreads": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "ironvaliant": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "ivysaur": {
+      "tier": "NFE"
+    },
+    "jangmoo": {
+      "tier": "LC"
+    },
+    "jellicent": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "jigglypuff": {
+      "tier": "NFE"
+    },
+    "jirachi": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RU"
+    },
+    "jolteon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "joltik": {
+      "tier": "LC"
+    },
+    "jumbao": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "jumpluff": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "justyke": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "jynx": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "kabuto": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "kabutops": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "kadabra": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "kakuna": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "kangaskhan": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "kangaskhanmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "karrablast": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "kartana": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "kecleon": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "keldeo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "kerfluffle": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "kilowattrel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "kingambit": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "kingdra": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "kingler": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "kinglergmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "kirlia": {
+      "tier": "NFE"
+    },
+    "kitsunoh": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "klang": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "klawf": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "kleavor": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "klefki": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "klink": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "klinklang": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "koffing": {
+      "tier": "LC"
+    },
+    "komala": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "kommoo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "kommoototem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "koraidon": {
+      "doublesTier": "DUber",
+      "natDexTier": "AG",
+      "tier": "Uber"
+    },
+    "krabby": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "kricketot": {
+      "tier": "LC"
+    },
+    "kricketune": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "krilowatt": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "krokorok": {
+      "tier": "NFE"
+    },
+    "krookodile": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "kubfu": {
+      "tier": "NFE"
+    },
+    "kyogre": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "kyogreprimal": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "kyurem": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "kyuremblack": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "kyuremwhite": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "lairon": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "lampent": {
+      "tier": "NFE"
+    },
+    "landorus": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "landorustherian": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "lanturn": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lapras": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "laprasgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "larvesta": {
+      "tier": "LC"
+    },
+    "larvitar": {
+      "tier": "LC"
+    },
+    "latias": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UUBL"
+    },
+    "latiasmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "latios": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UU"
+    },
+    "latiosmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "leafeon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "leavanny": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lechonk": {
+      "tier": "LC"
+    },
+    "ledian": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "ledyba": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "lickilicky": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "lickitung": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "liepard": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "lileep": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "lilligant": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lilliganthisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "lillipup": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "linoone": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "linoonegalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "litleo": {
+      "tier": "LC"
+    },
+    "litten": {
+      "tier": "LC"
+    },
+    "litwick": {
+      "tier": "LC"
+    },
+    "lokix": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "lombre": {
+      "tier": "NFE"
+    },
+    "lopunny": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "lopunnymega": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "lotad": {
+      "tier": "LC"
+    },
+    "loudred": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "lucario": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "lucariomega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "lucariomegaz": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "ludicolo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lugia": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "lumineon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lunala": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "lunatone": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "lurantis": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lurantistotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "luvdisc": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "luxio": {
+      "tier": "NFE"
+    },
+    "luxray": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lycanroc": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "lycanrocdusk": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "lycanrocmidnight": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "mabosstiff": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "machamp": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "machampgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "machoke": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "machop": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "magby": {
+      "tier": "NFE"
+    },
+    "magcargo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "magearna": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "magearnamega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "magearnaoriginalmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "magikarp": {
+      "tier": "LC"
+    },
+    "magmar": {
+      "tier": "NFE"
+    },
+    "magmortar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "magnemite": {
+      "tier": "LC"
+    },
+    "magneton": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "ZU"
+    },
+    "magnezone": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "makuhita": {
+      "tier": "LC"
+    },
+    "malaconda": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "malamar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "malamarmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "mamoswine": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "manaphy": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "mandibuzz": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "manectric": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "manectricmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mankey": {
+      "tier": "LC"
+    },
+    "mantine": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mantyke": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "maractus": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mareanie": {
+      "tier": "LC"
+    },
+    "mareep": {
+      "tier": "LC"
+    },
+    "marill": {
+      "tier": "NFE"
+    },
+    "marowak": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "marowakalola": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "marowakalolatotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "marshadow": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "marshtomp": {
+      "tier": "NFE"
+    },
+    "maschiff": {
+      "tier": "LC"
+    },
+    "masquerain": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "maushold": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "mawile": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mawilemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "medicham": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "medichammega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "meditite": {
+      "tier": "NFE"
+    },
+    "meganium": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "meganiummega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "melmetal": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "melmetalgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "meloetta": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "meltan": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "meowscarada": {
+      "doublesTier": "DUU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "meowstic": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "meowsticfmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "meowsticmmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "meowth": {
+      "tier": "LC"
+    },
+    "meowthalola": {
+      "tier": "LC"
+    },
+    "meowthgalar": {
+      "tier": "LC"
+    },
+    "meowthgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "mesprit": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "metagross": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "metagrossmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "metang": {
+      "tier": "NFE"
+    },
+    "metapod": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "mew": {
+      "doublesTier": "DUU",
+      "natDexTier": "UU",
+      "tier": "RU"
+    },
+    "mewtwo": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "mewtwomegax": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "mewtwomegay": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "miasmaw": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "miasmite": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "mienfoo": {
+      "tier": "LC"
+    },
+    "mienshao": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "mightyena": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "milcery": {
+      "tier": "LC"
+    },
+    "milotic": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "miltank": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mimejr": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "mimikyu": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "mimikyubustedtotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "mimikyutotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "minccino": {
+      "tier": "LC"
+    },
+    "minior": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "minun": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "miraidon": {
+      "doublesTier": "DUber",
+      "natDexTier": "AG",
+      "tier": "AG"
+    },
+    "misdreavus": {
+      "tier": "NFE"
+    },
+    "mismagius": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "missingno": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "mollux": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "moltres": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "moltresgalar": {
+      "doublesTier": "DOU",
+      "natDexTier": "RUBL",
+      "tier": "UUBL"
+    },
+    "monferno": {
+      "tier": "NFE"
+    },
+    "monohm": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "morelull": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "morgrem": {
+      "tier": "NFE"
+    },
+    "morpeko": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "mothim": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mrmime": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mrmimegalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "mrrime": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mudbray": {
+      "tier": "LC"
+    },
+    "mudkip": {
+      "tier": "LC"
+    },
+    "mudsdale": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "muk": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "mukalola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "mumbao": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "munchlax": {
+      "tier": "LC"
+    },
+    "munkidori": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "munna": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "murkrow": {
+      "doublesTier": "DUU",
+      "tier": "NFE"
+    },
+    "musharna": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "mysteria": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "nacli": {
+      "tier": "LC"
+    },
+    "naclstack": {
+      "tier": "NFE"
+    },
+    "naganadel": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "natu": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "naviathan": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "necrozma": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "necrozmadawnwings": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "necrozmaduskmane": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "necrozmaultra": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "necturine": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "necturna": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "nickit": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "nidoking": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "nidoqueen": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "nidoranf": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "nidoranm": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "nidorina": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "nidorino": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "nihilego": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "nincada": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "ninetales": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "ninetalesalola": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "ninjask": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "noctowl": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "nohface": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "noibat": {
+      "tier": "LC"
+    },
+    "noivern": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "nosepass": {
+      "tier": "LC"
+    },
+    "numel": {
+      "tier": "LC"
+    },
+    "nuzleaf": {
+      "tier": "NFE"
+    },
+    "nymble": {
+      "tier": "LC"
+    },
+    "obliteryx": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "obstagoon": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "octillery": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "oddish": {
+      "tier": "LC"
+    },
+    "ogerpon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "OU"
+    },
+    "ogerponcornerstone": {
+      "doublesTier": "DUU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "ogerponhearthflame": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "ogerponwellspring": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "oinkologne": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "oinkolognef": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "okidogi": {
+      "doublesTier": "DOU",
+      "natDexTier": "UUBL",
+      "tier": "UUBL"
+    },
+    "omanyte": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "omastar": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "onix": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "oranguru": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "orbeetle": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "orbeetlegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "oricorio": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "oricoriopau": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "oricoriopompom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RUBL"
+    },
+    "oricoriosensu": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "orthworm": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "oshawott": {
+      "tier": "LC"
+    },
+    "overqwil": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "pachirisu": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pajantom": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "palafin": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "palkia": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "palkiaorigin": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "palossand": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "palpitoad": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "pancham": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pangoro": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "panpour": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pansage": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pansear": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "paras": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "parasect": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "passimian": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "patrat": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pawmi": {
+      "tier": "LC"
+    },
+    "pawmo": {
+      "tier": "NFE"
+    },
+    "pawmot": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "pawniard": {
+      "tier": "LC"
+    },
+    "pecharunt": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "OU"
+    },
+    "pelipper": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "UUBL"
+    },
+    "perrserker": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "persian": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "persianalola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "petilil": {
+      "tier": "LC"
+    },
+    "phanpy": {
+      "tier": "LC"
+    },
+    "phantump": {
+      "tier": "LC"
+    },
+    "pheromosa": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "phione": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pichu": {
+      "tier": "LC"
+    },
+    "pichuspikyeared": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pidgeot": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "pidgeotmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "pidgeotto": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "pidgey": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pidove": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pignite": {
+      "tier": "NFE"
+    },
+    "pikachu": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachualola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachubelle": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachucosplay": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachugmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachuhoenn": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachukalos": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachulibre": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachuoriginal": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachupartner": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachuphd": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachupopstar": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachurockstar": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "pikachusinnoh": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachustarter": {
+      "isNonstandard": "LGPE",
+      "tier": "Illegal"
+    },
+    "pikachuunova": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikachuworld": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pikipek": {
+      "tier": "LC"
+    },
+    "piloswine": {
+      "tier": "NFE"
+    },
+    "pincurchin": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pineco": {
+      "tier": "LC"
+    },
+    "pinsir": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "pinsirmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "piplup": {
+      "tier": "LC"
+    },
+    "plasmanta": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "pluffle": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "plusle": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "poipole": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "pokestarblackbelt": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarblackdoor": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarbrycenman": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarf00": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarf002": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestargiant": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarhumanoid": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarmonster": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarmt": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarmt2": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarsmeargle": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarspirit": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestartransport": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarufo": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarufo2": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarufopropu2": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "pokestarwhitedoor": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "politoed": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "poliwag": {
+      "tier": "LC"
+    },
+    "poliwhirl": {
+      "tier": "NFE"
+    },
+    "poliwrath": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "poltchageist": {
+      "tier": "LC"
+    },
+    "polteageist": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "UUBL"
+    },
+    "ponyta": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "ponytagalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "poochyena": {
+      "tier": "LC"
+    },
+    "popplio": {
+      "tier": "LC"
+    },
+    "porygon": {
+      "tier": "NFE"
+    },
+    "porygon2": {
+      "doublesTier": "DUU",
+      "natDexTier": "NFE",
+      "tier": "ZU"
+    },
+    "porygonz": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "NUBL"
+    },
+    "primarina": {
+      "doublesTier": "DOU",
+      "natDexTier": "RUBL",
+      "tier": "OU"
+    },
+    "primeape": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "NFE"
+    },
+    "prinplup": {
+      "tier": "NFE"
+    },
+    "privatyke": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "probopass": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "protowatt": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "psyduck": {
+      "tier": "LC"
+    },
+    "pumpkaboo": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "pumpkaboolarge": {
+      "isNonstandard": "Past"
+    },
+    "pumpkaboosmall": {
+      "isNonstandard": "Past"
+    },
+    "pumpkaboosuper": {
+      "isNonstandard": "Past"
+    },
+    "pupitar": {
+      "tier": "NFE"
+    },
+    "purrloin": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "purugly": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "pyroak": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "pyroar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "pyroarmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "pyukumuku": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "quagsire": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "quaquaval": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "UUBL"
+    },
+    "quaxly": {
+      "tier": "LC"
+    },
+    "quaxwell": {
+      "tier": "NFE"
+    },
+    "quilava": {
+      "tier": "NFE"
+    },
+    "quilladin": {
+      "tier": "NFE"
+    },
+    "qwilfish": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "qwilfishhisui": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "PU"
+    },
+    "raboot": {
+      "tier": "NFE"
+    },
+    "rabsca": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "ragingbolt": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "raichu": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "raichualola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "raichumegax": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "raichumegay": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "raikou": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "ralts": {
+      "tier": "LC"
+    },
+    "ramnarok": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "ramnarokradiant": {
+      "isNonstandard": "CAP",
+      "tier": "Illegal"
+    },
+    "rampardos": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "rapidash": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "rapidashgalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "raticate": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "raticatealola": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "raticatealolatotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "rattata": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "rattataalola": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "rayquaza": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "rayquazamega": {
+      "isNonstandard": "Past",
+      "natDexTier": "AG",
+      "tier": "Illegal"
+    },
+    "rebble": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "regice": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "regidrago": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "regieleki": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "regigigas": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "regirock": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "registeel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "relicanth": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "rellor": {
+      "tier": "LC"
+    },
+    "remoraid": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "reshiram": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "reuniclus": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NUBL"
+    },
+    "revavroom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "revenankh": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "rhydon": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "PU"
+    },
+    "rhyhorn": {
+      "tier": "LC"
+    },
+    "rhyperior": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "ribombee": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "ribombeetotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "rillaboom": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "rillaboomgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "riolu": {
+      "tier": "LC"
+    },
+    "roaringmoon": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "rockruff": {
+      "tier": "LC"
+    },
+    "rockruffdusk": {
+      "tier": "LC"
+    },
+    "roggenrola": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "rolycoly": {
+      "tier": "LC"
+    },
+    "rookidee": {
+      "tier": "LC"
+    },
+    "roselia": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "roserade": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "rotom": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "rotomfan": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "rotomfrost": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "rotomheat": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PUBL"
+    },
+    "rotommow": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "rotomwash": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "rowlet": {
+      "tier": "LC"
+    },
+    "rufflet": {
+      "tier": "NFE"
+    },
+    "runerigus": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sableye": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sableyemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "saharaja": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "saharascal": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "salamence": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "salamencemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "salandit": {
+      "tier": "LC"
+    },
+    "salazzle": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "salazzletotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "samurott": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "samurotthisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "sandaconda": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sandacondagmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "sandile": {
+      "tier": "LC"
+    },
+    "sandshrew": {
+      "tier": "LC"
+    },
+    "sandshrewalola": {
+      "tier": "LC"
+    },
+    "sandslash": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sandslashalola": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "sandygast": {
+      "tier": "LC"
+    },
+    "sandyshocks": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "sawk": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sawsbuck": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "scatterbug": {
+      "tier": "LC"
+    },
+    "scattervein": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "sceptile": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sceptilemega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "scizor": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "scizormega": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "scolipede": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "scolipedemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "scorbunny": {
+      "tier": "LC"
+    },
+    "scovillain": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "scovillainmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "scrafty": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "PUBL"
+    },
+    "scraftymega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "scraggy": {
+      "tier": "NFE"
+    },
+    "scraptor": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "scratchet": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "screamtail": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "scyther": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "NU"
+    },
+    "seadra": {
+      "tier": "NFE"
+    },
+    "seaking": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sealeo": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "seedot": {
+      "tier": "LC"
+    },
+    "seel": {
+      "tier": "LC"
+    },
+    "seismitoad": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sentret": {
+      "tier": "LC"
+    },
+    "serperior": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "RUBL"
+    },
+    "servine": {
+      "tier": "NFE"
+    },
+    "seviper": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sewaddle": {
+      "tier": "LC"
+    },
+    "sharpedo": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sharpedomega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "shaymin": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "shayminsky": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "shedinja": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "shelgon": {
+      "tier": "NFE"
+    },
+    "shellder": {
+      "tier": "NFE"
+    },
+    "shellos": {
+      "tier": "LC"
+    },
+    "shelmet": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "shieldon": {
+      "tier": "LC"
+    },
+    "shiftry": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "shiinotic": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "shinx": {
+      "tier": "LC"
+    },
+    "shox": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "shroodle": {
+      "tier": "LC"
+    },
+    "shroomish": {
+      "tier": "LC"
+    },
+    "shuckle": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "shuppet": {
+      "tier": "LC"
+    },
+    "sigilyph": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silcoon": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "silicobra": {
+      "tier": "LC"
+    },
+    "silvally": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallybug": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallydark": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallydragon": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyelectric": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyfairy": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyfighting": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyfire": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyflying": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyghost": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallygrass": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyground": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyice": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallypoison": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallypsychic": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallyrock": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallysteel": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "silvallywater": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "simipour": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "simisage": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "simisear": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sinistcha": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "sinistea": {
+      "tier": "LC"
+    },
+    "sirfetchd": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "sizzlipede": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "skarmory": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "skarmorymega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "skeledirge": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "skiddo": {
+      "tier": "LC"
+    },
+    "skiploom": {
+      "tier": "NFE"
+    },
+    "skitty": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "skorupi": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "skrelp": {
+      "tier": "LC"
+    },
+    "skuntank": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "skwovet": {
+      "tier": "LC"
+    },
+    "slaking": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "slakoth": {
+      "tier": "LC"
+    },
+    "sliggoo": {
+      "tier": "NFE"
+    },
+    "sliggoohisui": {
+      "tier": "NFE"
+    },
+    "slitherwing": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "slowbro": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "RU"
+    },
+    "slowbrogalar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "slowbromega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RUBL",
+      "tier": "Illegal"
+    },
+    "slowking": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "slowkinggalar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "slowpoke": {
+      "tier": "LC"
+    },
+    "slowpokegalar": {
+      "tier": "LC"
+    },
+    "slugma": {
+      "tier": "LC"
+    },
+    "slurpuff": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "smeargle": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "smogecko": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "smoguana": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "smokomodo": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "smoliv": {
+      "tier": "LC"
+    },
+    "smoochum": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "snaelstrom": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "sneasel": {
+      "doublesTier": "NFE",
+      "natDexTier": "NFE",
+      "tier": "ZU"
+    },
+    "sneaselhisui": {
+      "tier": "NFE"
+    },
+    "sneasler": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "snivy": {
+      "tier": "NFE"
+    },
+    "snom": {
+      "tier": "LC"
+    },
+    "snorlax": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "snorlaxgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "snorunt": {
+      "tier": "LC"
+    },
+    "snover": {
+      "tier": "LC"
+    },
+    "snubbull": {
+      "tier": "LC"
+    },
+    "snugglow": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "sobble": {
+      "tier": "LC"
+    },
+    "solgaleo": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "solosis": {
+      "tier": "LC"
+    },
+    "solotl": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "solrock": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "spearow": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "spectrier": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "spewpa": {
+      "tier": "NFE"
+    },
+    "spheal": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "spidops": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "spinarak": {
+      "tier": "LC"
+    },
+    "spinda": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "spiritomb": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "spoink": {
+      "tier": "LC"
+    },
+    "sprigatito": {
+      "tier": "LC"
+    },
+    "spritzee": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "squawkabilly": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "squirtle": {
+      "tier": "LC"
+    },
+    "stakataka": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "stantler": {
+      "tier": "NFE"
+    },
+    "staraptor": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "staraptormega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "staravia": {
+      "tier": "NFE"
+    },
+    "starly": {
+      "tier": "LC"
+    },
+    "starmie": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "starmiemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "staryu": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "steelix": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "steelixmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "steenee": {
+      "tier": "NFE"
+    },
+    "stonjourner": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "stoutland": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "stratagem": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "stufful": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "stunfisk": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "stunfiskgalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "stunky": {
+      "tier": "LC"
+    },
+    "sudowoodo": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "suicune": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "sunflora": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "sunkern": {
+      "tier": "LC"
+    },
+    "surskit": {
+      "tier": "LC"
+    },
+    "swablu": {
+      "tier": "LC"
+    },
+    "swadloon": {
+      "tier": "NFE"
+    },
+    "swalot": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "swampert": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UU",
+      "tier": "NU"
+    },
+    "swampertmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "swanna": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "swellow": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "swinub": {
+      "tier": "LC"
+    },
+    "swirlix": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "swirlpool": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "swoobat": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "syclant": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "syclar": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "sylveon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "tactite": {
+      "isNonstandard": "CAP",
+      "tier": "CAP NFE"
+    },
+    "tadbulb": {
+      "tier": "LC"
+    },
+    "taillow": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "talonflame": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "tandemaus": {
+      "tier": "LC"
+    },
+    "tangela": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "tangrowth": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "tapubulu": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "tapufini": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "tapukoko": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "tapulele": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "tarountula": {
+      "tier": "LC"
+    },
+    "tatsugiri": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "tatsugiricurlymega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "tatsugiridroopymega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "tatsugiristretchymega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "tauros": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "taurospaldeaaqua": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "taurospaldeablaze": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "taurospaldeacombat": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "teddiursa": {
+      "tier": "LC"
+    },
+    "tentacool": {
+      "tier": "LC"
+    },
+    "tentacruel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "tepig": {
+      "tier": "LC"
+    },
+    "terapagos": {
+      "doublesTier": "DUber",
+      "natDexTier": "OU",
+      "tier": "Uber"
+    },
+    "terapagosstellar": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "terrakion": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RU"
+    },
+    "thievul": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "throh": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "thundurus": {
+      "doublesTier": "DUU",
+      "natDexTier": "UU",
+      "tier": "RUBL"
+    },
+    "thundurustherian": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UU"
+    },
+    "thwackey": {
+      "tier": "NFE"
+    },
+    "timburr": {
+      "tier": "LC"
+    },
+    "tinglu": {
+      "doublesTier": "DOU",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "tinkatink": {
+      "tier": "LC"
+    },
+    "tinkaton": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UU"
+    },
+    "tinkatuff": {
+      "tier": "NFE"
+    },
+    "tirtouga": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "toedscool": {
+      "tier": "LC"
+    },
+    "toedscruel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "togedemaru": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "togedemarutotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "togekiss": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "togepi": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "togetic": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "tomohawk": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "torchic": {
+      "tier": "NFE"
+    },
+    "torkoal": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "tornadus": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "tornadustherian": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "torracat": {
+      "tier": "NFE"
+    },
+    "torterra": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "totodile": {
+      "tier": "LC"
+    },
+    "toucannon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "toxapex": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "UU"
+    },
+    "toxel": {
+      "tier": "LC"
+    },
+    "toxicroak": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "toxtricity": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "toxtricitygmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "toxtricitylowkeygmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "tranquill": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "trapinch": {
+      "tier": "LC"
+    },
+    "treecko": {
+      "tier": "LC"
+    },
+    "trevenant": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "tropius": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "trubbish": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "trumbeak": {
+      "tier": "NFE"
+    },
+    "tsareena": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "turtonator": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "turtwig": {
+      "tier": "LC"
+    },
+    "tympole": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "tynamo": {
+      "tier": "LC"
+    },
+    "typenull": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "typhlosion": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "typhlosionhisui": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "tyranitar": {
+      "doublesTier": "DOU",
+      "natDexTier": "UU",
+      "tier": "UU"
+    },
+    "tyranitarmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "OU",
+      "tier": "Illegal"
+    },
+    "tyrantrum": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "tyrogue": {
+      "tier": "LC"
+    },
+    "tyrunt": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "umbreon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "unfezant": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "unown": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "ursaluna": {
+      "doublesTier": "DOU",
+      "natDexTier": "RUBL",
+      "tier": "UUBL"
+    },
+    "ursalunabloodmoon": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "ursaring": {
+      "tier": "NFE"
+    },
+    "urshifu": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "urshifugmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "urshifurapidstrike": {
+      "doublesTier": "DUber",
+      "natDexTier": "OU",
+      "tier": "Uber"
+    },
+    "urshifurapidstrikegmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "uxie": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "vanillish": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "vanillite": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "vanilluxe": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "vaporeon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "NU"
+    },
+    "varoom": {
+      "tier": "LC"
+    },
+    "veluza": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "venipede": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "venomicon": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "venomiconepilogue": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "venomoth": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZUBL"
+    },
+    "venonat": {
+      "tier": "LC"
+    },
+    "venusaur": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "venusaurgmax": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "venusaurmega": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "vespiquen": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "vibrava": {
+      "tier": "NFE"
+    },
+    "victini": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "victreebel": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "victreebelmega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "vigoroth": {
+      "tier": "NFE"
+    },
+    "vikavolt": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "vikavolttotem": {
+      "isNonstandard": "Past",
+      "tier": "Illegal"
+    },
+    "vileplume": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "virizion": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "vivillon": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "volbeat": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "volcanion": {
+      "doublesTier": "DUU",
+      "natDexTier": "RU",
+      "tier": "RUBL"
+    },
+    "volcarona": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "Uber"
+    },
+    "volkraken": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "volkritter": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "voltorb": {
+      "tier": "LC"
+    },
+    "voltorbhisui": {
+      "doublesTier": "LC",
+      "natDexTier": "LC",
+      "tier": "NFE"
+    },
+    "voodoll": {
+      "isNonstandard": "CAP",
+      "tier": "CAP LC"
+    },
+    "voodoom": {
+      "isNonstandard": "CAP",
+      "tier": "CAP"
+    },
+    "vullaby": {
+      "tier": "NFE"
+    },
+    "vulpix": {
+      "doublesTier": "NFE",
+      "natDexTier": "LC",
+      "tier": "NFE"
+    },
+    "vulpixalola": {
+      "tier": "NFE"
+    },
+    "wailmer": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wailord": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "walkingwake": {
+      "doublesTier": "DOU",
+      "natDexTier": "Uber",
+      "tier": "OU"
+    },
+    "walrein": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wartortle": {
+      "tier": "NFE"
+    },
+    "watchog": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wattrel": {
+      "tier": "LC"
+    },
+    "weavile": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UU"
+    },
+    "weedle": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "weepinbell": {
+      "tier": "NFE"
+    },
+    "weezing": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "weezinggalar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "whimsicott": {
+      "doublesTier": "DOU",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "whirlipede": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "whiscash": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "whismur": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wigglytuff": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "wiglett": {
+      "tier": "LC"
+    },
+    "wimpod": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wingull": {
+      "tier": "LC"
+    },
+    "wishiwashi": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wishiwashischool": {
+      "isNonstandard": "Past"
+    },
+    "wobbuffet": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wochien": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "woobat": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "wooloo": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wooper": {
+      "tier": "LC"
+    },
+    "wooperpaldea": {
+      "tier": "LC"
+    },
+    "wormadam": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wormadamsandy": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wormadamtrash": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "wugtrio": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "wurmple": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wynaut": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "wyrdeer": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "xatu": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "xerneas": {
+      "isNonstandard": "Past",
+      "natDexTier": "AG",
+      "tier": "Illegal"
+    },
+    "xerneasneutral": {
+      "isNonstandard": "Custom",
+      "tier": "Illegal"
+    },
+    "xurkitree": {
+      "isNonstandard": "Past",
+      "natDexTier": "UUBL",
+      "tier": "Illegal"
+    },
+    "yamask": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "yamaskgalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "yamper": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "yanma": {
+      "tier": "NFE"
+    },
+    "yanmega": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "RU"
+    },
+    "yungoos": {
+      "tier": "LC"
+    },
+    "yveltal": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "zacian": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "zaciancrowned": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "zamazenta": {
+      "doublesTier": "DUber",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "zamazentacrowned": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "zangoose": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "zapdos": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "OU",
+      "tier": "OU"
+    },
+    "zapdosgalar": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "UUBL",
+      "tier": "UU"
+    },
+    "zarude": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "UUBL"
+    },
+    "zebstrika": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "ZU"
+    },
+    "zekrom": {
+      "doublesTier": "DUber",
+      "natDexTier": "Uber",
+      "tier": "Uber"
+    },
+    "zeraora": {
+      "isNonstandard": "Past",
+      "natDexTier": "UU",
+      "tier": "Illegal"
+    },
+    "zeraoramega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    },
+    "zigzagoon": {
+      "isNonstandard": "Past",
+      "natDexTier": "NFE",
+      "tier": "Illegal"
+    },
+    "zigzagoongalar": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "zoroark": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RU",
+      "tier": "PU"
+    },
+    "zoroarkhisui": {
+      "doublesTier": "(DUU)",
+      "natDexTier": "RUBL",
+      "tier": "RUBL"
+    },
+    "zorua": {
+      "tier": "LC"
+    },
+    "zoruahisui": {
+      "tier": "LC"
+    },
+    "zubat": {
+      "isNonstandard": "Past",
+      "natDexTier": "LC",
+      "tier": "Illegal"
+    },
+    "zweilous": {
+      "tier": "NFE"
+    },
+    "zygarde": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "zygarde10": {
+      "isNonstandard": "Past",
+      "natDexTier": "RU",
+      "tier": "Illegal"
+    },
+    "zygardecomplete": {
+      "isNonstandard": "Past",
+      "natDexTier": "Uber",
+      "tier": "Illegal"
+    },
+    "zygardemega": {
+      "isNonstandard": "Future",
+      "tier": "Illegal"
+    }
+  }
+}

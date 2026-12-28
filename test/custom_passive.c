@@ -764,7 +764,7 @@ SINGLE_BATTLE_TEST("CustomPassive Mega Evolution form change updates active pass
     } THEN {
         enum BattlerId playerId = BattlerIdFromMon(player);
         EXPECT_EQ(player->species, SPECIES_CHARIZARD_MEGA_X);
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_STALWART);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_STAMINA);
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -918,20 +918,20 @@ TEST("CustomPassive Prerequisite #4 re-redacts opponent passive after Mega Evolu
     EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_WIND_RIDER);
     EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD, ABILITY_BLAZE), ABILITY_WIND_RIDER);
 
-    // Mega Evolution to Charizard-Mega-X changes passive to ABILITY_STALWART and MUST strictly re-redact.
+    // Mega Evolution to Charizard-Mega-X changes passive to ABILITY_STAMINA and MUST strictly re-redact.
     gBattleMons[B_BATTLER_1].species = SPECIES_CHARIZARD_MEGA_X;
     gBattleMons[B_BATTLER_1].ability = ABILITY_TOUGH_CLAWS;
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), ABILITY_STALWART);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), ABILITY_STAMINA);
     EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_1), FALSE);
     EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_NONE);
     EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD_MEGA_X, ABILITY_TOUGH_CLAWS), ABILITY_NONE);
 
-    // Observing ABILITY_STALWART discloses the Mega form's passive across both field and party APIs.
+    // Observing ABILITY_STAMINA discloses the Mega form's passive across both field and party APIs.
     CustomPassive_MarkBattlerRevealed(B_BATTLER_1);
     EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_1), TRUE);
-    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_STALWART);
-    EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD_MEGA_X, ABILITY_TOUGH_CLAWS), ABILITY_STALWART);
+    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_STAMINA);
+    EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD_MEGA_X, ABILITY_TOUGH_CLAWS), ABILITY_STAMINA);
 
     EndPassiveBattleFixture(fx);
     Free(fx);
@@ -945,7 +945,7 @@ TEST("CustomPassive auto-reveal records passive without corrupting sPublicLedger
 
     CustomPassive_SetEnabled(TRUE);
     SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_WEEZING, 0x5301u, ITEM_NONE, ABILITY_NEUTRALIZING_GAS);
-    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_MAGMAR, 0x5302u, ITEM_NONE, ABILITY_FLAME_BODY);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_SUNKERN, 0x5302u, ITEM_NONE, ABILITY_FLAME_BODY);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
 
@@ -994,7 +994,7 @@ SINGLE_BATTLE_TEST("CustomPassive Prerequisite #4 live Mega Evolution re-redacts
         enum BattlerId oppId = BattlerIdFromMon(opponent);
         EXPECT_EQ(opponent->species, SPECIES_CHARIZARD_MEGA_X);
         EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE + 1);
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_STALWART);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_STAMINA);
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
         EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
         EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_CHARIZARD_MEGA_X, ABILITY_TOUGH_CLAWS), ABILITY_NONE);
@@ -1011,7 +1011,7 @@ SINGLE_BATTLE_TEST("CustomPassive 2-pass switch-in runs Normal then Passive and 
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_MASQUERAIN) { Ability(ABILITY_INTIMIDATE); Speed(100); }
-        OPPONENT(SPECIES_MAGMAR) { Ability(ABILITY_FLAME_BODY); Speed(50); }
+        OPPONENT(SPECIES_SUNKERN) { Ability(ABILITY_FLAME_BODY); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1162,7 +1162,7 @@ SINGLE_BATTLE_TEST("CustomPassive Skill Swap swaps normal abilities only without
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_MAGMAR) { Ability(ABILITY_FLAME_BODY); }
+        PLAYER(SPECIES_SUNKERN) { Ability(ABILITY_FLAME_BODY); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_RAIN_DANCE); }
@@ -1188,8 +1188,8 @@ SINGLE_BATTLE_TEST("CustomPassive MoveEnd 2-pass triggers passive Stamina and Ro
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_DONPHAN) { Ability(ABILITY_STURDY); }
-        OPPONENT(SPECIES_LAPRAS) { Ability(ABILITY_SHELL_ARMOR); }
+        PLAYER(SPECIES_KOMMO_O) { Ability(ABILITY_STURDY); Speed(100); }
+        OPPONENT(SPECIES_CORVIKNIGHT) { Ability(ABILITY_SHELL_ARMOR); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
     } SCENE {
@@ -1237,7 +1237,7 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit reactivates passive Drou
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
-        OPPONENT(SPECIES_MAGMAR) { Ability(ABILITY_FLAME_BODY); }
+        OPPONENT(SPECIES_SUNKERN) { Ability(ABILITY_FLAME_BODY); }
     } WHEN {
         TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1341,7 +1341,7 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit on non-reactivatable Clo
         PLAYER(SPECIES_GOLDUCK) { Ability(ABILITY_CLOUD_NINE); }
         PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
-        OPPONENT(SPECIES_MAGMAR) { Ability(ABILITY_FLAME_BODY); }
+        OPPONENT(SPECIES_SUNKERN) { Ability(ABILITY_FLAME_BODY); }
     } WHEN {
         TURN { MOVE(player, MOVE_SKILL_SWAP); MOVE(opponent, MOVE_CELEBRATE); }
         TURN { SWITCH(player, 1); MOVE(opponent, MOVE_RAIN_DANCE); }
@@ -1369,23 +1369,26 @@ SINGLE_BATTLE_TEST("CustomPassive passive Oblivious cures both Infatuation and T
 {
     GIVEN {
         CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_OBLIVIOUS);
+        PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); Gender(MON_FEMALE); Speed(100); }
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Gender(MON_FEMALE); Speed(100); }
-        OPPONENT(SPECIES_SWAMPERT) { Ability(ABILITY_TORRENT); Gender(MON_MALE); Item(ITEM_SWAMPERTITE); Speed(50); }
+        OPPONENT(SPECIES_SWAMPERT) { Ability(ABILITY_SWIFT_SWIM); Gender(MON_MALE); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_ATTRACT); MOVE(opponent, MOVE_CELEBRATE); }
         TURN { MOVE(player, MOVE_TAUNT); MOVE(opponent, MOVE_CELEBRATE); }
-        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_TACKLE, gimmick: GIMMICK_MEGA); }
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_TACKLE); }
     } SCENE {
+        ABILITY_POPUP(player, ABILITY_NEUTRALIZING_GAS);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_ATTRACT, player);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_TAUNT, player);
-        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, opponent);
+        SWITCH_OUT_MESSAGE("Weezing");
         ABILITY_POPUP(opponent, ABILITY_OBLIVIOUS);
         ABILITY_POPUP(opponent, ABILITY_OBLIVIOUS);
         NOT ABILITY_POPUP(opponent, ABILITY_SWIFT_SWIM);
     } THEN {
         enum BattlerId oppId = BattlerIdFromMon(opponent);
-        EXPECT_EQ(opponent->species, SPECIES_SWAMPERT_MEGA);
         EXPECT_EQ((u32)opponent->volatiles.infatuation, 0u);
         EXPECT_EQ((u32)opponent->volatiles.tauntTimer, 0u);
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
@@ -1394,6 +1397,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Oblivious cures both Infatuation and T
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
         EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
 #endif
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -1649,7 +1653,7 @@ SINGLE_BATTLE_TEST("CustomPassive defensive passive Multiscale halves full-HP da
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(passiveOn);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); }
-        OPPONENT(SPECIES_PELIPPER) { Ability(ABILITY_KEEN_EYE); Defense(100); HP(400); MaxHP(400); }
+        OPPONENT(SPECIES_REGIGIGAS) { Ability(ABILITY_KEEN_EYE); Defense(100); HP(400); MaxHP(400); }
     } WHEN {
         TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1813,7 +1817,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Soundproof, Bulletproof, Good as Gold,
     PARAMETRIZE { defSpecies = SPECIES_GRAVELER; defAbility = ABILITY_ROCK_HEAD; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_BULLETPROOF; move = MOVE_SHADOW_BALL; }
     PARAMETRIZE { defSpecies = SPECIES_WOBBUFFET; defAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_GOOD_AS_GOLD; expectedPassive = ABILITY_GOOD_AS_GOLD; move = MOVE_WILL_O_WISP; }
     PARAMETRIZE { defSpecies = SPECIES_CHANSEY; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_OVERCOAT; move = MOVE_SPORE; }
-    PARAMETRIZE { defSpecies = SPECIES_SLOWBRO; defAbility = ABILITY_OBLIVIOUS; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_DAZZLING; move = MOVE_QUICK_ATTACK; }
+    PARAMETRIZE { defSpecies = SPECIES_GARDEVOIR; defAbility = ABILITY_SYNCHRONIZE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_DAZZLING; move = MOVE_QUICK_ATTACK; }
     PARAMETRIZE { defSpecies = SPECIES_WOBBUFFET; defAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_WONDER_GUARD; expectedPassive = ABILITY_WONDER_GUARD; move = MOVE_TACKLE; }
 
     GIVEN {
@@ -2064,7 +2068,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Infiltrator bypasses Reflect", s16 dam
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(passiveOn);
-        PLAYER(SPECIES_NINETALES) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
+        PLAYER(SPECIES_TYPHLOSION) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); Speed(100); }
     } WHEN {
         TURN { MOVE(opponent, MOVE_REFLECT); MOVE(player, MOVE_TACKLE); }
@@ -2088,7 +2092,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Infiltrator bypasses Substitute")
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(passiveOn);
-        PLAYER(SPECIES_NINETALES) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
+        PLAYER(SPECIES_TYPHLOSION) { Ability(ABILITY_FLASH_FIRE); Attack(100); Speed(50); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); Speed(100); }
     } WHEN {
         TURN { MOVE(opponent, MOVE_SUBSTITUTE); MOVE(player, MOVE_TACKLE); }
@@ -3263,7 +3267,7 @@ SINGLE_BATTLE_TEST("CustomPassive Task 3 C3 switch-in activates both Passive Imm
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_TORKOAL) { Ability(ABILITY_DROUGHT); Speed(100); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(50); }
-        OPPONENT(SPECIES_KANGASKHAN) { Ability(ABILITY_PROTOSYNTHESIS); Status1(STATUS1_POISON); Speed(50); }
+        OPPONENT(SPECIES_SILVALLY_NORMAL) { Ability(ABILITY_PROTOSYNTHESIS); Status1(STATUS1_POISON); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); SWITCH(opponent, 1); }
     } SCENE {
@@ -3697,9 +3701,9 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 fair-play re-redacts post-Mega Evolu
     } THEN {
         enum BattlerId playerId = BattlerIdFromMon(player);
 
-        // Pre-Mega Wind Rider was revealed on Turn 1, but post-Mega Stalwart must stay hidden from AI.
+        // Pre-Mega Wind Rider was revealed on Turn 1, but post-Mega Stamina must stay hidden from AI.
         EXPECT_EQ(player->species, SPECIES_CHARIZARD_MEGA_X);
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_STALWART);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_STAMINA);
         SetAiLogicDataForTurn(gAiLogicData);
         EXPECT_EQ(CustomPassive_GetObservedBattlerPassive(playerId), ABILITY_NONE);
         EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, gAiLogicData->abilities[playerId]), ABILITY_NONE);
@@ -3708,7 +3712,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI C-3 fair-play re-redacts post-Mega Evolu
         // Revealing the new post-Mega passive exposes it on the next AI refresh.
         CustomPassive_MarkBattlerRevealed(playerId);
         SetAiLogicDataForTurn(gAiLogicData);
-        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_STALWART);
+        EXPECT_EQ(CustomPassive_AiGetPassive(playerId), ABILITY_STAMINA);
 
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);

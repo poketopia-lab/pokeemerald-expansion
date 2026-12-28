@@ -9,6 +9,8 @@
 #include "custom/species_rank.h"
 #endif // CUSTOM_SPECIES_RANK
 
+STATIC_ASSERT(sizeof(struct CustomBattleRules) <= 12, CustomBattleRulesEwramBudgetExceeded);
+
 static void InitRuleResult(struct CustomBattleRuleResult *outResult)
 {
     if (outResult == NULL)
@@ -391,7 +393,10 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
     // Compute total quarter-point cost once for non-empty parties and enforce optional cost caps.
     if (count > 0)
     {
-        u16 totalCost = CustomSpeciesRank_CalcPartyCostQuarter(party, count);
+        u16 totalCost = effectiveRules.useContextCost
+            ? CustomSpeciesRank_CalcPartyCostQuarterForContext(
+                party, count, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
+            : CustomSpeciesRank_CalcPartyCostQuarter(party, count);
 
         if (outResult != NULL)
             outResult->totalCostQuarter = totalCost;
@@ -407,7 +412,10 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
                 if (species == SPECIES_NONE)
                     continue;
 
-                cost = CustomSpeciesRank_GetCostQuarter(species);
+                cost = effectiveRules.useContextCost
+                    ? CustomSpeciesRank_GetCostQuarterForContext(
+                        species, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
+                    : CustomSpeciesRank_GetCostQuarter(species);
                 if (cost > effectiveRules.maxSpeciesCostQuarter)
                 {
                     if (outResult != NULL)

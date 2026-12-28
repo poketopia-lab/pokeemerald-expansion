@@ -90,7 +90,7 @@ static const char *GetSortToast(u8 sortMode)
  */
 static const char *GetRankFilterToast(u8 rankFilter)
 {
-    static const char *const sFilterToasts[CUSTOM_SPECIES_TIER_COUNT + 1] = {
+    static const char *const sFilterToasts[CUSTOM_SPECIES_MACRO_COUNT + 1] = {
         "絞込：全ランク",
         "絞込：ランクF",
         "絞込：ランクE",
@@ -104,7 +104,7 @@ static const char *GetRankFilterToast(u8 rankFilter)
     };
 
     // Guard out-of-range filter states by returning the ALL toast.
-    if (rankFilter > CUSTOM_SPECIES_TIER_COUNT)
+    if (rankFilter > CUSTOM_SPECIES_MACRO_COUNT)
         return sFilterToasts[0];
     return sFilterToasts[rankFilter];
 }
@@ -134,8 +134,8 @@ static bool32 MatchesDirectRankFilter(u16 catalogIndex, u8 rankFilter)
     if (CustomSpeciesRank_GetCostQuarter(entry->species) == 0u)
         return FALSE;
 
-    // Filter values 1..9 correspond directly to enum CustomSpeciesTier 0..8.
-    return ((u8)CustomSpeciesRank_GetTier(entry->species) + 1u == rankFilter) ? TRUE : FALSE;
+    // Filter values 1..9 correspond directly to enum CustomSpeciesMacroTier 0..8.
+    return ((u8)CustomSpeciesRank_GetMacroTier(entry->species) + 1u == rankFilter) ? TRUE : FALSE;
 }
 
 /*
@@ -676,10 +676,10 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] cycles Direct Scout rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
+    // Virtual [X] cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
     {
-        sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + 1u) % (CUSTOM_SPECIES_TIER_COUNT + 1u));
+        sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + 1u) % (CUSTOM_SPECIES_MACRO_COUNT + 1u));
         sScoutUi.directCursor = 0;
         sScoutUi.directScroll = 0;
         sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter);

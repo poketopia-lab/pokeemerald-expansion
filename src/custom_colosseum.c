@@ -1880,6 +1880,10 @@ bool32 CustomColosseum_BuildBattleRules(enum CustomColosseumId colosseumId, enum
     outRules->maxPartySize = PARTY_SIZE;
     outRules->normalizeLevel = 50u;
     outRules->restrictedPolicy = cup->restrictedPolicy;
+    outRules->useContextCost = TRUE;
+    outRules->isDoublesRule = (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES) ? TRUE : FALSE;
+    outRules->isInverseRule = (cup->specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE) ? TRUE : FALSE;
+    outRules->allowedGimmickMask = cup->allowedGimmickMask;
 
     return TRUE;
 }

@@ -185,27 +185,27 @@ enum CustomScoutSubBand
  */
 static bool32 MatchesRaritySubBand(enum Species species, enum CustomScoutSubBand subBand)
 {
-    enum CustomSpeciesTier tier;
+    enum CustomSpeciesMacroTier tier;
 
     // Wildcard sub-band accepts every species within the rarity pool.
     if (subBand == CUSTOM_SCOUT_SUBBAND_ANY)
         return TRUE;
 
-    tier = CustomSpeciesRank_GetTier(species);
+    tier = CustomSpeciesRank_GetMacroTier(species);
     switch (subBand)
     {
     case CUSTOM_SCOUT_SUBBAND_N_LOW:
-        return (tier <= CUSTOM_SPECIES_TIER_D) ? TRUE : FALSE;
+        return (tier <= CUSTOM_SPECIES_MACRO_D) ? TRUE : FALSE;
     case CUSTOM_SCOUT_SUBBAND_N_CORE:
-        return (tier == CUSTOM_SPECIES_TIER_C) ? TRUE : FALSE;
+        return (tier == CUSTOM_SPECIES_MACRO_C) ? TRUE : FALSE;
     case CUSTOM_SCOUT_SUBBAND_SR_A:
-        return (tier == CUSTOM_SPECIES_TIER_A) ? TRUE : FALSE;
+        return (tier == CUSTOM_SPECIES_MACRO_A) ? TRUE : FALSE;
     case CUSTOM_SCOUT_SUBBAND_SR_S:
-        return (tier == CUSTOM_SPECIES_TIER_S) ? TRUE : FALSE;
+        return (tier == CUSTOM_SPECIES_MACRO_S) ? TRUE : FALSE;
     case CUSTOM_SCOUT_SUBBAND_UR_SS:
-        return (tier == CUSTOM_SPECIES_TIER_SS) ? TRUE : FALSE;
+        return (tier == CUSTOM_SPECIES_MACRO_SS) ? TRUE : FALSE;
     case CUSTOM_SCOUT_SUBBAND_UR_EX:
-        return (tier == CUSTOM_SPECIES_TIER_EX) ? TRUE : FALSE;
+        return (tier == CUSTOM_SPECIES_MACRO_EX) ? TRUE : FALSE;
     default:
         return TRUE;
     }

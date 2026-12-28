@@ -312,10 +312,10 @@ TEST("CustomBoxUi filters Party and 14 PC Boxes by species rank tier and resets 
     EXPECT_EQ(offsetof(struct CustomMgbaBoxUiPacket, filterRank), 0x1BFu);
     EXPECT_EQ(sizeof(struct CustomMgbaBoxUiPacket), 464u);
 
-    SeedPartyMon(0, SPECIES_MANAPHY, 50, ITEM_NONE);          /* Water, Tier C (4) */
-    SeedBoxMon(0, 0, SPECIES_COSMOG, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE); /* Tier F (1) */
-    SeedBoxMon(0, 1, SPECIES_GARCHOMP, 50, ITEM_NONE, TYPE_DRAGON, FALSE); /* Tier A (6) */
-    SeedBoxMon(3, 4, SPECIES_ARCEUS_NORMAL, 50, ITEM_NONE, TYPE_NORMAL, FALSE); /* Tier EX (9) */
+    SeedPartyMon(0, SPECIES_WISHIWASHI_SOLO, 50, ITEM_NONE);              /* Water, Macro Tier C (4) */
+    SeedBoxMon(0, 0, SPECIES_COSMOG, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE); /* Macro Tier F (1) */
+    SeedBoxMon(0, 1, SPECIES_FERROTHORN, 50, ITEM_NONE, TYPE_GRASS, FALSE); /* Macro Tier A (6) */
+    SeedBoxMon(3, 4, SPECIES_ARCEUS_NORMAL, 50, ITEM_NONE, TYPE_NORMAL, FALSE); /* Macro Tier EX (9) */
 
     CustomBoxUi_Init(0);
 

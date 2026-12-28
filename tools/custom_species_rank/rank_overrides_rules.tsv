@@ -1,0 +1,30 @@
+# Rule-specific exception overrides for composite gimmick or Inverse+Gimmick contexts.
+# Format: species<TAB>format<TAB>inverse<TAB>gimmicks<TAB>cost_quarter<TAB>reason
+#   format:   S | D | *
+#   inverse:  NORMAL | INVERSE | *
+#   gimmicks: NONE or '+'-joined subset of {MEGA, Z, DYNAMAX, TERA}
+# When multiple rules match an active battle context, highest specificity wins
+# (format specific +1, inverse specific +1, +2 per required gimmick bit).
+species	format	inverse	gimmicks	cost_quarter	reason
+SPECIES_SHEDINJA	S	NORMAL	TERA	25	Unrestricted Electric Tera + Air Balloon near-immortal in Normal Singles
+SPECIES_SHEDINJA	D	NORMAL	TERA	24	Unrestricted Electric Tera + Air Balloon in Normal Doubles
+SPECIES_SHEDINJA	S	INVERSE	TERA	17	Inverse Tera Normal/Ice still leaves 1 attacking weakness (Ghost/Ice)
+SPECIES_SHEDINJA	D	INVERSE	TERA	16	Inverse Tera Normal/Ice still leaves 1 attacking weakness in Doubles
+SPECIES_KILOWATTREL	D	NORMAL	DYNAMAX	22	STAB Max Airstream + Max Lightning + Competitive in Doubles (= Zapdos class)
+SPECIES_KILOWATTREL	S	NORMAL	DYNAMAX	20	STAB Max Airstream + Max Lightning + Volt Absorb in Singles
+SPECIES_DURANT	S	NORMAL	DYNAMAX	21	Hustle 1.5x Attack + 100% accurate Max Moves in Singles Dynamax
+SPECIES_DURANT	D	NORMAL	DYNAMAX	20	Hustle 1.5x Attack + 100% accurate Max Moves in Doubles Dynamax
+SPECIES_CHARIZARD	D	NORMAL	MEGA+DYNAMAX	26	Mega Y Drought + G-Max Wildfire set ambiguity in Mega+Dynamax Doubles
+SPECIES_CHARIZARD	S	NORMAL	MEGA+DYNAMAX	24	Mega X/Y + G-Max Wildfire set ambiguity in Mega+Dynamax Singles
+SPECIES_GENGAR	S	NORMAL	MEGA+DYNAMAX	27	Mega Shadow Tag + G-Max Terror ambiguity
+SPECIES_GENGAR	D	NORMAL	MEGA+DYNAMAX	27	Mega Shadow Tag + G-Max Terror ambiguity
+SPECIES_NECROZMA_DUSK_MANE	S	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky
+SPECIES_NECROZMA_DUSK_MANE	D	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky
+SPECIES_NECROZMA_DAWN_WINGS	S	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky
+SPECIES_NECROZMA_DAWN_WINGS	D	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky
+SPECIES_MAWILE	S	INVERSE	MEGA	17	Mega Mawile Steel/Fairy has 10+ weaknesses in Inverse Singles
+SPECIES_MAWILE	D	INVERSE	MEGA	18	Mega Mawile Steel/Fairy has 10+ weaknesses in Inverse Doubles
+SPECIES_KANGASKHAN	S	INVERSE	MEGA	27	Mega Kangaskhan unresisted Parental Bond Normal STAB in Inverse Singles
+SPECIES_KANGASKHAN	D	INVERSE	MEGA	28	Mega Kangaskhan unresisted Parental Bond Normal STAB in Inverse Doubles
+SPECIES_TERAPAGOS_NORMAL	S	NORMAL	TERA	35	Tera Stellar 700 BST Teraform Zero in Singles
+SPECIES_TERAPAGOS_NORMAL	D	NORMAL	TERA	36	Tera Stellar 700 BST Tera Starstorm spread nuke in Doubles
