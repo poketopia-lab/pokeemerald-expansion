@@ -7,6 +7,9 @@
 #include "custom/economy.h"
 #include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 #if CUSTOM_MOVE_EDITOR
 #include "custom/move_editor.h"
 #endif
@@ -349,8 +352,13 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
 
             if (!existed)
                 moveRaw += prices->moveTeachPerSlotBp;
+#if CUSTOM_BALANCE
+            if (!CustomBalance_IsChampionsModeActive() && curBonus[i] > baseBonus)
+                moveRaw += prices->movePpMaxPerSlotBp;
+#else
             if (curBonus[i] > baseBonus)
                 moveRaw += prices->movePpMaxPerSlotBp;
+#endif
         }
     }
 

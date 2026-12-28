@@ -610,6 +610,10 @@ TEST("CustomStateEditorUi HPT3 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
     CustomBalance_SetBonusMovesEnabled(FALSE);
     EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.balanceModeMask, 0u);
 
     CustomBalance_SetBalanceModeEnabled(TRUE);
@@ -622,6 +626,7 @@ TEST("CustomStateEditorUi HPT3 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
 
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomBalance_SetChampionsModeEnabled(TRUE);
 }
 #endif // CUSTOM_BALANCE
 

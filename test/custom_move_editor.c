@@ -1,5 +1,6 @@
 #include "global.h"
 #include "custom/balance.h"
+#include "custom/balance.h"
 #include "custom/move_editor.h"
 #include "custom/save_data.h"
 #include "move.h"
@@ -219,9 +220,12 @@ TEST("CustomMoveEditor exposes all Sketchable moves for Smeargle while enforcing
 TEST("CustomMoveEditor enforces duplicate, last-move, compaction, swap, and PP Max invariants")
 {
     struct Pokemon mon;
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
     u8 basePpFlare;
     u8 maxPpFlare;
 
+    CustomSave_InitDefaults();
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     MakeTestMon(&mon, SPECIES_INCINEROAR, 50);
 
     /* Set a known 4-move competitive Incineroar loadout. */
@@ -293,6 +297,7 @@ TEST("CustomMoveEditor enforces duplicate, last-move, compaction, swap, and PP M
 
     /* Writing to slot 3 while only 1 move exists compacts into slot 1 with zero gaps. */
     EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&mon, 3, MOVE_PROTECT), CUSTOM_MOVE_EDIT_OK);
+    gSaveBlock3Ptr->custom = savedCustom;
     EXPECT_EQ(CustomMoveEditor_CountMoves(&mon), 2);
     EXPECT_EQ(GetMonData(&mon, MON_DATA_MOVE2), MOVE_PROTECT);
     EXPECT_EQ(GetMonData(&mon, MON_DATA_MOVE4), MOVE_NONE);

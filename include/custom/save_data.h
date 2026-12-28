@@ -72,7 +72,7 @@
 #define CUSTOM_SAVE_FLAG_HOME_ALL_UNLOCKED        22u
 /* Bit 23 (byte 2): Default-OFF Singles post-KO switch prompt assist (0 = SET default, 1 = SHIFT assist). */
 #define CUSTOM_SAVE_FLAG_SHIFT_ASSIST_ON          23u
-/* Byte 3 (bits 24..29): Runtime balance, bonus moves, and passive ability modes (0 = Vanilla OFF, 1 = ON). */
+/* Byte 3 (bits 24..31): Runtime balance/bonus/passive (0=OFF, 1=ON) and Champions Mode (bit 31: 0=ON, 1=OFF). */
 #define CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON   24u /* Species base stats & types overrides */
 #define CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON     25u /* Normal/hidden ability slot overrides */
 #define CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON         26u /* Held item effect/param overrides */
@@ -80,6 +80,7 @@
 #define CUSTOM_SAVE_FLAG_BONUS_MOVES_ON           28u /* 4 per-species bonus egg moves unlock */
 #define CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON       29u /* Reserved for Phase C-1: 2nd passive ability */
 #define CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN         30u /* 1 once Colosseum Party Guide FAQ intro has been acknowledged */
+#define CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF       31u /* 0 = Champions Mode ON (default), 1 = OFF (vanilla GEN_9 moves/PP) */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

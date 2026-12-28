@@ -854,17 +854,25 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // START toggles PP Max (0 <-> 3) on focused slot.
+    // START toggles PP Max (0 <-> 3) on focused slot only when Champions fixed PP is OFF.
     if (newKeys & START_BUTTON)
     {
+#if CUSTOM_BALANCE
+        if (CustomBalance_IsChampionsModeActive())
+            return TRUE;
+#endif
         HandleToggleSlotPpMax();
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
 
-    // SELECT maximizes PP across all occupied move slots.
+    // SELECT maximizes PP across all occupied move slots only when Champions fixed PP is OFF.
     if (newKeys & SELECT_BUTTON)
     {
+#if CUSTOM_BALANCE
+        if (CustomBalance_IsChampionsModeActive())
+            return TRUE;
+#endif
         HandleMaxAllPp();
         CustomMoveEditorUi_Publish();
         return TRUE;
@@ -1314,7 +1322,12 @@ static void FillMoveSlotView(struct CustomMgbaMoveSlotView *outView, struct Poke
     outView->accuracy = (u8)GetMoveAccuracy(move);
     outView->pp = (u8)GetMonData(mon, MON_DATA_PP1 + slot);
     outView->maxPp = CustomMoveEditor_GetSlotMaxPp(mon, slot);
+#if CUSTOM_BALANCE
+    // Hide PP-Up bonus badge while Champions Mode fixes PP to 8/12/16/20.
+    outView->ppBonus = CustomBalance_IsChampionsModeActive() ? 0u : CustomMoveEditor_GetSlotPpBonus(mon, slot);
+#else
     outView->ppBonus = CustomMoveEditor_GetSlotPpBonus(mon, slot);
+#endif
     outView->priority = (s8)GetMovePriority(move);
     outView->flags = 0;
 #if CUSTOM_BALANCE

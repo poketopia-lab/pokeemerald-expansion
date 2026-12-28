@@ -62,7 +62,7 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(sizeof(struct SaveBlock3), 532u);
     EXPECT_EQ(sizeof(struct CustomSaveData), 528u);
 
-    // Fresh defaults leave all bits 24..29 clear so getters return exact vanilla data.
+    // Fresh defaults leave bits 24..29 clear (Balance OFF) and bit 31 clear (Champions Mode ON).
     CustomSave_InitDefaults();
     EXPECT_EQ(CustomBalance_IsStatsTypesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsAbilitiesActive(), FALSE);
@@ -70,12 +70,19 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(CustomBalance_IsMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
-    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), TRUE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActiveFast(), TRUE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     EXPECT_EQ(CustomBalance_IsStatsTypesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsAbilitiesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsItemsActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsMovesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActiveFast(), FALSE);
+
+    // Disable Champions Mode to verify 100% vanilla GEN_9 parity across all getters.
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), FALSE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
 
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BUTTERFREE), gSpeciesInfo[SPECIES_BUTTERFREE].baseHP);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_BUTTERFREE), gSpeciesInfo[SPECIES_BUTTERFREE].baseSpAttack);
@@ -90,13 +97,14 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(GetMovePP(MOVE_SPORE), gMovesInfo[MOVE_SPORE].pp);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), gMovesInfo[MOVE_ROCK_SMASH].priority);
 
-    // Invalid CustomSaveData header must fail closed across all getters.
+    // Invalid CustomSaveData header must fail closed across all getters (including Champions Mode).
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF);
     gSaveBlock3Ptr->custom.magic = 0;
     EXPECT_EQ(CustomSave_IsValid(), FALSE);
     EXPECT_EQ(CustomBalance_IsStatsTypesActive(), FALSE);
@@ -105,30 +113,37 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     EXPECT_EQ(CustomBalance_IsMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), FALSE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), gMovesInfo[MOVE_PROTECT].pp);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_ROCK_SLIDE), gMovesInfo[MOVE_ROCK_SLIDE].accuracy);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_ROCK_SLIDE, 0)->chance, 30u);
     EXPECT_EQ(CustomBalance_IsStatsTypesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsAbilitiesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsItemsActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsMovesActiveFast(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActiveFast(), FALSE);
 
-    // SetBalanceModeEnabled initializes defaults automatically when save is invalid.
+    // SetBalanceModeEnabled initializes defaults automatically when save is invalid (Champions default ON).
     CustomBalance_SetBalanceModeEnabled(TRUE);
     EXPECT_EQ(CustomSave_IsValid(), TRUE);
-    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), TRUE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), TRUE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
 
-TEST("CustomBalance mode bitmask independence across bits 24..29")
+TEST("CustomBalance mode bitmask independence across bits 24..29 and Champions bit 31")
 {
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
 
     CustomSave_InitDefaults();
+    CustomBalance_SetChampionsModeEnabled(FALSE);
 
-    // Balance setter toggles bits 24..27 together without touching bit 28 or 29.
+    // Balance setter toggles bits 24..27 together without touching bit 28, 29, or 31.
     CustomBalance_SetBalanceModeEnabled(TRUE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0x0Fu);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON), TRUE);
@@ -137,6 +152,7 @@ TEST("CustomBalance mode bitmask independence across bits 24..29")
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON), FALSE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), FALSE);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), FALSE);
 
     // Bonus moves setter toggles only bit 28 and survives clearing bits 24..27.
     CustomBalance_SetBonusMovesEnabled(TRUE);
@@ -185,6 +201,12 @@ TEST("CustomBalance mode bitmask independence across bits 24..29")
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON);
+
+    // Champions Mode bit 31 is independent of bits 24..29 and does not set IsBalanceModeActive().
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+    EXPECT_EQ(CustomBalance_IsChampionsModeActive(), TRUE);
+    EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
@@ -355,46 +377,132 @@ TEST("CustomBalance held item holdEffect and holdEffectParam overrides")
     gSaveBlock3Ptr->custom = savedCustom;
 }
 
-TEST("CustomBalance move power, accuracy, PP, type, and priority overrides")
+TEST("CustomBalance move power, accuracy, PP, type, and priority overrides (Champions + Balance layers)")
 {
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
 
     CustomSave_InitDefaults();
+    // Layer 0 (Champions OFF, Balance OFF): exact vanilla GEN_9 values.
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     EXPECT_EQ(GetMovePower(MOVE_CUT), 50u);
     EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 95u);
     EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_NORMAL);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 0);
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), 10u);
     EXPECT_EQ(GetMovePP(MOVE_SPORE), 15u);
     EXPECT_EQ(GetMovePower(MOVE_MOONBLAST), 95u);
     EXPECT_EQ(GetMovePP(MOVE_MOONBLAST), 15u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_ROCK_SLIDE), 90u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_ROCK_SLIDE, 0)->chance, 30u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_IRON_HEAD, 0)->chance, 30u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_MOONBLAST, 0)->chance, 30u);
+    EXPECT_EQ(GetMoveAdditionalEffectCount(MOVE_FREEZE_DRY), 1u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_PROTECT, 0xFF, 0), 16u);
 
+    // Layer 1 (Champions ON, Balance OFF): fixed 4-tier PP (8/12/16/20), 18 PP exceptions,
+    // no PP Ups, Champions power/accuracy/type, and 7 secondary-effect adjustments.
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+
+    // Base 4-tier PP mapping + 1-PP special preservation + PP-Up bypass.
+    EXPECT_EQ(GetMovePP(MOVE_STRUGGLE), 1u);
+    EXPECT_EQ(GetMovePP(MOVE_SKETCH), 1u);
+    EXPECT_EQ(GetMovePP(MOVE_REVIVAL_BLESSING), 1u);
+    EXPECT_EQ(GetMovePP(MOVE_HYDRO_PUMP), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_ICE_BEAM), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_FLAMETHROWER), 16u);
+    EXPECT_EQ(GetMovePP(MOVE_SWORDS_DANCE), 20u);
+    EXPECT_EQ(GetMovePP(MOVE_BITE), 20u);
+    EXPECT_EQ(GetMovePP(MOVE_SHADOW_SNEAK), 20u);
+    EXPECT_EQ(GetMovePP(MOVE_TACKLE), 20u);
+    EXPECT_EQ(GetMovePP(MOVE_SCREECH), 20u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_PROTECT, 0xFF, 0), 8u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_ICE_BEAM, 0xFF, 0), 12u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_FLAMETHROWER, 0xFF, 0), 16u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_TACKLE, 0xFF, 0), 20u);
+
+    // All 18 primary-data-verified Champions PP exceptions.
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_KINGS_SHIELD), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_SPIKY_SHIELD), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_BANEFUL_BUNKER), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_OBSTRUCT), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_WISH), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_STRENGTH_SAP), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_SANDSTORM), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_SNOWSCAPE), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_BEAK_BLAST), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_PURIFY), 8u);
+    EXPECT_EQ(GetMovePP(MOVE_SHELL_TRAP), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_SPIN_OUT), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_MAT_BLOCK), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_PSYCHIC_FANGS), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_BITTER_MALICE), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_VICTORY_DANCE), 12u);
+    EXPECT_EQ(GetMovePP(MOVE_NIGHT_SLASH), 20u);
+
+    // Champions power, accuracy, type, and 7 secondary-effect / stat-stage updates.
+    EXPECT_EQ(GetMovePower(MOVE_SLASH), 80u);
+    EXPECT_EQ(GetMovePower(MOVE_BEAK_BLAST), 120u);
+    EXPECT_EQ(GetMovePower(MOVE_BOLT_BEAK), 80u);
+    EXPECT_EQ(GetMovePower(MOVE_FISHIOUS_REND), 80u);
+    EXPECT_EQ(GetMovePower(MOVE_ASTRAL_BARRAGE), 110u);
+    EXPECT_EQ(GetMovePower(MOVE_BLOOD_MOON), 130u);
+    EXPECT_EQ(GetMovePower(MOVE_METEOR_ASSAULT), 170u);
+    EXPECT_EQ(GetMovePower(MOVE_GEAR_GRIND), 60u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_GEAR_GRIND), 90u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_CRABHAMMER), 95u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_CLANGOROUS_SOUL), 0u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_MAKE_IT_RAIN), 95u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_SYRUP_BOMB), 90u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_ROCK_SLIDE), 95u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_SCREECH), 100u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_METAL_SOUND), 100u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_STEEL_WING), 100u);
+    EXPECT_EQ(GetMoveAccuracy(MOVE_FROST_BREATH), 100u);
+    EXPECT_EQ(GetMoveType(MOVE_GROWTH), TYPE_GRASS);
+    EXPECT_EQ(GetMoveType(MOVE_SNAP_TRAP), TYPE_STEEL);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_ROCK_SLIDE, 0)->chance, 20u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_IRON_HEAD, 0)->chance, 20u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_MOONBLAST, 0)->chance, 10u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_DIRE_CLAW, 0)->chance, 30u);
+    EXPECT_EQ((u32)GetMoveAdditionalEffectById(MOVE_TOXIC_THREAD, 0)->speed, 2u);
+    EXPECT_EQ(GetMoveAdditionalEffectById(MOVE_MAKE_IT_RAIN, 0)->moveEffect, MOVE_EFFECT_PAYDAY);
+    EXPECT_EQ((u32)GetMoveAdditionalEffectById(MOVE_MAKE_IT_RAIN, 1)->spAtk, 2u);
+    EXPECT_EQ((bool32)GetMoveAdditionalEffectById(MOVE_MAKE_IT_RAIN, 1)->self, TRUE);
+    EXPECT_EQ(GetMoveAdditionalEffectCount(MOVE_FREEZE_DRY), 0u);
+
+    // Layer 2 (Champions ON + Balance Moves ON): Balance overrides stack cleanly on top of Champions.
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
 
-    // Cut: power, accuracy, and type overridden; PP and priority kept vanilla.
+    // Cut: power, accuracy, and type overridden by Balance; PP follows Champions 4-tier (30 -> 20).
     EXPECT_EQ(GetMovePower(MOVE_CUT), 70u);
     EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 100u);
     EXPECT_EQ(GetMoveType(MOVE_CUT), TYPE_GRASS);
-    EXPECT_EQ(GetMovePP(MOVE_CUT), gMovesInfo[MOVE_CUT].pp);
+    EXPECT_EQ(GetMovePP(MOVE_CUT), 20u);
     EXPECT_EQ(GetMovePriority(MOVE_CUT), gMovesInfo[MOVE_CUT].priority);
 
-    // Rock Smash: power and priority overridden; accuracy, PP, and type kept vanilla.
+    // Rock Smash: power and priority overridden by Balance; PP follows Champions 4-tier (15 -> 16).
     EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 60u);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 1);
     EXPECT_EQ(GetMoveAccuracy(MOVE_ROCK_SMASH), gMovesInfo[MOVE_ROCK_SMASH].accuracy);
-    EXPECT_EQ(GetMovePP(MOVE_ROCK_SMASH), gMovesInfo[MOVE_ROCK_SMASH].pp);
+    EXPECT_EQ(GetMovePP(MOVE_ROCK_SMASH), 16u);
     EXPECT_EQ(GetMoveType(MOVE_ROCK_SMASH), TYPE_FIGHTING);
 
-    // PP / accuracy / nerf checks across Spore, Moonblast, Focus Blast, Surging Strikes.
-    EXPECT_EQ(GetMovePP(MOVE_SPORE), 10u);
-    EXPECT_EQ(GetMovePower(MOVE_MOONBLAST), 90u);
-    EXPECT_EQ(GetMovePP(MOVE_MOONBLAST), 10u);
+    // Silver Wind: Balance buffs power (60 -> 75) while inheriting Champions PP 8.
+    EXPECT_EQ(GetMovePower(MOVE_SILVER_WIND), 75u);
+    EXPECT_EQ(GetMovePP(MOVE_SILVER_WIND), 8u);
+
+    // Spore & Moonblast reset to Champions baseline (PP 16; Moonblast power 95 & 10% SpA drop).
+    EXPECT_EQ(GetMovePP(MOVE_SPORE), 16u);
+    EXPECT_EQ(GetMovePower(MOVE_MOONBLAST), 95u);
+    EXPECT_EQ(GetMovePP(MOVE_MOONBLAST), 16u);
     EXPECT_EQ(GetMoveAccuracy(MOVE_FOCUS_BLAST), 80u);
     EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), 22u);
 
-    // Untouched move matches gMovesInfo exactly.
+    // Untouched move keeps Champions PP (20) and vanilla power/acc/type/priority.
     EXPECT_EQ(GetMovePower(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].power);
     EXPECT_EQ(GetMoveAccuracy(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].accuracy);
-    EXPECT_EQ(GetMovePP(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].pp);
+    EXPECT_EQ(GetMovePP(MOVE_TACKLE), 20u);
     EXPECT_EQ(GetMoveType(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].type);
     EXPECT_EQ(GetMovePriority(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].priority);
 
@@ -410,15 +518,15 @@ TEST("CustomBalance move power, accuracy, PP, type, and priority overrides")
     gSaveBlock3Ptr->custom = savedCustom;
 }
 
-TEST("CustomBalance OnModeChanged and PokemonToBattleMon recalc, 0-HP fainted, and PP clamping")
+TEST("CustomBalance OnModeChanged and PokemonToBattleMon recalc, 0-HP fainted, and Champions PP clamping")
 {
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
     struct Pokemon savedParty[PARTY_SIZE];
-    const u16 moveset[MAX_MON_MOVES] = { MOVE_MOONBLAST, MOVE_SPORE, MOVE_NONE, MOVE_NONE };
-    const u8 ppsBase[MAX_MON_MOVES] = { 15, 15, 0, 0 };
-    const u8 ppsMaxed[MAX_MON_MOVES] = { 24, 24, 0, 0 };
-    const u16 meganiumMoves[MAX_MON_MOVES] = { MOVE_MOONBLAST, MOVE_SPORE, MOVE_PLAY_ROUGH, MOVE_NONE };
-    const u8 meganiumPps[MAX_MON_MOVES] = { 15, 15, 10, 0 };
+    const u16 moveset[MAX_MON_MOVES] = { MOVE_PROTECT, MOVE_TACKLE, MOVE_NONE, MOVE_NONE };
+    const u8 ppsBase[MAX_MON_MOVES] = { 10, 35, 0, 0 };
+    const u8 ppsMaxed[MAX_MON_MOVES] = { 16, 56, 0, 0 };
+    const u16 meganiumMoves[MAX_MON_MOVES] = { MOVE_PROTECT, MOVE_TACKLE, MOVE_PLAY_ROUGH, MOVE_NONE };
+    const u8 meganiumPps[MAX_MON_MOVES] = { 10, 35, 10, 0 };
     struct Pokemon meganium;
     struct BattlePokemon battleMon;
     u16 vanillaButterfreeMaxHp;
@@ -433,8 +541,9 @@ TEST("CustomBalance OnModeChanged and PokemonToBattleMon recalc, 0-HP fainted, a
     memcpy(savedParty, gParties[B_TRAINER_PLAYER], sizeof(savedParty));
     memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
     CustomSave_InitDefaults();
+    CustomBalance_SetChampionsModeEnabled(FALSE);
 
-    // Build party while Balance Mode is OFF so stats and PP reflect vanilla caps.
+    // Build party while Champions Mode and Balance Mode are OFF so stats and PP reflect vanilla caps.
     SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_BUTTERFREE, 50, moveset, ppsBase, 0x00);
     vanillaButterfreeMaxHp = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP);
     vanillaButterfreeSpA = GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK);
@@ -451,29 +560,31 @@ TEST("CustomBalance OnModeChanged and PokemonToBattleMon recalc, 0-HP fainted, a
     vanillaFlutterSpD = GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_SPDEF);
     vanillaFlutterSpe = GetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_SPEED);
 
-    // Prepare a separate Meganium before enabling Balance Mode to test PokemonToBattleMon directly.
+    // Prepare a separate Meganium before enabling Champions + Balance Mode to test PokemonToBattleMon directly.
     SetupTestPartyMon(&meganium, SPECIES_MEGANIUM, 50, meganiumMoves, meganiumPps, 0x00);
 
-    // Turn Balance Mode ON and run OnModeChanged across gParties[B_TRAINER_PLAYER].
+    // Turn Champions Mode + Balance Mode ON and run OnModeChanged across gParties[B_TRAINER_PLAYER].
+    CustomBalance_SetChampionsModeEnabled(TRUE);
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_OnModeChanged();
 
-    // Slot 0: buffed HP stays full, buffed stats rise, Moonblast & Spore PP clamp 15 -> 10.
+    // Slot 0: buffed HP stays full, buffed stats rise, Protect (10->8) & Tackle (35->20) clamp cleanly.
     EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanillaButterfreeMaxHp);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP), GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP));
     EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPATK), vanillaButterfreeSpA);
     EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanillaButterfreeSpe);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_MOONBLAST);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE2), MOVE_SPORE);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP2), 10u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_PROTECT);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE2), MOVE_TACKLE);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 8u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP2), 20u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP_BONUSES), 0x00u);
 
-    // Slot 1: fainted 0 HP is preserved, maxHP updates, PP Max Moonblast/Spore clamp 24 -> 16.
+    // Slot 1: fainted 0 HP is preserved, maxHP updates, PP-Maxed Protect/Tackle clamp 16->8 and 56->20
+    // while stored ppBonuses (0x0F) remain untouched for non-destructive rollback.
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP), 0u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_MAX_HP), GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP));
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_PP1), 16u);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_PP2), 16u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_PP1), 8u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_PP2), 20u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_PP_BONUSES), 0x0Fu);
 
     // Slot 2: Eggs are skipped cleanly.
@@ -488,19 +599,19 @@ TEST("CustomBalance OnModeChanged and PokemonToBattleMon recalc, 0-HP fainted, a
     PokemonToBattleMon(&meganium, &battleMon);
     EXPECT_EQ(battleMon.types[0], TYPE_GRASS);
     EXPECT_EQ(battleMon.types[1], TYPE_FAIRY);
-    EXPECT_EQ(battleMon.moves[0], MOVE_MOONBLAST);
-    EXPECT_EQ(battleMon.pp[0], 10u);
-    EXPECT_EQ(battleMon.moves[1], MOVE_SPORE);
-    EXPECT_EQ(battleMon.pp[1], 10u);
+    EXPECT_EQ(battleMon.moves[0], MOVE_PROTECT);
+    EXPECT_EQ(battleMon.pp[0], 8u);
+    EXPECT_EQ(battleMon.moves[1], MOVE_TACKLE);
+    EXPECT_EQ(battleMon.pp[1], 20u);
     EXPECT_EQ(battleMon.moves[2], MOVE_PLAY_ROUGH);
     EXPECT_EQ(battleMon.pp[2], 10u);
 
-    // Turn Balance Mode OFF: stats revert, HP clamps down to vanilla maxHP, fainted stays 0 HP, PP stays 10.
+    // Turn Balance Mode OFF: stats revert, HP clamps down to vanilla maxHP, fainted stays 0 HP, PP stays clamped.
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_OnModeChanged();
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanillaButterfreeMaxHp);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP), vanillaButterfreeMaxHp);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 8u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP), 0u);
 
     memcpy(gParties[B_TRAINER_PLAYER], savedParty, sizeof(savedParty));
@@ -716,7 +827,7 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     gBattleStruct->zmove.possibleZMoves[B_BATTLER_0] = 0x03u;
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
-    EXPECT_EQ(pkt.balanceModeMask, 0u);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
@@ -740,7 +851,7 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
-    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS | CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_NO_PP, 0u);
     EXPECT_EQ(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_NE(pkt.moves[0].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
@@ -1030,6 +1141,7 @@ TEST("CustomBalance independent 6-toggle matrix via CustomOptionMenu_CommitDraft
     u32 i;
 
     CustomSave_InitDefaults();
+    CustomBalance_SetChampionsModeEnabled(FALSE);
 
     for (i = 0; i < ARRAY_COUNT(sMatrix); i++)
     {
@@ -1091,14 +1203,15 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
 {
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
     struct Pokemon savedParty[PARTY_SIZE];
-    const u16 sporeMoves[MAX_MON_MOVES] = { MOVE_SPORE, MOVE_CUT, MOVE_ROCK_SMASH, MOVE_NONE };
-    const u8 sporePps[MAX_MON_MOVES] = { 15, 30, 15, 0 };
+    const u16 testMoves[MAX_MON_MOVES] = { MOVE_PROTECT, MOVE_CUT, MOVE_ROCK_SMASH, MOVE_NONE };
+    const u8 testPps[MAX_MON_MOVES] = { 10, 30, 15, 0 };
 
     memcpy(savedParty, gParties[B_TRAINER_PLAYER], sizeof(savedParty));
     memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
     CustomSave_InitDefaults();
+    CustomBalance_SetChampionsModeEnabled(FALSE);
 
-    /* Step 1: OFF -> exact vanilla held items, moves, and Spore PP = 15. */
+    /* Step 1: Champions OFF + Balance OFF -> exact vanilla held items, moves, and Protect PP = 10. */
     EXPECT_EQ(GetItemHoldEffect(ITEM_MUSCLE_BAND), HOLD_EFFECT_MUSCLE_BAND);
     EXPECT_EQ(GetItemHoldEffectParam(ITEM_MUSCLE_BAND), 10u);
     EXPECT_EQ(GetItemHoldEffect(ITEM_LAX_INCENSE), HOLD_EFFECT_EVASION_UP);
@@ -1109,13 +1222,14 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
     EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 95u);
     EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 40u);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 0);
-    EXPECT_EQ(GetMovePP(MOVE_SPORE), 15u);
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), 10u);
 
-    SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_PARASECT, 50, sporeMoves, sporePps, 0x00);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 15u);
-    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 15u);
+    SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_PARASECT, 50, testMoves, testPps, 0x00);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_PROTECT, 0x00, 0), 10u);
 
-    /* Step 2: ON -> Balance overrides active and live party Spore PP safely clamps 15 -> 10. */
+    /* Step 2: Champions ON + Balance ON -> layered overrides active and Protect PP clamps 10 -> 8, Cut 30 -> 20. */
+    CustomBalance_SetChampionsModeEnabled(TRUE);
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_OnModeChanged();
 
@@ -1129,12 +1243,14 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
     EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 100u);
     EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 60u);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 1);
-    EXPECT_EQ(GetMovePP(MOVE_SPORE), 10u);
-    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 10u);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_SPORE);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), 8u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_PROTECT, 0x00, 0), 8u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_PROTECT);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 8u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP2), 20u);
 
-    /* Step 3: Back OFF -> exact vanilla item/move values and Spore max PP = 15 restored cleanly. */
+    /* Step 3: Back OFF -> exact vanilla item/move values and Protect max PP = 10 restored cleanly. */
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_OnModeChanged();
 
@@ -1148,13 +1264,13 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
     EXPECT_EQ(GetMoveAccuracy(MOVE_CUT), 95u);
     EXPECT_EQ(GetMovePower(MOVE_ROCK_SMASH), 40u);
     EXPECT_EQ(GetMovePriority(MOVE_ROCK_SMASH), 0);
-    EXPECT_EQ(GetMovePP(MOVE_SPORE), 15u);
-    EXPECT_EQ(CalculatePPWithBonus(MOVE_SPORE, 0x00, 0), 15u);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_SPORE);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
+    EXPECT_EQ(GetMovePP(MOVE_PROTECT), 10u);
+    EXPECT_EQ(CalculatePPWithBonus(MOVE_PROTECT, 0x00, 0), 10u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1), MOVE_PROTECT);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 8u);
 
     HealPokemon(&gParties[B_TRAINER_PLAYER][0]);
-    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 15u);
+    EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1), 10u);
 
     memcpy(gParties[B_TRAINER_PLAYER], savedParty, sizeof(savedParty));
     gSaveBlock3Ptr->custom = savedCustom;

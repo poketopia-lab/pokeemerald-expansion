@@ -961,6 +961,10 @@ TEST("CustomBattleUi HPT8 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
     CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomBattleUi_BuildPacket(&pkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_MOVE);
     EXPECT_EQ(pkt.balanceModeMask, 0u);
 
     CustomBalance_SetBalanceModeEnabled(TRUE);

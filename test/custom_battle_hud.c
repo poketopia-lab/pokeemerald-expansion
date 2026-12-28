@@ -602,6 +602,10 @@ TEST("CustomBattleHud HPT5 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
     CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomBattleHud_BuildPacket(&pkt);
     EXPECT_EQ(pkt.balanceModeMask, 0u);
 
     CustomBalance_SetBalanceModeEnabled(TRUE);

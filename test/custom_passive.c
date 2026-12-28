@@ -248,18 +248,19 @@ TEST("CustomPassive toggle bit 29, balanceModeMask bit 5, and duplicate suppress
 
     CustomSave_InitDefaults();
 
-    // Default OFF: fast-path, getter, mode mask bit 5, and effective lookup are all OFF/NONE.
+    // Default OFF: fast-path, getter, mode mask bit 5, and effective lookup are all OFF/NONE
+    // while Champions Mode (bit 6) stays default ON.
     EXPECT_EQ(CustomPassive_IsEnabled(), FALSE);
     EXPECT_EQ(CUSTOM_PASSIVE_IS_MAYBE_ON(), FALSE);
-    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_STATIC), ABILITY_NONE);
 
-    // Enabling sets only bit 29 (CUSTOM_BALANCE_MODE_MASK_PASSIVE) without mutating bits 24..28.
+    // Enabling sets only bit 29 (CUSTOM_BALANCE_MODE_MASK_PASSIVE) without mutating bits 24..28 or 31.
     CustomPassive_SetEnabled(TRUE);
     EXPECT_EQ(CustomPassive_IsEnabled(), TRUE);
     EXPECT_NE(CUSTOM_PASSIVE_IS_MAYBE_ON(), 0);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), TRUE);
-    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_PASSIVE);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_PASSIVE | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     EXPECT_EQ(CustomBalance_IsBalanceModeActive(), FALSE);
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
 
@@ -281,7 +282,7 @@ TEST("CustomPassive toggle bit 29, balanceModeMask bit 5, and duplicate suppress
     EXPECT_EQ(CustomPassive_IsEnabled(), TRUE);
     CustomPassive_SetEnabled(FALSE);
     EXPECT_EQ(CustomPassive_IsEnabled(), FALSE);
-    EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0u);
+    EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
@@ -477,6 +478,9 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
     SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_GENGAR, 0x4001u, ITEM_NONE, ABILITY_CURSED_BODY);
     SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_1, MAX_BATTLERS_COUNT, SPECIES_PIKACHU, 0x4002u, ITEM_NONE, ABILITY_STATIC);
     CalculatePlayerPartyCount();
+#if CUSTOM_BALANCE
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+#endif
 
     // 1. HPT3 (Status Editor): OFF -> 0, ON -> Raichu passive Levitate + bit 5.
 #if CUSTOM_STATE_EDITOR

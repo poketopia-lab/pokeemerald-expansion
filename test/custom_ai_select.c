@@ -458,6 +458,7 @@ TEST("CustomAiTeamSelect HPTB syncs balanceModeMask and balanced Ledian types")
     SeedMon(&selfParty[0], SPECIES_LEDIAN, ITEM_NONE, MOVE_BUG_BUZZ, MOVE_ROCK_SMASH, MOVE_PROTECT, MOVE_TAILWIND);
     SeedMon(&oppParty[0], SPECIES_LEDIAN, ITEM_NONE, MOVE_BUG_BUZZ, MOVE_ROCK_SMASH, MOVE_PROTECT, MOVE_TAILWIND);
 
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
     EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
@@ -478,6 +479,10 @@ TEST("CustomAiTeamSelect HPTB syncs balanceModeMask and balanced Ledian types")
     CustomBalance_SetBonusMovesEnabled(TRUE);
     EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
     EXPECT_EQ(pkt.balanceModeMask, 0x1Fu);
+
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.balanceModeMask, 0x1Fu | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
@@ -513,7 +518,7 @@ TEST("CustomAiTeamSelect HPTB sets balanceModeMask bit 5 iff CustomPassive is en
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
     EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 1, FALSE, 1, 0u, FALSE, &pkt), TRUE);
-    EXPECT_EQ(pkt.balanceModeMask, 0x3Fu);
+    EXPECT_EQ(pkt.balanceModeMask, 0x3Fu | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
 #endif
 
     CustomPassive_SetEnabled(FALSE);

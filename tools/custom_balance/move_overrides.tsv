@@ -1,9 +1,10 @@
 # Balance Mode move overrides (power, accuracy, pp, type, priority).
-# Empty cell = keep vanilla.
+# Empty cell = inherit Champions Mode (when ON) or vanilla.
+# Non-empty pp cells must adhere to the 4-tier fixed PP scale {1, 8, 12, 16, 20}.
 move	power	accuracy	pp	type	priority	note
-MOVE_SILVER_WIND	75		10			Omni-boost wind buff
-MOVE_OMINOUS_WIND	75		10			Omni-boost wind buff
-MOVE_ANCIENT_POWER	75		10			Omni-boost ancient rock buff
+MOVE_SILVER_WIND	75					Omni-boost wind buff (inherits Champions PP 8)
+MOVE_OMINOUS_WIND	75					Omni-boost wind buff (inherits Champions PP 8)
+MOVE_ANCIENT_POWER	75					Omni-boost ancient rock buff (inherits Champions PP 8)
 MOVE_SIGNAL_BEAM	85					Special Bug beam buff
 MOVE_WATER_PULSE	75					Special Water pulse buff
 MOVE_POWER_GEM	90					Special Rock STAB buff
@@ -18,7 +19,5 @@ MOVE_BUG_BITE	70					Physical Bug buff
 MOVE_SHADOW_PUNCH	75					Physical Ghost punch buff
 MOVE_FOCUS_BLAST		80				Reliability buff
 MOVE_STONE_EDGE		85				Reliability buff
-MOVE_SPORE			10			PP nerf
-MOVE_MOONBLAST	90		10			Power and PP nerf
 MOVE_WICKED_BLOW	70					Guaranteed-crit signature nerf
 MOVE_SURGING_STRIKES	22					Guaranteed-crit multi-hit nerf

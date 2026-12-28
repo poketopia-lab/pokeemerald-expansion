@@ -548,10 +548,13 @@ TEST("CustomBoxUi HPTD syncs balanceModeMask 0x00 -> 0x0F -> 0x2F -> 0x00 and fo
     SeedBoxMon(0, 0, SPECIES_PARASECT, 50, ITEM_NONE, TYPE_BUG, FALSE);
     CustomBoxUi_Init(0);
 
-    /* OFF: balanceModeMask == 0x00 and Parasect shows vanilla Bug/Grass stats. */
+    /* Default Champions ON exposes bit 6; turning Champions OFF gives clean 0x00 baseline. */
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
     CustomPassive_SetEnabled(FALSE);
+    CustomBoxUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     CustomBoxUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.balanceModeMask, 0x00u);
     EXPECT_EQ(pkt.focusedMon.species, SPECIES_PARASECT);

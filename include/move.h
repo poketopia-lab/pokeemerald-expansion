@@ -305,7 +305,7 @@ static inline enum Type GetMoveType(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+    if (CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() && __builtin_expect(CustomBalance_MoveBitSet(gCustomBalanceMoveTypeBits, moveId), 0))
         return CustomBalance_GetMoveType(moveId, gMovesInfo[moveId].type);
 #endif
     return gMovesInfo[moveId].type;
@@ -320,7 +320,7 @@ static inline u32 GetMovePower(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+    if (CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() && __builtin_expect(CustomBalance_MoveBitSet(gCustomBalanceMovePowerBits, moveId), 0))
         return CustomBalance_GetMovePower(moveId, gMovesInfo[moveId].power);
 #endif
     return gMovesInfo[moveId].power;
@@ -330,7 +330,7 @@ static inline u32 GetMoveAccuracy(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+    if (CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() && __builtin_expect(CustomBalance_MoveBitSet(gCustomBalanceMoveAccuracyBits, moveId), 0))
         return CustomBalance_GetMoveAccuracy(moveId, gMovesInfo[moveId].accuracy);
 #endif
     return gMovesInfo[moveId].accuracy;
@@ -348,8 +348,13 @@ static inline u32 GetMovePP(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
-        return CustomBalance_GetMovePP(moveId, gMovesInfo[moveId].pp);
+    if (CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON())
+    {
+        if (__builtin_expect(CustomBalance_MoveBitSet(gCustomBalanceMovePpOverrideBits, moveId), 0))
+            return CustomBalance_GetMovePP(moveId, gMovesInfo[moveId].pp);
+        if (CustomBalance_IsChampionsModeActiveFast())
+            return CustomBalance_MapChampionsBasePPInline(gMovesInfo[moveId].pp);
+    }
 #endif
     return gMovesInfo[moveId].pp;
 }
@@ -372,7 +377,7 @@ static inline s32 GetMovePriority(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
 #if CUSTOM_BALANCE
-    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+    if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON) && __builtin_expect(CustomBalance_MoveBitSet(gCustomBalanceMovePriorityBits, moveId), 0))
         return CustomBalance_GetMovePriority(moveId, gMovesInfo[moveId].priority);
 #endif
     return gMovesInfo[moveId].priority;
@@ -405,7 +410,12 @@ static inline bool32 MoveAlwaysCrits(enum Move moveId)
 
 static inline u32 GetMoveAdditionalEffectCount(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].numAdditionalEffects;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (__builtin_expect(moveId == MOVE_FREEZE_DRY && CustomBalance_IsChampionsModeActiveFast(), 0))
+        return 0u;
+#endif
+    return gMovesInfo[moveId].numAdditionalEffects;
 }
 
 static inline bool32 MoveMakesContact(enum Move moveId)
@@ -875,9 +885,23 @@ static inline enum BattleTerrain GetMoveTerrainType(enum Move move)
     return gMovesInfo[SanitizeMoveId(move)].argument.terrainType;
 }
 
+#if CUSTOM_BALANCE
+extern const struct AdditionalEffect gCustomBalanceChampionsEffects[6];
+#endif
+
 static inline const struct AdditionalEffect *GetMoveAdditionalEffectById(enum Move moveId, u32 effect)
 {
-    return &gMovesInfo[SanitizeMoveId(moveId)].additionalEffects[effect];
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON())
+    {
+        u32 idx = ((u32)moveId < MOVES_COUNT_GEN9) ? gCustomBalanceChampionsEffectIdx[moveId] : 0u;
+        if (__builtin_expect(idx != 0u && CustomBalance_IsChampionsModeActiveFast(), 0)
+         && effect == (idx == 6u ? 1u : 0u))
+            return &gCustomBalanceChampionsEffects[idx - 1u];
+    }
+#endif
+    return &gMovesInfo[moveId].additionalEffects[effect];
 }
 
 static inline u32 GetMoveContestEffect(enum Move moveId)

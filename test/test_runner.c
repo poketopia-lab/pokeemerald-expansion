@@ -12,6 +12,9 @@
 #include "test_runner.h"
 #include "test/test.h"
 #include "test/battle.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 #define TIMEOUT_SECONDS 60
 
@@ -197,6 +200,9 @@ static void ClearSaveBlocks(void)
     ClearSav1();
     ClearSav2();
     ClearSav3();
+#if CUSTOM_BALANCE
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF);
+#endif
     // Game strings use EOS, so a zeroed player name is not terminated.
     gSaveBlock2Ptr->playerName[0] = EOS;
 }
