@@ -413,6 +413,9 @@ enum
     OBJ_EVENT_GFX_PUSHABLE_BOULDER_FRLG,
     OBJ_EVENT_GFX_CUTTABLE_TREE_FRLG,
     OBJ_EVENT_GFX_BREAKABLE_ROCK_FRLG,
+#if CUSTOM_OVERWORLD_NPCS
+    #include "custom/ow_npc_ids.h"
+#endif
     NUM_OBJ_EVENT_GFX,
 };
 
@@ -619,5 +622,9 @@ enum
 // for compressed graphicsInfos
 // '(C)ompressed (E)vent'
 #define COMP_OW_TILE_TAG_BASE 0xCE00
+
+#if CUSTOM_OVERWORLD_NPCS
+#include "custom/ow_npc_pal_tags.h"
+#endif
 
 #endif  // GUARD_CONSTANTS_EVENT_OBJECTS_H

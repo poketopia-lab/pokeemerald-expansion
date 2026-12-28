@@ -7225,3 +7225,7 @@ const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_SSAnne = {
 };
 
 #endif // IS_FRLG
+
+#if CUSTOM_OVERWORLD_NPCS
+#include "custom/ow_npc_graphics_info.h"
+#endif

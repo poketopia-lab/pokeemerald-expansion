@@ -584,6 +584,9 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPaletteLight2,             OBJ_EVENT_PAL_TAG_LIGHT_2},
     {gObjectEventPaletteEmotes,             OBJ_EVENT_PAL_TAG_EMOTES},
     {gObjectEventPaletteNeonLight,          OBJ_EVENT_PAL_TAG_NEON_LIGHT},
+#if CUSTOM_OVERWORLD_NPCS
+#include "custom/ow_npc_palettes.h"
+#endif
 #ifdef BUGFIX
     {NULL,                                  OBJ_EVENT_PAL_TAG_NONE},
 #else
@@ -591,6 +594,9 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
         // If it's looking for a tag that isn't in this table, the game locks in an infinite loop.
 #endif
 };
+#if CUSTOM_OVERWORLD_NPCS
+STATIC_ASSERT(ARRAY_COUNT(sObjectEventSpritePalettes) <= 0xFF, CustomOwNpcPalettesFitInU8Index);
+#endif
 
 static const u16 sReflectionPaletteTags_Brendan[] = {
     OBJ_EVENT_PAL_TAG_BRENDAN_REFLECTION,

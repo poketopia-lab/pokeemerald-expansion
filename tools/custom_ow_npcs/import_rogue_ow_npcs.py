@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Import overworld trainer NPC sprites from Pokabbie/pokeemerald-rogue.
+
+Copies 154 verified 4bpp-compatible PNGs (143 144x32 9-frame walking sheets and
+11 48x32 3-frame standing sheets; excluding 7 *_riding.png variants) into
+graphics/object_events/pics/people/custom/<region>/<name>.png and generates the
+thin #if CUSTOM_OVERWORLD_NPCS headers plus tools/custom_ow_npcs/sources.tsv.
+"""
+
+from __future__ import annotations
+
+import glob
+import hashlib
+import os
+import re
+import shutil
+from pathlib import Path
+from PIL import Image
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ROGUE_REPO = Path("/home/jastin/dev/pokeemerald-rogue/10_repo")
+SOURCE_URL = "https://github.com/Pokabbie/pokeemerald-rogue"
+SOURCE_BRANCH = "expansion"
+SOURCE_COMMIT = "a6adfcf18d7eaf99c2803e4b0bc04eca7af2f014"
+PAL_TAG_BASE = 0x1200
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def to_upper_snake(parts: list[str]) -> str:
+    joined = "_".join(parts)
+    joined = re.sub(r"[^A-Za-z0-9]+", "_", joined).strip("_")
+    return joined.upper()
+
+
+def to_pascal(parts: list[str]) -> str:
+    tokens = re.split(r"[^A-Za-z0-9]+", "_".join(parts))
+    return "".join(t[:1].upper() + t[1:].lower() for t in tokens if t)
+
+
+def collect_sources() -> list[tuple[str, Path, str, str]]:
+    """Return sorted list of (region, src_path, src_rel, stem_lower)."""
+    pics_root = ROGUE_REPO / "graphics/object_events/pics"
+    items: list[tuple[str, Path, str, str]] = []
+
+    # 1. Johto gym leaders / E4 / Red (11 standing 48x32)
+    for p_str in sorted(glob.glob(str(pics_root / "people/johto/*.png"))):
+        p = Path(p_str)
+        items.append(("johto", p, f"graphics/object_events/pics/people/johto/{p.name}", p.stem.lower()))
+
+    # 2. Kanto Blue (1 walking 144x32)
+    kanto_blue = pics_root / "people/kanto/blue.png"
+    items.append(("kanto", kanto_blue, "graphics/object_events/pics/people/kanto/blue.png", "blue"))
+
+    # 3. Rogue regional/rival/team/misc walking NPCs (142 walking 144x32, excluding *_riding.png)
+    for p_str in sorted(glob.glob(str(pics_root / "rogue/npc/**/*.png"), recursive=True)):
+        p = Path(p_str)
+        if p.name.endswith("_riding.png"):
+            continue
+        rel_under_npc = p.relative_to(pics_root / "rogue/npc")
+        region = rel_under_npc.parts[0].lower()
+        stem_parts = [part.lower() for part in rel_under_npc.parts[1:-1]] + [p.stem.lower()]
+        stem_lower = "_".join(stem_parts)
+        src_rel = f"graphics/object_events/pics/rogue/npc/{rel_under_npc.as_posix()}"
+        items.append((region, p, src_rel, stem_lower))
+
+    # Stable deterministic order: region then stem_lower
+    items.sort(key=lambda x: (x[0], x[3]))
+    return items
+
+
+def main() -> None:
+    items = collect_sources()
+    assert len(items) == 154, f"Expected 154 OW NPCs, got {len(items)}"
+
+    dst_base = REPO_ROOT / "graphics/object_events/pics/people/custom"
+    if dst_base.exists():
+        shutil.rmtree(dst_base)
+    dst_base.mkdir(parents=True, exist_ok=True)
+
+    records = []
+    seen_ids: set[str] = set()
+    seen_syms: set[str] = set()
+
+    for idx, (region, src_path, src_rel, stem_lower) in enumerate(items):
+        with Image.open(src_path) as im:
+            assert im.mode == "P", f"{src_path} is not palette mode P ({im.mode})"
+            w, h = im.size
+            assert (w, h) in ((144, 32), (48, 32)), f"{src_path} unexpected size {(w, h)}"
+            pixels = list(getattr(im, "get_flattened_data", im.getdata)())
+            assert max(pixels) < 16, f"{src_path} uses color index >= 16"
+            layout = "walking_9f" if (w, h) == (144, 32) else "standing_3f"
+
+        dst_rel = f"graphics/object_events/pics/people/custom/{region}/{stem_lower}.png"
+        dst_path = REPO_ROOT / dst_rel
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_path, dst_path)
+
+        const_suffix = to_upper_snake([region, stem_lower])
+        sym_suffix = "CustomOw" + to_pascal([region, stem_lower])
+        gfx_id = f"OBJ_EVENT_GFX_CUSTOM_{const_suffix}"
+        pal_tag = f"OBJ_EVENT_PAL_TAG_CUSTOM_OW_{const_suffix}"
+        pal_val = PAL_TAG_BASE + idx
+
+        assert gfx_id not in seen_ids, f"Duplicate gfx_id: {gfx_id}"
+        assert sym_suffix not in seen_syms, f"Duplicate sym_suffix: {sym_suffix}"
+        seen_ids.add(gfx_id)
+        seen_syms.add(sym_suffix)
+
+        records.append({
+            "idx": idx,
+            "region": region,
+            "stem": stem_lower,
+            "gfx_id": gfx_id,
+            "pal_tag": pal_tag,
+            "pal_val": pal_val,
+            "sym": sym_suffix,
+            "layout": layout,
+            "dims": f"{w}x{h}",
+            "src_rel": src_rel,
+            "dst_rel": dst_rel,
+            "sha256": sha256_file(dst_path),
+        })
+
+    banner = (
+        "// Auto-generated by tools/custom_ow_npcs/import_rogue_ow_npcs.py\n"
+        f"// Source: {SOURCE_URL} ({SOURCE_BRANCH}@{SOURCE_COMMIT})\n"
+    )
+
+    inc_dir = REPO_ROOT / "include/custom"
+    inc_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. include/custom/ow_npc_ids.h (included inside enum in include/constants/event_objects.h)
+    lines = [banner]
+    for r in records:
+        lines.append(f"    {r['gfx_id']},")
+    (inc_dir / "ow_npc_ids.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 2. include/custom/ow_npc_pal_tags.h (included at end of include/constants/event_objects.h)
+    lines = [
+        banner,
+        f"#define OBJ_EVENT_GFX_CUSTOM_FIRST          {records[0]['gfx_id']}",
+        f"#define OBJ_EVENT_GFX_CUSTOM_LAST           {records[-1]['gfx_id']}",
+        f"#define OBJ_EVENT_GFX_CUSTOM_COUNT          {len(records)}",
+        "",
+        f"#define OBJ_EVENT_PAL_TAG_CUSTOM_OW_FIRST   0x{records[0]['pal_val']:04X}",
+    ]
+    for r in records:
+        lines.append(f"#define {r['pal_tag']:<48} 0x{r['pal_val']:04X}")
+    lines.append(f"#define OBJ_EVENT_PAL_TAG_CUSTOM_OW_LAST    0x{records[-1]['pal_val']:04X}")
+    (inc_dir / "ow_npc_pal_tags.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 3. include/custom/ow_npc_graphics.h
+    lines = [banner]
+    for r in records:
+        lines.append(
+            f'const u32 gObjectEventPic_{r["sym"]}[] = INCGFX_U32("{r["dst_rel"]}", ".4bpp", "-mwidth 2 -mheight 4");'
+        )
+        lines.append(
+            f'const u16 gObjectEventPal_{r["sym"]}[] = INCGFX_U16("{r["dst_rel"]}", ".gbapal");'
+        )
+    (inc_dir / "ow_npc_graphics.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 4. include/custom/ow_npc_pic_tables.h
+    lines = [banner]
+    for r in records:
+        lines.append(f"static const struct SpriteFrameImage sPicTable_{r['sym']}[] = {{")
+        if r["layout"] == "walking_9f":
+            lines.append(f"    overworld_ascending_frames(gObjectEventPic_{r['sym']}, 2, 4),")
+        else:
+            for frame in (0, 1, 2, 0, 0, 1, 1, 2, 2):
+                lines.append(f"    overworld_frame(gObjectEventPic_{r['sym']}, 2, 4, {frame}),")
+        lines.append("};")
+        lines.append("")
+    (inc_dir / "ow_npc_pic_tables.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 5. include/custom/ow_npc_graphics_info.h
+    lines = [banner]
+    for r in records:
+        lines.extend([
+            f"const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_{r['sym']} = {{",
+            "    .tileTag = TAG_NONE,",
+            f"    .paletteTag = {r['pal_tag']},",
+            "    .reflectionPaletteTag = OBJ_EVENT_PAL_TAG_NONE,",
+            "    .size = 256,",
+            "    .width = 16,",
+            "    .height = 32,",
+            "    .paletteSlot = PALSLOT_NPC_SPECIAL,",
+            "    .shadowSize = SHADOW_SIZE_M,",
+            "    .inanimate = FALSE,",
+            "    .tracks = TRACKS_FOOT,",
+            "    .compressionMode = OBJECT_EVENT_COMPRESSION_NONE,",
+            "    .oam = &gObjectEventBaseOam_16x32,",
+            "    .subspriteTables = sOamTables_16x32,",
+            "    .anims = sAnimTable_Standard,",
+            f"    .images = sPicTable_{r['sym']},",
+            "};",
+            "",
+        ])
+    (inc_dir / "ow_npc_graphics_info.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 6. include/custom/ow_npc_decls.h (extern declarations before pointers table)
+    lines = [banner]
+    for r in records:
+        lines.append(f"extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_{r['sym']};")
+    (inc_dir / "ow_npc_decls.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 7. include/custom/ow_npc_pointers.h
+    lines = [banner]
+    for r in records:
+        lines.append(f"    [{r['gfx_id']}] = &gObjectEventGraphicsInfo_{r['sym']},")
+    (inc_dir / "ow_npc_pointers.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 7. include/custom/ow_npc_palettes.h
+    lines = [banner]
+    for r in records:
+        lines.append(f"    {{gObjectEventPal_{r['sym']}, {r['pal_tag']}}},")
+    (inc_dir / "ow_npc_palettes.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # 8. tools/custom_ow_npcs/sources.tsv
+    tsv_lines = [
+        "\t".join([
+            "gfx_id", "pal_tag", "pal_value", "region", "layout", "dimensions",
+            "source_repo", "source_branch", "source_commit", "source_path", "dest_path", "sha256",
+        ])
+    ]
+    for r in records:
+        tsv_lines.append("\t".join([
+            r["gfx_id"], r["pal_tag"], f"0x{r['pal_val']:04X}", r["region"], r["layout"], r["dims"],
+            SOURCE_URL, SOURCE_BRANCH, SOURCE_COMMIT, r["src_rel"], r["dst_rel"], r["sha256"],
+        ]))
+    (REPO_ROOT / "tools/custom_ow_npcs/sources.tsv").write_text("\n".join(tsv_lines) + "\n", encoding="utf-8")
+
+    print(f"Imported {len(records)} OW NPC sprites (pal tags 0x{records[0]['pal_val']:04X}..0x{records[-1]['pal_val']:04X}).")
+
+
+if __name__ == "__main__":
+    main()
