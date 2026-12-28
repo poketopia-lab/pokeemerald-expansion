@@ -169,7 +169,7 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
 {
     u8 baseIdx;
     u8 baseCost;
-    u8 best;
+    s32 best;
     u8 normMask;
     u8 strongCount = 0;
     u8 gIdx;
@@ -183,23 +183,22 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
     if (baseCost == 0u)
         return 0;
 
-    best = baseCost;
     normMask = NormalizeGimmickMask(allowedGimmickMask);
+    best = (normMask == 0u) ? (s32)baseCost : -1000;
 
-    // Combine base cost with the highest enabled gimmick bonus, tracking multi-gimmick versatility.
+    // Combine base cost with the highest enabled gimmick delta (signed: supports Dynamax
+    // anti-phazing / fixed-damage regressions when Dynamax is the only enabled gimmick).
     for (gIdx = 0; gIdx < CUSTOM_SPECIES_RANK_GIDX_COUNT; gIdx++)
     {
         if ((normMask & (u8)(1u << gIdx)) != 0u)
         {
-            u8 bonus = sCustomSpeciesGimmickBonus[gIdx][species];
-            u32 cand = (u32)baseCost + (u32)bonus;
+            s32 bonus = (s32)sCustomSpeciesGimmickBonus[gIdx][species];
+            s32 cand = (s32)baseCost + bonus;
 
-            if (bonus >= 4u)
+            if (bonus >= 4)
                 strongCount++;
-            if (cand > CUSTOM_SPECIES_COST_MAX)
-                cand = CUSTOM_SPECIES_COST_MAX;
-            if ((u8)cand > best)
-                best = (u8)cand;
+            if (cand > best)
+                best = cand;
         }
     }
 
@@ -209,14 +208,14 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
 
     // Apply explicit rule-context exception override when present.
     if (TryFindRuleOverride(species, isDoubles, isInverse, normMask, &ovrCost))
-        best = ovrCost;
+        best = (s32)ovrCost;
 
     if (best < CUSTOM_SPECIES_COST_MIN)
         best = CUSTOM_SPECIES_COST_MIN;
     if (best > CUSTOM_SPECIES_COST_MAX)
         best = CUSTOM_SPECIES_COST_MAX;
 
-    return best;
+    return (u8)best;
 }
 
 enum CustomSpeciesTier CustomSpeciesRank_GetTierFromCost(u8 costQuarter)

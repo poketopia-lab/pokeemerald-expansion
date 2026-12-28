@@ -10,10 +10,10 @@ SPECIES_SHEDINJA	S	NORMAL	TERA	25	Unrestricted Electric Tera + Air Balloon near-
 SPECIES_SHEDINJA	D	NORMAL	TERA	24	Unrestricted Electric Tera + Air Balloon in Normal Doubles
 SPECIES_SHEDINJA	S	INVERSE	TERA	17	Inverse Tera Normal/Ice still leaves 1 attacking weakness (Ghost/Ice)
 SPECIES_SHEDINJA	D	INVERSE	TERA	16	Inverse Tera Normal/Ice still leaves 1 attacking weakness in Doubles
-SPECIES_KILOWATTREL	D	NORMAL	DYNAMAX	22	STAB Max Airstream + Max Lightning + Competitive in Doubles (= Zapdos class)
-SPECIES_KILOWATTREL	S	NORMAL	DYNAMAX	20	STAB Max Airstream + Max Lightning + Volt Absorb in Singles
-SPECIES_DURANT	S	NORMAL	DYNAMAX	21	Hustle 1.5x Attack + 100% accurate Max Moves in Singles Dynamax
-SPECIES_DURANT	D	NORMAL	DYNAMAX	20	Hustle 1.5x Attack + 100% accurate Max Moves in Doubles Dynamax
+SPECIES_INCINEROAR	S	NORMAL	Z	21	Incinium Z (Malicious Moonsault 180 BP) + Z-Parting Shot transforms Singles Incineroar (16->21 A+) while Doubles stays S+ (26)
+SPECIES_INCINEROAR	S	INVERSE	Z	19	Incinium Z Singles offensive jump under Inverse Battle
+SPECIES_COALOSSAL	D	NORMAL	DYNAMAX	21	Doubles Steam Engine + Weakness Policy + G-Max Volcalith self-proc (Surf/Aqua Jet) jumps to A+ (21) while Singles stays B+ (17)
+SPECIES_COALOSSAL	D	INVERSE	DYNAMAX	18	Doubles Steam Engine + G-Max Volcalith under Inverse Battle
 SPECIES_CHARIZARD	D	NORMAL	MEGA+DYNAMAX	26	Mega Y Drought + G-Max Wildfire set ambiguity in Mega+Dynamax Doubles
 SPECIES_CHARIZARD	S	NORMAL	MEGA+DYNAMAX	24	Mega X/Y + G-Max Wildfire set ambiguity in Mega+Dynamax Singles
 SPECIES_GENGAR	S	NORMAL	MEGA+DYNAMAX	27	Mega Shadow Tag + G-Max Terror ambiguity
