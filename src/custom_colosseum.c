@@ -42,6 +42,7 @@ STATIC_ASSERT(CUSTOM_COLOSSEUM_ITEM_PACK_COUNT == CUSTOM_COLOSSEUM_ITEM_PACK_SHO
 static EWRAM_DATA struct CustomColosseumRunState sRunState = {0};
 static EWRAM_DATA u8 sSparringAttempts = 0u;
 static EWRAM_DATA u32 sColosseumSelectSeq = 0u;
+static EWRAM_DATA u32 sColosseumVariantSeq = 0u;
 
 /* =========================================================================
  * Static theme Colosseum definitions (5 original cups)
@@ -845,6 +846,7 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .nameUtf8 = "サカキ", .archetypeUtf8 = "ファクトリーリーダー・対応力特化", .gbaName = sLeaderName_Giovanni,
         .trainerClass = TRAINER_CLASS_BOSS_FRLG, .trainerPic = TRAINER_PIC_LEADER_GIOVANNI_FRLG, .isLeader = TRUE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
         .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED, .doublesCoreCount = 2,
         .members = {
             { SPECIES_LANDORUS_THERIAN, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_EARTH_POWER } },
@@ -871,6 +873,7 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
     [CUSTOM_COLOSSEUM_STARVIEW] = {
         .nameUtf8 = "レッド", .archetypeUtf8 = "スタービューマスター・全ギミック頂点", .gbaName = sLeaderName_Red,
         .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_RED, .isLeader = TRUE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
         .aiStyle = CUSTOM_COLOSSEUM_AI_HYPER_OFFENSE, .doublesCoreCount = 2,
         .members = {
             { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
@@ -953,6 +956,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .nameUtf8 = "サカキ", .archetypeUtf8 = "ファクトリーマスター・変幻合体", .gbaName = sLeaderName_Giovanni,
         .trainerClass = TRAINER_CLASS_BOSS_FRLG, .trainerPic = TRAINER_PIC_LEADER_GIOVANNI_FRLG, .isLeader = TRUE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
         .aiStyle = CUSTOM_COLOSSEUM_AI_SETUP_SWEEP, .doublesCoreCount = 2,
         .members = {
             { SPECIES_DONDOZO, ITEM_LEFTOVERS, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_WAVE_CRASH, MOVE_ORDER_UP, MOVE_EARTHQUAKE, MOVE_PROTECT } },
@@ -979,6 +983,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
     [CUSTOM_COLOSSEUM_STARVIEW] = {
         .nameUtf8 = "レッド", .archetypeUtf8 = "スタービュー真極・全ギミック制覇", .gbaName = sLeaderName_Red,
         .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_RED, .isLeader = TRUE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
         .aiStyle = CUSTOM_COLOSSEUM_AI_SETUP_SWEEP, .doublesCoreCount = 2,
         .members = {
             { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
@@ -1029,6 +1034,8 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
         },
     },
 };
+
+#include "data/custom/generated_opponent_variants.h"
 
 /* =========================================================================
  * BP Exchange Catalog (Item Packs, Phased Mega/Z Tiers, Rentals, Cup Passes)
@@ -1266,6 +1273,7 @@ static const struct CustomColosseumOpponentDef sOpeningChallengerDef =
     .trainerClass = TRAINER_CLASS_YOUNGSTER_FRLG,
     .trainerPic = TRAINER_PIC_YOUNGSTER_FRLG,
     .isLeader = FALSE,
+    .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
     .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
     .doublesCoreCount = 1,
     .members = {
@@ -1341,6 +1349,7 @@ static const struct CustomColosseumOpponentDef sGateWarmupOpponents[2] =
         .trainerClass = TRAINER_CLASS_LASS_FRLG,
         .trainerPic = TRAINER_PIC_LASS_FRLG,
         .isLeader = FALSE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
         .doublesCoreCount = 1,
         .members = {
@@ -1407,6 +1416,7 @@ static const struct CustomColosseumOpponentDef sGateWarmupOpponents[2] =
         .trainerClass = TRAINER_CLASS_HIKER_FRLG,
         .trainerPic = TRAINER_PIC_HIKER_FRLG,
         .isLeader = FALSE,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED,
         .doublesCoreCount = 1,
         .members = {
@@ -1633,6 +1643,213 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefFor
         return &sMasterLeaderOpponents[colosseumId];
 
     return &sLeaderOpponents[colosseumId];
+}
+
+/*
+ * Looks up the 2-element generated ROM variant array (Patterns B and C) for a
+ * base opponent pointer, returning NULL when no extra variants exist.
+ */
+static const struct CustomColosseumOpponentDef *FindOpponentVariantTable(const struct CustomColosseumOpponentDef *baseOpp)
+{
+    const struct CustomColosseumOpponentDef *regStart = &sRegularOpponents[0][0];
+    const struct CustomColosseumOpponentDef *regEnd = regStart + (COLOSSEUM_TIER_COUNT * CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER);
+
+    if (baseOpp == NULL)
+        return NULL;
+
+    // Regular pool opponents map directly by pointer offset into sRegularOpponentVariants.
+    if (baseOpp >= regStart && baseOpp < regEnd)
+    {
+        u32 flatIdx = (u32)(baseOpp - regStart);
+        u32 tier = flatIdx / CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER;
+        u32 idx = flatIdx % CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER;
+        return sRegularOpponentVariants[tier][idx];
+    }
+
+    // Explicitly variant-enabled exception bosses (Factory Giovanni, Starview Red).
+    if (baseOpp == &sLeaderOpponents[CUSTOM_COLOSSEUM_FACTORY])
+        return sExceptionLeaderVariants[COLOSSEUM_VAR_LEADER_STD_FACTORY];
+    if (baseOpp == &sMasterLeaderOpponents[CUSTOM_COLOSSEUM_FACTORY])
+        return sExceptionLeaderVariants[COLOSSEUM_VAR_LEADER_MST_FACTORY];
+    if (baseOpp == &sLeaderOpponents[CUSTOM_COLOSSEUM_STARVIEW])
+        return sExceptionLeaderVariants[COLOSSEUM_VAR_LEADER_STD_STARVIEW];
+    if (baseOpp == &sMasterLeaderOpponents[CUSTOM_COLOSSEUM_STARVIEW])
+        return sExceptionLeaderVariants[COLOSSEUM_VAR_LEADER_MST_STARVIEW];
+
+    return NULL;
+}
+
+/*
+ * Applies a 32-bit SplitMix-style avalanche to spread per-round variant rolls
+ * evenly across {0, 1, 2} even when consecutive attempt counts differ by 1.
+ */
+static u32 MixVariantHash(u32 x)
+{
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+/*
+ * Pre-rolls per-round roster variant indices [0..2] once at run start so
+ * Intermission preview, Team Preview, and battle stay consistent within a round.
+ * First-ever runs (FIRST_MEETING) stay on Pattern A (0); retries and rematches
+ * distribute uniformly across Patterns A/B/C for variant-enabled opponents.
+ */
+static void AssignRunOpponentVariants(void)
+{
+    u32 r;
+    u32 baseSeed;
+
+    memset(sRunState.opponentVariants, 0, sizeof(sRunState.opponentVariants));
+    sRunState.activeVariantIndex = 0u;
+
+    // Opening Exhibition always uses fixed Pattern A.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+        return;
+
+    sColosseumVariantSeq++;
+
+    // Sparring stays on Pattern A for the first session bout, then rotates across A/B/C.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+    {
+        if (sSparringAttempts == 0u)
+            return;
+        baseSeed = (((u32)Random() << 16) ^ (u32)Random())
+                 ^ ((u32)sRunState.format << 20)
+                 ^ ((u32)sSparringAttempts << 8)
+                 ^ (sColosseumVariantSeq * 0x9E3779B9u);
+        sRunState.opponentVariants[0] = (u8)(MixVariantHash(baseSeed) % CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT);
+        return;
+    }
+
+    // Standard 7-battle Colosseum run: inspect persistent cup history to distinguish first run vs retry/rematch.
+    {
+        const struct CustomColosseumSaveData *save = &gSaveBlock3Ptr->custom.colosseum;
+        const struct CustomColosseumCupRecord *rec = &save->cups[sRunState.colosseumId];
+        bool32 isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+        u16 clears = isDoubles ? rec->doublesClears : rec->singlesClears;
+        u8 attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+        u8 lostFlag = isDoubles
+            ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST
+            : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+
+        // First-ever attempt in this cup/format presents canonical Pattern A rosters.
+        if (clears == 0u && attempts == 0u && (rec->flags & lostFlag) == 0u)
+            return;
+
+        baseSeed = (((u32)Random() << 16) ^ (u32)Random())
+                 ^ ((u32)sRunState.colosseumId << 24)
+                 ^ ((u32)sRunState.format << 20)
+                 ^ ((u32)sRunState.rank << 16)
+                 ^ ((u32)(save->totalWins + save->totalLosses) << 12)
+                 ^ ((u32)attempts << 6)
+                 ^ ((u32)clears << 2)
+                 ^ (sColosseumVariantSeq * 0x9E3779B9u);
+
+        for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+        {
+            u32 h = MixVariantHash(baseSeed ^ ((r + 1u) * 0x9E3779B9u));
+            sRunState.opponentVariants[r] = (u8)(h % CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT);
+        }
+    }
+}
+
+bool32 CustomColosseum_OpponentAllowsRosterVariants(const struct CustomColosseumOpponentDef *opp)
+{
+    // Guard NULL opponent pointer.
+    if (opp == NULL)
+        return FALSE;
+
+    // Explicit per-opponent overrides take precedence over the default boss flag.
+    if (opp->rosterPolicy == CUSTOM_COLOSSEUM_ROSTER_FIXED)
+        return FALSE;
+    if (opp->rosterPolicy == CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL)
+        return TRUE;
+
+    // AUTO default: regular NPCs vary across 3 rosters; Colosseum Leaders stay fixed.
+    return !opp->isLeader;
+}
+
+u8 CustomColosseum_GetOpponentVariantCount(const struct CustomColosseumOpponentDef *baseOpp)
+{
+    // Guard NULL opponent pointer.
+    if (baseOpp == NULL)
+        return 0u;
+
+    // Report 3 only when both policy and generated variant table enable extra patterns.
+    if (CustomColosseum_OpponentAllowsRosterVariants(baseOpp)
+     && FindOpponentVariantTable(baseOpp) != NULL)
+        return CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT;
+
+    return 1u;
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_GetOpponentVariantDef(const struct CustomColosseumOpponentDef *baseOpp, u8 variantIndex)
+{
+    const struct CustomColosseumOpponentDef *table;
+
+    // Guard NULL base pointer.
+    if (baseOpp == NULL)
+        return NULL;
+
+    // Variant 0 always maps to the canonical base definition.
+    if (variantIndex == 0u)
+        return baseOpp;
+
+    // Reject extra variants when out of range or disabled by boss/fixed policy.
+    if (variantIndex >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT
+     || !CustomColosseum_OpponentAllowsRosterVariants(baseOpp))
+        return NULL;
+
+    table = FindOpponentVariantTable(baseOpp);
+    if (table == NULL)
+        return NULL;
+
+    return &table[variantIndex - 1u];
+}
+
+u8 CustomColosseum_GetActiveVariantIndex(void)
+{
+    const struct CustomColosseumOpponentDef *baseOpp;
+    u8 vIdx;
+
+    // Idle run or out-of-range round defaults cleanly to Pattern 0.
+    if (!sRunState.runActive || sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
+        return 0u;
+
+    // Clamp fixed opponents strictly to Pattern 0 regardless of pre-rolled slot value.
+    baseOpp = GetCurrentRoundOpponentDef();
+    if (baseOpp == NULL || CustomColosseum_GetOpponentVariantCount(baseOpp) <= 1u)
+        return 0u;
+
+    vIdx = sRunState.opponentVariants[sRunState.battleIndex];
+    if (vIdx >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
+        vIdx = 0u;
+
+    return vIdx;
+}
+
+const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVariantDef(void)
+{
+    const struct CustomColosseumOpponentDef *baseOpp;
+    const struct CustomColosseumOpponentDef *varDef;
+    u8 vIdx;
+
+    // Return NULL when idle or no valid opponent exists for the active round.
+    if (!sRunState.runActive)
+        return NULL;
+
+    baseOpp = GetCurrentRoundOpponentDef();
+    if (baseOpp == NULL)
+        return NULL;
+
+    vIdx = CustomColosseum_GetActiveVariantIndex();
+    varDef = CustomColosseum_GetOpponentVariantDef(baseOpp, vIdx);
+    return (varDef != NULL) ? varDef : baseOpp;
 }
 
 u8 CustomColosseum_GetPickCount(enum CustomColosseumFormat format)
@@ -2369,6 +2586,7 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         : cup->allowedGimmickMask;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
     ShuffleOpponentOrder(sRunState.opponentOrder);
+    AssignRunOpponentVariants();
 
     return CUSTOM_COLOSSEUM_OK;
 }
@@ -2428,6 +2646,7 @@ enum CustomColosseumResult CustomColosseum_StartSparringBattle(enum CustomColoss
     sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
     ShuffleOpponentOrder(sRunState.opponentOrder);
+    AssignRunOpponentVariants();
     return CUSTOM_COLOSSEUM_OK;
 }
 
@@ -2435,17 +2654,26 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     struct Pokemon *outOpponentRoster,
     u8 *outOpponentCount)
 {
-    const struct CustomColosseumOpponentDef *opp;
+    const struct CustomColosseumOpponentDef *baseOpp;
+    const struct CustomColosseumOpponentDef *activeOpp;
     const struct CustomColosseumCupDef *cup;
+    u8 activeVariant;
     u32 i;
 
     if (outOpponentCount != NULL)
         *outOpponentCount = 0;
 
     // Guard idle run or out-of-range round.
-    opp = GetCurrentRoundOpponentDef();
-    if (opp == NULL)
+    baseOpp = GetCurrentRoundOpponentDef();
+    if (baseOpp == NULL)
         return NULL;
+
+    // Resolve active Pattern A/B/C roster while keeping baseOpp as the returned identity pointer.
+    activeVariant = CustomColosseum_GetActiveVariantIndex();
+    sRunState.activeVariantIndex = activeVariant;
+    activeOpp = CustomColosseum_GetOpponentVariantDef(baseOpp, activeVariant);
+    if (activeOpp == NULL)
+        activeOpp = baseOpp;
 
     cup = &sCupDefs[sRunState.colosseumId];
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
@@ -2460,7 +2688,7 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             (enum CustomColosseumFormat)sRunState.format,
             CUSTOM_COLOSSEUM_RANK_STANDARD,
             0u,
-            (enum CustomColosseumAiStyle)opp->aiStyle);
+            (enum CustomColosseumAiStyle)activeOpp->aiStyle);
     }
     else
     {
@@ -2468,7 +2696,7 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         u8 aiRound = sRunState.battleIndex;
 
         // Cross-cup Master Leaders summoned by Cauldron Lv.3+ fight at Master Leader AI tier.
-        if (opp->isLeader && sRunState.cauldronLevel >= 3u)
+        if (activeOpp->isLeader && sRunState.cauldronLevel >= 3u)
         {
             aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
@@ -2492,32 +2720,32 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
                 (enum CustomColosseumFormat)sRunState.format,
                 aiRank,
                 aiRound,
-                (enum CustomColosseumAiStyle)opp->aiStyle);
+                (enum CustomColosseumAiStyle)activeOpp->aiStyle);
         }
     }
 
-    // Materialize opponent's 6-Pokemon roster respecting active EV mode and effective gimmick mask.
+    // Materialize active variant's 6-Pokemon roster respecting active EV mode and effective gimmick mask.
     memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
     for (i = 0; i < PARTY_SIZE; i++)
-        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &opp->members[i], sRunState.activeGimmickMask);
+        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &activeOpp->members[i], sRunState.activeGimmickMask);
 
     // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
     memset(&sRunState.activeTrainer, 0, sizeof(sRunState.activeTrainer));
     sRunState.activeTrainer.aiFlags = sRunState.activeAiFlags;
-    sRunState.activeTrainer.trainerClass = opp->trainerClass;
-    sRunState.activeTrainer.trainerPic = opp->trainerPic;
+    sRunState.activeTrainer.trainerClass = activeOpp->trainerClass;
+    sRunState.activeTrainer.trainerPic = activeOpp->trainerPic;
     sRunState.activeTrainer.battleType = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
         ? TRAINER_BATTLE_TYPE_DOUBLES
         : TRAINER_BATTLE_TYPE_SINGLES;
     sRunState.activeTrainer.partySize = CustomColosseum_GetPickCount((enum CustomColosseumFormat)sRunState.format);
-    StringCopy(sRunState.activeTrainer.trainerName, opp->gbaName);
+    StringCopy(sRunState.activeTrainer.trainerName, activeOpp->gbaName);
 
     if (outOpponentRoster != NULL)
         memcpy(outOpponentRoster, sRunState.currentOpponentRoster, sizeof(sRunState.currentOpponentRoster));
     if (outOpponentCount != NULL)
         *outOpponentCount = PARTY_SIZE;
 
-    return opp;
+    return baseOpp;
 }
 
 void CustomColosseum_ResolveSelectionVariety(u8 *outContext, u32 *outSeed)
@@ -2616,7 +2844,7 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
     if (pickCount > PARTY_SIZE)
         pickCount = PARTY_SIZE;
 
-    opp = GetCurrentRoundOpponentDef();
+    opp = CustomColosseum_GetActiveOpponentVariantDef();
     if (isDoubles)
         hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
 

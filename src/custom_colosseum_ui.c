@@ -379,15 +379,19 @@ static void RefreshLobbyPreviewAndEligibility(void)
 static void SyncIntermissionPreviewFromRun(const struct CustomColosseumOpponentDef *opp)
 {
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    const struct CustomColosseumOpponentDef *displayOpp = CustomColosseum_GetActiveOpponentVariantDef();
 
-    // Show player's locked-in 6-Pokemon run roster and upcoming opponent's 6-Pokemon roster.
+    if (displayOpp == NULL)
+        displayOpp = opp;
+
+    // Show player's locked-in 6-Pokemon run roster and upcoming opponent's active variant roster.
     FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
     FillPreviewSlotsFromMons(sUiState.oppPreview, &sUiState.oppPreviewCount, run->currentOpponentRoster, PARTY_SIZE);
-    if (opp != NULL)
+    if (displayOpp != NULL)
     {
-        CopyUtf8(sUiState.opponentNameUtf8, opp->nameUtf8, sizeof(sUiState.opponentNameUtf8));
-        CopyUtf8(sUiState.opponentThemeUtf8, opp->archetypeUtf8, sizeof(sUiState.opponentThemeUtf8));
-        sUiState.opponentIsLeader = opp->isLeader ? 1u : 0u;
+        CopyUtf8(sUiState.opponentNameUtf8, displayOpp->nameUtf8, sizeof(sUiState.opponentNameUtf8));
+        CopyUtf8(sUiState.opponentThemeUtf8, displayOpp->archetypeUtf8, sizeof(sUiState.opponentThemeUtf8));
+        sUiState.opponentIsLeader = displayOpp->isLeader ? 1u : 0u;
     }
 }
 
