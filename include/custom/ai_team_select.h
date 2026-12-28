@@ -22,6 +22,8 @@ struct CustomAiTeamSelectDiag
 {
     bool8 usedHostRpc;
     u8 selectedCount;
+    u8 selectedRank;
+    u8 variantCount;
     u16 plansEvaluated;
     u32 detectedSelfCombo;
     u32 detectedOppCombo;
@@ -96,6 +98,26 @@ bool32 CustomAiTeamSelect_BuildPacket(
     u8 hintCoreMask,
     bool32 aceReserveLast,
     struct CustomMgbaAiSelectPacket *outPkt);
+
+/*
+ * Populates an HPTB v1 request packet with explicit close-margin selection variety
+ * context (CUSTOM_MGBA_AI_SELECT_CTX_*) and RNG seed (0 = strict rank-1).
+ *
+ * Returns:
+ *   TRUE when outPkt was populated with >= 1 valid AI mon; FALSE on invalid args.
+ */
+bool32 CustomAiTeamSelect_BuildPacketWithVariety(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 selectionContext,
+    u32 selectionSeed,
+    struct CustomMgbaAiSelectPacket *outPkt);
 #endif
 
 /*
@@ -126,6 +148,30 @@ u8 CustomAiTeamSelect_ChooseIndices(
     u8 pickCount,
     u8 hintCoreMask,
     bool32 aceReserveLast,
+    u8 *outIndices,
+    u8 maxOutCount,
+    struct CustomAiTeamSelectDiag *outDiag);
+
+/*
+ * Selects up to pickCount distinct indices using close-margin weighted top-3
+ * variety when selectionSeed != 0 and selectionContext >= LOSS_RETRY.
+ * Passing selectionContext == DETERMINISTIC or selectionSeed == 0 preserves
+ * strict rank-1 determinism across both HPTB host RPC and ROM fallback.
+ *
+ * Returns:
+ *   Number of indices written to outIndices[], or 0 on invalid arguments.
+ */
+u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 selectionContext,
+    u32 selectionSeed,
     u8 *outIndices,
     u8 maxOutCount,
     struct CustomAiTeamSelectDiag *outDiag);

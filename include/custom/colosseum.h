@@ -583,6 +583,17 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     u8 *outOpponentCount);
 
 /*
+ * Resolves the active Colosseum battle's AI team-selection variety context
+ * (FIRST_MEETING / LOSS_RETRY / REMATCH_VARIETY) and a non-zero RNG seed
+ * derived from persistent cup attempts/clears (or sparring attempts) without
+ * growing SaveBlock3.
+ *
+ * Preconditions:
+ *   sRunState.runActive == TRUE for meaningful run state; returns DETERMINISTIC / 0 when idle.
+ */
+void CustomColosseum_ResolveSelectionVariety(u8 *outContext, u32 *outSeed);
+
+/*
  * Computes the fair matchup-aware opponent team selection indices [0..5] for
  * the active Colosseum battle (3 for Singles, 4 for Doubles), preserving
  * Doubles synergy lead pairs and avoiding pure Doubles-support slots in Singles.

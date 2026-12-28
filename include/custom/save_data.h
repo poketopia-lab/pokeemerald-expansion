@@ -87,6 +87,8 @@
 
 #define CUSTOM_COLOSSEUM_SAVE_SLOTS       8u
 #define CUSTOM_COLOSSEUM_MAX_BP           9999u
+#define CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST (1u << 0)
+#define CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST (1u << 1)
 
 #define CUSTOM_QUEST_MAX_COUNT            128u
 #define CUSTOM_QUEST_BIT_BYTES            (CUSTOM_QUEST_MAX_COUNT / 8u)
@@ -142,8 +144,10 @@ struct CustomColosseumCupRecord
     /*0x03*/ u8 doublesBestWins;    /* Highest consecutive wins in Doubles [0..255] */
     /*0x04*/ u16 singlesClears;     /* Total full 7-battle Singles cup clears */
     /*0x06*/ u16 doublesClears;     /* Total full 7-battle Doubles cup clears */
-    /*0x08*/ u8 flags;              /* Reserved per-cup flags (0) */
-    /*0x09*/ u8 reserved[3];        /* Explicit 4-byte alignment padding (0) */
+    /*0x08*/ u8 flags;              /* CUSTOM_COLOSSEUM_CUP_FLAG_* (0 in prior saves) */
+    /*0x09*/ u8 singlesAttempts;    /* Saturating Singles battle/retry count [0..255] */
+    /*0x0A*/ u8 doublesAttempts;    /* Saturating Doubles battle/retry count [0..255] */
+    /*0x0B*/ u8 reserved;           /* Explicit 4-byte alignment padding (0) */
 };
 
 /*
