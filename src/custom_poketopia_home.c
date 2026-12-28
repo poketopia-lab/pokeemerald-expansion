@@ -6,6 +6,7 @@
 #include "gpu_regs.h"
 #include "item.h"
 #include "load_save.h"
+#include "mail.h"
 #include "main.h"
 #include "money.h"
 #include "new_game.h"
@@ -42,6 +43,7 @@
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#include "custom/owned_items.h"
 #include "custom/poketopia_home.h"
 #if CUSTOM_QUEST
 #include "custom/quest.h"
@@ -315,10 +317,66 @@ static void EnsurePoketopiaLobbyMapLocation(void)
  * New Game / Continue bootstrap & Kanto starter seeding
  * ========================================================================= */
 
-void CustomHome_InitNewGameData(void)
+void CustomHome_ResetPartyToStarters(void)
 {
     u32 i;
 
+    // Populate the 6 Lv50 6V Gen 1 Kanto starter Pokemon directly into the party.
+    ZeroPlayerPartyMons();
+    for (i = 0; i < CUSTOM_HOME_STARTER_COUNT; i++)
+    {
+        struct Pokemon *dst = &gParties[B_TRAINER_PLAYER][i];
+        u16 natDex;
+
+        CustomColosseum_BuildMonFromSpec(dst, &sKantoStarterSpecs[i], CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+        natDex = SpeciesToNationalPokedexNum(sKantoStarterSpecs[i].species);
+        GetSetPokedexFlag(natDex, FLAG_SET_SEEN);
+        GetSetPokedexFlag(natDex, FLAG_SET_CAUGHT);
+    }
+    CalculatePlayerPartyCount();
+}
+
+void CustomHome_ClearPartyHeldItems(void)
+{
+    u32 i;
+    u32 partyCount = CalculatePlayerPartyCount();
+    u16 noItem = ITEM_NONE;
+
+    // Strip non-Mail held items while leaving party Pokemon and Mail slots intact.
+    for (i = 0; i < partyCount && i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+        u16 heldItem = GetMonData(mon, MON_DATA_HELD_ITEM);
+
+        if (heldItem == ITEM_NONE || ItemIsMail((enum Item)heldItem))
+            continue;
+
+        SetMonData(mon, MON_DATA_HELD_ITEM, &noItem);
+    }
+}
+
+void CustomHome_SoftResetKeepQuest(void)
+{
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Clear pack unlock bits before wiping ownedItemFlags so EnsureSaveReady() cannot backfill them.
+    CustomColosseum_ResetItemPacks();
+    CustomOwnedItems_ResetItemsAndBagNonKey();
+    CustomBattleTeams_ClearAllHeldItemOverrides();
+
+    // Restore starting dual-currency balances without lowering lifetimeBp or clearing cup/quest history.
+    SetMoney(&gSaveBlock1Ptr->money, CUSTOM_HOME_STARTING_MONEY);
+    CustomColosseum_SetBp(CUSTOM_HOME_STARTING_BP);
+    if (!CheckBagHasItem(ITEM_OMNI_RING, 1))
+        AddBagItem(ITEM_OMNI_RING, 1);
+
+    // Repopulate the 6 starter Pokemon so the player is never left softlocked with an empty party.
+    CustomHome_ResetPartyToStarters();
+}
+
+void CustomHome_InitNewGameData(void)
+{
     // Seed SaveBlock2 trainer identity before NewGameInitData() initializes save blocks.
     gSaveBlock2Ptr->playerGender = MALE;
     StringCopy(gSaveBlock2Ptr->playerName, sDefaultPoketopiaTrainerName);
@@ -356,19 +414,7 @@ void CustomHome_InitNewGameData(void)
     FlagSet(FLAG_SYS_B_DASH);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
 
-    // Populate the 6 Lv50 6V Gen 1 Kanto starter Pokemon directly into the party.
-    ZeroPlayerPartyMons();
-    for (i = 0; i < CUSTOM_HOME_STARTER_COUNT; i++)
-    {
-        struct Pokemon *dst = &gParties[B_TRAINER_PLAYER][i];
-        u16 natDex;
-
-        CustomColosseum_BuildMonFromSpec(dst, &sKantoStarterSpecs[i], CUSTOM_COLOSSEUM_GIMMICKS_ALL);
-        natDex = SpeciesToNationalPokedexNum(sKantoStarterSpecs[i].species);
-        GetSetPokedexFlag(natDex, FLAG_SET_SEEN);
-        GetSetPokedexFlag(natDex, FLAG_SET_CAUGHT);
-    }
-    CalculatePlayerPartyCount();
+    CustomHome_ResetPartyToStarters();
 }
 
 bool32 CustomHome_TryStartNewGame(void)

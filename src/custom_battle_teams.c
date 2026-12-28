@@ -443,3 +443,18 @@ bool32 CustomBattleTeams_ClearBoxSlotReferences(u8 boxId, u8 boxPosition)
 
     return cleared;
 }
+
+void CustomBattleTeams_ClearAllHeldItemOverrides(void)
+{
+    struct CustomBattleTeamRegistry *registry;
+    u32 teamId;
+    u32 pos;
+
+    registry = GetRegistry();
+    // Preserve Box registrations (boxId/boxPosition) and strip only per-team held items.
+    for (teamId = 0; teamId < CUSTOM_BATTLE_TEAM_COUNT; teamId++)
+    {
+        for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
+            registry->teams[teamId][pos].heldItemOverride = ITEM_NONE;
+    }
+}

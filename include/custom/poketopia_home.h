@@ -238,6 +238,32 @@ void CustomHome_ApplySaveResult(bool32 saveOk);
 const struct CustomHomeState *CustomHome_GetState(void);
 u8 CustomHome_ConsumePendingAction(void);
 
+/*
+ * Replaces the current player party with the 6 Lv50 6V Kanto starter Pokemon
+ * (sKantoStarterSpecs) and updates Pokedex seen/caught flags accordingly.
+ *
+ * Postconditions:
+ *   CalculatePlayerPartyCount() == CUSTOM_HOME_STARTER_COUNT (6); PC Storage is untouched.
+ */
+void CustomHome_ResetPartyToStarters(void);
+
+/*
+ * Removes non-Mail held items from every Pokemon currently in the player party
+ * without modifying party species, stats, moves, or PC Storage.
+ */
+void CustomHome_ClearPartyHeldItems(void);
+
+/*
+ * Performs a Poketopia "Soft Reset (Keep Quest)" / NG+ booster reset:
+ * - Clears item-pack unlock bits (4..15), ownedItemFlags, non-Key/non-Mail bag items,
+ *   and Battle Team heldItemOverrides.
+ * - Restores Money to CUSTOM_HOME_STARTING_MONEY, spendable BP to CUSTOM_HOME_STARTING_BP,
+ *   ensures ITEM_OMNI_RING is in Key Items, and resets the party to the 6 Kanto starters.
+ * - Preserves Quest progress (CustomQuestSaveData), Colosseum cup records, lifetimeBp,
+ *   rental/pass unlock bits (0..3), PC Storage Pokemon, Pokedex, and Key Items.
+ */
+void CustomHome_SoftResetKeepQuest(void);
+
 #else
 
 static inline void CustomHome_InitNewGameData(void) {}
@@ -249,6 +275,9 @@ static inline void CB2_PoketopiaHome_ResumeColosseum(void) {}
 static inline void CB2_PoketopiaHome_ResumeScout(void) {}
 static inline void CustomHome_OnSubOverlayClosed(void) {}
 static inline bool32 CustomHome_TryResumeFromStorage(void) { return FALSE; }
+static inline void CustomHome_ResetPartyToStarters(void) {}
+static inline void CustomHome_ClearPartyHeldItems(void) {}
+static inline void CustomHome_SoftResetKeepQuest(void) {}
 
 #endif // CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
 

@@ -2304,6 +2304,28 @@ void CustomColosseum_AddBp(u16 amount)
         save->lifetimeBp += amount;
 }
 
+void CustomColosseum_SetBp(u16 amount)
+{
+    struct CustomColosseumSaveData *save;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+
+    // Clamp to CUSTOM_COLOSSEUM_MAX_BP and leave lifetimeBp untouched so rating never regresses.
+    save->battlePoints = (amount > CUSTOM_COLOSSEUM_MAX_BP) ? CUSTOM_COLOSSEUM_MAX_BP : amount;
+}
+
+void CustomColosseum_ResetItemPacks(void)
+{
+    // Initialize defaults if SaveBlock3 has never been formatted; avoid SyncUnlockedItemPacksInternal
+    // before clearing bits 4..15 so revoked packs are never momentarily re-granted.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Mask only item-pack bits (4..15) so rental/pass unlocks (bits 0..3) stay intact.
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags &= ~CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK;
+}
+
 bool32 CustomColosseum_TrySpendBp(u16 amount)
 {
     struct CustomColosseumSaveData *save;
