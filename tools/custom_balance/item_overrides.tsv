@@ -1,17 +1,18 @@
 # Balance Mode held item overrides (dynamic GetBattlerHoldEffect / Param hooks).
 # Empty cell = keep vanilla.
+# Design rules:
+# - Suppress RNG-swing items symmetrically (evasion, flinch, Quick Claw) and keep Focus Band moderate.
+# - Keep generic boosters (Muscle Band / Wise Glasses / Wide Lens / Zoom Lens) below 20% type items and 30% Life Orb.
+# - Remove duplicate hold effects (Luck Incense -> Scope Lens) and uneven type/Soul Dew buffs.
 item	holdEffect	holdEffectParam	note
-ITEM_MUSCLE_BAND		15	10% -> 15% physical move boost
-ITEM_WISE_GLASSES		15	10% -> 15% special move boost
-ITEM_WIDE_LENS		15	10% -> 15% accuracy boost
-ITEM_ZOOM_LENS		30	20% -> 30% slower accuracy boost
-ITEM_METRONOME		25	20% -> 25% consecutive move boost
-ITEM_SOUL_DEW		30	20% -> 30% Dragon/Psychic boost
-ITEM_SHELL_BELL		6	1/8 -> 1/6 damage drain
-ITEM_QUICK_CLAW		25	20% -> 25% activation chance
-ITEM_FOCUS_BAND		20	10% -> 20% survival chance
+ITEM_MUSCLE_BAND		12	10% -> 12% physical move boost (below 20% single-type items)
+ITEM_WISE_GLASSES		12	10% -> 12% special move boost (symmetric with Muscle Band)
+ITEM_WIDE_LENS		12	10% -> 12% accuracy boost (avoids over-stacking with move accuracy buffs)
+ITEM_ZOOM_LENS		25	20% -> 25% slower-user accuracy boost
+ITEM_SHELL_BELL		6	1/8 -> 1/6 damage drain recovery
+ITEM_QUICK_CLAW		15	20% -> 15% activation chance (RNG suppression)
+ITEM_FOCUS_BAND		15	10% -> 15% survival chance (moderate buff without 20% RNG spikes)
 ITEM_BRIGHT_POWDER		5	10% -> 5% evasion nerf
-ITEM_SILVER_POWDER		25	20% -> 25% Bug move boost
-ITEM_NEVER_MELT_ICE		25	20% -> 25% Ice move boost
-ITEM_POISON_BARB		25	20% -> 25% Poison move boost
-ITEM_LUCK_INCENSE	HOLD_EFFECT_SCOPE_LENS	0	Repurpose prize item into Scope Lens
+ITEM_LAX_INCENSE		5	10% -> 5% evasion nerf (symmetric with Bright Powder)
+ITEM_KINGS_ROCK		5	10% -> 5% flinch chance nerf
+ITEM_RAZOR_FANG		5	10% -> 5% flinch chance nerf (symmetric with King's Rock)
