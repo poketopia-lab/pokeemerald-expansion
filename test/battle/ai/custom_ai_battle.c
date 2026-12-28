@@ -1096,7 +1096,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles Beat Up targets ally with passi
         PLAYER(SPECIES_WOBBUFFET) { Level(100); Ability(ABILITY_TELEPATHY); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         PLAYER(SPECIES_WOBBUFFET) { Level(100); Ability(ABILITY_TELEPATHY); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WEAVILE) { Level(10); Attack(10); Speed(200); Moves(MOVE_BEAT_UP, MOVE_SCRATCH); }
-        OPPONENT(SPECIES_MACHAMP) { Level(100); HP(400); Defense(300); Speed(50); Ability(ABILITY_GUTS); Moves(MOVE_BODY_PRESS); }
+        OPPONENT(SPECIES_CORVIKNIGHT) { Level(100); HP(400); Defense(300); Speed(50); Ability(ABILITY_GUTS); Moves(MOVE_BODY_PRESS); }
         OPPONENT(SPECIES_SNORLAX) { Level(50); HP(300); Speed(30); Moves(MOVE_BODY_SLAM); }
         OPPONENT(SPECIES_TYRANITAR) { Level(50); HP(300); Speed(40); Moves(MOVE_ROCK_SLIDE); }
     } WHEN {
@@ -1151,7 +1151,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles avoids priority move into revea
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_2, ABILITY_TELEPATHY);
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_3, ABILITY_TELEPATHY);
-        PLAYER(SPECIES_SLOWBRO) { Level(50); Ability(ABILITY_OBLIVIOUS); MaxHP(400); HP(400); Speed(30); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_GARDEVOIR) { Level(50); Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(30); Moves(MOVE_CELEBRATE); }
         PLAYER(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(30); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); Attack(100); Speed(100); Moves(MOVE_EXTREME_SPEED, MOVE_TACKLE); }
         OPPONENT(SPECIES_WOBBUFFET) { Level(50); Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
@@ -1364,7 +1364,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles disruption B2 respects partner 
             OPPONENT(SPECIES_MILOTIC) { Level(50); Ability(ABILITY_MARVEL_SCALE); HP(400); Speed(90); Moves(MOVE_SCALD); }
         else
             OPPONENT(SPECIES_VENUSAUR) { Level(50); Ability(ABILITY_CHLOROPHYLL); HP(400); Speed(90); Moves(MOVE_ENERGY_BALL); }
-        OPPONENT(SPECIES_MAGMAR) { Level(50); Ability(ABILITY_FLAME_BODY); HP(300); SpDefense(250); Speed(50); Moves(MOVE_FLAMETHROWER, MOVE_SOLAR_BEAM); }
+        OPPONENT(SPECIES_SUNKERN) { Level(50); Ability(ABILITY_FLAME_BODY); HP(300); SpDefense(250); Speed(50); Moves(MOVE_FLAMETHROWER, MOVE_SOLAR_BEAM); }
     } WHEN {
         if (partnerHasWaterMove)
         {

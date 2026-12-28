@@ -1,0 +1,63 @@
+# Curated per-gimmick bonus overrides (quarter-point delta [0..24] added onto active base cost).
+# Format: species<TAB>g_mega<TAB>g_z<TAB>g_dmax<TAB>g_tera<TAB>reason
+# Empty cell = keep auto-computed gimmick bonus.
+species	g_mega	g_z	g_dmax	g_tera	reason
+SPECIES_KILOWATTREL		1	7	2	STAB Max Airstream + Max Lightning + Competitive (= Zapdos class under Dynamax)
+SPECIES_DURANT		1	5	1	Hustle 1.5x Attack with 100% accurate Max Moves (classic SwSh Dynamax sweeper)
+SPECIES_COALOSSAL		1	6	2	G-Max Volcalith + Steam Engine Weakness Policy
+SPECIES_LAPRAS		1	6	2	G-Max Resonance Aurora Veil + Weakness Policy
+SPECIES_CHARIZARD		2	6	2	G-Max Wildfire + Max Airstream alongside Mega X/Y
+SPECIES_VENUSAUR		2	5	2	G-Max Vine Lash + Chlorophyll
+SPECIES_BLASTOISE		2	4	2	G-Max Cannonade + Shell Smash
+SPECIES_PIKACHU		3	5	1	G-Max Volt Crash + Catastropika / 10M Volt Thunderbolt
+SPECIES_KOMMO_O		5	2	3	Clangorous Soulblaze omniboost Z-Move
+SPECIES_EEVEE		6	2	1	Extreme Evoboost +2 all stats Baton Pass Z-Move
+SPECIES_PORYGON_Z		4	3	3	Z-Conversion + Max Strike + Tera Normal Adaptability
+SPECIES_ESPATHRA		1	4	4	Speed Boost Max Mindstorm + Stored Power + defensive Tera
+SPECIES_FLAMIGO		1	5	2	Scrappy STAB Max Airstream + Max Knuckle
+SPECIES_CETITAN		1	4	2	Slush Rush + Belly Drum + Max Hailstorm
+SPECIES_ROARING_MOON		2	3	3	Protosynthesis + Max Airstream + Tera Flying/Dark
+SPECIES_ARCHALUDON		1	3	3	Stamina + Max Steelspike + defensive Tera
+SPECIES_BAXCALIBUR		1	3	3	Thermal Exchange + Max Hailstorm + Tera Ground/Fairy
+SPECIES_DRAGONITE		2	3	4	Multiscale + Max Airstream + Tera Normal Extreme Speed
+SPECIES_REGIELEKI		1	3	5	Tera Ice unresisted BoltBeam coverage
+SPECIES_TERAPAGOS_NORMAL		0	0	5	Tera Stellar 700 BST Teraform Zero
+SPECIES_DITTO	0	0	1	2	Imposter defensive Tera pivot
+SPECIES_SHEDINJA	0	0	0	15	Normal + Tera Electric Air Balloon (Inverse handled in rank_overrides_rules.tsv)
+SPECIES_ZAPDOS		1	4	2	Classic STAB Max Airstream + Max Lightning king
+SPECIES_THUNDURUS_INCARNATE		1	4	2	Defiant/Prankster Max Airstream
+SPECIES_MOLTRES_GALAR		1	5	2	Berserk Weakness Policy Max Airstream
+SPECIES_TOGEKISS		1	4	2	Weakness Policy Max Airstream + Follow Me
+SPECIES_GYARADOS		2	4	2	Moxie Max Airstream + Max Geyser
+SPECIES_CINDERACE		1	4	2	Libero Max Airstream/Knuckle + G-Max Fireball
+SPECIES_DRAGAPULT		2	3	2	Clear Body Weakness Policy Max Phantasm/Wyrmwind
+SPECIES_VOLCARONA		2	2	3	Tera Grass/Water/Ground removes 4x Rock
+SPECIES_TYRANITAR		1	3	3	Weakness Policy Dynamax + Tera removes 4x Fighting
+SPECIES_KINGAMBIT		1	2	3	Tera Flying/Fairy/Dark endgame
+SPECIES_SKELEDIRGE		1	2	4	Unaware Torch Song defensive Tera Fairy/Water
+SPECIES_GARGANACL		0	2	4	Purifying Salt defensive Tera Water/Ghost/Fairy
+SPECIES_INCINEROAR	0	1	1	1	Support pivot rarely spends team Dynamax; caps at S+ (26)
+SPECIES_RILLABOOM	0	1	2	2	G-Max Drum Solo / Tera Grass caps at S+ (26)
+SPECIES_PELIPPER	0	0	1	1	Drizzle support rather than Dynamax sweeper
+SPECIES_TORKOAL	0	0	0	2	Eruption Tera Fire
+SPECIES_AMOONGUSS	0	0	0	2	Defensive Tera Water/Dark/Fairy
+SPECIES_FARIGIRAF	0	0	1	2	Defensive Tera Fairy/Normal
+SPECIES_GOTHITELLE	0	0	0	1	Shadow Tag support
+SPECIES_URSHIFU_RAPID_STRIKE	0	1	2	2	G-Max Rapid Flow / Tera Water caps at S+ (26)
+SPECIES_URSHIFU_SINGLE_STRIKE	0	1	2	2	G-Max One Blow / Tera Dark caps at S+ (25)
+SPECIES_LANDORUS_THERIAN	0	2	2	2	Flyinium-Z / Max Airstream / Tera caps at S+ (26)
+SPECIES_LANDORUS_INCARNATE	0	1	2	2	Caps at SS- floor (27)
+SPECIES_FLUTTER_MANE	0	1	1	1	Caps at SS- floor (27)
+SPECIES_CHIEN_PAO	0	1	1	1	Caps at SS- floor (27)
+SPECIES_CHI_YU	0	1	2	2	Tera Fire caps at SS- floor (27)
+SPECIES_RAGING_BOLT	0	1	2	2	Tera Fairy/Electric caps at SS- floor (27)
+SPECIES_IRON_HANDS	0	1	2	2	Tera Grass/Bug caps at S+ (25)
+SPECIES_GHOLDENGO	0	1	2	3	Tera Steel/Flying/Water
+SPECIES_ANNIHILAPE	0	1	2	3	Defensive Tera Fire/Water
+SPECIES_URSALUNA_BLOODMOON	0	1	2	3	Tera Normal Blood Moon
+SPECIES_BISHARP	0	1	2	2	Eviolite user; restrained Dynamax bonus
+SPECIES_FARFETCHD	0	0	1	0	Low base stats prevent major Max Airstream leap
+SPECIES_WOBBUFFET	0	0	0	1	Counter/Mirror Coat specialist gains minimal gimmick scaling
+SPECIES_REGIGIGAS	0	0	1	1	Slow Start persists through gimmicks
+SPECIES_SLAKING	0	0	1	1	Truant persists through gimmicks
+SPECIES_WISHIWASHI_SOLO	0	1	1	1	Low 45 base HP limits Dynamax scaling

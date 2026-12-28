@@ -1,28 +1,59 @@
 #include "global.h"
+#include "battle_gimmick.h"
 #include "custom/species_rank.h"
 #include "pokemon.h"
+
+STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_MEGA == (1u << GIMMICK_MEGA), CustomSpeciesRankGimmickMegaBitMismatch);
+STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_ULTRA == (1u << GIMMICK_ULTRA_BURST), CustomSpeciesRankGimmickUltraBitMismatch);
+STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_Z == (1u << GIMMICK_Z_MOVE), CustomSpeciesRankGimmickZBitMismatch);
+STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX == (1u << GIMMICK_DYNAMAX), CustomSpeciesRankGimmickDynamaxBitMismatch);
+STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_TERA == (1u << GIMMICK_TERA), CustomSpeciesRankGimmickTeraBitMismatch);
 
 #if CUSTOM_SPECIES_RANK
 
 #include "data/custom/generated_species_rank.h"
 
 STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesCostQuarter) == NUM_SPECIES, CustomSpeciesCostQuarterLengthMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesBaseMaxCost) == NUM_SPECIES, CustomSpeciesBaseMaxCostLengthMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesRankFlags) == NUM_SPECIES, CustomSpeciesRankFlagsLengthMismatch);
 
 /*
- * Static ROM tier label strings indexed by enum CustomSpeciesTier.
+ * Static ROM 16-level fine tier label strings indexed by enum CustomSpeciesTier.
  */
 static const char *const sTierLabels[CUSTOM_SPECIES_TIER_COUNT] =
 {
-    [CUSTOM_SPECIES_TIER_F]  = "F",
-    [CUSTOM_SPECIES_TIER_E]  = "E",
-    [CUSTOM_SPECIES_TIER_D]  = "D",
-    [CUSTOM_SPECIES_TIER_C]  = "C",
-    [CUSTOM_SPECIES_TIER_B]  = "B",
-    [CUSTOM_SPECIES_TIER_A]  = "A",
-    [CUSTOM_SPECIES_TIER_S]  = "S",
-    [CUSTOM_SPECIES_TIER_SS] = "SS",
-    [CUSTOM_SPECIES_TIER_EX] = "EX",
+    [CUSTOM_SPECIES_TIER_F]        = "F",
+    [CUSTOM_SPECIES_TIER_E_MINUS]  = "E-",
+    [CUSTOM_SPECIES_TIER_E_PLUS]   = "E+",
+    [CUSTOM_SPECIES_TIER_D_MINUS]  = "D-",
+    [CUSTOM_SPECIES_TIER_D_PLUS]   = "D+",
+    [CUSTOM_SPECIES_TIER_C_MINUS]  = "C-",
+    [CUSTOM_SPECIES_TIER_C_PLUS]   = "C+",
+    [CUSTOM_SPECIES_TIER_B_MINUS]  = "B-",
+    [CUSTOM_SPECIES_TIER_B_PLUS]   = "B+",
+    [CUSTOM_SPECIES_TIER_A_MINUS]  = "A-",
+    [CUSTOM_SPECIES_TIER_A_PLUS]   = "A+",
+    [CUSTOM_SPECIES_TIER_S_MINUS]  = "S-",
+    [CUSTOM_SPECIES_TIER_S_PLUS]   = "S+",
+    [CUSTOM_SPECIES_TIER_SS_MINUS] = "SS-",
+    [CUSTOM_SPECIES_TIER_SS_PLUS]  = "SS+",
+    [CUSTOM_SPECIES_TIER_EX]       = "EX",
+};
+
+/*
+ * Static ROM 9-bucket macro tier label strings indexed by enum CustomSpeciesMacroTier.
+ */
+static const char *const sMacroTierLabels[CUSTOM_SPECIES_MACRO_COUNT] =
+{
+    [CUSTOM_SPECIES_MACRO_F]  = "F",
+    [CUSTOM_SPECIES_MACRO_E]  = "E",
+    [CUSTOM_SPECIES_MACRO_D]  = "D",
+    [CUSTOM_SPECIES_MACRO_C]  = "C",
+    [CUSTOM_SPECIES_MACRO_B]  = "B",
+    [CUSTOM_SPECIES_MACRO_A]  = "A",
+    [CUSTOM_SPECIES_MACRO_S]  = "S",
+    [CUSTOM_SPECIES_MACRO_SS] = "SS",
+    [CUSTOM_SPECIES_MACRO_EX] = "EX",
 };
 
 /*
@@ -36,6 +67,9 @@ static const char *const sQuarterFractionSuffixes[CUSTOM_SPECIES_COST_UNIT] =
     [3] = ".75",
 };
 
+/*
+ * Reads a const Pokemon's species without mutating encrypted BoxPokemon storage.
+ */
 static enum Species ReadMonSpeciesConstSafe(const struct Pokemon *mon)
 {
     // Copy BoxPokemon to the stack because GetBoxMonData decrypts/re-encrypts in place.
@@ -47,8 +81,71 @@ static enum Species ReadMonSpeciesConstSafe(const struct Pokemon *mon)
      || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_BAD_EGG))
         return SPECIES_NONE;
 
-    // Return the decrypted species ID for this valid non-egg entry.
     return GetBoxMonData(&boxCopy, MON_DATA_SPECIES);
+}
+
+/*
+ * Normalizes an upstream enum Gimmick bitmask into the 4-bit table mask
+ * (MEGA|ULTRA -> bit 0, Z -> bit 1, DYNAMAX -> bit 2, TERA -> bit 3).
+ */
+static u8 NormalizeGimmickMask(u8 allowedGimmickMask)
+{
+    u8 norm = 0;
+
+    if ((allowedGimmickMask & (CUSTOM_SPECIES_RANK_GIMMICK_MEGA | CUSTOM_SPECIES_RANK_GIMMICK_ULTRA)) != 0u)
+        norm |= CUSTOM_SPECIES_RANK_NORM_MEGA;
+    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_Z) != 0u)
+        norm |= CUSTOM_SPECIES_RANK_NORM_Z;
+    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX) != 0u)
+        norm |= CUSTOM_SPECIES_RANK_NORM_DYNAMAX;
+    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_TERA) != 0u)
+        norm |= CUSTOM_SPECIES_RANK_NORM_TERA;
+
+    return norm;
+}
+
+/*
+ * Binary-searches the species-sorted rule override table for the first matching
+ * highest-specificity override entry.
+ */
+static bool32 TryFindRuleOverride(enum Species species, bool32 isDoubles, bool32 isInverse, u8 normMask, u8 *outCost)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_SPECIES_RULE_OVERRIDE_COUNT;
+    u32 i;
+    u8 fmtVal = isDoubles ? 2u : 1u;
+    u8 invVal = isInverse ? 2u : 1u;
+
+    if (CUSTOM_SPECIES_RULE_OVERRIDE_COUNT == 0u)
+        return FALSE;
+
+    // Lower-bound binary search locates the first row for `species` (sorted by specificity desc).
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        if (sCustomSpeciesRuleOverrides[mid].species < (u16)species)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // Scan contiguous rows for `species`; first match has the highest specificity.
+    for (i = lo; i < CUSTOM_SPECIES_RULE_OVERRIDE_COUNT && sCustomSpeciesRuleOverrides[i].species == (u16)species; i++)
+    {
+        const struct CustomSpeciesRuleOverride *row = &sCustomSpeciesRuleOverrides[i];
+
+        if (row->formatFilter != 0u && row->formatFilter != fmtVal)
+            continue;
+        if (row->inverseFilter != 0u && row->inverseFilter != invVal)
+            continue;
+        if ((row->requiredGimmicks & normMask) != row->requiredGimmicks)
+            continue;
+
+        *outCost = row->costQuarter;
+        return TRUE;
+    }
+
+    return FALSE;
 }
 
 u8 CustomSpeciesRank_GetCostQuarter(enum Species species)
@@ -57,53 +154,185 @@ u8 CustomSpeciesRank_GetCostQuarter(enum Species species)
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return 0;
 
-    // Return the immutable ROM quarter-point cost (0 if compiled out).
     return sCustomSpeciesCostQuarter[species];
+}
+
+u8 CustomSpeciesRank_GetBaseCostQuarter(enum Species species)
+{
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return 0;
+
+    return sCustomSpeciesBaseMaxCost[species];
+}
+
+u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    u8 baseIdx;
+    u8 baseCost;
+    u8 best;
+    u8 normMask;
+    u8 strongCount = 0;
+    u8 gIdx;
+    u8 ovrCost = 0;
+
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return 0;
+
+    baseIdx = (u8)((isInverse ? 2u : 0u) + (isDoubles ? 1u : 0u));
+    baseCost = sCustomSpeciesBaseCost[baseIdx][species];
+    if (baseCost == 0u)
+        return 0;
+
+    best = baseCost;
+    normMask = NormalizeGimmickMask(allowedGimmickMask);
+
+    // Combine base cost with the highest enabled gimmick bonus, tracking multi-gimmick versatility.
+    for (gIdx = 0; gIdx < CUSTOM_SPECIES_RANK_GIDX_COUNT; gIdx++)
+    {
+        if ((normMask & (u8)(1u << gIdx)) != 0u)
+        {
+            u8 bonus = sCustomSpeciesGimmickBonus[gIdx][species];
+            u32 cand = (u32)baseCost + (u32)bonus;
+
+            if (bonus >= 4u)
+                strongCount++;
+            if (cand > CUSTOM_SPECIES_COST_MAX)
+                cand = CUSTOM_SPECIES_COST_MAX;
+            if ((u8)cand > best)
+                best = (u8)cand;
+        }
+    }
+
+    // Grant +1 set-ambiguity bump when 2+ enabled gimmicks each contribute >= 4 quarters.
+    if (strongCount >= 2u && best < CUSTOM_SPECIES_COST_MAX)
+        best++;
+
+    // Apply explicit rule-context exception override when present.
+    if (TryFindRuleOverride(species, isDoubles, isInverse, normMask, &ovrCost))
+        best = ovrCost;
+
+    if (best < CUSTOM_SPECIES_COST_MIN)
+        best = CUSTOM_SPECIES_COST_MIN;
+    if (best > CUSTOM_SPECIES_COST_MAX)
+        best = CUSTOM_SPECIES_COST_MAX;
+
+    return best;
 }
 
 enum CustomSpeciesTier CustomSpeciesRank_GetTierFromCost(u8 costQuarter)
 {
-    // Map contiguous inclusive quarter-point cost bands from F (0..2) up to EX (33..255).
+    // Map contiguous quarter-point cost bands across all 16 fine tiers (F .. EX).
     if (costQuarter <= 2u)
         return CUSTOM_SPECIES_TIER_F;
+    if (costQuarter <= 4u)
+        return CUSTOM_SPECIES_TIER_E_MINUS;
     if (costQuarter <= 6u)
-        return CUSTOM_SPECIES_TIER_E;
+        return CUSTOM_SPECIES_TIER_E_PLUS;
+    if (costQuarter <= 8u)
+        return CUSTOM_SPECIES_TIER_D_MINUS;
     if (costQuarter <= 10u)
-        return CUSTOM_SPECIES_TIER_D;
+        return CUSTOM_SPECIES_TIER_D_PLUS;
+    if (costQuarter <= 12u)
+        return CUSTOM_SPECIES_TIER_C_MINUS;
     if (costQuarter <= 14u)
-        return CUSTOM_SPECIES_TIER_C;
+        return CUSTOM_SPECIES_TIER_C_PLUS;
+    if (costQuarter <= 16u)
+        return CUSTOM_SPECIES_TIER_B_MINUS;
     if (costQuarter <= 18u)
-        return CUSTOM_SPECIES_TIER_B;
+        return CUSTOM_SPECIES_TIER_B_PLUS;
+    if (costQuarter <= 20u)
+        return CUSTOM_SPECIES_TIER_A_MINUS;
     if (costQuarter <= 22u)
-        return CUSTOM_SPECIES_TIER_A;
+        return CUSTOM_SPECIES_TIER_A_PLUS;
+    if (costQuarter <= 24u)
+        return CUSTOM_SPECIES_TIER_S_MINUS;
     if (costQuarter <= 26u)
-        return CUSTOM_SPECIES_TIER_S;
+        return CUSTOM_SPECIES_TIER_S_PLUS;
+    if (costQuarter <= 29u)
+        return CUSTOM_SPECIES_TIER_SS_MINUS;
     if (costQuarter <= 32u)
-        return CUSTOM_SPECIES_TIER_SS;
+        return CUSTOM_SPECIES_TIER_SS_PLUS;
 
-    // All values >= 33 (including out-of-scale values up to 255) clamp into EX tier.
     return CUSTOM_SPECIES_TIER_EX;
+}
+
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTierFromCost(u8 costQuarter)
+{
+    // Map contiguous quarter-point cost bands across all 9 macro buckets (F .. EX).
+    if (costQuarter <= 2u)
+        return CUSTOM_SPECIES_MACRO_F;
+    if (costQuarter <= 6u)
+        return CUSTOM_SPECIES_MACRO_E;
+    if (costQuarter <= 10u)
+        return CUSTOM_SPECIES_MACRO_D;
+    if (costQuarter <= 14u)
+        return CUSTOM_SPECIES_MACRO_C;
+    if (costQuarter <= 18u)
+        return CUSTOM_SPECIES_MACRO_B;
+    if (costQuarter <= 22u)
+        return CUSTOM_SPECIES_MACRO_A;
+    if (costQuarter <= 26u)
+        return CUSTOM_SPECIES_MACRO_S;
+    if (costQuarter <= 32u)
+        return CUSTOM_SPECIES_MACRO_SS;
+
+    return CUSTOM_SPECIES_MACRO_EX;
+}
+
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTierFromTier(enum CustomSpeciesTier tier)
+{
+    static const u8 sFineToMacro[CUSTOM_SPECIES_TIER_COUNT] =
+    {
+        [CUSTOM_SPECIES_TIER_F]        = CUSTOM_SPECIES_MACRO_F,
+        [CUSTOM_SPECIES_TIER_E_MINUS]  = CUSTOM_SPECIES_MACRO_E,
+        [CUSTOM_SPECIES_TIER_E_PLUS]   = CUSTOM_SPECIES_MACRO_E,
+        [CUSTOM_SPECIES_TIER_D_MINUS]  = CUSTOM_SPECIES_MACRO_D,
+        [CUSTOM_SPECIES_TIER_D_PLUS]   = CUSTOM_SPECIES_MACRO_D,
+        [CUSTOM_SPECIES_TIER_C_MINUS]  = CUSTOM_SPECIES_MACRO_C,
+        [CUSTOM_SPECIES_TIER_C_PLUS]   = CUSTOM_SPECIES_MACRO_C,
+        [CUSTOM_SPECIES_TIER_B_MINUS]  = CUSTOM_SPECIES_MACRO_B,
+        [CUSTOM_SPECIES_TIER_B_PLUS]   = CUSTOM_SPECIES_MACRO_B,
+        [CUSTOM_SPECIES_TIER_A_MINUS]  = CUSTOM_SPECIES_MACRO_A,
+        [CUSTOM_SPECIES_TIER_A_PLUS]   = CUSTOM_SPECIES_MACRO_A,
+        [CUSTOM_SPECIES_TIER_S_MINUS]  = CUSTOM_SPECIES_MACRO_S,
+        [CUSTOM_SPECIES_TIER_S_PLUS]   = CUSTOM_SPECIES_MACRO_S,
+        [CUSTOM_SPECIES_TIER_SS_MINUS] = CUSTOM_SPECIES_MACRO_SS,
+        [CUSTOM_SPECIES_TIER_SS_PLUS]  = CUSTOM_SPECIES_MACRO_SS,
+        [CUSTOM_SPECIES_TIER_EX]       = CUSTOM_SPECIES_MACRO_EX,
+    };
+
+    if ((u32)tier >= CUSTOM_SPECIES_TIER_COUNT)
+        return CUSTOM_SPECIES_MACRO_F;
+
+    return (enum CustomSpeciesMacroTier)sFineToMacro[tier];
 }
 
 enum CustomSpeciesTier CustomSpeciesRank_GetTier(enum Species species)
 {
-    // Delegate through GetCostQuarter so invalid IDs resolve via cost 0 to TIER_F.
     return CustomSpeciesRank_GetTierFromCost(CustomSpeciesRank_GetCostQuarter(species));
+}
+
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTier(enum Species species)
+{
+    return CustomSpeciesRank_GetMacroTierFromCost(CustomSpeciesRank_GetCostQuarter(species));
+}
+
+enum CustomSpeciesTier CustomSpeciesRank_GetTierForContext(enum Species species, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    return CustomSpeciesRank_GetTierFromCost(
+        CustomSpeciesRank_GetCostQuarterForContext(species, isDoubles, isInverse, allowedGimmickMask));
 }
 
 u8 CustomSpeciesRank_GetFlags(enum Species species)
 {
-    // Guard SPECIES_NONE and out-of-range IDs (including SPECIES_EGG == NUM_SPECIES).
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return 0;
 
-    // Return the immutable ROM rank flag bitmask (0 if compiled out).
     return sCustomSpeciesRankFlags[species];
 }
 
 bool32 CustomSpeciesRank_IsScoutEligible(enum Species species)
 {
-    // Delegate bounds checking to GetFlags and test only the Scout eligibility bit.
     return (CustomSpeciesRank_GetFlags(species) & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE) != 0;
 }
 
@@ -112,34 +341,57 @@ u16 CustomSpeciesRank_CalcPartyCostQuarter(const struct Pokemon *party, u8 count
     u8 i;
     u16 total = 0;
 
-    // NULL party or zero slot count contributes zero total cost.
     if (party == NULL || count == 0)
         return 0;
 
-    // Accumulate costs of valid non-egg entries without mutating caller memory.
     for (i = 0; i < count; i++)
     {
         enum Species species = ReadMonSpeciesConstSafe(&party[i]);
 
-        // Skip empty, Egg, and Bad Egg slots cleanly.
         if (species == SPECIES_NONE)
             continue;
 
         total = (u16)(total + CustomSpeciesRank_GetCostQuarter(species));
     }
 
-    // Sum fits easily in u16 (max 255 slots * 40 cost = 10200).
+    return total;
+}
+
+u16 CustomSpeciesRank_CalcPartyCostQuarterForContext(const struct Pokemon *party, u8 count, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    u8 i;
+    u16 total = 0;
+
+    if (party == NULL || count == 0)
+        return 0;
+
+    for (i = 0; i < count; i++)
+    {
+        enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+
+        if (species == SPECIES_NONE)
+            continue;
+
+        total = (u16)(total + CustomSpeciesRank_GetCostQuarterForContext(species, isDoubles, isInverse, allowedGimmickMask));
+    }
+
     return total;
 }
 
 const char *CustomSpeciesRank_GetTierLabelUtf8(enum CustomSpeciesTier tier)
 {
-    // Cast to u32 so negative or >= COUNT values both fall back safely to "?".
     if ((u32)tier >= CUSTOM_SPECIES_TIER_COUNT)
         return "?";
 
-    // Return the static NUL-terminated ROM label pointer.
     return sTierLabels[tier];
+}
+
+const char *CustomSpeciesRank_GetMacroTierLabelUtf8(enum CustomSpeciesMacroTier macroTier)
+{
+    if ((u32)macroTier >= CUSTOM_SPECIES_MACRO_COUNT)
+        return "?";
+
+    return sMacroTierLabels[macroTier];
 }
 
 void CustomSpeciesRank_FormatCostUtf8(u8 costQuarter, char *outBuf, u32 bufSize)
@@ -154,28 +406,23 @@ void CustomSpeciesRank_FormatCostUtf8(u8 costQuarter, char *outBuf, u32 bufSize)
     u32 suffixIdx = 0;
     u32 outPos = 0;
 
-    // Ignore NULL destination or zero-capacity buffer.
     if (outBuf == NULL || bufSize == 0)
         return;
 
-    // Extract base-10 digits of the integer part in reverse order without floats.
     do
     {
         revDigits[digitCount++] = (char)('0' + (whole % 10u));
         whole /= 10u;
     } while (whole > 0u);
 
-    // Emit the integer part digits in forward order into the scratch buffer.
     while (digitCount > 0u)
         tmp[tmpLen++] = revDigits[--digitCount];
 
-    // Append concise quarter-point suffix ("", ".25", ".5", or ".75").
     suffix = sQuarterFractionSuffixes[rem];
     while (suffix[suffixIdx] != '\0')
         tmp[tmpLen++] = suffix[suffixIdx++];
     tmp[tmpLen] = '\0';
 
-    // Copy up to bufSize - 1 bytes so outBuf is always NUL-terminated when bufSize > 0.
     while (outPos + 1u < bufSize && tmp[outPos] != '\0')
     {
         outBuf[outPos] = tmp[outPos];
@@ -188,62 +435,110 @@ void CustomSpeciesRank_FormatCostUtf8(u8 costQuarter, char *outBuf, u32 bufSize)
 
 u8 CustomSpeciesRank_GetCostQuarter(enum Species species)
 {
-    // Feature disabled fallback always returns 0 cost.
     (void)species;
+    return 0;
+}
+
+u8 CustomSpeciesRank_GetBaseCostQuarter(enum Species species)
+{
+    (void)species;
+    return 0;
+}
+
+u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    (void)species;
+    (void)isDoubles;
+    (void)isInverse;
+    (void)allowedGimmickMask;
     return 0;
 }
 
 enum CustomSpeciesTier CustomSpeciesRank_GetTierFromCost(u8 costQuarter)
 {
-    // Feature disabled fallback always returns the lowest tier.
     (void)costQuarter;
     return CUSTOM_SPECIES_TIER_F;
 }
 
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTierFromCost(u8 costQuarter)
+{
+    (void)costQuarter;
+    return CUSTOM_SPECIES_MACRO_F;
+}
+
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTierFromTier(enum CustomSpeciesTier tier)
+{
+    (void)tier;
+    return CUSTOM_SPECIES_MACRO_F;
+}
+
 enum CustomSpeciesTier CustomSpeciesRank_GetTier(enum Species species)
 {
-    // Feature disabled fallback always returns the lowest tier.
     (void)species;
+    return CUSTOM_SPECIES_TIER_F;
+}
+
+enum CustomSpeciesMacroTier CustomSpeciesRank_GetMacroTier(enum Species species)
+{
+    (void)species;
+    return CUSTOM_SPECIES_MACRO_F;
+}
+
+enum CustomSpeciesTier CustomSpeciesRank_GetTierForContext(enum Species species, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    (void)species;
+    (void)isDoubles;
+    (void)isInverse;
+    (void)allowedGimmickMask;
     return CUSTOM_SPECIES_TIER_F;
 }
 
 u8 CustomSpeciesRank_GetFlags(enum Species species)
 {
-    // Feature disabled fallback reports no rank flags.
     (void)species;
     return 0;
 }
 
 bool32 CustomSpeciesRank_IsScoutEligible(enum Species species)
 {
-    // Feature disabled fallback excludes all species from Scout pools.
     (void)species;
     return FALSE;
 }
 
 u16 CustomSpeciesRank_CalcPartyCostQuarter(const struct Pokemon *party, u8 count)
 {
-    // Feature disabled fallback always returns 0 total party cost.
     (void)party;
     (void)count;
     return 0;
 }
 
+u16 CustomSpeciesRank_CalcPartyCostQuarterForContext(const struct Pokemon *party, u8 count, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    (void)party;
+    (void)count;
+    (void)isDoubles;
+    (void)isInverse;
+    (void)allowedGimmickMask;
+    return 0;
+}
+
 const char *CustomSpeciesRank_GetTierLabelUtf8(enum CustomSpeciesTier tier)
 {
-    // Feature disabled fallback returns the unknown tier marker.
     (void)tier;
+    return "?";
+}
+
+const char *CustomSpeciesRank_GetMacroTierLabelUtf8(enum CustomSpeciesMacroTier macroTier)
+{
+    (void)macroTier;
     return "?";
 }
 
 void CustomSpeciesRank_FormatCostUtf8(u8 costQuarter, char *outBuf, u32 bufSize)
 {
-    // Feature disabled fallback ignores NULL/empty buffers.
     (void)costQuarter;
     if (outBuf == NULL || bufSize == 0)
         return;
-
-    // Emit an empty NUL-terminated string when writable space exists.
     outBuf[0] = '\0';
 }
 

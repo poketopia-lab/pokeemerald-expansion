@@ -1,0 +1,262 @@
+# Curated vanilla + Champions Mode (Phase 1/2) base rank anchors across the 4 base rule contexts.
+# Format: species<TAB>s_base<TAB>d_base<TAB>s_inv<TAB>d_inv<TAB>reason
+# Each cost_quarter cell is an integer in [1..40] (or empty to use the auto-scorer value):
+#   F:1..2 | E-:3..4 | E+:5..6 | D-:7..8 | D+:9..10 | C-:11..12 | C+:13..14 | B-:15..16 | B+:17..18
+#   A-:19..20 | A+:21..22 | S-:23..24 | S+:25..26 | SS-:27..29 | SS+:30..32 | EX:33..40
+# Strictly vanilla stats/types/abilities (NO Balance Mode buffs) with latest Champions Mode rules:
+#   - Sleep 1-2 turns, Paralysis 12.5%, Freeze 25%/3t cap, Freeze-Dry 0% freeze
+#   - 4-tier fixed PP (no PP Ups) + 8-PP Protect/Wish/Strength Sap/King's Shield/Baneful Bunker
+#   - Unseen Fist / Piercing Drill 25% through Protect + contact effects
+#   - Make It Rain 95% acc / -2 SpA, Rage Fist reset on switch, Salt Cure 1/16 (1/8 Water/Steel)
+#   - Dire Claw 30%, Iron Head/Rock Slide 20% flinch, Moonblast 10%, Astral Barrage 110, Blood Moon 130
+#   - Optimal held-item premises (Eviolite, Thick Club, Light Ball, Deep Sea Tooth/Scale, Leek)
+species	s_base	d_base	s_inv	d_inv	reason
+# --- F tier (1..2) ---
+SPECIES_COSMOG	1	1	1	1	Non-combat legendary baby with negligible offense and bulk
+SPECIES_COSMOEM	2	2	2	2	Passive legendary cocoon with no attacking pressure
+SPECIES_UNOWN	1	1	1	1	Single-move Hidden Power gimmick species
+SPECIES_MAGIKARP	1	1	1	1	Minimal unevolved fish baseline
+SPECIES_FEEBAS	1	1	1	1	Minimal unevolved fish baseline
+SPECIES_SUNKERN	1	1	1	1	Lowest-tier unevolved grass baseline
+SPECIES_CATERPIE	1	1	1	1	Early-route unevolved bug baseline
+SPECIES_WEEDLE	1	1	1	1	Early-route unevolved bug baseline
+SPECIES_WURMPLE	1	1	1	1	Early-route unevolved bug baseline
+SPECIES_KRICKETOT	1	1	1	1	Early-route unevolved bug baseline
+SPECIES_LEDYBA	1	1	1	1	Minimal early-route unevolved bug
+SPECIES_CHERUBI	1	1	1	1	Minimal unevolved grass baseline
+SPECIES_PYUKUMUKU	4	2	4	2	No direct attacks; Innards Out/Unaware stall nerfed by Champions fixed PP
+# --- E-/E+ tier (3..6) ---
+SPECIES_LUVDISC	3	3	3	3	Minimal offense and bulk despite speed
+SPECIES_SPINDA	3	3	4	4	Flat 60-all stat line
+SPECIES_LEDIAN	4	4	4	4	Low offensive and HP profile despite high SpDef
+SPECIES_DELIBIRD	4	4	6	6	Weak stats; Ice gains defensive value in Inverse
+SPECIES_CASTFORM_NORMAL	4	4	5	5	Flat 70-all weather gimmick base form
+SPECIES_CHERRIM_OVERCAST	5	8	6	9	Weak solo stats; Flower Gift +1.5x Atk/SpD ally aura gives real Doubles sun niche
+SPECIES_CHERRIM_SUNSHINE	6	9	7	10	Active Sun form matching Flower Gift Doubles niche
+SPECIES_KRICKETUNE	5	4	6	5	Fragile Sticky Web early-route final stage
+SPECIES_SUNFLORA	5	5	6	6	30-Speed fragile sun Grass attacker
+SPECIES_PLUSLE	6	7	6	7	Fragile Electric with minor Doubles support tools
+SPECIES_MINUN	6	7	6	7	Fragile Electric with minor Doubles support tools
+SPECIES_BEEDRILL	5	4	5	4	Fragile early-route final stage (Mega evaluated via G_MEGA)
+SPECIES_BUTTERFREE	7	7	8	8	Compound Eyes Sleep Powder moderated by Champions 1-2t sleep cap
+SPECIES_PHIONE	6	6	6	6	Flat 80-all mythical anchor below Manaphy
+SPECIES_CALYREX	6	7	7	8	Base form burdened by 7 weaknesses including 4x Bug; Trick Room utility in Doubles
+SPECIES_HAPPINY	3	4	4	5	Pre-evolution Chansey-line floor with Eviolite/Friend Guard
+# --- D-/D+ weak final stages & mechanic-outlier anchors (7..14) ---
+SPECIES_FARFETCHD	7	6	8	7	Leek crit boost remains held back by low stats
+SPECIES_GLALIE	8	7	11	10	Nerfed Moody (no evasion) and Sheer Cold; Mono-Ice shines in Inverse
+SPECIES_MEGANIUM	9	10	12	12	Passive Grass starter; Inverse Grass resists and 7-type SE lift
+SPECIES_REGIGIGAS	9	12	13	15	5-turn Slow Start cripples Singles; Neutralizing Gas Doubles and Inverse Normal STAB lift
+SPECIES_SLAKING	10	11	14	14	Truant severely caps Singles; Neutralizing Gas/Skill Swap Doubles and Inverse Normal STAB lift
+SPECIES_ARCHEOPS	12	11	13	12	Defeatist below 50% HP severely limits high 567 BST ceiling
+SPECIES_WISHIWASHI_SOLO	12	13	11	12	Schooling transforms into 620-BST School form above 25% HP; held back by 45 HP and <25% collapse
+SPECIES_WISHIWASHI_SCHOOL	14	15	13	14	Active 620-BST mixed Trick Room cannon above 25% HP
+SPECIES_SHEDINJA	10	9	5	4	Wonder Guard niche in Normal; 9+ weaknesses in Inverse (Tera handled in rule overrides)
+SPECIES_WOBBUFFET	13	9	14	10	Shadow Tag 1-for-1 Counter/Mirror Coat/Encore Singles trapper (Champions Run Away counterplay)
+SPECIES_WYNAUT	9	6	10	7	Eviolite Shadow Tag Encore Singles niche trapper
+SPECIES_SHUCKLE	12	11	14	13	Contrary Shell Smash / Sticky Web / Stealth Rock / Power Split utility specialist
+SPECIES_DURANT	16	15	12	11	Hustle 109 Atk/109 Spe + Champions 100 BP First Impression + Truant Entrainment (surges under Dynamax)
+SPECIES_WEEZING	14	15	13	14	Neutralizing Gas/Levitate defensive Poison utility
+SPECIES_WEEZING_GALAR	15	17	13	15	Neutralizing Gas + Poison/Fairy typing Doubles enabler (Regigigas/Slaking synergy)
+SPECIES_AEGISLASH_SHIELD	18	19	14	15	Stance Change 140/140 wallbreaker trimmed by Champions 8-PP King's Shield; Steel hurt in Inverse
+SPECIES_AEGISLASH_BLADE	18	19	14	15	Blade stance paired with Shield base evaluation
+SPECIES_EISCUE_ICE	12	11	15	14	Ice Face physical shield + Belly Drum; Mono-Ice shines in Inverse
+SPECIES_MINIOR_CORE_RED	13	12	14	13	Shields Down status immunity + Shell Smash setup sweeper
+SPECIES_ZOROARK	15	14	15	14	Illusion mindgames + Champions 90 BP Night Daze
+SPECIES_ZOROARK_HISUI	17	16	15	14	Illusion + Normal/Ghost typing (3 immunities) fast special attacker
+SPECIES_MAUSHOLD_THREE	17	20	19	21	Technician Population Bomb + Friend Guard / Follow Me / Tidy Up VGC support
+SPECIES_MAUSHOLD_FOUR	17	20	19	21	Family of Four identical combat profile
+SPECIES_MORPEKO_FULL_BELLY	11	11	11	11	Aura Wheel + Hangry form gimmick
+SPECIES_CRAMORANT	10	11	9	10	Gulp Missile niche chip/paralysis flyer
+# --- Special Exceptions, Eviolite & Signature-Item Users ---
+SPECIES_DITTO	19	14	19	14	Imposter Singles/Restricted counter-sweeper with high BSS adoption
+SPECIES_SMEARGLE	13	21	13	21	Universal Sketch support; VGC Doubles menace (Champions 1-2t sleep trims ceiling)
+SPECIES_CLAMPERL	11	11	10	10	Deep Sea Tooth/Scale Shell Smash nuke held back by 32 Speed
+SPECIES_PIKACHU	11	11	11	11	Light Ball glass cannon + Fake Out
+SPECIES_MAROWAK_ALOLA	14	17	13	15	Thick Club 160-eq Atk + Lightning Rod Trick Room Doubles threat
+SPECIES_MAROWAK	12	13	12	13	Thick Club physical Ground breaker
+SPECIES_CLEFAIRY	10	18	10	18	Eviolite Friend Guard + Follow Me premier Doubles support
+SPECIES_CHANSEY	16	11	18	13	Eviolite special wall; Champions 8-PP Wish/Protect and 20-PP Seismic Toss trim Singles stall
+SPECIES_PORYGON2	18	20	20	21	Eviolite Recover + Trick Room pivot; Normal shines in Inverse
+SPECIES_DUSCLOPS	12	18	10	15	Eviolite Trick Room / Night Shade Doubles staple; Ghost hurt in Inverse
+SPECIES_MURKROW	10	17	10	17	Eviolite Prankster Tailwind + Haze Doubles staple
+SPECIES_TYPE_NULL	14	12	16	14	Eviolite 95/95/95 Battle Armor pivot; Normal shines in Inverse
+SPECIES_DURALUDON	14	15	11	12	Eviolite 535 BST Steel/Dragon; Steel hurt in Inverse
+SPECIES_BISHARP	15	14	12	11	Eviolite Defiant 125 Atk Sucker Punch
+SPECIES_RHYDON	13	15	15	17	Eviolite Lightning Rod bulky breaker; Rock shines in Inverse
+SPECIES_DIPPLIN	13	13	14	14	Eviolite Supersweet Syrup bulky pivot
+SPECIES_GLIGAR	14	11	14	11	Eviolite Ground/Flying Stealth Rock pivot
+SPECIES_DOUBLADE	12	11	9	8	Eviolite 150 Def Steel/Ghost
+SPECIES_MAGMAR	11	16	10	14	Eviolite Vital Spirit + Follow Me Doubles support
+SPECIES_ELECTABUZZ	11	17	11	16	Eviolite Vital Spirit + Follow Me Doubles support
+SPECIES_SCYTHER	13	12	14	13	Eviolite 500 BST Technician fast pivot
+SPECIES_SNEASEL	13	12	15	14	Fast 115 Spe Ice/Dark Eviolite/Focus Sash attacker
+SPECIES_CORSOLA_GALAR	13	11	11	9	Eviolite wall; Champions 8-PP Strength Sap and 20-PP Night Shade nerf
+# --- Sub-Legendaries, Mythicals, Starters & Mid-Tier Calibration Anchors ---
+SPECIES_REGICE	13	15	18	19	Snow +1.5x Def + Doubles Trick Room/Blizzard track record; Mono-Ice monster in Inverse
+SPECIES_ARTICUNO	13	14	16	17	Snow +1.5x Def + Snow Cloak/Freeze-Dry/Tailwind; flips 4x Rock in Inverse
+SPECIES_UXIE	13	13	14	14	Bulky Levitate utility and Trick Room setter
+SPECIES_MESPRIT	13	12	14	13	Balanced 580 BST Levitate utility
+SPECIES_VICTINI	17	16	15	14	V-create nuke + Victory Star + versatile 600 BST mythical
+SPECIES_JIRACHI	16	16	14	14	Steel/Psychic 600 BST utility; Champions Iron Head 20% + Para 12.5% trims flinch cheese
+SPECIES_MANAPHY	17	15	16	14	Tail Glow 600 BST Water mythical
+SPECIES_CELEBI	15	14	16	15	600 BST Natural Cure utility; Grass/Psychic improves in Inverse
+SPECIES_SHAYMIN_LAND	15	14	17	16	Seed Flare 600 BST Grass mythical
+SPECIES_MEW	17	17	18	18	Universal movepool 600 BST mythical
+SPECIES_NECROZMA	18	17	19	18	Prism Armor 600 BST base form anchor below Dusk Mane and Dawn Wings
+SPECIES_INFERNAPE	14	13	13	12	Outclassed mixed Fire/Fighting starter
+SPECIES_EMBOAR	12	12	11	11	Slow recoil Fire/Fighting starter
+SPECIES_FERALIGATR	15	13	14	12	Sheer Force Dragon Dance Water starter
+SPECIES_SCEPTILE	12	12	14	14	Fast Grass starter; Inverse Grass STAB helps
+SPECIES_FLYGON	13	12	13	12	Balanced Ground/Dragon benchmark (Champions 100 BP First Impression)
+SPECIES_ZEBSTRIKA	11	11	11	11	Thin movepool fast Electric
+SPECIES_BOUFFALANT	11	11	14	13	Slow Normal breaker; Inverse Normal STAB helps
+SPECIES_EELEKTROSS	12	12	12	12	Slow no-weakness pivot
+SPECIES_MUSHARNA	11	13	13	14	Bulky Trick Room Psychic
+SPECIES_KILOWATTREL	13	15	13	15	Fast Volt Absorb/Competitive Tailwind flyer (skyrockets under Dynamax)
+# --- Major Singles/Doubles Staples (Champions-Adjusted) ---
+SPECIES_FERROTHORN	20	17	13	11	Premier Singles hazard/defensive wall; Steel collapses in Inverse
+SPECIES_FARIGIRAF	14	22	17	23	Armor Tail + Trick Room + Helping Hand VGC staple
+SPECIES_GOTHITELLE	15	21	16	22	Shadow Tag + Fake Out + Trick Room VGC Perish Trap staple
+SPECIES_INCINEROAR	16	25	14	22	Premier VGC Doubles Intimidate + Fake Out + Parting Shot pivot
+SPECIES_RILLABOOM	21	24	22	25	Grassy Surge + Grassy Glide + Fake Out top dual-format staple
+SPECIES_PRIMARINA	20	20	18	18	Liquid Voice/Torrent Water/Fairy dual-format staple
+SPECIES_PELIPPER	18	21	16	19	Drizzle + Tailwind + Wide Guard + Hurricane rain setter
+SPECIES_TORKOAL	16	21	14	19	Drought + Eruption Trick Room monster
+SPECIES_AMOONGUSS	18	22	18	22	Regenerator + Rage Powder + Spore (Champions 1-2t sleep trims ceiling)
+SPECIES_AZUMARILL	18	17	17	16	Huge Power Belly Drum / Aqua Jet Water/Fairy breaker
+SPECIES_DRACOVISH	22	20	21	19	Strong Jaw Fishious Rend nuke (Champions 85->80 BP trim)
+SPECIES_MIMIKYU_DISGUISED	19	17	18	16	Disguise free setup and Trick Room safety
+SPECIES_EXCADRILL	19	18	16	15	Sand Rush/Mold Breaker Rapid Spin staple (Champions faint-spin buff)
+SPECIES_GHOLDENGO	21	21	16	16	Good as Gold + Nasty Plot; Champions Make It Rain 95 acc/-2 SpA drops from S- to A+
+SPECIES_ANNIHILAPE	19	20	17	18	Champions Rage Fist reset-on-switch heavily nerfs Singles; Doubles Beat Up stays solid
+SPECIES_GARGANACL	17	16	18	17	Champions Salt Cure 1/16 + 8-PP Recover/Protect sharply trims Singles stall
+SPECIES_SNEASLER	20	19	19	18	Unburden fast Close Combat; Champions Dire Claw 30% + sleep/para nerfs trim hax
+SPECIES_URSHIFU_RAPID_STRIKE	24	24	23	23	Surging Strikes crit breaker; Champions Unseen Fist 25% through Protect drops from S+ to S-
+SPECIES_URSHIFU_SINGLE_STRIKE	23	23	22	22	Wicked Blow crit breaker; Champions Unseen Fist 25% through Protect drops from S+ to S-
+SPECIES_URSALUNA	20	21	23	24	Guts Facade Trick Room wallbreaker; Inverse Normal STAB boosts
+SPECIES_URSALUNA_BLOODMOON	21	22	24	25	Mind's Eye special tank (Champions Blood Moon 140->130 BP); Inverse Normal STAB boosts
+SPECIES_ARCHALUDON	20	22	16	18	Stamina + Electro Shot rain monster; Steel hurt in Inverse
+SPECIES_KINGAMBIT	22	20	17	15	Supreme Overlord Sucker Punch endgame; Steel hurt in Inverse
+SPECIES_DRAGONITE	21	21	23	23	Multiscale Extreme Speed (Normal E-Speed and Tera excel)
+SPECIES_GARCHOMP	20	19	20	19	Optimized 600 BST Ground/Dragon benchmark
+SPECIES_PALAFIN_ZERO	22	20	21	19	Zero-to-Hero 650 BST Jet Punch (Champions keeps Hero form on Revival Blessing)
+SPECIES_PALAFIN_HERO	24	22	23	21	Active 650 BST 160-Atk Hero form
+SPECIES_DONDOZO	20	22	19	21	Unaware physical wall + Tatsugiri Commander Doubles core
+SPECIES_TATSUGIRI_CURLY	14	19	14	19	Commander +2 all stats Doubles enabler
+SPECIES_WHIMSICOTT	14	21	15	21	Prankster Tailwind + Encore Doubles staple
+SPECIES_GRIMMSNARL	15	20	14	19	Prankster Dual Screens / Parting Shot (Champions 12.5% para minor trim)
+SPECIES_INDEEDEE_F	13	21	15	22	Psychic Surge + Follow Me + Helping Hand VGC staple
+SPECIES_TORNADUS_INCARNATE	19	25	18	24	Prankster Tailwind + Bleakwind Storm VGC king
+SPECIES_LANDORUS_THERIAN	24	24	23	23	Intimidate Ground/Flying dual-format benchmark
+SPECIES_LANDORUS_INCARNATE	25	24	24	23	Sheer Force + Sandsear Storm wallbreaker
+SPECIES_FLUTTER_MANE	26	26	24	24	135/135/135 Ghost/Fairy Paradox (Champions Moonblast 10% minor trim)
+SPECIES_IRON_BUNDLE	25	23	26	24	136 Spe Freeze-Dry + Hydro Pump (Champions Freeze-Dry 0% freeze; Ice shines in Inverse)
+SPECIES_RAGING_BOLT	23	25	22	24	Bulky Thunderclap Dragon/Electric Paradox
+SPECIES_IRON_HANDS	20	23	20	23	Bulky Fake Out Drain Punch VGC tank
+SPECIES_CHIEN_PAO	25	26	27	27	Sword of Ruin 135 Spe Ice/Dark; Ice shines in Inverse
+SPECIES_CHI_YU	24	25	21	22	Beads of Ruin Heat Wave / Overheat cannon
+SPECIES_TING_LU	21	21	21	21	Vessel of Ruin massive bulk hazard tank
+SPECIES_OGERPON_HEARTHFLAME	25	25	23	23	Mold Breaker Ivy Cudgel Fire/Grass breaker
+SPECIES_OGERPON_WELLSPRING	24	25	23	24	Water Absorb Follow Me + Ivy Cudgel
+SPECIES_OGERPON_CORNERSTONE	23	23	24	24	Sturdy Rock/Grass breaker; Rock/Grass improves in Inverse
+SPECIES_OGERPON_TEAL	22	21	23	22	Defiant fast Grass
+SPECIES_DRAGAPULT	22	20	20	18	142 Spe Dragon/Ghost Clear Body/Infiltrator
+SPECIES_DARKRAI	22	21	22	21	135 SpA / 125 Spe Nasty Plot (Champions 1-2t sleep trims ceiling)
+SPECIES_SPECTRIER	23	20	21	18	145 SpA / 130 Spe Grim Neigh Ghost sweeper
+SPECIES_DARMANITAN_GALAR_STANDARD	23	20	25	22	Gorilla Tactics Ice breaker; Mono-Ice explodes in Inverse
+SPECIES_KARTANA	23	21	18	16	181 Atk Beast Boost Grass/Steel; Steel hurt in Inverse
+SPECIES_MAGEARNA	26	26	22	22	Soul-Heart Steel/Fairy snowball; Steel hurt in Inverse
+SPECIES_MARSHADOW	26	25	25	24	Unresisted Ghost/Fighting + Spectral Thief + Technician
+SPECIES_SHAYMIN_SKY	25	23	26	24	127 Spe Serene Grace Air Slash / Seed Flare
+SPECIES_GREAT_TUSK	21	19	21	19	Rapid Spin (Champions faint-spin buff) Ground/Fighting Paradox
+SPECIES_IRON_VALIANT	21	20	20	19	116 Spe mixed Fairy/Fighting Quark Drive Paradox
+SPECIES_ROARING_MOON	22	21	22	21	139 Atk / 119 Spe Protosynthesis Dragon/Dark Paradox
+SPECIES_GOUGING_FIRE	21	21	19	19	Bulky Burning Bulwark Fire/Dragon Paradox
+SPECIES_WALKING_WAKE	21	21	20	20	Hydro Steam Sun Water/Dragon Paradox
+SPECIES_IRON_CROWN	21	21	18	18	Tachyon Cutter Steel/Psychic Quark Drive Paradox
+SPECIES_IRON_THORNS	17	17	18	18	Quad Ground weakness limits Paradox ceiling; Rock improves in Inverse
+SPECIES_BRUTE_BONNET	16	19	16	19	Slow Spore/Rage Powder Paradox (Champions 1-2t sleep)
+SPECIES_SLITHER_WING	17	17	17	17	Champions 100 BP First Impression Paradox
+SPECIES_SCREAM_TAIL	16	18	17	19	High-bulk fast Encore/Disable/Perish support Paradox
+SPECIES_SANDY_SHOCKS	18	17	18	17	Fast Ground/Electric Paradox
+SPECIES_BAXCALIBUR	21	20	23	22	145 Atk Dragon/Ice Thermal Exchange; Ice shines in Inverse
+SPECIES_CRESSELIA	18	22	19	23	Lunar Blessing + Trick Room VGC defensive wall
+SPECIES_HEATRAN	20	20	15	15	Flash Fire Fire/Steel Magma Storm/Heat Wave staple; collapses in Inverse
+SPECIES_ZAPDOS	20	20	19	19	Static/Tailwind Electric/Flying dual-format staple
+SPECIES_GLISCOR	20	16	19	15	Poison Heal wall (Champions 8-PP Protect and 12-PP Toxic/Sub trims stall)
+SPECIES_TOXAPEX	19	14	16	12	Regenerator Haze wall (Champions 8-PP Baneful Bunker and 12-PP Toxic trims stall)
+SPECIES_VOLCARONA	21	19	20	18	Quiver Dance Fire/Bug sweeper
+SPECIES_ZYGARDE_50_POWER_CONSTRUCT	29	28	29	28	Power Construct transforms into 708-BST Zygarde Complete below 50% HP
+SPECIES_ZYGARDE_10_POWER_CONSTRUCT	25	24	25	24	Fast 115 Spe Power Construct path into 708-BST Zygarde Complete
+SPECIES_ZYGARDE_COMPLETE	33	32	33	32	708 BST 216-HP Thousand Arrows tank
+# --- Key Megas (Classic + ZA Megas) ---
+SPECIES_GLALIE_MEGA	14	14	17	17	Refrigerate 580 BST held back by Mega Stone item lock; Mono-Ice shines in Inverse
+SPECIES_PIDGEOT_MEGA	15	14	16	15	No Guard 135 SpA / 121 Spe held back by Mega Stone item lock
+SPECIES_ABSOL_MEGA	15	13	15	13	Magic Bounce 150 Atk / 115 Spe fragile and Mega Stone item-locked
+SPECIES_ABSOL_MEGA_Z	21	19	20	18	154 Atk / 151 Spe Sharpness + slicing Shadow Claw, tempered by Mega Stone item lock
+SPECIES_GALLADE_MEGA	19	18	19	18	618 BST 165 Atk Inner Focus loses both Sharpness and held-item slot
+SPECIES_GARCHOMP_MEGA	18	17	18	17	Drops to 92 Spe and loses item slot (often weaker than Scarf/Dice/Helmet base Garchomp)
+SPECIES_MEGANIUM_MEGA	17	18	18	19	625 BST Grass/Fairy Mega Sol tempered by Mega Stone item lock
+SPECIES_EMBOAR_MEGA	17	16	15	14	628 BST 148 Atk Mold Breaker Fire/Fighting tempered by Mega Stone item lock
+SPECIES_FERALIGATR_MEGA	20	18	19	17	630 BST 160 Atk Water/Dragon Dragonize tempered by Mega Stone item lock
+SPECIES_MAWILE_MEGA	22	23	17	18	Huge Power 105x2 Atk Steel/Fairy Sucker Punch, tempered by Mega Stone lock; Steel hurt in Inverse
+SPECIES_MEDICHAM_MEGA	21	19	21	19	Pure Power 100x2 Atk Fake Out breaker tempered by Mega Stone item lock
+SPECIES_STARMIE_MEGA	24	23	23	22	620 BST 120 Spe Huge Power 100x2 Atk + 130 SpA tempered by Mega Stone lock
+SPECIES_KANGASKHAN_MEGA	24	25	27	28	Parental Bond Fake Out / Seismic Toss tempered by Mega Stone lock; Inverse Normal STAB explodes
+SPECIES_GENGAR_MEGA	26	26	23	23	170 SpA / 130 Spe Shadow Tag trapper tempered by Mega Stone lock
+SPECIES_SALAMENCE_MEGA	25	25	24	24	700 BST 145 Atk / 120 Spe Aerilate tempered by Mega Stone lock
+SPECIES_METAGROSS_MEGA	24	24	20	20	700 BST 145 Atk / 110 Spe Tough Claws tempered by Mega Stone lock; Steel hurt in Inverse
+SPECIES_CHARIZARD_MEGA_Y	22	24	19	21	Drought 159 SpA Heat Wave / Solar Beam tempered by Mega Stone lock (4x Rock without Boots)
+SPECIES_CHARIZARD_MEGA_X	21	19	19	17	Tough Claws Dragon Dance Fire/Dragon tempered by Mega Stone lock
+SPECIES_DRAGONITE_MEGA	24	24	24	24	700 BST Multiscale 145 SpA tempered by Mega Stone lock (loses Boots/Band/Dice/Tera)
+SPECIES_EXCADRILL_MEGA	21	20	17	16	608 BST 165 Atk Piercing Drill (Champions 25% Protect nerf + Mega Stone lock)
+SPECIES_BAXCALIBUR_MEGA	24	23	26	25	700 BST 175 Atk Dragon/Ice tempered by losing Loaded Dice / Clear Amulet
+SPECIES_MAGEARNA_MEGA	28	29	24	25	700 BST 170 SpA Steel/Fairy Soul-Heart tempered by Mega Stone lock
+SPECIES_GARCHOMP_MEGA_Z	25	24	24	23	700 BST 151 Spe 141 SpA / 130 Atk Levitate tempered by Mega Stone lock
+SPECIES_LUCARIO_MEGA_Z	24	23	21	20	625 BST 164 SpA / 151 Spe Aura Guard tempered by Mega Stone lock
+SPECIES_GOLISOPOD_MEGA	21	20	17	16	630 BST 150 Atk / 175 Def Tough Claws + 100 BP First Impression tempered by Mega Stone lock
+SPECIES_FLOETTE_MEGA	24	24	23	23	651 BST 155 SpA Fairy Aura Light of Ruin tempered by Mega Stone lock
+SPECIES_ZYGARDE_MEGA	37	37	36	36	778 BST 216 HP / 216 SpA apex Mega (Mega Stone item-locked)
+# --- Restricted Legendaries (SS-..EX) ---
+SPECIES_NECROZMA_DUSK_MANE	30	30	26	26	Prism Armor Steel/Psychic restricted
+SPECIES_NECROZMA_DAWN_WINGS	28	29	26	27	Shadow Shield restricted
+SPECIES_LUNALA	30	32	28	30	Shadow Shield Wide Guard / Trick Room restricted
+SPECIES_SOLGALEO	28	28	24	24	Full Metal Body restricted
+SPECIES_KYOGRE	31	33	29	31	Drizzle Water Spout restricted king
+SPECIES_GROUDON	31	32	30	31	Drought Precipice Blades restricted
+SPECIES_ZAMAZENTA_HERO	29	30	28	29	Dauntless Shield fast Fighting restricted with free item slot
+SPECIES_ZAMAZENTA_CROWNED	31	32	27	28	Wide Guard + Body Press Steel/Fighting VGC titan (Rusted Shield item lock)
+SPECIES_ZACIAN_HERO	30	29	29	28	Intrepid Sword Hero form with free item slot (Band/Life Orb/Clear Amulet)
+SPECIES_ZACIAN_CROWNED	35	34	30	29	Steel/Fairy Intrepid Sword apex tempered by Rusted Sword item lock; Steel hurt in Inverse
+SPECIES_ETERNATUS	31	30	29	28	130 Spe Poison/Dragon restricted
+SPECIES_MEWTWO	29	28	30	29	154 SpA / 130 Spe Psychic restricted with free item slot (Life Orb/Specs/Scarf)
+SPECIES_HO_OH	31	30	29	28	Regenerator Sacred Fire tank
+SPECIES_LUGIA	30	29	30	29	Multiscale defensive restricted
+SPECIES_DIALGA	29	29	25	25	Steel/Dragon restricted with free item slot (Assault Vest/Specs/Leftovers/Clear Amulet)
+SPECIES_DIALGA_ORIGIN	28	28	24	24	Adamant Crystal item lock outweighs +20 SpDef vs item-free base Dialga
+SPECIES_PALKIA	29	29	28	28	Water/Dragon restricted with free item slot (Scarf/Specs/Life Orb/Clear Amulet)
+SPECIES_PALKIA_ORIGIN	28	28	27	27	Lustrous Globe item lock prevents Choice/Life Orb/Clear Amulet vs item-free base Palkia
+SPECIES_GIRATINA_ALTERED	28	28	27	27	Bulky Ghost/Dragon restricted with free item slot (Leftovers/Boots)
+SPECIES_GIRATINA_ORIGIN	29	28	27	26	Offensive Levitate Origin restricted tempered by Griseous Core item lock
+SPECIES_RESHIRAM	28	29	26	27	150 SpA Turboblaze Dragon/Fire restricted
+SPECIES_ZEKROM	29	28	28	27	150 Atk Dragon Dance Teravolt Dragon/Electric restricted
+SPECIES_RAYQUAZA	31	30	31	30	Air Lock Dragon Ascent + Extreme Speed
+SPECIES_TERAPAGOS_NORMAL	30	31	32	33	Tera Shell restricted; Normal STAB shines in Inverse
+SPECIES_KYUREM_WHITE	30	31	32	33	170 SpA Turboblaze Ice/Dragon; Ice shines in Inverse
+SPECIES_KYUREM_BLACK	30	29	32	31	170 Atk Dragon Dance Ice/Dragon; Ice shines in Inverse
+SPECIES_YVELTAL	31	31	30	30	Dark Aura Sucker Punch / Snarl restricted
+SPECIES_XERNEAS_NEUTRAL	32	32	31	31	Fairy Aura Geomancy benchmark
+SPECIES_XERNEAS_ACTIVE	32	32	31	31	Active visual form matching Neutral battle power
+SPECIES_ARCEUS_NORMAL	38	37	39	38	720 BST apex with free item slot; Extreme Speed Normal shines in Inverse
+SPECIES_CALYREX_SHADOW	37	38	35	36	165 SpA / 150 Spe As One (Champions Astral Barrage 120->110 minor trim)
+SPECIES_CALYREX_ICE	35	37	37	39	Trick Room Glacial Lance apex; Ice/Psychic dominates Inverse
+SPECIES_NECROZMA_ULTRA	36	36	36	36	754 BST Ultra Burst apex (Ultranecrozium Z item-locked)
+SPECIES_MIRAIDON	38	38	37	37	Hadron Engine Electro Drift apex with free item slot
+SPECIES_KORAIDON	38	37	37	36	Orichalcum Pulse apex with free item slot
+SPECIES_RAYQUAZA_MEGA	39	39	38	38	780 BST uniquely ITEMLESS Delta Stream Mega apex (keeps Life Orb/Sash/Band!)
+SPECIES_GROUDON_PRIMAL	37	37	36	36	770 BST Desolate Land apex (Red Orb item-locked)
+SPECIES_KYOGRE_PRIMAL	36	37	34	35	770 BST Primordial Sea apex (Blue Orb item-locked)
+SPECIES_MEWTWO_MEGA_Y	35	34	36	35	780 BST 194 SpA apex Mega (Mewtwonite Y item-locked)
+SPECIES_MEWTWO_MEGA_X	34	33	35	34	780 BST 190 Atk apex Mega (Mewtwonite X item-locked)
+SPECIES_ETERNATUS_ETERNAMAX	40	40	40	40	1125 BST ceiling boss form

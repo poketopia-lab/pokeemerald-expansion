@@ -586,7 +586,7 @@ $(DATA_SRC_SUBDIR)/custom/generated_learnables.h: $(CUSTOM_LEARNABLES_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_move_editor/gen_learnables.py --porymoves-dir $(LEARNSET_HELPERS_DATA_DIR) --species-header $(INCLUDE_DIRS)/constants/species.h --moves-header $(INCLUDE_DIRS)/constants/moves.h --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_learnables.h
 
-CUSTOM_SPECIES_RANK_GEN_DEPS := $(INCLUDE_DIRS)/constants/species.h $(DATA_SRC_SUBDIR)/abilities.h $(DATA_SRC_SUBDIR)/pokemon/species_info.h $(wildcard $(DATA_SRC_SUBDIR)/pokemon/species_info/*_families.h) $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(TOOLS_DIR)/custom_species_rank/rank_overrides.tsv $(TOOLS_DIR)/custom_species_rank/scout_pre_evo_allowlist.tsv $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py
+CUSTOM_SPECIES_RANK_GEN_DEPS := $(INCLUDE_DIRS)/constants/species.h $(INCLUDE_DIRS)/constants/moves.h $(DATA_SRC_SUBDIR)/abilities.h $(DATA_SRC_SUBDIR)/pokemon/species_info.h $(wildcard $(DATA_SRC_SUBDIR)/pokemon/species_info/*_families.h) $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(DATA_SRC_SUBDIR)/pokemon/level_up_learnsets/gen_9.h $(wildcard $(LEARNSET_HELPERS_DATA_DIR)/*.json) $(TOOLS_DIR)/custom_move_editor/gen_learnables.py $(TOOLS_DIR)/custom_species_rank/rank_overrides_base.tsv $(TOOLS_DIR)/custom_species_rank/rank_overrides_gimmicks.tsv $(TOOLS_DIR)/custom_species_rank/rank_overrides_rules.tsv $(TOOLS_DIR)/custom_species_rank/scout_pre_evo_allowlist.tsv $(TOOLS_DIR)/custom_species_rank/showdown_formats_snapshot.json $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py
 $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h: $(CUSTOM_SPECIES_RANK_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
@@ -604,7 +604,7 @@ $(DATA_SRC_SUBDIR)/custom/generated_balance.h: $(CUSTOM_BALANCE_GEN_DEPS)
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_balance.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_balance.h
 
-CUSTOM_PASSIVE_GEN_DEPS := $(TOOLS_DIR)/custom_passive/gen_passive.py $(TOOLS_DIR)/custom_passive/passive_overrides.tsv $(TOOLS_DIR)/custom_species_rank/gen_species_rank.py $(TOOLS_DIR)/custom_species_rank/rank_overrides.tsv $(TOOLS_DIR)/custom_species_rank/scout_pre_evo_allowlist.tsv $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(INCLUDE_DIRS)/custom/general_overrides.h $(INCLUDE_DIRS)/constants/species.h $(INCLUDE_DIRS)/constants/abilities.h $(DATA_SRC_SUBDIR)/abilities.h $(DATA_SRC_SUBDIR)/custom/custom_abilities.h $(DATA_SRC_SUBDIR)/pokemon/species_info.h $(wildcard $(DATA_SRC_SUBDIR)/pokemon/species_info/*_families.h) $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(DATA_SRC_SUBDIR)/pokemon/form_species_tables.h
+CUSTOM_PASSIVE_GEN_DEPS := $(CUSTOM_SPECIES_RANK_GEN_DEPS) $(TOOLS_DIR)/custom_passive/gen_passive.py $(TOOLS_DIR)/custom_passive/passive_overrides.tsv $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(INCLUDE_DIRS)/custom/general_overrides.h $(INCLUDE_DIRS)/constants/abilities.h $(DATA_SRC_SUBDIR)/custom/custom_abilities.h $(DATA_SRC_SUBDIR)/pokemon/form_species_tables.h
 $(DATA_SRC_SUBDIR)/custom/generated_passive.h: $(CUSTOM_PASSIVE_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_passive/gen_passive.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_passive.h

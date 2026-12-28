@@ -53,7 +53,8 @@ SPECIES_PIKACHU	ABILITY_ELECTRIC_SURGE	Boosts Light Ball Electric STAB and block
 SPECIES_RAICHU	ABILITY_LEVITATE	Removes sole Ground weakness for fast Electric attacker
 SPECIES_SCEPTILE	ABILITY_ADAPTABILITY	Strengthens Grass and coverage STAB for fast Hoenn starter
 SPECIES_FLYGON	ABILITY_TINTED_LENS	Lets Dragon/Ground STAB punish resists without overlapping Levitate
-SPECIES_SMEARGLE	ABILITY_PRANKSTER	Guarantees fast Sketch utility without relying on Moody variance
+SPECIES_SMEARGLE	ABILITY_TRACE	Mimicry-themed artistic utility matching A+ Doubles ceiling without Prankster Spore abuse
+SPECIES_SHEDINJA	ABILITY_ANTICIPATION	Senses super-effective danger on hollow Wonder Guard shell, preventing broken auto Magic Guard
 SPECIES_PLUSLE	ABILITY_ELECTRIC_SURGE	Sets Electric Terrain for fragile Hoenn cheerleader special attacker
 SPECIES_MINUN	ABILITY_REGENERATOR	Sustains Hoenn support cheerleader alongside Volt Absorb and Prankster
 SPECIES_MIGHTYENA	ABILITY_TOUGH_CLAWS	Boosts Crunch, Sucker Punch, and Play Rough contact pressure
@@ -113,8 +114,8 @@ SPECIES_METAGROSS	ABILITY_ANALYTIC	Rewards sturdy 70-Speed Steel/Psychic breaker
 SPECIES_SALAMENCE	ABILITY_WIND_RIDER	Modest sky-dragon wind synergy keeping top-A sweeper balanced
 SPECIES_TOGEKISS	ABILITY_SHIELD_DUST	Blocks secondary status and flinch on bulky Fairy flyer
 SPECIES_VOLCARONA	ABILITY_OVERCOAT	Grants powder and weather immunity to Quiver Dance fire moth
-SPECIES_INCINEROAR	ABILITY_WHITE_SMOKE	Prevents counter-Intimidate drops on top-A Fake Out pivot without extra bulk
-SPECIES_RILLABOOM	ABILITY_SOUNDPROOF	Drum-themed sound immunity fitting Grassy Surge gorilla
+SPECIES_INCINEROAR	ABILITY_HYPER_CUTTER	Restrained Attack-drop guard matching S+ Doubles Intimidate pivot ceiling
+SPECIES_RILLABOOM	ABILITY_OWN_TEMPO	Steady drum-rhythm Intimidate and confusion immunity matching S- Doubles Grassy Surge ceiling
 SPECIES_GHOLDENGO	ABILITY_CLEAR_BODY	Blocks incidental stat drops alongside Good as Gold without extra scaling
 SPECIES_KINGAMBIT	ABILITY_JUSTIFIED	Flavorful Dark-hit synergy without stacking extra endgame multipliers
 SPECIES_GREAT_TUSK	ABILITY_ROCK_HEAD	Avoids recoil on Headlong Rush and Head Smash for ancient elephant

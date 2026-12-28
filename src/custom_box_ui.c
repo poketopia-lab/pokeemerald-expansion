@@ -286,12 +286,12 @@ static bool32 MatchesActiveFilter(u16 species, u16 heldItem, u8 teraType, u8 isS
     if (filterType != TYPE_NONE && type1 != filterType && type2 != filterType)
         return FALSE;
 
-    // Enforce Rank Tier filter (cost 0 maps to Tier F, so reject unranked species explicitly).
+    // Enforce Macro Rank Tier filter (0=ALL, 1..9=F..EX; cost 0 is unranked and rejected).
     if (sBoxUi.filterRank != 0u)
     {
         if (CustomSpeciesRank_GetCostQuarter(species) == 0u)
             return FALSE;
-        if ((u8)CustomSpeciesRank_GetTier(species) + 1u != sBoxUi.filterRank)
+        if ((u8)CustomSpeciesRank_GetMacroTier(species) + 1u != sBoxUi.filterRank)
             return FALSE;
     }
 
@@ -1401,14 +1401,14 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 PlaySE(SE_SELECT);
                 return TRUE;
             }
-            // Row 2 cycles Rank Tier filter (0=ALL, 1..9=F..EX).
+            // Row 2 cycles Macro Rank Tier filter (0=ALL, 1..9=F..EX).
             if (sBoxUi.modalCursor == 2)
             {
                 if (right)
-                    sBoxUi.filterRank = (u8)((sBoxUi.filterRank + 1u) % (CUSTOM_SPECIES_TIER_COUNT + 1u));
+                    sBoxUi.filterRank = (u8)((sBoxUi.filterRank + 1u) % (CUSTOM_SPECIES_MACRO_COUNT + 1u));
                 else
                     sBoxUi.filterRank = (sBoxUi.filterRank == 0)
-                        ? CUSTOM_SPECIES_TIER_COUNT
+                        ? CUSTOM_SPECIES_MACRO_COUNT
                         : (u8)(sBoxUi.filterRank - 1u);
                 PlaySE(SE_SELECT);
                 return TRUE;

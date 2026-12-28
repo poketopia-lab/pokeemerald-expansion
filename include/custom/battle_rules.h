@@ -65,15 +65,20 @@ struct CustomBattleRuleResult
  */
 struct CustomBattleRules
 {
-    bool8 allowDuplicateHeldItems; /* FALSE enforces Item Clause; TRUE permits duplicates */
-    bool8 allowDuplicateSpecies;   /* FALSE enforces Species Clause by National Dex number */
-    bool8 allowEggs;               /* FALSE rejects empty slots, Eggs, and Bad Eggs */
+    bool8 allowDuplicateHeldItems:1; /* FALSE enforces Item Clause; TRUE permits duplicates */
+    bool8 allowDuplicateSpecies:1;   /* FALSE enforces Species Clause by National Dex number */
+    bool8 allowEggs:1;               /* FALSE rejects empty slots, Eggs, and Bad Eggs */
+    bool8 useContextCost:1;          /* TRUE evaluates per-rule context cost; FALSE uses default anchor cost */
+    bool8 isDoublesRule:1;           /* TRUE for Doubles context when useContextCost is TRUE */
+    bool8 isInverseRule:1;           /* TRUE for Inverse Battle context when useContextCost is TRUE */
+    u8 reservedFlags:2;
     u8 minPartySize;               /* 0 disables minimum check; e.g. 3 (Singles) or 4 (Doubles) */
     u8 maxPartySize;               /* 0 disables maximum check; e.g. 6 */
     u8 normalizeLevel;             /* 0 keeps original level; e.g. 50 normalizes battle copies to Lv50 */
     u8 restrictedPolicy;           /* enum CustomRestrictedPolicy (0 = unlimited default) */
+    u8 allowedGimmickMask;         /* enum Gimmick bitmask when useContextCost is TRUE */
     u16 maxTotalCostQuarter;       /* 0 disables total cost limit; e.g. 40 = 10.0 max (when CUSTOM_SPECIES_RANK) */
-    u8 maxSpeciesCostQuarter;      /* 0 disables per-species cost limit; e.g. 14 = 3.5 / Tier C max (when CUSTOM_SPECIES_RANK) */
+    u8 maxSpeciesCostQuarter;      /* 0 disables per-species cost limit; e.g. 14 = 3.5 / Tier C+ max (when CUSTOM_SPECIES_RANK) */
 };
 
 /*
