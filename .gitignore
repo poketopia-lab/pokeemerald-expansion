@@ -77,3 +77,4 @@ src/data/custom/generated_species_rank.h
 src/data/custom/generated_scout_catalog.h
 src/data/custom/generated_balance.h
 src/data/custom/generated_passive.h
+src/data/custom/generated_item_packs.h

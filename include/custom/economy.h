@@ -33,7 +33,7 @@ enum CustomEconomyCategory
     CUSTOM_ECON_CAT_SCOUT = 0,      /* Money: Gacha & Direct Scout (customFlags bit 16) */
     CUSTOM_ECON_CAT_MOVE_EDIT = 1,  /* BP: HPT4 Move Editor commit billing (customFlags bit 17) */
     CUSTOM_ECON_CAT_STATE_EDIT = 2, /* BP: HPT3 Status Editor commit billing (customFlags bit 18) */
-    CUSTOM_ECON_CAT_ITEM_PACK = 3,  /* BP: HPT7 Item Packs sShopDefs[0..4] (customFlags bit 19) */
+    CUSTOM_ECON_CAT_ITEM_PACK = 3,  /* BP: HPT7 Item Packs sShopDefs[0..11] (customFlags bit 19) */
     CUSTOM_ECON_CAT_COUNT = 4,
 };
 

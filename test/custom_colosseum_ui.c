@@ -85,17 +85,17 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, FALSE);
 
-    /* R -> Tab 2 (BP Shop), purchase Choice Pack (item 0, 15 BP) and Castle Pass (item 7, 25 BP) */
+    /* R -> Tab 2 (BP Shop), purchase Choice Pack (item 0, 15 BP) and Castle Pass (item 14, 25 BP) */
     EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseum_GetBp(), 45);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHOICE_BAND), TRUE);
 
-    /* Jump to shop item 7 (2x UP from 0 -> 8 -> 7) and buy Castle Pass */
+    /* Jump to shop item 14 (2x UP from 0 -> 15 -> 14) and buy Castle Pass */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 7);
+    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 14);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseum_GetBp(), 20);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
@@ -107,7 +107,7 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
     EXPECT_EQ(pkt.battlePoints, 20);
     EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_CASTLE].unlocked, 1);
     EXPECT((pkt.shopPurchasedMask & (1u << 0)) != 0);
-    EXPECT((pkt.shopPurchasedMask & (1u << 7)) != 0);
+    EXPECT((pkt.shopPurchasedMask & (1u << 14)) != 0);
 
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
