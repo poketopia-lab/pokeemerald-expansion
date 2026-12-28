@@ -1,24 +1,29 @@
 /*
  * Stateless helper implementation for Poketopia original abilities
- * (ABILITY_CUSTOM_FROST_AURA .. ABILITY_CUSTOM_VENOM_CLOAK, IDs 320..327).
+ * (ABILITY_CUSTOM_FIRST .. ABILITIES_COUNT_CUSTOM - 1).
  *
  * Invariants:
  *   - Strictly 0 B EWRAM (.sbss = 0, .bss = 0, .data = 0): no mutable static
  *     or global variables may ever be introduced in this translation unit.
- *   - Every helper is pure with respect to live battle state so AI evaluation
- *     paths (PASSIVE_QUERY_AI / AI_CalcDamage) can invoke them without side
- *     effects or hidden-information leaks.
+ *   - Every query helper is pure with respect to live battle state so AI
+ *     evaluation paths (PASSIVE_QUERY_AI / AI_CalcDamage) can invoke them
+ *     without side effects or hidden-information leaks.
  *   - Compiles cleanly under both -DCUSTOM_ABILITIES=0 and
  *     -DCUSTOM_PASSIVE_ABILITY=0 with -Wall -Werror.
  */
 #include "global.h"
 #include "battle.h"
+#include "battle_hold_effects.h"
+#include "battle_scripts.h"
 #include "battle_util.h"
 #include "fpmath.h"
+#include "item.h"
 #include "pokemon.h"
+#include "random.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/hold_effects.h"
+#include "constants/items.h"
 #include "constants/pokemon.h"
 #include "custom/abilities.h"
 #include "custom/passive.h"
@@ -244,10 +249,247 @@ s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive)
     case ABILITY_CUSTOM_IRON_WILL:
     case ABILITY_CUSTOM_SOLAR_BLOOM:
     case ABILITY_CUSTOM_VENOM_CLOAK:
+    case ABILITY_CUSTOM_FAST_EATER:
         return 8;
     default:
         return 0;
     }
+}
+
+/*
+ * Selects a living opposing battler for Fast Eater's proactive Jaboca / Rowap
+ * Berry retaliation, mirroring Trace's single/double target selection.
+ */
+static enum BattlerId FastEater_PickOpposingTarget(enum BattlerId battler)
+{
+    u32 side = GetBattlerSide(battler) ^ BIT_SIDE;
+    enum BattlerId target1 = GetBattlerAtPosition(side);
+
+    // In Single Battles only the primary opposing slot exists.
+    if (!IsDoubleBattle())
+        return IsBattlerAlive(target1) ? target1 : MAX_BATTLERS_COUNT;
+
+    // In Double Battles pick uniformly among living opposing battlers.
+    {
+        enum BattlerId target2 = GetBattlerAtPosition(side + BIT_FLANK);
+        bool32 alive1 = IsBattlerAlive(target1);
+        bool32 alive2 = IsBattlerAlive(target2);
+
+        if (alive1 && alive2)
+            return RandomUniform(RNG_RANDOM_TARGET, 0, 1) ? target2 : target1;
+        if (alive1)
+            return target1;
+        if (alive2)
+            return target2;
+    }
+
+    // No opposing battler is alive on the field.
+    return MAX_BATTLERS_COUNT;
+}
+
+/*
+ * Prepares ability popup state for Fast Eater, honoring passive-slot popup
+ * overwrite when Fast Eater triggers from the passive slot.
+ */
+static void FastEater_PreparePopup(enum BattlerId battler)
+{
+    gBattleScripting.battler = battler;
+    gBattlerAbility = battler;
+    gLastUsedAbility = ABILITY_CUSTOM_FAST_EATER;
+#if CUSTOM_PASSIVE_ABILITY
+    if (CustomPassive_IsPassiveTrigger(battler, ABILITY_CUSTOM_FAST_EATER))
+        gBattleScripting.abilityPopupOverwrite = ABILITY_CUSTOM_FAST_EATER;
+#endif
+}
+
+bool32 CustomAbilities_CanTriggerFastEater(enum BattlerId battler)
+{
+    enum Item item;
+    u8 prevOverride;
+    bool32 blockedByUnnerve;
+
+    // Guard out-of-range battler indices and fainted / off-field battlers.
+    if ((u32)battler >= MAX_BATTLERS_COUNT || !IsBattlerAlive(battler))
+        return FALSE;
+    if (gBattleStruct->battlerState[battler].notOnField || gSpecialStatuses[battler].attackerInParty)
+        return FALSE;
+
+    // Require a held item belonging to POCKET_BERRIES.
+    item = gBattleMons[battler].item;
+    if (item == ITEM_NONE || GetItemPocket(item) != POCKET_BERRIES)
+        return FALSE;
+
+    // Respect item-suppression effects (Embargo, Magic Room, and Klutz in either slot).
+    if (gBattleMons[battler].volatiles.embargoTimer
+     || (gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
+     || CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_KLUTZ))
+        return FALSE;
+
+    // Respect opposing Unnerve / As One regardless of any outer override flag.
+    prevOverride = gBattleScripting.overrideBerryRequirements;
+    gBattleScripting.overrideBerryRequirements = 0;
+    blockedByUnnerve = IsUnnerveBlocked(battler, item);
+    gBattleScripting.overrideBerryRequirements = prevOverride;
+    if (blockedByUnnerve)
+        return FALSE;
+
+    // Eligible Berry may be consumed immediately by Fast Eater.
+    return TRUE;
+}
+
+bool32 CustomAbilities_TryFastEaterSwitchIn(enum BattlerId battler)
+{
+    // Bail out without queueing any script when no eligible Berry can be eaten.
+    if (!CustomAbilities_CanTriggerFastEater(battler))
+        return FALSE;
+
+    // Prepare ability pop-up state and queue the Fast Eater script.
+    FastEater_PreparePopup(battler);
+    BattleScriptCall(BattleScript_CustomFastEater);
+    return TRUE;
+}
+
+bool32 CustomAbilities_TryFastEaterOnRecycle(enum BattlerId battler)
+{
+    // Require active Fast Eater in either normal or passive slot.
+    if ((u32)battler >= MAX_BATTLERS_COUNT
+     || !CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_CUSTOM_FAST_EATER))
+        return FALSE;
+
+    // Confirm the recovered item is an eligible unsuppressed Berry.
+    if (!CustomAbilities_CanTriggerFastEater(battler))
+        return FALSE;
+
+    // Prepare ability pop-up state for BattleScript_CustomFastEaterRecycle.
+    FastEater_PreparePopup(battler);
+    return TRUE;
+}
+
+void BS_CustomFastEaterConsume(void)
+{
+    const struct __attribute__((packed))
+    {
+        u8 opcode;
+        void (*func)(void);
+        const u8 nextInstr[0];
+    } *const cmd = (const void *)gBattlescriptCurrInstr;
+    enum BattlerId battler = gBattleScripting.battler;
+    enum Item item;
+    enum HoldEffect holdEffect;
+    u8 prevOverride;
+    enum ItemEffect effect;
+
+    // Always advance past callnative before pushing any follow-up battle script.
+    gBattlescriptCurrInstr = cmd->nextInstr;
+
+    // Re-verify eligibility defensively in case state changed before execution.
+    if (!CustomAbilities_CanTriggerFastEater(battler))
+        return;
+
+    // Resolve held Berry and its hold effect (including E-Reader Enigma Berry).
+    item = gBattleMons[battler].item;
+    holdEffect = (item == ITEM_ENIGMA_BERRY_E_READER)
+        ? gEnigmaBerries[battler].holdEffect
+        : GetItemHoldEffect(item);
+    gLastUsedItem = item;
+    gBattleScripting.battler = gPotentialItemEffectBattler = battler;
+
+    // Custap Berry: consume now and arm first-in-bracket priority for the next turn.
+    if (holdEffect == HOLD_EFFECT_CUSTAP_BERRY)
+    {
+        gBattleStruct->battlerState[battler].fastEaterCustap = TRUE;
+        GetBattlerPartyState(battler)->belchActive = TRUE;
+        gSpecialStatuses[battler].ateBerry = TRUE;
+        PREPARE_ITEM_BUFFER(gBattleTextBuff1, item);
+        BattleScriptCall(BattleScript_CustomFastEaterCustap);
+        return;
+    }
+
+    // Jaboca / Rowap Berry: proactively damage one opposing battler for 1/8 max HP (1/4 with Ripen).
+    if (holdEffect == HOLD_EFFECT_JABOCA_BERRY || holdEffect == HOLD_EFFECT_ROWAP_BERRY)
+    {
+        enum BattlerId target = FastEater_PickOpposingTarget(battler);
+
+        GetBattlerPartyState(battler)->belchActive = TRUE;
+        gSpecialStatuses[battler].ateBerry = TRUE;
+
+        // Magic Guard or absence of a living opponent still wastes the Berry.
+        if (target == MAX_BATTLERS_COUNT
+         || IsAbilityAndRecord(target, GetBattlerAbility(target), ABILITY_MAGIC_GUARD))
+        {
+            BattleScriptCall(BattleScript_CustomFastEaterWasteBerry);
+            return;
+        }
+
+        {
+            s32 damage = GetNonDynamaxMaxHP(target) / 8;
+            bool32 hasRipen = FALSE;
+
+            if (CustomPassive_HasAbility(battler, GetBattlerAbility(battler), ABILITY_RIPEN))
+            {
+                damage *= 2;
+                gBattlerAbility = battler;
+                gLastUsedAbility = ABILITY_RIPEN;
+#if CUSTOM_PASSIVE_ABILITY
+                if (CustomPassive_IsPassiveTrigger(battler, ABILITY_RIPEN))
+                    gBattleScripting.abilityPopupOverwrite = ABILITY_RIPEN;
+#endif
+                hasRipen = TRUE;
+            }
+            SetPassiveDamageAmount(target, damage);
+            gEffectBattler = target;
+            PREPARE_ITEM_BUFFER(gBattleTextBuff1, item);
+            BattleScriptCall(hasRipen
+                ? BattleScript_CustomFastEaterJabocaRowapRipen
+                : BattleScript_CustomFastEaterJabocaRowap);
+            return;
+        }
+    }
+
+    // Pinch-confuse Berries at full HP or under Heal Block skip healing (still confusing on disliked flavor).
+    if (holdEffect == HOLD_EFFECT_CONFUSE_FLAVOR
+     && (IsBattlerAtMaxHp(battler)
+      || (GetConfig(B_HEAL_BLOCKING) >= GEN_5 && gBattleMons[battler].volatiles.healBlockTimer)))
+    {
+        GetBattlerPartyState(battler)->belchActive = TRUE;
+        gSpecialStatuses[battler].ateBerry = TRUE;
+        if (GetFlavorRelationByPersonality(gBattleMons[battler].personality, GetItemSecondaryId(item)) < 0)
+            BattleScriptCall(BattleScript_CustomFastEaterConfuseOnly);
+        else
+            BattleScriptCall(BattleScript_CustomFastEaterWasteBerry);
+        return;
+    }
+
+    // Delegate all remaining Berries through ItemBattleEffects with a scoped override so
+    // Cmd_removeitem sees overrideBerryRequirements == 0 and removes the Berry cleanly.
+    prevOverride = gBattleScripting.overrideBerryRequirements;
+    gBattleScripting.overrideBerryRequirements = 1;
+    effect = ItemBattleEffects(battler, 0, holdEffect, IsOnBerryActivation);
+    gBattleScripting.overrideBerryRequirements = prevOverride;
+
+    // Any Berry whose effect did not apply (full-HP Sitrus/Oran, healthy Lum, resist/EV Berries)
+    // is still eaten and wasted immediately as Fast Eater's signature downside.
+    if (effect == ITEM_NO_EFFECT)
+    {
+        GetBattlerPartyState(battler)->belchActive = TRUE;
+        gSpecialStatuses[battler].ateBerry = TRUE;
+        BattleScriptCall(BattleScript_CustomFastEaterWasteBerry);
+    }
+}
+
+#else
+
+void BS_CustomFastEaterConsume(void)
+{
+    const struct __attribute__((packed))
+    {
+        u8 opcode;
+        void (*func)(void);
+        const u8 nextInstr[0];
+    } *const cmd = (const void *)gBattlescriptCurrInstr;
+
+    // No-op stub so battle_scripts_1.s links cleanly under -DCUSTOM_ABILITIES=0.
+    gBattlescriptCurrInstr = cmd->nextInstr;
 }
 
 #endif // CUSTOM_ABILITIES

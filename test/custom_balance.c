@@ -1424,11 +1424,25 @@ TEST("CustomBalance Wave 3 overrides, form propagation, and OFF vanilla parity")
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_NOICE), 98);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_NOICE), 142);
 
+    /* Unova elemental monkeys get Fast Eater in slot 0 when CUSTOM_ABILITIES is ON. */
+#if CUSTOM_ABILITIES
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISAGE, 0), ABILITY_CUSTOM_FAST_EATER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISEAR, 0), ABILITY_CUSTOM_FAST_EATER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMIPOUR, 0), ABILITY_CUSTOM_FAST_EATER);
+#else
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISAGE, 0), ABILITY_GLUTTONY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISEAR, 0), ABILITY_GLUTTONY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMIPOUR, 0), ABILITY_GLUTTONY);
+#endif
+
     /* Restore OFF and verify exact revert. */
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLYGON), 80);
     EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISAGE, 0), ABILITY_GLUTTONY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMISEAR, 0), ABILITY_GLUTTONY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIMIPOUR, 0), ABILITY_GLUTTONY);
     gSaveBlock3Ptr->custom = savedCustom;
 }
 

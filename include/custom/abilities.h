@@ -300,6 +300,67 @@ uq4_12_t CustomAbilities_GetMysticChorusModifier(enum BattlerId battler);
  */
 s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive);
 
+/*
+ * Reports whether `battler` can trigger Fast Eater right now (alive, on field,
+ * holding a POCKET_BERRIES item, and not blocked by Embargo, Magic Room, Klutz,
+ * or opposing Unnerve / As One). Pure query with no battle-state mutation.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1] (out-of-range returns FALSE).
+ * Returns:
+ *   TRUE when Fast Eater may consume the held Berry immediately; FALSE otherwise.
+ */
+bool32 CustomAbilities_CanTriggerFastEater(enum BattlerId battler);
+
+/*
+ * Attempts to queue Fast Eater's immediate Berry consumption on switch-in (and
+ * ability acquisition / Neutralizing Gas removal via ABILITYEFFECT_ON_SWITCHIN).
+ *
+ * Params:
+ *   battler - Battler slot entering or acquiring ABILITY_CUSTOM_FAST_EATER.
+ * Preconditions:
+ *   Called from AbilityBattleEffects(ABILITYEFFECT_ON_SWITCHIN) with
+ *   shouldAbilityTrigger == TRUE.
+ * Postconditions:
+ *   On TRUE return, BattleScript_CustomFastEater is pushed onto the battle
+ *   script stack with gBattleScripting.battler, gBattlerAbility, and
+ *   gLastUsedAbility (plus passive popup overwrite if needed) prepared.
+ * Returns:
+ *   TRUE if Fast Eater triggered; FALSE if no eligible Berry or suppressed.
+ */
+bool32 CustomAbilities_TryFastEaterSwitchIn(enum BattlerId battler);
+
+/*
+ * Checks whether `battler` has active Fast Eater (normal or passive) and an
+ * eligible Berry immediately after Recycle restores its held item, preparing
+ * Fast Eater's popup state when eligible.
+ *
+ * Params:
+ *   battler - Battler that just recovered its usedHeldItem via MOVE_RECYCLE.
+ * Preconditions:
+ *   gBattleMons[battler].item has already been restored to the recycled item.
+ * Postconditions:
+ *   On TRUE return, Fast Eater popup state is prepared so the caller may queue
+ *   BattleScript_CustomFastEaterRecycle in place of BattleScript_PrintSavedMessage.
+ * Returns:
+ *   TRUE when Fast Eater should immediately eat the recycled Berry; FALSE else.
+ */
+bool32 CustomAbilities_TryFastEaterOnRecycle(enum BattlerId battler);
+
+/*
+ * Battle script native callback invoked by BattleScript_CustomFastEater to
+ * execute and consume the battler's held POCKET_BERRIES item unconditionally
+ * (ignoring HP thresholds, activating Jaboca/Rowap on an opposing battler,
+ * arming Custap priority for the next turn, and empty-eating inapplicable Berries).
+ *
+ * Preconditions:
+ *   gBattleScripting.battler holds the Fast Eater battler.
+ * Postconditions:
+ *   Advances gBattlescriptCurrInstr past the callnative instruction and pushes
+ *   the appropriate Berry resolution/removal script when an eligible Berry is held.
+ */
+void BS_CustomFastEaterConsume(void);
+
 #else
 
 static inline bool32 CustomAbilities_IsCustomAbility(enum Ability ability)
@@ -449,6 +510,26 @@ static inline s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive
     (void)passive;
     return 0;
 }
+
+static inline bool32 CustomAbilities_CanTriggerFastEater(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline bool32 CustomAbilities_TryFastEaterSwitchIn(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+static inline bool32 CustomAbilities_TryFastEaterOnRecycle(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
+void BS_CustomFastEaterConsume(void);
 
 #endif // CUSTOM_ABILITIES
 

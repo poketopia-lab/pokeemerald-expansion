@@ -90,7 +90,12 @@ struct ProtectStruct
     u32 forcedSwitch:1;
     u32 myceliumMight:1;
     u32 survivedOHKO:1; // Used to keep track of effects that allow focus punch when surviving moves like Fissure
+#if CUSTOM_ABILITIES
+    u32 fastEaterCustapActive:1;
+    u32 padding1:3;
+#else
     u32 padding1:4;
+#endif
     // End of 32-bit bitfield
     u16 helpingHand:3;
     u16 revengeDoubled:4;
@@ -556,7 +561,12 @@ struct BattlerState
     u16 isFirstTurn:2; // Starts at 2 on switch in and counts down during end turn
     u16 toxicChainActivates:1;
     u16 substituteBlocked:1;
+#if CUSTOM_ABILITIES
+    u16 fastEaterCustap:1;
+    u16 padding:5;
+#else
     u16 padding:6;
+#endif
     // End of Word
 };
 

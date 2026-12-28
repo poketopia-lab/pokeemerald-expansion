@@ -1629,7 +1629,12 @@ static void HandleSetEffectRecycle(struct BattleCalcValues *cv, struct SetEffect
         MarkBattlerForControllerExec(se->effectBattler);
 
         gBattleScripting.savedStringId = STRINGID_XFOUNDONEY;
-        BattleScriptPushAndSet(se->script, BattleScript_PrintSavedMessage);
+#if CUSTOM_ABILITIES
+        if (CustomAbilities_TryFastEaterOnRecycle(se->effectBattler))
+            BattleScriptPushAndSet(se->script, BattleScript_CustomFastEaterRecycle);
+        else
+#endif
+            BattleScriptPushAndSet(se->script, BattleScript_PrintSavedMessage);
     }
 }
 

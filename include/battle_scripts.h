@@ -647,5 +647,12 @@ extern const u8 BattleScript_TarShotMessage[];
 extern const u8 BattleScript_Stockpile[];
 extern const u8 BattleScript_Memento[];
 extern const u8 BattleScript_TakeHeart[];
+extern const u8 BattleScript_CustomFastEater[];
+extern const u8 BattleScript_CustomFastEaterRecycle[];
+extern const u8 BattleScript_CustomFastEaterWasteBerry[];
+extern const u8 BattleScript_CustomFastEaterConfuseOnly[];
+extern const u8 BattleScript_CustomFastEaterCustap[];
+extern const u8 BattleScript_CustomFastEaterJabocaRowap[];
+extern const u8 BattleScript_CustomFastEaterJabocaRowapRipen[];
 
 #endif // GUARD_BATTLE_SCRIPTS_H

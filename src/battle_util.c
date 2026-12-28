@@ -3619,6 +3619,12 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 effect++;
             }
             break;
+#if CUSTOM_ABILITIES
+        case ABILITY_CUSTOM_FAST_EATER:
+            if (shouldAbilityTrigger && CustomAbilities_TryFastEaterSwitchIn(battler))
+                effect++;
+            break;
+#endif
         default:
             break;
         }

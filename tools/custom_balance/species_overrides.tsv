@@ -143,9 +143,9 @@ SPECIES_LUNATONE	95	55	80	115	105	80						Wave 3 full-moon meteorite Levitate sp
 SPECIES_SOLROCK	95	115	105	55	80	80						Wave 3 solar-absorbing meteorite Levitate physical attacker
 SPECIES_LUMINEON	85	69	85	95	100	101	TYPE_WATER	TYPE_FAIRY				Wave 3 glowing deep-sea star-fin fish (Water/Fairy)
 SPECIES_LIEPARD	72	102	60	102	60	119						Wave 3 silent nocturnal ambush leopard mixed speedster
-SPECIES_SIMISAGE	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_TOUGH_CLAWS	ABILITY_OVERGROW	Wave 3 barbed-tail wild melee monkey (Tough Claws)
-SPECIES_SIMISEAR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_SHEER_FORCE	ABILITY_BLAZE	Wave 3 searing ember-scattering monkey (Sheer Force)
-SPECIES_SIMIPOUR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_MEGA_LAUNCHER	ABILITY_TORRENT	Wave 3 concrete-breaking pressurized water tail (Mega Launcher)
+SPECIES_SIMISAGE	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_TOUGH_CLAWS	ABILITY_OVERGROW	Wave 3 barbed-tail forest berry monkey (Fast Eater / Tough Claws)
+SPECIES_SIMISEAR	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_SHEER_FORCE	ABILITY_BLAZE	Wave 3 sweet-loving ember monkey (Fast Eater / Sheer Force)
+SPECIES_SIMIPOUR	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_MEGA_LAUNCHER	ABILITY_TORRENT	Wave 3 concrete-breaking water monkey (Fast Eater / Mega Launcher)
 SPECIES_SWOOBAT	78	57	70	95	75	120						Wave 3 ultrasonic courting bat bulk and speed (conservative SpA for Simple)
 SPECIES_AUDINO	115	60	95	80	95	50	TYPE_NORMAL	TYPE_FAIRY				Wave 3 caring nurse Pokemon bulk and Mega-aligned Fairy typing
 SPECIES_LEAVANNY	80	115	85	70	85	105			ABILITY_SHARPNESS	ABILITY_CHLOROPHYLL	ABILITY_OVERCOAT	Wave 3 leaf-cutting tailor arms (Sharpness) and speed
