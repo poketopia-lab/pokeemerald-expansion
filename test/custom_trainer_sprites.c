@@ -57,4 +57,30 @@ TEST("CustomTrainerSprites: key regional and converted sprites resolve cleanly")
     }
 }
 
+TEST("CustomTrainerSprites: 8 imported protagonist back pics resolve cleanly")
+{
+    static const enum TrainerPicID sProtagonistBackPics[] = {
+        TRAINER_PIC_CUSTOM_MISC_CALEM,
+        TRAINER_PIC_CUSTOM_MISC_DAWN,
+        TRAINER_PIC_CUSTOM_MISC_ETHAN,
+        TRAINER_PIC_CUSTOM_MISC_HILBERT,
+        TRAINER_PIC_CUSTOM_MISC_HILDA,
+        TRAINER_PIC_CUSTOM_MISC_LUCAS,
+        TRAINER_PIC_CUSTOM_MISC_LYRA,
+        TRAINER_PIC_CUSTOM_MISC_SERENA,
+    };
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sProtagonistBackPics); i++)
+    {
+        enum TrainerPicID id = sProtagonistBackPics[i];
+        EXPECT_EQ(SanitizeBackTrainerPic(id), id);
+        EXPECT(gTrainerPicInfo[id].backPic != NULL);
+        EXPECT_EQ(GetTrainerBackPicCoords(id)->y_offset, 5);
+        EXPECT(GetTrainerBackPicImage(id)->data != NULL);
+        EXPECT(GetTrainerBackPicPalette(id) != NULL);
+        EXPECT(GetTrainerBackPicAnims(id) != NULL);
+    }
+}
+
 #endif // CUSTOM_TRAINER_SPRITES
