@@ -15,6 +15,7 @@
 #include "pokemon.h"
 #include "random.h"
 #include "util.h"
+#include "custom/balance.h"
 #include "constants/abilities.h"
 #include "constants/item_effects.h"
 #include "constants/battle_move_effects.h"
@@ -146,6 +147,10 @@ bool32 ShouldUseItem(enum BattlerId battler)
                 }
 
                 if (AI_HasAbility(battler, ABILITY_SUPER_LUCK)
+#if CUSTOM_BALANCE
+                 || (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+                  && CustomBalance_HasVictoryStarAiCritBonus(battler))
+#endif
                  || AI_HasAbility(battler, ABILITY_SNIPER)
                  || gAiLogicData->holdEffects[battler] == HOLD_EFFECT_SCOPE_LENS
                  || HasMoveWithFlag(battler, GetMoveCriticalHitStage))

@@ -9066,6 +9066,10 @@ s32 CalcCritChanceStage(struct DamageContext *ctx)
                     + ((B_AFFECTION_MECHANICS == TRUE && GetBattlerAffectionHearts(ctx->battlerAtk) == AFFECTION_FIVE_HEARTS) ? 2 : 0)
                     + (hasSuperLuck ? 1 : 0)
                     + gBattleMons[ctx->battlerAtk].volatiles.bonusCritStages;
+#if CUSTOM_BALANCE
+        if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON))
+            critChance += CustomBalance_GetVictoryStarCritStageBonus(ctx);
+#endif
 
         if (critChance >= ARRAY_COUNT(sCriticalHitOdds))
             critChance = ARRAY_COUNT(sCriticalHitOdds) - 1;
@@ -12016,7 +12020,11 @@ u32 GetTotalAccuracyInternal(struct BattleCalcValues *cv, u32 weather, u32 check
             calc = (calc * 130) / 100; // 1.3 compound eyes boost
             break;
         case ABILITY_VICTORY_STAR:
+#if CUSTOM_BALANCE
+            calc = (calc * CustomBalance_GetVictoryStarAccuracyMultiplier()) / 100;
+#else
             calc = (calc * 110) / 100; // 1.1 victory star boost
+#endif
             break;
         case ABILITY_HUSTLE:
             if (IsBattleMovePhysical(cv->move))
@@ -12072,7 +12080,11 @@ u32 GetTotalAccuracyInternal(struct BattleCalcValues *cv, u32 weather, u32 check
         {
         case ABILITY_VICTORY_STAR:
             if (IsBattlerAlive(atkAlly))
+#if CUSTOM_BALANCE
+                calc = (calc * CustomBalance_GetVictoryStarAccuracyMultiplier()) / 100;
+#else
                 calc = (calc * 110) / 100; // 1.1 ally's victory star boost
+#endif
             break;
         default:
             break;

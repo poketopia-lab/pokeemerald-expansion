@@ -1561,3 +1561,217 @@ SINGLE_BATTLE_TEST("CustomBalance Slow Start ends after 4 turns when ON and 5 tu
         CustomBalance_SetAbilitiesEnabled(FALSE);
     }
 }
+
+TEST("CustomBalance Victory Star helpers honor Balance Abilities toggle")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+
+    CustomSave_InitDefaults();
+
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_GetVictoryStarAccuracyMultiplier(), 110u);
+    EXPECT_EQ(CustomBalance_GetVictoryStarCritStageBonus(NULL), 0);
+
+    CustomBalance_SetAbilitiesEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_GetVictoryStarAccuracyMultiplier(), 120u);
+    EXPECT_EQ(CustomBalance_GetVictoryStarCritStageBonus(NULL), 0);
+
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_GetVictoryStarAccuracyMultiplier(), 110u);
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Victory Star raises user accuracy from 1.1x to 1.2x when ON")
+{
+    bool32 abilitiesOn;
+    u32 passes;
+
+    PARAMETRIZE { abilitiesOn = FALSE; passes = 93; }
+    PARAMETRIZE { abilitiesOn = TRUE;  passes = 100; }
+
+    PASSES_RANDOMLY(passes, 100, RNG_ACCURACY);
+    GIVEN {
+        ASSUME(GetMoveAccuracy(MOVE_FIRE_BLAST) == 85);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_FIRE_BLAST); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_FIRE_BLAST, player);
+        HP_BAR(opponent);
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+DOUBLE_BATTLE_TEST("CustomBalance Victory Star raises ally accuracy from 1.1x to 1.2x when ON")
+{
+    bool32 abilitiesOn;
+    u32 passes;
+
+    PARAMETRIZE { abilitiesOn = FALSE; passes = 93; }
+    PARAMETRIZE { abilitiesOn = TRUE;  passes = 100; }
+
+    PASSES_RANDOMLY(passes, 100, RNG_ACCURACY);
+    GIVEN {
+        ASSUME(GetMoveAccuracy(MOVE_FIRE_BLAST) == 85);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_WOBBUFFET);
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET);
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_FIRE_BLAST, target: opponentLeft); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_FIRE_BLAST, playerLeft);
+        HP_BAR(opponentLeft);
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Victory Star grants +1 crit stage to user when ON")
+{
+    bool32 abilitiesOn;
+    u32 trials;
+
+    PARAMETRIZE { abilitiesOn = FALSE; trials = 24; }
+    PARAMETRIZE { abilitiesOn = TRUE;  trials = 8; }
+
+    PASSES_RANDOMLY(1, trials, RNG_CRITICAL_HIT);
+    GIVEN {
+        WITH_CONFIG(B_CRIT_CHANCE, GEN_LATEST);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_SCRATCH); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
+        MESSAGE("A critical hit!");
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+DOUBLE_BATTLE_TEST("CustomBalance Victory Star grants +1 crit stage to ally and caps at +1 with two Victory Stars")
+{
+    bool32 abilitiesOn;
+    bool32 bothVictoryStar;
+    u32 trials;
+
+    PARAMETRIZE { abilitiesOn = FALSE; bothVictoryStar = FALSE; trials = 24; }
+    PARAMETRIZE { abilitiesOn = TRUE;  bothVictoryStar = FALSE; trials = 8; }
+    PARAMETRIZE { abilitiesOn = TRUE;  bothVictoryStar = TRUE;  trials = 8; }
+
+    PASSES_RANDOMLY(1, trials, RNG_CRITICAL_HIT);
+    GIVEN {
+        WITH_CONFIG(B_CRIT_CHANCE, GEN_LATEST);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        if (bothVictoryStar)
+            PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        else
+            PLAYER(SPECIES_WOBBUFFET);
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET);
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_SCRATCH, target: opponentLeft); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, playerLeft);
+        MESSAGE("A critical hit!");
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+DOUBLE_BATTLE_TEST("CustomBalance Victory Star crit stage works with Mold Breaker ally and is blocked by Shell Armor")
+{
+    enum Ability atkAbility;
+    enum Ability defAbility;
+    bool32 expectCrit;
+
+    PARAMETRIZE { atkAbility = ABILITY_MOLD_BREAKER; defAbility = ABILITY_SHADOW_TAG;  expectCrit = TRUE; }
+    PARAMETRIZE { atkAbility = ABILITY_HYPER_CUTTER; defAbility = ABILITY_SHELL_ARMOR; expectCrit = FALSE; }
+
+    GIVEN {
+        ASSUME(GetMoveCriticalHitStage(MOVE_SLASH) == 1);
+        WITH_CONFIG(B_CRIT_CHANCE, GEN_LATEST);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_PINSIR) { Ability(atkAbility); Item(ITEM_SCOPE_LENS); }
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(defAbility); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_SLASH, target: opponentLeft); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SLASH, playerLeft);
+        if (expectCrit)
+            MESSAGE("A critical hit!");
+        else
+            NOT MESSAGE("A critical hit!");
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+DOUBLE_BATTLE_TEST("CustomBalance Victory Star crit stage stops after partner faints")
+{
+    PASSES_RANDOMLY(1, 2, RNG_CRITICAL_HIT);
+    GIVEN {
+        ASSUME(GetMoveCriticalHitStage(MOVE_SLASH) == 1);
+        WITH_CONFIG(B_CRIT_CHANCE, GEN_LATEST);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Speed(10); Item(ITEM_SCOPE_LENS); }
+        PLAYER(SPECIES_VICTINI) { Speed(100); Ability(ABILITY_VICTORY_STAR); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(5); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(5); }
+    } WHEN {
+        TURN {
+            MOVE(playerRight, MOVE_MEMENTO, target: opponentRight);
+            MOVE(playerLeft, MOVE_SLASH, target: opponentLeft);
+        }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_MEMENTO, playerRight);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SLASH, playerLeft);
+        MESSAGE("A critical hit!");
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Victory Star crit stage is suppressed by Neutralizing Gas")
+{
+    PASSES_RANDOMLY(1, 2, RNG_CRITICAL_HIT);
+    GIVEN {
+        ASSUME(GetMoveCriticalHitStage(MOVE_SLASH) == 1);
+        WITH_CONFIG(B_CRIT_CHANCE, GEN_LATEST);
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_VICTINI) { Ability(ABILITY_VICTORY_STAR); Item(ITEM_SCOPE_LENS); }
+        OPPONENT(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SLASH); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_NEUTRALIZING_GAS);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SLASH, player);
+        MESSAGE("A critical hit!");
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+TEST("CustomBalance Victory Star tests leave Balance Abilities OFF")
+{
+    CustomSave_InitDefaults();
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsAbilitiesActive(), FALSE);
+    EXPECT_EQ(CustomBalance_GetVictoryStarAccuracyMultiplier(), 110u);
+}
