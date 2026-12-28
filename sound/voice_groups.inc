@@ -201,3 +201,7 @@
 .include "sound/voicegroups/rg_sevii_45.inc"
 .include "sound/voicegroups/rg_sevii_67.inc"
 .include "sound/voicegroups/drumsets/rg_credits.inc"
+
+.if CUSTOM_DS_BGM == TRUE
+.include "sound/custom_ds_voice_groups.inc"
+.endif
