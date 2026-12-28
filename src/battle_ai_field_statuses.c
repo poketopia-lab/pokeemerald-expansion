@@ -500,7 +500,13 @@ static enum FieldEffectOutcome BenefitsFromPsychicTerrain(enum BattlerId battler
         // harass priority
         if (AI_IsAbilityOnSide(GetBattlerLeftFoe(battler), ABILITY_GALE_WINGS)
          || AI_IsAbilityOnSide(GetBattlerLeftFoe(battler), ABILITY_TRIAGE)
-         || AI_IsAbilityOnSide(GetBattlerLeftFoe(battler), ABILITY_PRANKSTER))
+         || AI_IsAbilityOnSide(GetBattlerLeftFoe(battler), ABILITY_PRANKSTER)
+#if CUSTOM_BALANCE
+         || (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+             && CustomBalance_IsAbilitiesActiveFast()
+             && AI_IsAbilityOnSide(GetBattlerLeftFoe(battler), ABILITY_FORECAST))
+#endif
+        )
             return FIELD_EFFECT_POSITIVE;
     }
 
@@ -513,7 +519,13 @@ static enum FieldEffectOutcome BenefitsFromPsychicTerrain(enum BattlerId battler
 
     if (AI_IsAbilityOnSide(battler, ABILITY_GALE_WINGS)
      || AI_IsAbilityOnSide(battler, ABILITY_TRIAGE)
-     || AI_IsAbilityOnSide(battler, ABILITY_PRANKSTER))
+     || AI_IsAbilityOnSide(battler, ABILITY_PRANKSTER)
+#if CUSTOM_BALANCE
+     || (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+         && CustomBalance_IsAbilitiesActiveFast()
+         && AI_IsAbilityOnSide(battler, ABILITY_FORECAST))
+#endif
+    )
         return FIELD_EFFECT_NEGATIVE;
 
     return FIELD_EFFECT_NEUTRAL;

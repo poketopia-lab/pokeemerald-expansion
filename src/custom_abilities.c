@@ -15,6 +15,7 @@
 #include "battle.h"
 #include "battle_util.h"
 #include "fpmath.h"
+#include "pokemon.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/hold_effects.h"
@@ -173,6 +174,61 @@ bool32 CustomAbilities_DoesPassiveGrantTypeImmunity(enum Ability passive, u8 atk
     return FALSE;
 }
 
+uq4_12_t CustomAbilities_GetMysticChorusModifier(enum BattlerId battler)
+{
+    static const uq4_12_t sMysticChorusMultipliers[] = {
+        UQ_4_12(1.0),
+        UQ_4_12(1.1),
+        UQ_4_12(1.2),
+        UQ_4_12(1.3),
+        UQ_4_12(1.4),
+        UQ_4_12(1.5),
+    };
+    u32 alive = 0;
+    struct Pokemon *party;
+    enum PartySlot slotSelf;
+    enum PartySlot slotPartner = PARTY_SIZE;
+
+    // Guard out-of-range battler indices.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return UQ_4_12(1.0);
+
+    // Count active battlers on this side using live HP rather than stale party HP.
+    party = GetBattlerParty(battler);
+    slotSelf = gBattlerPartyIndexes[battler];
+    if (IsBattlerAlive(battler))
+        alive++;
+
+    if (IsDoubleBattle())
+    {
+        enum BattlerId partner = GetPartnerBattler(battler);
+        if (GetBattlerParty(partner) == party)
+            slotPartner = gBattlerPartyIndexes[partner];
+        if (IsBattlerAlive(partner))
+            alive++;
+    }
+
+    // Count healthy benched non-egg party members belonging to this battler's trainer.
+    for (u32 i = 0; i < PARTY_SIZE; i++)
+    {
+        if (i == slotSelf || i == slotPartner)
+            continue;
+        if (GetMonData(&party[i], MON_DATA_SPECIES) != SPECIES_NONE
+         && !GetMonData(&party[i], MON_DATA_IS_EGG)
+         && !GetMonData(&party[i], MON_DATA_SANITY_IS_BAD_EGG)
+         && GetMonData(&party[i], MON_DATA_HP) > 0)
+        {
+            alive++;
+        }
+    }
+
+    // Cap multiplier at +50% (5 alive allies) to prevent 6v6 snowballing.
+    if (alive > 5u)
+        alive = 5u;
+
+    return sMysticChorusMultipliers[alive];
+}
+
 s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive)
 {
     // Award balanced ROM fallback team-selection trait bonuses aligned with vanilla passives.
@@ -180,6 +236,7 @@ s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive)
     {
     case ABILITY_CUSTOM_TEMPEST_VEIL:
     case ABILITY_CUSTOM_ARCANE_LENS:
+    case ABILITY_CUSTOM_MYSTIC_CHORUS:
         return 9;
     case ABILITY_CUSTOM_FROST_AURA:
     case ABILITY_CUSTOM_LUNAR_GUARD:

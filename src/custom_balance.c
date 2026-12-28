@@ -1,6 +1,10 @@
 #include "global.h"
+#include "battle.h"
+#include "battle_util.h"
 #include "constants/battle.h"
+#include "custom/abilities.h"
 #include "custom/balance.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "pokemon.h"
 
@@ -628,6 +632,236 @@ void CustomBalance_OnModeChanged(void)
     }
 }
 
+bool32 CustomBalance_IsUnownSpecies(enum Species species)
+{
+    // Match both base Unown A (201) and the contiguous Unown B..Question range.
+    return (species == SPECIES_UNOWN
+         || (species >= SPECIES_UNOWN_B && species <= SPECIES_UNOWN_QUESTION));
+}
+
+u32 CustomBalance_GetUnownHiddenPowerBasePower(enum BattlerId battlerAtk, u32 vanillaPower)
+{
+    // Keep vanilla base power whenever Balance Moves mode is OFF or battler is invalid.
+    if (!CustomBalance_IsMovesActiveFast() || (u32)battlerAtk >= MAX_BATTLERS_COUNT)
+        return vanillaPower;
+
+    // Raise Hidden Power base power to 85 exclusively for Unown forms.
+    if (CustomBalance_IsUnownSpecies(gBattleMons[battlerAtk].species))
+        return 85u;
+
+    return vanillaPower;
+}
+
+/*
+ * Checks whether a single defender ability grants full immunity or absorption
+ * to candidate type `atkType` (used by Unown's adaptive Hidden Power).
+ *
+ * Params:
+ *   ability       - Defender ability to test (normal or active passive).
+ *   atkType       - Candidate Hidden Power type.
+ *   isGrounded    - TRUE when defender is forced to the ground (Gravity/Iron Ball/etc.).
+ *   effMultiplier - Raw type-chart UQ4.12 multiplier for Wonder Guard check.
+ * Returns:
+ *   TRUE when ability negates damage from `atkType`; FALSE otherwise.
+ */
+static bool32 DoesAbilityNegateUnownHiddenPower(enum Ability ability,
+                                               enum Type atkType,
+                                               bool32 isGrounded,
+                                               uq4_12_t effMultiplier)
+{
+    // Wonder Guard blocks all non-super-effective attacks.
+    if (ability == ABILITY_WONDER_GUARD && effMultiplier <= UQ_4_12(1.0))
+        return TRUE;
+
+    // Type-absorbing and airborne immunities.
+    switch (atkType)
+    {
+    case TYPE_GROUND:
+        if (!isGrounded
+         && (ability == ABILITY_LEVITATE
+          || ability == ABILITY_EELEVATE
+          || CustomAbilities_IsAirborne(ability)))
+            return TRUE;
+        if (ability == ABILITY_EARTH_EATER)
+            return TRUE;
+        break;
+    case TYPE_FIRE:
+        if (ability == ABILITY_FLASH_FIRE || ability == ABILITY_WELL_BAKED_BODY)
+            return TRUE;
+        break;
+    case TYPE_WATER:
+        if (ability == ABILITY_WATER_ABSORB
+         || ability == ABILITY_DRY_SKIN
+         || ability == ABILITY_STORM_DRAIN)
+            return TRUE;
+        break;
+    case TYPE_ELECTRIC:
+        if (ability == ABILITY_VOLT_ABSORB
+         || ability == ABILITY_LIGHTNING_ROD
+         || ability == ABILITY_MOTOR_DRIVE)
+            return TRUE;
+        break;
+    case TYPE_GRASS:
+        if (ability == ABILITY_SAP_SIPPER)
+            return TRUE;
+        break;
+    case TYPE_POISON:
+        if (CustomAbilities_AbsorbsPoison(ability))
+            return TRUE;
+        break;
+    default:
+        break;
+    }
+
+    return FALSE;
+}
+
+void CustomBalance_TrySetUnownHiddenPowerType(enum BattlerId battlerAtk,
+                                              enum BattlerId battlerDef,
+                                              enum Ability abilityDef,
+                                              enum HoldEffect holdEffectDef,
+                                              u32 checkPassive)
+{
+    u32 weather;
+    bool32 isGrounded;
+    enum Ability passiveDef = ABILITY_NONE;
+    enum Type defTypes[3];
+    enum Type bestType = TYPE_NONE;
+    u32 bestScore = 0;
+
+    // Guard mode, battler range, Unown identity, live target, and Electrify override.
+    if (!CustomBalance_IsMovesActiveFast()
+     || (u32)battlerAtk >= MAX_BATTLERS_COUNT
+     || (u32)battlerDef >= MAX_BATTLERS_COUNT
+     || !CustomBalance_IsUnownSpecies(gBattleMons[battlerAtk].species)
+     || !IsBattlerAlive(battlerDef)
+     || gBattleMons[battlerAtk].volatiles.electrified)
+        return;
+
+    // Resolve defender's live types (respecting Terastallization, Soak, Roost, etc.).
+    defTypes[0] = gBattleMons[battlerDef].types[0];
+    defTypes[1] = gBattleMons[battlerDef].types[1];
+    defTypes[2] = gBattleMons[battlerDef].types[2];
+
+    weather = GetWeather();
+    isGrounded = (gFieldStatuses & STATUS_FIELD_GRAVITY)
+              || gBattleMons[battlerDef].volatiles.smackDown
+              || gBattleMons[battlerDef].volatiles.root
+              || holdEffectDef == HOLD_EFFECT_IRON_BALL;
+
+#if CUSTOM_PASSIVE_ABILITY
+    if (checkPassive != PASSIVE_QUERY_NONE && CUSTOM_PASSIVE_IS_MAYBE_ON())
+        passiveDef = CustomPassive_GetQueryPassive(battlerDef, abilityDef, checkPassive);
+#else
+    (void)checkPassive;
+#endif
+
+    // Score all 17 non-Normal attacking types (including Fairy, matching Legends: Arceus).
+    for (enum Type atkType = TYPE_FIGHTING; atkType < NUMBER_OF_MON_TYPES; atkType++)
+    {
+        uq4_12_t eff = UQ_4_12(1.0);
+        u32 score;
+
+        if (atkType == TYPE_MYSTERY || atkType == TYPE_STELLAR)
+            continue;
+
+        // Primal weather completely negates Fire in Heavy Rain and Water in Harsh Sun.
+        if ((atkType == TYPE_FIRE && (weather & B_WEATHER_RAIN_PRIMAL))
+         || (atkType == TYPE_WATER && (weather & B_WEATHER_SUN_PRIMAL)))
+            continue;
+
+        // Air Balloon grants Ground immunity while ungrounded.
+        if (atkType == TYPE_GROUND && !isGrounded && holdEffectDef == HOLD_EFFECT_AIR_BALLOON)
+            continue;
+
+        // Accumulate type-chart multipliers across all distinct defender types.
+        for (u32 ti = 0; ti < 3u; ti++)
+        {
+            enum Type dt = defTypes[ti];
+            uq4_12_t mod;
+
+            if (dt == TYPE_NONE || dt == TYPE_MYSTERY || dt == TYPE_STELLAR)
+                continue;
+            if ((ti == 1u && dt == defTypes[0])
+             || (ti == 2u && (dt == defTypes[0] || dt == defTypes[1])))
+                continue;
+            if (dt == TYPE_FLYING && gBattleMons[battlerDef].volatiles.roostActive)
+                continue;
+
+            mod = GetTypeModifier(atkType, dt);
+            if (mod == UQ_4_12(0.0) && holdEffectDef == HOLD_EFFECT_RING_TARGET)
+                mod = UQ_4_12(1.0);
+            if (atkType == TYPE_GROUND && dt == TYPE_FLYING && isGrounded)
+                mod = UQ_4_12(1.0);
+
+            eff = uq4_12_multiply(eff, mod);
+        }
+
+        // Skip types blocked by type immunities or defender normal/passive abilities.
+        if (eff == UQ_4_12(0.0))
+            continue;
+        if (DoesAbilityNegateUnownHiddenPower(abilityDef, atkType, isGrounded, eff))
+            continue;
+        if (passiveDef != ABILITY_NONE
+         && DoesAbilityNegateUnownHiddenPower(passiveDef, atkType, isGrounded, eff))
+            continue;
+
+        // Weight STAB by 1.5x (3/2) so 4x non-STAB > 2x STAB > 2x non-STAB > 1x STAB.
+        score = (u32)eff * (IS_BATTLER_OF_TYPE(battlerAtk, atkType) ? 3u : 2u);
+        if (score > bestScore)
+        {
+            bestScore = score;
+            bestType = atkType;
+        }
+    }
+
+    // Apply the winning adaptive type; leave IV-based type intact if all types were blocked.
+    if (bestType != TYPE_NONE)
+        gBattleStruct->dynamicMoveType = bestType;
+}
+
+bool32 CustomBalance_IsWeatherCategoryMove(enum Move move)
+{
+    // Match the 6 weather setters and 9 weather-synergy moves boosted by Forecast.
+    switch (move)
+    {
+    case MOVE_SUNNY_DAY:
+    case MOVE_RAIN_DANCE:
+    case MOVE_SNOWSCAPE:
+    case MOVE_HAIL:
+    case MOVE_SANDSTORM:
+    case MOVE_CHILLY_RECEPTION:
+    case MOVE_WEATHER_BALL:
+    case MOVE_AURORA_VEIL:
+    case MOVE_MORNING_SUN:
+    case MOVE_THUNDER:
+    case MOVE_BLEAKWIND_STORM:
+    case MOVE_ICY_WIND:
+    case MOVE_SPRINGTIDE_STORM:
+    case MOVE_SANDSEAR_STORM:
+    case MOVE_HURRICANE:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move)
+{
+    // Guard Balance Abilities mode and empty move slots.
+    if (!CustomBalance_IsAbilitiesActiveFast() || move == MOVE_NONE)
+        return FALSE;
+
+    // Allow any damaging Water-type move to reload Cramorant's Gulp Missile form.
+    return (GetMoveType(move) == TYPE_WATER && GetMoveCategory(move) != DAMAGE_CATEGORY_STATUS);
+}
+
+u32 CustomBalance_GetGulpMissileDamageDivisor(void)
+{
+    // Deal 1/3 max HP in Balance Abilities mode vs vanilla 1/4 max HP.
+    return CustomBalance_IsAbilitiesActiveFast() ? 3u : 4u;
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -782,6 +1016,48 @@ bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
 
 void CustomBalance_OnModeChanged(void)
 {
+}
+
+bool32 CustomBalance_IsUnownSpecies(enum Species species)
+{
+    (void)species;
+    return FALSE;
+}
+
+u32 CustomBalance_GetUnownHiddenPowerBasePower(enum BattlerId battlerAtk, u32 vanillaPower)
+{
+    (void)battlerAtk;
+    return vanillaPower;
+}
+
+void CustomBalance_TrySetUnownHiddenPowerType(enum BattlerId battlerAtk,
+                                              enum BattlerId battlerDef,
+                                              enum Ability abilityDef,
+                                              enum HoldEffect holdEffectDef,
+                                              u32 checkPassive)
+{
+    (void)battlerAtk;
+    (void)battlerDef;
+    (void)abilityDef;
+    (void)holdEffectDef;
+    (void)checkPassive;
+}
+
+bool32 CustomBalance_IsWeatherCategoryMove(enum Move move)
+{
+    (void)move;
+    return FALSE;
+}
+
+bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move)
+{
+    (void)move;
+    return FALSE;
+}
+
+u32 CustomBalance_GetGulpMissileDamageDivisor(void)
+{
+    return 4u;
 }
 
 #endif // CUSTOM_BALANCE

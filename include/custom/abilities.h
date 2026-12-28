@@ -276,13 +276,27 @@ bool32 CustomAbilities_CanSolarBloomHeal(enum BattlerId battler);
 bool32 CustomAbilities_DoesPassiveGrantTypeImmunity(enum Ability passive, u8 atkType);
 
 /*
+ * Computes the Mystic Chorus UQ4.12 multiplier for `battler`'s Sp. Atk, Defense,
+ * and Sp. Def based on alive allies on `battler`'s side (self + active ally +
+ * healthy benched party members, capped at 5 -> 1.10x..1.50x). Pure stateless
+ * helper safe for both live battle and ROM AI evaluation.
+ *
+ * Params:
+ *   battler - Battler slot [0..MAX_BATTLERS_COUNT - 1].
+ * Returns:
+ *   UQ_4_12(1.0) + PercentToUQ4_12(aliveCount * 10) capped at 1.50x, or
+ *   UQ_4_12(1.0) when battler is out of range or no allies are alive.
+ */
+uq4_12_t CustomAbilities_GetMysticChorusModifier(enum BattlerId battler);
+
+/*
  * Computes the ROM fallback team-selection score bonus for a Poketopia original
  * passive ability in ScoreSelfPassiveTraitBonus().
  *
  * Params:
  *   passive - Effective species passive ability.
  * Returns:
- *   Positive trait score bonus for all 8 custom abilities; 0 otherwise.
+ *   Positive trait score bonus for all custom abilities; 0 otherwise.
  */
 s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive);
 
@@ -422,6 +436,12 @@ static inline bool32 CustomAbilities_DoesPassiveGrantTypeImmunity(enum Ability p
     (void)passive;
     (void)atkType;
     return FALSE;
+}
+
+static inline uq4_12_t CustomAbilities_GetMysticChorusModifier(enum BattlerId battler)
+{
+    (void)battler;
+    return UQ_4_12(1.0);
 }
 
 static inline s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive)

@@ -459,4 +459,84 @@ bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
  */
 void CustomBalance_OnModeChanged(void);
 
+/*
+ * Reports whether `species` is any of the 28 Unown forms (SPECIES_UNOWN or
+ * SPECIES_UNOWN_B..SPECIES_UNOWN_QUESTION).
+ *
+ * Params:
+ *   species - Species enum to classify.
+ * Returns:
+ *   TRUE for any Unown form; FALSE otherwise.
+ */
+bool32 CustomBalance_IsUnownSpecies(enum Species species);
+
+/*
+ * Returns the Balance Mode base power for Unown's Hidden Power (85) when
+ * Balance Moves mode is active; otherwise returns `vanillaPower` unchanged.
+ *
+ * Params:
+ *   battlerAtk   - Attacking battler slot [0..MAX_BATTLERS_COUNT - 1].
+ *   vanillaPower - Base power already computed by vanilla EFFECT_HIDDEN_POWER.
+ * Returns:
+ *   85u when active for any Unown form; otherwise vanillaPower.
+ */
+u32 CustomBalance_GetUnownHiddenPowerBasePower(enum BattlerId battlerAtk, u32 vanillaPower);
+
+/*
+ * Applies Legends: Arceus-style adaptive typing to Unown's Hidden Power in
+ * Balance Moves mode by writing the highest-effectiveness non-immune type
+ * against `battlerDef` into gBattleStruct->dynamicMoveType.
+ *
+ * Params:
+ *   battlerAtk    - Attacking battler slot.
+ *   battlerDef    - Resolved target battler slot.
+ *   abilityDef    - Defender's already Mold-Breaker-sanitized normal ability.
+ *   holdEffectDef - Defender's active hold effect (checked for Air Balloon / Iron Ball).
+ *   checkPassive  - Passive query policy (PASSIVE_QUERY_LIVE or AI fair-play mode).
+ * Postconditions:
+ *   Updates gBattleStruct->dynamicMoveType only when Balance Moves mode is active,
+ *   battlerAtk is an Unown form, battlerDef is alive, and Electrify is not active.
+ *   No-op when CUSTOM_BALANCE is compiled out or guards fail.
+ */
+void CustomBalance_TrySetUnownHiddenPowerType(enum BattlerId battlerAtk,
+                                              enum BattlerId battlerDef,
+                                              enum Ability abilityDef,
+                                              enum HoldEffect holdEffectDef,
+                                              u32 checkPassive);
+
+/*
+ * Reports whether `move` belongs to the Balance Mode Weather Move category
+ * boosted to +1 priority by Castform's ABILITY_FORECAST.
+ *
+ * Params:
+ *   move - Move enum to classify.
+ * Returns:
+ *   TRUE for weather setters (Sunny Day, Rain Dance, Snowscape, Hail, Sandstorm,
+ *   Chilly Reception) and weather-synergy moves (Weather Ball, Aurora Veil,
+ *   Morning Sun, Thunder, Bleakwind Storm, Icy Wind, Springtide Storm,
+ *   Sandsear Storm, Hurricane); FALSE otherwise.
+ */
+bool32 CustomBalance_IsWeatherCategoryMove(enum Move move);
+
+/*
+ * Reports whether `move` triggers Cramorant's ABILITY_GULP_MISSILE form reload
+ * in Balance Abilities mode (any damaging Water-type move beyond vanilla Surf/Dive).
+ *
+ * Params:
+ *   move - Current move being executed.
+ * Returns:
+ *   TRUE when Balance Abilities mode is active and `move` is a damaging Water move;
+ *   FALSE otherwise.
+ */
+bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move);
+
+/*
+ * Returns the max-HP divisor for Cramorant's Gulp Missile retaliation damage
+ * (3 in Balance Abilities mode = 1/3 max HP; 4 in vanilla = 1/4 max HP).
+ *
+ * Returns:
+ *   3u when Balance Abilities mode is active; 4u otherwise.
+ */
+u32 CustomBalance_GetGulpMissileDamageDivisor(void);
+
 #endif // GUARD_CUSTOM_BALANCE_H

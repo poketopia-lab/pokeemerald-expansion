@@ -37,8 +37,9 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(ABILITY_CUSTOM_SOLAR_BLOOM, 325);
     EXPECT_EQ(ABILITY_CUSTOM_ARCANE_LENS, 326);
     EXPECT_EQ(ABILITY_CUSTOM_VENOM_CLOAK, 327);
-    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 328);
-    EXPECT_EQ(ABILITIES_COUNT, 328);
+    EXPECT_EQ(ABILITY_CUSTOM_MYSTIC_CHORUS, 328);
+    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 329);
+    EXPECT_EQ(ABILITIES_COUNT, 329);
 
     // ABI stability guards.
     EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
@@ -53,6 +54,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_SOLAR_BLOOM].breakable, FALSE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_ARCANE_LENS].breakable, FALSE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].breakable, TRUE);
+    EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].breakable, FALSE);
 
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_FROST_AURA].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_TEMPEST_VEIL].aiRating, 8);
@@ -62,6 +64,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_SOLAR_BLOOM].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_ARCANE_LENS].aiRating, 8);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].aiRating, 7);
+    EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].aiRating, 8);
 
 #if CUSTOM_PASSIVE_ABILITY
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GLACEON), ABILITY_CUSTOM_FROST_AURA);
@@ -72,6 +75,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_BELLOSSOM), ABILITY_CUSTOM_SOLAR_BLOOM);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_DELPHOX), ABILITY_CUSTOM_ARCANE_LENS);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_SWALOT), ABILITY_CUSTOM_VENOM_CLOAK);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_UNOWN), ABILITY_POWER_SPOT);
 #endif
 }
 
@@ -1185,6 +1189,98 @@ SINGLE_BATTLE_TEST("CustomAbilities Battle HUD reports Tempest Veil Ground immun
         EXPECT_EQ(CustomBattleHud_ComputePublicMoveEff(playerId, oppId, MOVE_SLUDGE_BOMB, TYPE_POISON, FALSE), CUSTOM_MGBA_EFF_IMMUNE);
 
         CustomBattleHud_ClearActiveAbility(oppId);
+    }
+}
+#endif
+
+/* ============================================================================
+ * 9. Mystic Chorus (+10% Sp. Atk, Defense, Sp. Def per alive party ally, cap 5)
+ * ============================================================================ */
+
+SINGLE_BATTLE_TEST("CustomAbilities Mystic Chorus scales Sp. Atk with alive allies in Normal slot", s16 damage)
+{
+    enum Ability ability;
+    u32 benchAlive;
+
+    PARAMETRIZE { ability = ABILITY_TELEPATHY;            benchAlive = 0; }
+    PARAMETRIZE { ability = ABILITY_CUSTOM_MYSTIC_CHORUS; benchAlive = 0; }
+    PARAMETRIZE { ability = ABILITY_CUSTOM_MYSTIC_CHORUS; benchAlive = 2; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ability); SpAttack(100); }
+        if (benchAlive >= 1)
+            PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        if (benchAlive >= 2)
+            PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { SpDefense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_WATER_PULSE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_WATER_PULSE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.1), results[1].damage);
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.3), results[2].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Mystic Chorus scales Defense and Sp. Def and ignores Mold Breaker", s16 damage)
+{
+    enum Ability defAbility;
+    enum Ability atkAbility;
+    enum Move move;
+    u32 benchAlive;
+
+    PARAMETRIZE { defAbility = ABILITY_TELEPATHY;            atkAbility = ABILITY_TELEPATHY;    move = MOVE_TACKLE;      benchAlive = 2; }
+    PARAMETRIZE { defAbility = ABILITY_CUSTOM_MYSTIC_CHORUS; atkAbility = ABILITY_TELEPATHY;    move = MOVE_TACKLE;      benchAlive = 2; }
+    PARAMETRIZE { defAbility = ABILITY_CUSTOM_MYSTIC_CHORUS; atkAbility = ABILITY_MOLD_BREAKER; move = MOVE_WATER_PULSE; benchAlive = 2; }
+    PARAMETRIZE { defAbility = ABILITY_TELEPATHY;            atkAbility = ABILITY_MOLD_BREAKER; move = MOVE_WATER_PULSE; benchAlive = 2; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(defAbility); Defense(100); SpDefense(100); HP(500); MaxHP(500); }
+        if (benchAlive >= 1)
+            PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        if (benchAlive >= 2)
+            PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(atkAbility); Attack(100); SpAttack(100); }
+    } WHEN {
+        TURN { MOVE(opponent, move); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, opponent);
+        HP_BAR(player, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_LT(results[1].damage, results[0].damage);
+        EXPECT_LT(results[2].damage, results[3].damage);
+    }
+}
+
+#if CUSTOM_PASSIVE_ABILITY
+SINGLE_BATTLE_TEST("CustomAbilities Mystic Chorus boosts Sp. Atk in Passive slot", s16 damage)
+{
+    bool32 passiveOn;
+
+    PARAMETRIZE { passiveOn = FALSE; }
+    PARAMETRIZE { passiveOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(passiveOn);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_CUSTOM_MYSTIC_CHORUS);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); }
+        PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(100); }
+        OPPONENT(SPECIES_WOBBUFFET) { SpDefense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_WATER_PULSE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_WATER_PULSE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.3), results[1].damage);
     }
 }
 #endif

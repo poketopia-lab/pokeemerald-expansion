@@ -4653,6 +4653,15 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
         {
             priority += 3;
         }
+#if CUSTOM_BALANCE
+        else if (__builtin_expect(ability == ABILITY_FORECAST, 0)
+              && CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+              && CustomBalance_IsAbilitiesActiveFast()
+              && CustomBalance_IsWeatherCategoryMove(move))
+        {
+            priority++;
+        }
+#endif
     }
     else
     {
@@ -4681,6 +4690,15 @@ s32 GetBattleMovePriorityInternal(enum BattlerId battler, enum Ability ability, 
         {
             priority += 3;
         }
+#if CUSTOM_BALANCE
+        if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+         && CustomPassive_HasQueryAbility(battler, ability, ABILITY_FORECAST, checkPassive)
+         && CustomBalance_IsAbilitiesActiveFast()
+         && CustomBalance_IsWeatherCategoryMove(move))
+        {
+            priority++;
+        }
+#endif
     }
 
     return priority;

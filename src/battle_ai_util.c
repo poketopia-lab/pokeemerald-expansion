@@ -1243,6 +1243,12 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
 
     SetDynamicMoveCategory(battlerAtk, battlerDef, move);
     SetTypeBeforeUsingMoveInternal(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerAtk));
+#if CUSTOM_BALANCE
+    if (__builtin_expect(moveEffect == EFFECT_HIDDEN_POWER, 0)
+     && CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON)
+     && CustomBalance_IsMovesActiveFast())
+        CustomBalance_TrySetUnownHiddenPowerType(battlerAtk, battlerDef, ctx.abilities[battlerDef], ctx.holdEffects[battlerDef], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerDef));
+#endif
 
     ctx.moveType = GetBattleMoveType(move);
     ctx.isCrit = ShouldCalcCritDamage(&ctx);
@@ -1680,6 +1686,12 @@ uq4_12_t AI_GetMoveEffectiveness(enum Move move, enum BattlerId battlerAtk, enum
         AI_PopulateDamageContextPassives(&ctx, gAiLogicData, battlerAtk, move);
 
     SetTypeBeforeUsingMoveInternal(move, battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerAtk));
+#if CUSTOM_BALANCE
+    if (__builtin_expect(GetMoveEffect(move) == EFFECT_HIDDEN_POWER, 0)
+     && CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON)
+     && CustomBalance_IsMovesActiveFast())
+        CustomBalance_TrySetUnownHiddenPowerType(battlerAtk, battlerDef, ctx.abilities[battlerDef], ctx.holdEffects[battlerDef], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerDef));
+#endif
     ctx.moveType = GetBattleMoveType(move);
     typeEffectiveness = CalcTypeEffectivenessMultiplier(&ctx);
 
