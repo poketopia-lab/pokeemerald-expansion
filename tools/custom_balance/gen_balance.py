@@ -4,7 +4,8 @@
 Inputs (under --data-dir, default tools/custom_balance):
   - species_overrides.tsv  (base stat, typing, and ability overrides)
   - item_overrides.tsv     (holdEffect and holdEffectParam overrides)
-  - move_overrides.tsv     (power, accuracy, pp, type, and priority overrides)
+  - move_overrides.tsv     (Balance Mode power, accuracy, pp, type, and priority overrides)
+  - champions_moves.tsv    (Champions Mode power, accuracy, pp exception, type, priority overrides)
   - bonus_moves.tsv        (up to 4 curated non-vanilla bonus moves per species)
 
 Repository headers and learnset sources (under --repo-root, default .):
@@ -48,6 +49,20 @@ CUSTOM_BALANCE_MOVE_FLAG_ACCURACY = 1 << 1
 CUSTOM_BALANCE_MOVE_FLAG_PP = 1 << 2
 CUSTOM_BALANCE_MOVE_FLAG_TYPE = 1 << 3
 CUSTOM_BALANCE_MOVE_FLAG_PRIORITY = 1 << 4
+
+# Fixed Champions 4-tier PP values plus 1-PP special moves (Struggle/Sketch/Revival Blessing).
+ALLOWED_MOVE_OVERRIDE_PPS: frozenset[int] = frozenset({1, 8, 12, 16, 20})
+
+# Ordered moves whose AdditionalEffect entries are overridden by Champions Mode in src/custom_balance.c.
+# 1-based indices (1..6) map directly to gCustomBalanceChampionsEffects[0..5].
+CHAMPIONS_ADD_EFFECT_BY_ID_MOVES: tuple[str, ...] = (
+    "MOVE_ROCK_SLIDE",
+    "MOVE_IRON_HEAD",
+    "MOVE_MOONBLAST",
+    "MOVE_DIRE_CLAW",
+    "MOVE_TOXIC_THREAD",
+    "MOVE_MAKE_IT_RAIN",
+)
 
 MAX_PRE_EVO_HOPS = 4
 UNOWN_BASE_SYMBOL = "SPECIES_UNOWN"
@@ -177,6 +192,7 @@ class BalanceData:
     species_overrides: list[SpeciesOverride]
     item_overrides: list[ItemOverride]
     move_overrides: list[MoveOverride]
+    champions_move_overrides: list[MoveOverride]
     bonus_moves: list[BonusMoveEntry]
 
 
@@ -1014,21 +1030,27 @@ def load_item_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[ItemOver
     return entries
 
 
-def load_move_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[MoveOverride]:
-    """Parse, validate, and ID-sort move_overrides.tsv.
+def load_move_overrides(
+    path: pathlib.Path,
+    meta: RepoMetadata,
+    table_name: str = "move_overrides",
+) -> list[MoveOverride]:
+    """Parse, validate, and ID-sort a move override TSV (Balance Mode or Champions Mode).
 
     Args:
-      path: Path to move_overrides.tsv.
+      path: Path to move_overrides.tsv or champions_moves.tsv.
       meta: Preprocessed repository metadata.
+      table_name: Label used in sort-order validation diagnostics.
     Returns:
       Strictly ascending move_id-sorted list of MoveOverride rows.
     Preconditions:
       path follows MOVE_TSV_HEADER; meta.moves_count_gen9 defines the standard move upper bound.
     Postconditions:
-      Every row has flags != 0, canonical MOVE_* symbol, and strictly increasing move_id.
+      Every row has flags != 0, canonical MOVE_* symbol, strictly increasing move_id,
+      and any non-empty PP belongs to ALLOWED_MOVE_OVERRIDE_PPS ({1, 8, 12, 16, 20}).
     Edge cases:
       Rejects MOVE_NONE, IDs >= MOVES_COUNT_GEN9, duplicate aliases, explicit TYPE_NONE,
-      empty override rows, and out-of-range power/accuracy/pp/priority values with ValueError.
+      empty override rows, non-4-tier PP values, and out-of-range power/accuracy/priority values.
     """
     rows = _read_tsv_rows(path, MOVE_TSV_HEADER)
     seen_ids: set[int] = set()
@@ -1056,6 +1078,9 @@ def load_move_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[MoveOver
             flags |= CUSTOM_BALANCE_MOVE_FLAG_ACCURACY
         pp_val = _parse_optional_int(cells[3], 1, 40, "pp", ctx)
         if pp_val is not None:
+            if pp_val not in ALLOWED_MOVE_OVERRIDE_PPS:
+                allowed = ", ".join(str(v) for v in sorted(ALLOWED_MOVE_OVERRIDE_PPS))
+                raise ValueError(f"{ctx}: pp={pp_val} must be one of {{{allowed}}} for {move_sym}")
             flags |= CUSTOM_BALANCE_MOVE_FLAG_PP
 
         type_tok = cells[4].strip()
@@ -1087,7 +1112,7 @@ def load_move_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[MoveOver
         )
 
     entries.sort(key=lambda e: e.move_id)
-    _assert_strictly_ascending([e.move_id for e in entries], "move_overrides")
+    _assert_strictly_ascending([e.move_id for e in entries], table_name)
     return entries
 
 
@@ -1199,16 +1224,16 @@ def _assert_strictly_ascending(ids: list[int], table_name: str) -> None:
 
 
 def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData:
-    """Load and validate all four balance TSV tables from data_dir.
+    """Load and validate all five balance/Champions TSV tables from data_dir.
 
     Args:
       data_dir: Directory containing species_overrides.tsv, item_overrides.tsv,
-        move_overrides.tsv, and bonus_moves.tsv.
+        move_overrides.tsv, champions_moves.tsv, and bonus_moves.tsv.
       meta: Preprocessed repository metadata.
     Returns:
       Populated BalanceData bundle with all tables validated, propagated, and sorted.
     Preconditions:
-      All four TSV files exist in data_dir.
+      All five TSV files exist in data_dir.
     Postconditions:
       Every list in the returned BalanceData is strictly ascending by numeric ID.
     Edge cases:
@@ -1217,7 +1242,10 @@ def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData
     return BalanceData(
         species_overrides=load_species_overrides(data_dir / "species_overrides.tsv", meta),
         item_overrides=load_item_overrides(data_dir / "item_overrides.tsv", meta),
-        move_overrides=load_move_overrides(data_dir / "move_overrides.tsv", meta),
+        move_overrides=load_move_overrides(data_dir / "move_overrides.tsv", meta, "move_overrides"),
+        champions_move_overrides=load_move_overrides(
+            data_dir / "champions_moves.tsv", meta, "champions_move_overrides"
+        ),
         bonus_moves=load_bonus_moves(data_dir / "bonus_moves.tsv", meta),
     )
 
@@ -1302,30 +1330,97 @@ def _build_bonus_species_bitset(bonus_moves: list[BonusMoveEntry], num_species: 
     return bitset
 
 
-def render_header(data: BalanceData, num_species: int) -> str:
-    """Render src/data/custom/generated_balance.h with ROM-const sorted arrays and bonus bitset.
+def _build_move_override_bitsets(
+    data: BalanceData, meta: RepoMetadata
+) -> dict[str, list[int]]:
+    """Build ROM-const O(1) move-override bitsets indexed by move_id < MOVES_COUNT_GEN9.
+
+    Args:
+      data: Validated BalanceData tables.
+      meta: Preprocessed repository metadata (moves_count_gen9 and move_ids).
+    Returns:
+      Dict mapping C symbol names to byte lists of length (MOVES_COUNT_GEN9 + 7) // 8.
+    Preconditions:
+      meta.moves_count_gen9 > 0 and every overridden move ID is < meta.moves_count_gen9.
+    Postconditions:
+      Each bitset marks the exact union of Champions and Balance moves overriding that field.
+    Edge cases:
+      Raises ValueError if any move ID is out of range or any CHAMPIONS_ADD_EFFECT_MOVES symbol
+      is missing from meta.move_ids.
+    """
+    n_moves = meta.moves_count_gen9
+    if n_moves <= 0:
+        raise ValueError(f"moves_count_gen9 must be positive, got {n_moves}")
+    n_bytes = (n_moves + 7) // 8
+    bitsets: dict[str, list[int]] = {
+        "gCustomBalanceMovePowerBits": [0] * n_bytes,
+        "gCustomBalanceMoveAccuracyBits": [0] * n_bytes,
+        "gCustomBalanceMovePpOverrideBits": [0] * n_bytes,
+        "gCustomBalanceMoveTypeBits": [0] * n_bytes,
+        "gCustomBalanceMovePriorityBits": [0] * n_bytes,
+    }
+    flag_to_name = (
+        (CUSTOM_BALANCE_MOVE_FLAG_POWER, "gCustomBalanceMovePowerBits"),
+        (CUSTOM_BALANCE_MOVE_FLAG_ACCURACY, "gCustomBalanceMoveAccuracyBits"),
+        (CUSTOM_BALANCE_MOVE_FLAG_PP, "gCustomBalanceMovePpOverrideBits"),
+        (CUSTOM_BALANCE_MOVE_FLAG_TYPE, "gCustomBalanceMoveTypeBits"),
+        (CUSTOM_BALANCE_MOVE_FLAG_PRIORITY, "gCustomBalanceMovePriorityBits"),
+    )
+    for table in (data.champions_move_overrides, data.move_overrides):
+        for e in table:
+            if e.move_id <= 0 or e.move_id >= n_moves:
+                raise ValueError(
+                    f"move override id {e.move_id} ({e.move}) out of range [1..{n_moves - 1}]"
+                )
+            for flag_bit, sym_name in flag_to_name:
+                if e.flags & flag_bit:
+                    bitsets[sym_name][e.move_id >> 3] |= 1 << (e.move_id & 7)
+    return bitsets
+
+
+def _build_champions_add_effect_idx(meta: RepoMetadata) -> list[int]:
+    """Build ROM-const O(1) 1-based lookup table mapping move_id -> gCustomBalanceChampionsEffects[idx - 1]."""
+    n_moves = meta.moves_count_gen9
+    if n_moves <= 0:
+        raise ValueError(f"moves_count_gen9 must be positive, got {n_moves}")
+    table = [0] * n_moves
+    for idx, mv_sym in enumerate(CHAMPIONS_ADD_EFFECT_BY_ID_MOVES, start=1):
+        if mv_sym not in meta.move_ids:
+            raise ValueError(f"unknown Champions additional-effect move symbol '{mv_sym}'")
+        mid = meta.move_ids[mv_sym]
+        if mid <= 0 or mid >= n_moves:
+            raise ValueError(f"Champions additional-effect move id {mid} ({mv_sym}) out of range")
+        table[mid] = idx
+    return table
+
+
+def render_header(data: BalanceData, meta: RepoMetadata) -> str:
+    """Render src/data/custom/generated_balance.h with ROM-const sorted arrays and O(1) bitsets.
 
     Args:
       data: Validated, Unown-propagated, strictly ID-sorted BalanceData tables.
-      num_species: Value of NUM_SPECIES from include/constants/species.h.
+      meta: Preprocessed repository metadata (num_species, moves_count_gen9, move_ids).
     Returns:
       Complete C header source text ending in a single newline.
     Preconditions:
       Every list in data uses canonical enum symbols and is strictly ascending by numeric ID.
-      num_species > 0.
+      meta.num_species > 0 and meta.moves_count_gen9 > 0.
     Postconditions:
       Output defines GUARD_DATA_CUSTOM_GENERATED_BALANCE_H, all flag/sentinel macros,
-      the four structs, count macros, four `static const` ROM tables, and the exported
-      ROM-const `gCustomBalanceBonusSpeciesBits[]` bitset (0 B EWRAM).
+      the four structs, count macros, five `static const` ROM tables, the exported
+      ROM-const `gCustomBalanceBonusSpeciesBits[]`, and six O(1) move-override bitsets (0 B EWRAM).
     Edge cases:
       Empty table lists still emit valid C count macros (0u) and initializer blocks.
-      Raises ValueError if num_species <= 0 or a bonus species_id falls outside NUM_SPECIES.
+      Raises ValueError if species/move counts are invalid or IDs fall outside bitset bounds.
     """
-    bitset = _build_bonus_species_bitset(data.bonus_moves, num_species)
+    bitset = _build_bonus_species_bitset(data.bonus_moves, meta.num_species)
+    move_bitsets = _build_move_override_bitsets(data, meta)
+    move_bitset_len = (meta.moves_count_gen9 + 7) // 8
+    champions_add_effect_idx = _build_champions_add_effect_idx(meta)
     lines = [
         "/* AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.",
         " * Generated by tools/custom_balance/gen_balance.py from",
-        " * tools/custom_balance/{species_overrides,item_overrides,move_overrides,bonus_moves}.tsv.",
+        " * tools/custom_balance/{species_overrides,item_overrides,move_overrides,champions_moves,bonus_moves}.tsv.",
         " */",
         "#ifndef GUARD_DATA_CUSTOM_GENERATED_BALANCE_H",
         "#define GUARD_DATA_CUSTOM_GENERATED_BALANCE_H",
@@ -1444,6 +1539,19 @@ def render_header(data: BalanceData, num_species: int) -> str:
     lines.extend([
         "};",
         "",
+        f"#define CUSTOM_BALANCE_CHAMPIONS_MOVE_OVERRIDE_COUNT {len(data.champions_move_overrides)}u",
+        "static const struct CustomBalanceMoveOverride sCustomBalanceChampionsMoveOverrides[] =",
+        "{",
+    ])
+    for e in data.champions_move_overrides:
+        lines.append(
+            f"    {{ .move = {e.move}, .power = {e.power}, .accuracy = {e.accuracy}, "
+            f".pp = {e.pp}, .type = {e.move_type}, .priority = {e.priority}, "
+            f".flags = {_format_move_flags(e.flags)} }},"
+        )
+    lines.extend([
+        "};",
+        "",
         f"#define CUSTOM_BALANCE_BONUS_MOVE_COUNT {len(data.bonus_moves)}u",
         "static const struct CustomBalanceBonusMoveEntry sCustomBalanceBonusMoves[] =",
         "{",
@@ -1466,6 +1574,36 @@ def render_header(data: BalanceData, num_species: int) -> str:
     ])
     for offset in range(0, len(bitset), 16):
         chunk = ", ".join(f"0x{b:02X}u" for b in bitset[offset : offset + 16])
+        lines.append(f"    {chunk},")
+    lines.extend([
+        "};",
+        "",
+        "#ifndef CUSTOM_BALANCE_MOVE_BITSET_BYTES",
+        "#define CUSTOM_BALANCE_MOVE_BITSET_BYTES ((MOVES_COUNT_GEN9 + 7u) / 8u)",
+        "#endif",
+        f"STATIC_ASSERT(CUSTOM_BALANCE_MOVE_BITSET_BYTES == {move_bitset_len}u,",
+        "              CustomBalanceMoveBitsetSizeMismatch);",
+    ])
+    for sym_name, bits in move_bitsets.items():
+        lines.extend([
+            f"const u8 {sym_name}[CUSTOM_BALANCE_MOVE_BITSET_BYTES] =",
+            "{",
+        ])
+        for offset in range(0, len(bits), 16):
+            chunk = ", ".join(f"0x{b:02X}u" for b in bits[offset : offset + 16])
+            lines.append(f"    {chunk},")
+        lines.extend([
+            "};",
+            "",
+        ])
+    lines.extend([
+        f"STATIC_ASSERT(MOVES_COUNT_GEN9 == {len(champions_add_effect_idx)}u,",
+        "              CustomBalanceChampionsEffectIdxSizeMismatch);",
+        "const u8 gCustomBalanceChampionsEffectIdx[MOVES_COUNT_GEN9] =",
+        "{",
+    ])
+    for offset in range(0, len(champions_add_effect_idx), 16):
+        chunk = ", ".join(f"{b}u" for b in champions_add_effect_idx[offset : offset + 16])
         lines.append(f"    {chunk},")
     lines.extend([
         "};",
@@ -1515,6 +1653,13 @@ def write_host_tsvs(out_dir: pathlib.Path, data: BalanceData) -> None:
             f"{e.move_id}\t{e.move}\t{e.power}\t{e.accuracy}\t{e.pp}\t{e.move_type}\t{e.priority}\t{e.flags}"
         )
     (out_dir / "balance_moves.tsv").write_text("\n".join(mv_lines) + "\n", encoding="utf-8")
+
+    ch_lines = ["move_id\tmove\tpower\taccuracy\tpp\ttype\tpriority\tflags"]
+    for e in data.champions_move_overrides:
+        ch_lines.append(
+            f"{e.move_id}\t{e.move}\t{e.power}\t{e.accuracy}\t{e.pp}\t{e.move_type}\t{e.priority}\t{e.flags}"
+        )
+    (out_dir / "champions_moves.tsv").write_text("\n".join(ch_lines) + "\n", encoding="utf-8")
 
     bm_lines = ["species_id\tspecies\tcount\tmove1\tmove2\tmove3\tmove4"]
     for e in data.bonus_moves:
@@ -2136,6 +2281,13 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             ),
         )
         _expect_value_error(
+            "move pp not in Champions 4-tier scale",
+            lambda: load_move_overrides(
+                write_tmp("mv_pp_tier.tsv", MOVE_TSV_HEADER, "MOVE_SPORE\t\t\t10\t\t\tnote"),
+                meta,
+            ),
+        )
+        _expect_value_error(
             "move priority out of range",
             lambda: load_move_overrides(
                 write_tmp("mv_prio.tsv", MOVE_TSV_HEADER, "MOVE_CUT\t\t\t\t\t6\tnote"),
@@ -2205,7 +2357,10 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         data = load_balance_data(data_dir, meta)
         assert len(data.species_overrides) >= 73, f"Unexpected species override count: {len(data.species_overrides)}"
         assert len(data.item_overrides) == 31, f"Unexpected item override count: {len(data.item_overrides)}"
-        assert len(data.move_overrides) == 21, f"Unexpected move override count: {len(data.move_overrides)}"
+        assert len(data.move_overrides) == 19, f"Unexpected move override count: {len(data.move_overrides)}"
+        assert len(data.champions_move_overrides) == 53, (
+            f"Unexpected champions move override count: {len(data.champions_move_overrides)}"
+        )
         # 32+ curated base species with Unown expanded to 28 forms => at least 59 entries.
         assert len(data.bonus_moves) >= 59, f"Unexpected bonus move entry count: {len(data.bonus_moves)}"
 
@@ -2301,13 +2456,14 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             "SPECIES_SPINDA uses MOVE_OVERHEAT (player in TURN)" in c for c in synth_collisions
         ), synth_collisions
 
-        # Verify --out-tsv-dir export emits all 4 normalized files with matching row counts.
+        # Verify --out-tsv-dir export emits all 5 normalized files with matching row counts.
         tsv_out = tmp_dir / "host_tsv"
         write_host_tsvs(tsv_out, data)
         expected_counts = {
             "balance_species.tsv": len(data.species_overrides),
             "balance_items.tsv": len(data.item_overrides),
             "balance_moves.tsv": len(data.move_overrides),
+            "champions_moves.tsv": len(data.champions_move_overrides),
             "bonus_moves.tsv": len(data.bonus_moves),
         }
         for fname, exp_rows in expected_counts.items():
@@ -2316,21 +2472,25 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             actual_rows = len(fpath.read_text(encoding="utf-8").splitlines()) - 1
             assert actual_rows == exp_rows, f"{fname}: expected {exp_rows} rows, got {actual_rows}"
 
-        header_text = render_header(data, meta.num_species)
+        header_text = render_header(data, meta)
         assert "GUARD_DATA_CUSTOM_GENERATED_BALANCE_H" in header_text
         assert "sCustomBalanceSpeciesOverrides" in header_text
         assert "sCustomBalanceItemOverrides" in header_text
         assert "sCustomBalanceMoveOverrides" in header_text
+        assert "sCustomBalanceChampionsMoveOverrides" in header_text
         assert "sCustomBalanceBonusMoves" in header_text
         assert "gCustomBalanceBonusSpeciesBits" in header_text
+        assert "gCustomBalanceMovePowerBits" in header_text
+        assert "gCustomBalanceChampionsEffectIdx" in header_text
 
     print(
         "gen_balance --self-test PASSED: "
         f"species={len(data.species_overrides)}, "
         f"items={len(data.item_overrides)}, "
         f"moves={len(data.move_overrides)}, "
+        f"champions_moves={len(data.champions_move_overrides)}, "
         f"bonus={len(data.bonus_moves)}, "
-        "negative_fixtures=24, collision_synth_checks=4, test_battle_collisions=0"
+        "negative_fixtures=26, collision_synth_checks=4, test_battle_collisions=0"
     )
     return 0
 
@@ -2364,7 +2524,7 @@ def main() -> int:
 
     meta = load_repo_metadata(repo_root)
     data = load_balance_data(data_dir, meta)
-    header_text = render_header(data, meta.num_species)
+    header_text = render_header(data, meta)
     gsr.write_atomic_if_changed(args.output, header_text)
     if args.out_tsv_dir is not None:
         write_host_tsvs(args.out_tsv_dir, data)

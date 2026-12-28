@@ -431,6 +431,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_CHAMPIONS_MODE,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("CHAMPIONS MODE"),
+        .description = COMPOUND_STRING("Fixed 8/12/16/20 PP & Champions move data."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_BALANCE_STATS_TYPES,
         .category = CUSTOM_OPTION_CAT_CUSTOM,
         .label = COMPOUND_STRING("BAL: POKEMON"),
@@ -670,12 +677,14 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->stateEditFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT) ? TRUE : FALSE;
     draft->itemPackFree = CustomEconomy_GetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK) ? TRUE : FALSE;
 #if CUSTOM_BALANCE
+    draft->championsMode = CustomBalance_IsChampionsModeActive() ? TRUE : FALSE;
     draft->balanceStatsTypes = CustomBalance_IsStatsTypesActive() ? TRUE : FALSE;
     draft->balanceAbilities = CustomBalance_IsAbilitiesActive() ? TRUE : FALSE;
     draft->balanceItems = CustomBalance_IsItemsActive() ? TRUE : FALSE;
     draft->balanceMoves = CustomBalance_IsMovesActive() ? TRUE : FALSE;
     draft->bonusMoves = CustomBalance_IsBonusMovesActive() ? TRUE : FALSE;
 #else
+    draft->championsMode = FALSE;
     draft->balanceStatsTypes = FALSE;
     draft->balanceAbilities = FALSE;
     draft->balanceItems = FALSE;
@@ -757,15 +766,16 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, draft->itemPackFree != FALSE);
 #if CUSTOM_BALANCE
     {
-        // Recalculate party stats and clamp PP only when any core balance bit (24..27) flips.
-        u8 prevBalance = CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL;
+        // Recalculate party stats and clamp PP when Champions Mode or any core balance bit flips.
+        u8 prevRecalc = CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_RECALC_ALL;
 
+        CustomBalance_SetChampionsModeEnabled(draft->championsMode != FALSE);
         CustomBalance_SetStatsTypesEnabled(draft->balanceStatsTypes != FALSE);
         CustomBalance_SetAbilitiesEnabled(draft->balanceAbilities != FALSE);
         CustomBalance_SetItemsEnabled(draft->balanceItems != FALSE);
         CustomBalance_SetMovesEnabled(draft->balanceMoves != FALSE);
         CustomBalance_SetBonusMovesEnabled(draft->bonusMoves != FALSE);
-        if ((CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL) != prevBalance)
+        if ((CustomBalance_GetActiveModeMask() & CUSTOM_BALANCE_MODE_MASK_RECALC_ALL) != prevRecalc)
             CustomBalance_OnModeChanged();
     }
 #endif
@@ -827,6 +837,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->stateEditFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_ITEM_PACK_FREE:
         return draft->itemPackFree ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_CHAMPIONS_MODE:
+        return draft->championsMode ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BALANCE_STATS_TYPES:
         return draft->balanceStatsTypes ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BALANCE_ABILITIES:
@@ -919,6 +931,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_ITEM_PACK_FREE:
         draft->itemPackFree = (choice == 0);
+        break;
+    case CUSTOM_OPT_CHAMPIONS_MODE:
+        draft->championsMode = (choice == 0);
         break;
     case CUSTOM_OPT_BALANCE_STATS_TYPES:
         draft->balanceStatsTypes = (choice == 0);
@@ -1115,6 +1130,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_MOVE_EDIT_FREE:
     case CUSTOM_OPT_STATE_EDIT_FREE:
     case CUSTOM_OPT_ITEM_PACK_FREE:
+    case CUSTOM_OPT_CHAMPIONS_MODE:
     case CUSTOM_OPT_BALANCE_STATS_TYPES:
     case CUSTOM_OPT_BALANCE_ABILITIES:
     case CUSTOM_OPT_BALANCE_ITEMS:

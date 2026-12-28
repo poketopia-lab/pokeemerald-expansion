@@ -401,12 +401,15 @@ TEST("CustomScoutUi Direct Scout HPTA reflects Balance Mode OFF -> ON -> OFF abi
 
     ResetScoutUiTestEnv();
 
-    /* OFF: vanilla abilities, vanilla types, and balanceModeMask == 0. */
+    /* Default Champions ON exposes bit 6; turning Champions OFF yields exact 0x00 baseline. */
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
 #if CUSTOM_PASSIVE_ABILITY
     CustomPassive_SetEnabled(FALSE);
 #endif
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    EXPECT_EQ(mask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
     EXPECT_EQ(mask, 0x00u);
     EXPECT_EQ(row.ability, ABILITY_IRON_FIST);

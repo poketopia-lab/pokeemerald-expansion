@@ -7,6 +7,7 @@
 #include "custom/balance.h"
 #include "custom/passive.h"
 #include "custom/save_data.h"
+#include "move.h"
 #include "pokemon.h"
 
 #if CUSTOM_BALANCE
@@ -20,8 +21,41 @@ STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceItemOverrides) == CUSTOM_BALANCE_ITEM_OV
               CustomBalanceItemOverrideCountMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceMoveOverrides) == CUSTOM_BALANCE_MOVE_OVERRIDE_COUNT,
               CustomBalanceMoveOverrideCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceChampionsMoveOverrides) == CUSTOM_BALANCE_CHAMPIONS_MOVE_OVERRIDE_COUNT,
+              CustomBalanceChampionsMoveOverrideCountMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceBonusMoves) == CUSTOM_BALANCE_BONUS_MOVE_COUNT,
               CustomBalanceBonusMoveCountMismatch);
+
+/* ROM-const Champions Mode secondary-effect overrides (indices 0..5 match gCustomBalanceChampionsEffectIdx 1..6). */
+const struct AdditionalEffect gCustomBalanceChampionsEffects[6] = {
+    [0] = {
+        .moveEffect = MOVE_EFFECT_FLINCH,
+        .chance = 20,
+    },
+    [1] = {
+        .moveEffect = MOVE_EFFECT_FLINCH,
+        .chance = 20,
+    },
+    [2] = {
+        .moveEffect = MOVE_EFFECT_STAT_MINUS,
+        .spAtk = 1,
+        .chance = 10,
+    },
+    [3] = {
+        .moveEffect = MOVE_EFFECT_RANDOM_FROM_LIST,
+        .chance = 30,
+        .argument.randomMoveEffects = { MOVE_EFFECT_POISON, MOVE_EFFECT_PARALYSIS, MOVE_EFFECT_SLEEP },
+    },
+    [4] = {
+        .moveEffect = STAT_CHANGE_EFFECT_MINUS,
+        .speed = 2,
+    },
+    [5] = {
+        .moveEffect = MOVE_EFFECT_STAT_MINUS,
+        .spAtk = 2,
+        .self = TRUE,
+    },
+};
 
 /*
  * Finds a species override entry using binary search on the ID-sorted ROM table.
@@ -129,6 +163,41 @@ static const struct CustomBalanceMoveOverride *FindMoveOverride(enum Move moveId
 }
 
 /*
+ * Finds a Champions Mode move override entry using binary search on the ID-sorted ROM table.
+ *
+ * Params:
+ *   moveId - Move enum key.
+ * Returns:
+ *   Pointer to matching ROM entry, or NULL if absent, MOVE_NONE, or out of range.
+ */
+static const struct CustomBalanceMoveOverride *FindChampionsMoveOverride(enum Move moveId)
+{
+    u32 lo = 0;
+    u32 hi = CUSTOM_BALANCE_CHAMPIONS_MOVE_OVERRIDE_COUNT;
+
+    // Reject sentinel and out-of-range move IDs before searching to avoid u16 aliasing.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
+        return NULL;
+
+    // Half-open [lo, hi) binary search across ascending move IDs without narrowing.
+    while (lo < hi)
+    {
+        u32 mid = lo + ((hi - lo) >> 1);
+        u32 key = sCustomBalanceChampionsMoveOverrides[mid].move;
+
+        if (key == (u32)moveId)
+            return &sCustomBalanceChampionsMoveOverrides[mid];
+        if (key < (u32)moveId)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+
+    // No Champions move override entry exists for moveId.
+    return NULL;
+}
+
+/*
  * Finds a species bonus move entry using binary search on the ID-sorted ROM table.
  *
  * Params:
@@ -209,6 +278,16 @@ bool32 CustomBalance_IsBonusMovesActive(void)
 {
     // Bit 28 controls runtime unlocking of per-species bonus egg moves.
     return IsSaveFlagActive(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+}
+
+bool32 CustomBalance_IsChampionsModeActive(void)
+{
+    // Fail closed to vanilla OFF when CustomSaveData is uninitialized or corrupt.
+    if (!CustomSave_IsValid())
+        return FALSE;
+
+    // Bit 31 is inverted (0 = Champions Mode ON by default, 1 = OFF).
+    return !CustomSave_GetFlag(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF);
 }
 
 bool32 CustomBalance_IsBalanceModeActive(void)
@@ -294,6 +373,28 @@ void CustomBalance_SetBonusMovesEnabled(bool32 enabled)
     SetSaveFlagState(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON, enabled);
 }
 
+void CustomBalance_SetChampionsModeEnabled(bool32 enabled)
+{
+    // Bit 31 is inverted: clearing it enables Champions Mode, setting it disables it.
+    SetSaveFlagState(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF, !enabled);
+}
+
+u32 CustomBalance_MapChampionsBasePP(u32 vanillaPP)
+{
+    // Preserve 0 (MOVE_NONE/placeholder) and 1-PP special moves unchanged.
+    if (vanillaPP <= 1u)
+        return vanillaPP;
+
+    // Map core-series base PP values onto Champions' fixed 8/12/16/20 tiers.
+    if (vanillaPP <= 5u)
+        return 8u;
+    if (vanillaPP <= 10u)
+        return 12u;
+    if (vanillaPP <= 15u)
+        return 16u;
+    return 20u;
+}
+
 u8 CustomBalance_GetActiveModeMask(void)
 {
     u8 mask = 0;
@@ -302,7 +403,7 @@ u8 CustomBalance_GetActiveModeMask(void)
     if (!CustomSave_IsValid())
         return 0;
 
-    // Pack SaveBlock3 bits 24..29 into contiguous low bits 0..5.
+    // Pack SaveBlock3 bits 24..29 into low bits 0..5 and inverted bit 31 into bit 6.
     if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON))
         mask |= CUSTOM_BALANCE_MODE_MASK_STATS_TYPES;
     if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON))
@@ -315,8 +416,10 @@ u8 CustomBalance_GetActiveModeMask(void)
         mask |= CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES;
     if (CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON))
         mask |= CUSTOM_BALANCE_MODE_MASK_PASSIVE;
+    if (!CustomSave_GetFlag(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF))
+        mask |= CUSTOM_BALANCE_MODE_MASK_CHAMPIONS;
 
-    // Returns 0..0x3F reflecting active runtime flags.
+    // Returns 0..0x7F reflecting active runtime flags.
     return mask;
 }
 
@@ -437,87 +540,205 @@ u32 CustomBalance_GetItemHoldEffectParam(enum Item itemId, u32 vanillaParam)
 
 enum Type CustomBalance_GetMoveType(enum Move moveId, enum Type vanillaType)
 {
+    enum Type resolved = vanillaType;
     const struct CustomBalanceMoveOverride *entry;
 
-    // Fast path: preserve vanilla type when moves mode is OFF.
-    if (!CustomBalance_IsMovesActive())
+    // Guard sentinel and out-of-range move IDs before consulting runtime layers.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
         return vanillaType;
 
-    // Return vanilla when move has no override entry or type flag is unset.
-    entry = FindMoveOverride(moveId);
-    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_TYPE))
-        return vanillaType;
+    // Layer 1: Champions Mode move type changes (when active).
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        entry = FindChampionsMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_TYPE))
+            resolved = (enum Type)entry->type;
+    }
 
-    // Return the overridden move type.
-    return (enum Type)entry->type;
+    // Layer 2: Balance Mode move type overrides sit on top of Champions Mode.
+    if (CustomBalance_IsMovesActive())
+    {
+        entry = FindMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_TYPE))
+            resolved = (enum Type)entry->type;
+    }
+
+    // Return the layered type (or vanillaType when neither layer overrides it).
+    return resolved;
 }
 
 u32 CustomBalance_GetMovePower(enum Move moveId, u32 vanillaPower)
 {
+    u32 resolved = vanillaPower;
     const struct CustomBalanceMoveOverride *entry;
 
-    // Fast path: preserve vanilla power when moves mode is OFF.
-    if (!CustomBalance_IsMovesActive())
+    // Guard sentinel and out-of-range move IDs before consulting runtime layers.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
         return vanillaPower;
 
-    // Return vanilla when move has no override entry or power flag is unset.
-    entry = FindMoveOverride(moveId);
-    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_POWER))
-        return vanillaPower;
+    // Layer 1: Champions Mode base power adjustments (when active).
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        entry = FindChampionsMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_POWER))
+            resolved = entry->power;
+    }
 
-    // Return the overridden move base power.
-    return entry->power;
+    // Layer 2: Balance Mode base power overrides sit on top of Champions Mode.
+    if (CustomBalance_IsMovesActive())
+    {
+        entry = FindMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_POWER))
+            resolved = entry->power;
+    }
+
+    // Return the layered base power.
+    return resolved;
 }
 
 u32 CustomBalance_GetMoveAccuracy(enum Move moveId, u32 vanillaAccuracy)
 {
+    u32 resolved = vanillaAccuracy;
     const struct CustomBalanceMoveOverride *entry;
 
-    // Fast path: preserve vanilla accuracy when moves mode is OFF.
-    if (!CustomBalance_IsMovesActive())
+    // Guard sentinel and out-of-range move IDs before consulting runtime layers.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
         return vanillaAccuracy;
 
-    // Return vanilla when move has no override entry or accuracy flag is unset.
-    entry = FindMoveOverride(moveId);
-    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_ACCURACY))
-        return vanillaAccuracy;
+    // Layer 1: Champions Mode accuracy adjustments (including 0 = never misses).
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        entry = FindChampionsMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_ACCURACY))
+            resolved = entry->accuracy;
+    }
 
-    // Return the overridden move accuracy.
-    return entry->accuracy;
+    // Layer 2: Balance Mode accuracy overrides sit on top of Champions Mode.
+    if (CustomBalance_IsMovesActive())
+    {
+        entry = FindMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_ACCURACY))
+            resolved = entry->accuracy;
+    }
+
+    // Return the layered move accuracy.
+    return resolved;
 }
 
 u32 CustomBalance_GetMovePP(enum Move moveId, u32 vanillaPP)
 {
+    u32 resolved = vanillaPP;
     const struct CustomBalanceMoveOverride *entry;
 
-    // Fast path: preserve vanilla PP when moves mode is OFF.
-    if (!CustomBalance_IsMovesActive())
+    // Guard sentinel, out-of-range IDs, and 0-PP unimplemented placeholders.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL || vanillaPP == 0u)
         return vanillaPP;
 
-    // Return vanilla when move has no override entry or PP flag is unset.
-    entry = FindMoveOverride(moveId);
-    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PP))
-        return vanillaPP;
+    // Layer 1: Champions Mode maps standard moves to fixed 8/12/16/20 tiers + explicit exceptions.
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        if ((u32)moveId < MOVES_COUNT_GEN9)
+            resolved = CustomBalance_MapChampionsBasePP(vanillaPP);
+        entry = FindChampionsMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PP))
+            resolved = entry->pp;
+    }
 
-    // Return the overridden move base PP.
-    return entry->pp;
+    // Layer 2: Balance Mode 4-tier PP overrides sit on top of Champions Mode.
+    if (CustomBalance_IsMovesActive())
+    {
+        entry = FindMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PP))
+            resolved = entry->pp;
+    }
+
+    // Return the layered base PP (CalculatePPWithBonus skips PP Ups when Champions Mode is ON).
+    return resolved;
 }
 
 s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
 {
+    s32 resolved = vanillaPriority;
     const struct CustomBalanceMoveOverride *entry;
 
-    // Fast path: preserve vanilla priority when moves mode is OFF.
-    if (!CustomBalance_IsMovesActive())
+    // Guard sentinel and out-of-range move IDs before consulting runtime layers.
+    if (moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
         return vanillaPriority;
 
-    // Return vanilla when move has no override entry or priority flag is unset.
-    entry = FindMoveOverride(moveId);
-    if (entry == NULL || !(entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PRIORITY))
-        return vanillaPriority;
+    // Layer 1: Champions Mode priority overrides (currently empty, reserved for parity).
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        entry = FindChampionsMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PRIORITY))
+            resolved = entry->priority;
+    }
 
-    // Sign-extend s8 priority to s32.
-    return entry->priority;
+    // Layer 2: Balance Mode priority overrides sit on top of Champions Mode.
+    if (CustomBalance_IsMovesActive())
+    {
+        entry = FindMoveOverride(moveId);
+        if (entry != NULL && (entry->flags & CUSTOM_BALANCE_MOVE_FLAG_PRIORITY))
+            resolved = entry->priority;
+    }
+
+    // Return the layered signed priority.
+    return resolved;
+}
+
+u32 CustomBalance_GetMoveAdditionalEffectCount(enum Move moveId, u32 vanillaCount)
+{
+    // Fast path: preserve vanilla additional effect count when Champions Mode is OFF.
+    if (!CustomBalance_IsChampionsModeActive())
+        return vanillaCount;
+
+    // Freeze-Dry loses its 10% freeze/frostbite secondary effect in Champions.
+    if (moveId == MOVE_FREEZE_DRY)
+        return 0u;
+
+    // All other moves retain their vanilla additionalEffects array length.
+    return vanillaCount;
+}
+
+const struct AdditionalEffect *CustomBalance_GetMoveAdditionalEffectById(
+    enum Move moveId, u32 effect, const struct AdditionalEffect *vanillaEffect)
+{
+    // Fast path: preserve vanilla AdditionalEffect pointer when Champions Mode is OFF.
+    if (!CustomBalance_IsChampionsModeActive())
+        return vanillaEffect;
+
+    // Substitute Champions-tuned secondary chances and stat-drop stages by move and index.
+    switch (moveId)
+    {
+    case MOVE_ROCK_SLIDE:
+        if (effect == 0u)
+            return &gCustomBalanceChampionsEffects[0];
+        break;
+    case MOVE_IRON_HEAD:
+        if (effect == 0u)
+            return &gCustomBalanceChampionsEffects[1];
+        break;
+    case MOVE_MOONBLAST:
+        if (effect == 0u)
+            return &gCustomBalanceChampionsEffects[2];
+        break;
+    case MOVE_DIRE_CLAW:
+        if (effect == 0u)
+            return &gCustomBalanceChampionsEffects[3];
+        break;
+    case MOVE_TOXIC_THREAD:
+        if (effect == 0u)
+            return &gCustomBalanceChampionsEffects[4];
+        break;
+    case MOVE_MAKE_IT_RAIN:
+        if (effect == 1u)
+            return &gCustomBalanceChampionsEffects[5];
+        break;
+    default:
+        break;
+    }
+
+    // Return vanilla AdditionalEffect for untouched moves or indices.
+    return vanillaEffect;
 }
 
 u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)
@@ -952,6 +1173,11 @@ bool32 CustomBalance_IsBonusMovesActive(void)
     return FALSE;
 }
 
+bool32 CustomBalance_IsChampionsModeActive(void)
+{
+    return FALSE;
+}
+
 bool32 CustomBalance_IsBalanceModeActive(void)
 {
     return FALSE;
@@ -985,6 +1211,16 @@ void CustomBalance_SetMovesEnabled(bool32 enabled)
 void CustomBalance_SetBonusMovesEnabled(bool32 enabled)
 {
     (void)enabled;
+}
+
+void CustomBalance_SetChampionsModeEnabled(bool32 enabled)
+{
+    (void)enabled;
+}
+
+u32 CustomBalance_MapChampionsBasePP(u32 vanillaPP)
+{
+    return vanillaPP;
 }
 
 u8 CustomBalance_GetActiveModeMask(void)
@@ -1053,6 +1289,20 @@ s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
 {
     (void)moveId;
     return vanillaPriority;
+}
+
+u32 CustomBalance_GetMoveAdditionalEffectCount(enum Move moveId, u32 vanillaCount)
+{
+    (void)moveId;
+    return vanillaCount;
+}
+
+const struct AdditionalEffect *CustomBalance_GetMoveAdditionalEffectById(
+    enum Move moveId, u32 effect, const struct AdditionalEffect *vanillaEffect)
+{
+    (void)moveId;
+    (void)effect;
+    return vanillaEffect;
 }
 
 u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)

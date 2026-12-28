@@ -1574,7 +1574,12 @@ AI_DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles smart AI thinking time stays 
         {
             EXPECT_EQ(CustomPassive_AiHasActivePassives(), FALSE);
             EXPECT_EQ(gCustomPassiveAi.activeMask, 0u);
+#if CUSTOM_BALANCE
+            // Champions Mode ON (default via CustomSave_InitDefaults) adds <= 1 frame via O(1) ROM bitsets.
+            EXPECT_LE(gBattleStruct->aiDelayFrames, 19u);
+#else
             EXPECT_LE(gBattleStruct->aiDelayFrames, 18u);
+#endif
         }
         PassiveEngine_CleanupToggle();
     }

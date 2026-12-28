@@ -14,6 +14,7 @@ struct DamageContext;
 
 #define CUSTOM_BALANCE_MAX_BONUS_MOVES            4u
 #define CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)
+#define CUSTOM_BALANCE_MOVE_BITSET_BYTES          ((MOVES_COUNT_GEN9 + 7u) / 8u)
 #define CUSTOM_BALANCE_FLAG_BIT_BYTE3(flagId)     (1u << ((flagId) - 24u))
 
 #define CUSTOM_BALANCE_MODE_MASK_STATS_TYPES  (1u << 0)
@@ -22,10 +23,21 @@ struct DamageContext;
 #define CUSTOM_BALANCE_MODE_MASK_MOVES        (1u << 3)
 #define CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES  (1u << 4)
 #define CUSTOM_BALANCE_MODE_MASK_PASSIVE      (1u << 5)
+#define CUSTOM_BALANCE_MODE_MASK_CHAMPIONS    (1u << 6)
 #define CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL  0x0Fu
+#define CUSTOM_BALANCE_MODE_MASK_RECALC_ALL   (CUSTOM_BALANCE_MODE_MASK_BALANCE_ALL | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS)
+#define CUSTOM_BALANCE_CHAMPIONS_BIT_BYTE3    CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF)
+
+struct AdditionalEffect;
 
 #if CUSTOM_BALANCE
 extern const u8 gCustomBalanceBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES];
+extern const u8 gCustomBalanceMovePowerBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
+extern const u8 gCustomBalanceMoveAccuracyBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
+extern const u8 gCustomBalanceMovePpOverrideBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
+extern const u8 gCustomBalanceMoveTypeBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
+extern const u8 gCustomBalanceMovePriorityBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
+extern const u8 gCustomBalanceChampionsEffectIdx[MOVES_COUNT_GEN9];
 extern struct SaveBlock3 gSaveblock3;
 
 /*
@@ -38,6 +50,64 @@ extern struct SaveBlock3 gSaveblock3;
  */
 #define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) \
     __builtin_expect((gSaveblock3.custom.customFlags[3] & CUSTOM_BALANCE_FLAG_BIT_BYTE3(flagId)) != 0u, 0)
+
+/*
+ * Single-byte branch hint for Champions Mode (bit 31 = sign bit clear) with zero
+ * literal-pool magic load; slow-path callees validate CustomSave_IsValid() via gSaveBlock3Ptr.
+ */
+#define CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() \
+    __builtin_expect(((s8)gSaveblock3.custom.customFlags[3]) >= 0, 0)
+
+/*
+ * Single-byte branch hint for any runtime move layer (Champions Mode bit 31 == 0 OR
+ * Balance Moves bit 27 == 1). When both are OFF (bit 31 == 1 and bit 27 == 0), exits
+ * immediately with zero magic load and zero ROM bitset reads.
+ */
+#define CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() \
+    __builtin_expect( \
+        (gSaveblock3.custom.customFlags[3] \
+         & (CUSTOM_BALANCE_CHAMPIONS_BIT_BYTE3 | CUSTOM_BALANCE_FLAG_BIT_BYTE3(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))) \
+        != CUSTOM_BALANCE_CHAMPIONS_BIT_BYTE3, \
+        0)
+
+/*
+ * O(1) inline ROM bitset check skipping out-of-line binary search for 95-99.9% of moves
+ * even while Champions Mode or Balance Moves is active.
+ */
+static inline bool32 CustomBalance_MoveBitSet(const u8 *bits, enum Move moveId)
+{
+    u32 id = (u32)moveId;
+    return id < MOVES_COUNT_GEN9 && ((bits[id >> 3] & (1u << (id & 7u))) != 0u);
+}
+
+/*
+ * Inline Champions 4-tier base-PP mapping (1->1, 2..5->8, 6..10->12, 11..15->16, >=16->20)
+ * used on the GetMovePP hot path for the 98% of moves without an explicit PP exception.
+ */
+static inline u8 CustomBalance_MapChampionsBasePPInline(u8 basePP)
+{
+    if (basePP <= 1u)
+        return basePP;
+    if (basePP <= 5u)
+        return 8u;
+    if (basePP <= 10u)
+        return 12u;
+    if (basePP <= 15u)
+        return 16u;
+    return 20u;
+}
+
+/*
+ * Fast inline predicate for Champions Mode (bit 31 clear on a valid SaveBlock3 header).
+ * Exits immediately on invalid magic so upstream battle tests incur zero cross-TU overhead.
+ */
+static inline bool32 CustomBalance_IsChampionsModeActiveFast(void)
+{
+    return gSaveBlock3Ptr != NULL
+        && __builtin_expect(gSaveBlock3Ptr->custom.magic == CUSTOM_SAVE_MAGIC, 0)
+        && gSaveBlock3Ptr->custom.version == CUSTOM_SAVE_VERSION
+        && (gSaveBlock3Ptr->custom.customFlags[3] & CUSTOM_BALANCE_CHAMPIONS_BIT_BYTE3) == 0u;
+}
 
 /*
  * Fast inline predicate for a balance/bonus bit inside customFlags[3] (bits 24..31).
@@ -90,6 +160,13 @@ static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species
 }
 #else
 #define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) 0
+#define CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() 0
+#define CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() 0
+
+static inline bool32 CustomBalance_IsChampionsModeActiveFast(void)
+{
+    return FALSE;
+}
 
 static inline bool32 CustomBalance_IsByte3FlagActiveFast(u8 bitMask)
 {
@@ -179,6 +256,40 @@ bool32 CustomBalance_IsMovesActive(void);
  *   TRUE when CustomSave_IsValid() is TRUE and bit 28 is set; FALSE otherwise.
  */
 bool32 CustomBalance_IsBonusMovesActive(void);
+
+/*
+ * Checks whether Champions Mode (fixed 8/12/16/20 PP, no PP Ups, Champions move data) is active.
+ *
+ * Preconditions:
+ *   gSaveBlock3Ptr points to initialized SaveBlock3 storage.
+ * Returns:
+ *   TRUE when CustomSave_IsValid() is TRUE and bit 31 (CHAMPIONS_MODE_OFF) is clear;
+ *   FALSE otherwise (including when CUSTOM_BALANCE is compiled out or save header is invalid).
+ */
+bool32 CustomBalance_IsChampionsModeActive(void);
+
+/*
+ * Enables or disables Champions Mode (bit 31 inverted: enabled clears bit 31).
+ *
+ * Params:
+ *   enabled - Non-zero enables Champions Mode (clears bit 31); zero disables it (sets bit 31).
+ * Preconditions:
+ *   gSaveBlock3Ptr points to writable SaveBlock3 storage.
+ * Postconditions:
+ *   If CustomSave_IsValid() was FALSE, CustomSave_InitDefaults() runs first.
+ *   Other balance, bonus-move, and passive flags remain unchanged.
+ */
+void CustomBalance_SetChampionsModeEnabled(bool32 enabled);
+
+/*
+ * Maps a core-series vanilla base PP onto Champions' fixed 4-tier PP scale.
+ *
+ * Params:
+ *   vanillaPP - Core-series base PP from gMovesInfo.
+ * Returns:
+ *   0 for 0, 1 for 1, 8 for 2..5, 12 for 6..10, 16 for 11..15, and 20 for >= 16.
+ */
+u32 CustomBalance_MapChampionsBasePP(u32 vanillaPP);
 
 /*
  * Checks whether any core balance override category (bits 24..27) is active.
@@ -395,16 +506,40 @@ u32 CustomBalance_GetMoveAccuracy(enum Move moveId, u32 vanillaAccuracy);
 u32 CustomBalance_GetMovePP(enum Move moveId, u32 vanillaPP);
 
 /*
- * Resolves a move's priority with optional balance override applied.
+ * Resolves a move's priority with optional Champions and Balance overrides applied.
  *
  * Params:
  *   moveId          - Move enum to look up.
  *   vanillaPriority - Fallback vanilla priority from gMovesInfo.
  * Returns:
- *   Overridden signed priority when moves mode is active and
- *   CUSTOM_BALANCE_MOVE_FLAG_PRIORITY is set on the move entry; otherwise vanillaPriority.
+ *   Effective signed priority across Vanilla -> Champions -> Balance Moves layers.
  */
 s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority);
+
+/*
+ * Resolves a move's additional effect count with Champions Mode applied.
+ *
+ * Params:
+ *   moveId       - Move enum to look up.
+ *   vanillaCount - Fallback vanilla numAdditionalEffects from gMovesInfo.
+ * Returns:
+ *   0 for MOVE_FREEZE_DRY when Champions Mode is active; otherwise vanillaCount.
+ */
+u32 CustomBalance_GetMoveAdditionalEffectCount(enum Move moveId, u32 vanillaCount);
+
+/*
+ * Resolves one AdditionalEffect pointer with Champions Mode secondary-effect tweaks applied.
+ *
+ * Params:
+ *   moveId        - Move enum to look up.
+ *   effect        - Zero-based index into the move's additionalEffects array.
+ *   vanillaEffect - Fallback vanilla AdditionalEffect pointer from gMovesInfo.
+ * Returns:
+ *   ROM-const Champions override AdditionalEffect pointer for modified moves/indices
+ *   when Champions Mode is active; otherwise vanillaEffect.
+ */
+const struct AdditionalEffect *CustomBalance_GetMoveAdditionalEffectById(
+    enum Move moveId, u32 effect, const struct AdditionalEffect *vanillaEffect);
 
 /*
  * Copies a species' bonus egg moves from the ROM table into outMoves.

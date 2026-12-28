@@ -54,6 +54,7 @@ enum CustomOptionId
     CUSTOM_OPT_MOVE_EDIT_FREE,
     CUSTOM_OPT_STATE_EDIT_FREE,
     CUSTOM_OPT_ITEM_PACK_FREE,
+    CUSTOM_OPT_CHAMPIONS_MODE,
     CUSTOM_OPT_BALANCE_STATS_TYPES,
     CUSTOM_OPT_BALANCE_ABILITIES,
     CUSTOM_OPT_BALANCE_ITEMS,
@@ -93,6 +94,7 @@ struct CustomOptionDraft
     bool8 moveEditFree;         /* TRUE = HPT4 Move Editor changes cost 0 BP (bit 17) */
     bool8 stateEditFree;        /* TRUE = HPT3 Status Editor changes cost 0 BP (bit 18) */
     bool8 itemPackFree;         /* TRUE = Colosseum BP Item Packs cost 0 BP (bit 19) */
+    bool8 championsMode;        /* TRUE = Champions fixed PP & move data ON (bit 31 clear) */
     bool8 balanceStatsTypes;    /* TRUE = Poketopia species base stat & type overrides ON (bit 24) */
     bool8 balanceAbilities;     /* TRUE = Poketopia species ability overrides ON (bit 25) */
     bool8 balanceItems;         /* TRUE = Poketopia held item overrides ON (bit 26) */

@@ -8,7 +8,11 @@
 #else
 #define AI_FRAME_CEILING_DOUBLES_NO_FLAGS                       6
 #endif
+#if CUSTOM_BALANCE
+#define AI_FRAME_CEILING_DOUBLES_SMART_TRAINER                  19
+#else
 #define AI_FRAME_CEILING_DOUBLES_SMART_TRAINER                  18
+#endif
 #define AI_FRAME_CEILING_STEVEN_MULTI                           16
 #if CUSTOM_BALANCE
 #define AI_FRAME_CEILING_STEVEN_MULTI_SMART_TRAINER             20

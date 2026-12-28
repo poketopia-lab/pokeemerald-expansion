@@ -125,6 +125,9 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     struct Pokemon *smeargle;
 
     ResetMoveUiTestState();
+#if CUSTOM_BALANCE
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+#endif
     incin = &gParties[B_TRAINER_PLAYER][0];
     smeargle = &gParties[B_TRAINER_PLAYER][1];
     EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
@@ -330,6 +333,9 @@ TEST("CustomMoveEditorUi round-trips seamlessly through HPT2 -> ZL -> HPT3 -> ZR
     u8 origNature;
 
     ResetMoveUiTestState();
+#if CUSTOM_BALANCE
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+#endif
     PutMoveBoxMon(0, 0, SPECIES_KORAIDON, 50, 0, NATURE_JOLLY, ITEM_CLEAR_AMULET, sBoxKoraidonMoves);
     EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE);
 
@@ -797,6 +803,9 @@ TEST("CustomMoveEditorUi bills diff BP only on commit, treats reorder/forget/rev
     enum Move newMove;
 
     ResetMoveUiTestState();
+#if CUSTOM_BALANCE
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+#endif
     incin = &gParties[B_TRAINER_PLAYER][0];
     CustomEconomy_AddBp(2); /* Enough for 1 new move (2 BP), NOT enough for move + PP Max (3 BP) */
 
@@ -889,6 +898,9 @@ TEST("HPT3 and HPT4 share one draft session for combined commit, shortfall prese
     enum Move secondMove;
 
     ResetMoveUiTestState();
+#if CUSTOM_BALANCE
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+#endif
     incin = &gParties[B_TRAINER_PLAYER][0];
     origNature = (u8)GetMonData(incin, MON_DATA_HIDDEN_NATURE);
     origTera = (u8)GetMonData(incin, MON_DATA_TERA_TYPE);
@@ -1017,6 +1029,7 @@ TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Roc
     PutMovePartyMon(0, SPECIES_LEDIAN, 50, 0, NATURE_ADAMANT, ITEM_NONE, sLedianMovesWithSmash);
     PutMovePartyMon(1, SPECIES_LEDIAN, 50, 0, NATURE_ADAMANT, ITEM_NONE, sLedianMovesNoSmash);
     PutMovePartyMon(2, SPECIES_UNOWN, 50, 0, NATURE_MODEST, ITEM_NONE, sUnownMoves);
+    CustomBalance_SetChampionsModeEnabled(FALSE);
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
 
@@ -1130,6 +1143,62 @@ TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Roc
 
     CustomBalance_SetBalanceModeEnabled(FALSE);
     CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+}
+
+TEST("CustomMoveEditorUi HPT4 enforces Champions fixed PP, hides ppBonus, and disables START/SELECT PP Max")
+{
+    struct CustomMgbaMoveEditorPacket pkt;
+    struct Pokemon *incin;
+
+    ResetMoveUiTestState();
+    incin = &gParties[B_TRAINER_PLAYER][0];
+    CustomEconomy_AddBp(20);
+
+    /* Pre-seed legacy PP Ups on Protect (slot 3) to verify non-destructive masking while Champions Mode is ON. */
+    EXPECT_EQ(CustomMoveEditor_SetSlotPpBonus(incin, 3, 3), CUSTOM_MOVE_EDIT_OK);
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
+    EXPECT_EQ(pkt.slots[0].move, MOVE_FAKE_OUT);
+    EXPECT_EQ(pkt.slots[0].maxPp, 12);
+    EXPECT_EQ(pkt.slots[0].ppBonus, 0);
+    EXPECT_EQ(pkt.slots[3].move, MOVE_PROTECT);
+    EXPECT_EQ(pkt.slots[3].maxPp, 8);
+    EXPECT_EQ(pkt.slots[3].ppBonus, 0);
+    EXPECT_EQ(pkt.pendingBpCost, 0);
+
+    /* START and SELECT in Slots pane stay open (TRUE) and do not modify ppBonus or bill BP. */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.slots[0].ppBonus, 0);
+    EXPECT_EQ(pkt.pendingBpCost, 0);
+    EXPECT_EQ(pkt.draftDirty, 0);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.slots[0].ppBonus, 0);
+    EXPECT_EQ(pkt.slots[1].ppBonus, 0);
+    EXPECT_EQ(pkt.slots[2].ppBonus, 0);
+    EXPECT_EQ(pkt.slots[3].ppBonus, 0);
+    EXPECT_EQ(pkt.pendingBpCost, 0);
+    EXPECT_EQ(pkt.draftDirty, 0);
+
+    /* Turning Champions Mode OFF exposes preserved legacy PP Ups and restores START PP Max billing. */
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0u);
+    EXPECT_EQ(pkt.slots[3].maxPp, 16);
+    EXPECT_EQ(pkt.slots[3].ppBonus, 3);
+
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.slots[0].ppBonus, 3);
+    EXPECT_EQ(pkt.pendingBpCost, 1);
+    EXPECT_EQ(pkt.draftDirty, 1);
+
+    CustomBalance_SetChampionsModeEnabled(TRUE);
 }
 #endif // CUSTOM_BALANCE
 
