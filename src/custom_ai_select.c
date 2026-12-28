@@ -566,6 +566,26 @@ static s32 ScoreSelfCandidateFallback(
     return score;
 }
 
+/*
+ * Applies SplitMix32 finalizer avalanche matching host poketopia_ai_select.c
+ * so sequential counters or GBA RNG states spread cleanly across weight buckets.
+ */
+static u32 MixSelectionSeedRom(u32 seed)
+{
+    u32 x = seed + 0x9E3779B9u;
+    x = (x ^ (x >> 16)) * 0x85EBCA6Bu;
+    x = (x ^ (x >> 13)) * 0xC2B2AE35u;
+    x ^= (x >> 16);
+    return x;
+}
+
+/*
+ * Selects up to pickCount distinct indices using the lightweight ROM heuristic
+ * fallback (stock mGBA / hardware path). Applies close-margin quadratic-decay
+ * lead variety across up to 3 candidates when selectionSeed != 0 and
+ * selectionContext >= LOSS_RETRY while preserving strict rank-1 determinism
+ * when selectionSeed == 0 or FIRST_MEETING / DETERMINISTIC.
+ */
 static u8 SelectIndicesFallbackRom(
     const struct Pokemon *selfRoster,
     u8 selfCount,
@@ -576,12 +596,21 @@ static u8 SelectIndicesFallbackRom(
     u8 hintCoreMask,
     bool32 aceReserveLast,
     u8 allowedGimmickMask,
-    u8 *outIndices)
+    u8 selectionContext,
+    u32 selectionSeed,
+    u8 *outIndices,
+    u8 *outSelectedRank,
+    u8 *outVariantCount)
 {
     s32 scores[PARTY_SIZE];
     bool8 picked[PARTY_SIZE];
     u8 outCount = 0;
     u8 i;
+
+    if (outSelectedRank != NULL)
+        *outSelectedRank = 0u;
+    if (outVariantCount != NULL)
+        *outVariantCount = 1u;
 
     // Without visible opponent preview data, keep original deterministic roster order.
     if (oppRoster == NULL || oppCount == 0)
@@ -605,6 +634,111 @@ static u8 SelectIndicesFallbackRom(
                 outIndices[outCount++] = i;
                 picked[i] = TRUE;
             }
+        }
+    }
+
+    // Apply close-margin top-3 quadratic-decay variety on the first unpicked slot (typically lead).
+    if (outCount < pickCount)
+    {
+        u8 ranked[PARTY_SIZE];
+        u8 rankedCount = 0u;
+        u8 j;
+
+        // Collect and deterministically sort unpicked candidates by descending score.
+        for (i = 0; i < selfCount; i++)
+        {
+            if (!picked[i])
+                ranked[rankedCount++] = i;
+        }
+        for (i = 0; i < rankedCount; i++)
+        {
+            for (j = (u8)(i + 1u); j < rankedCount; j++)
+            {
+                if (scores[ranked[j]] > scores[ranked[i]]
+                 || (scores[ranked[j]] == scores[ranked[i]] && ranked[j] < ranked[i]))
+                {
+                    u8 tmp = ranked[i];
+                    ranked[i] = ranked[j];
+                    ranked[j] = tmp;
+                }
+            }
+        }
+
+        if (rankedCount > 0u)
+        {
+            s32 bestScore = scores[ranked[0]];
+            s32 absTop = (bestScore >= 0) ? bestScore : -bestScore;
+            s32 maxGap = (absTop * 10) / 100;
+            u8 candCount = 1u;
+            u8 chosenRank = 0u;
+            s32 ctxFactor = 0;
+
+            if (maxGap < 10)
+                maxGap = 10;
+            else if (maxGap > 24)
+                maxGap = 24;
+
+            for (i = 1u; i < rankedCount && candCount < 3u; i++)
+            {
+                if (bestScore - scores[ranked[i]] < maxGap)
+                    candCount++;
+                else
+                    break;
+            }
+
+            if (outVariantCount != NULL)
+                *outVariantCount = candCount;
+
+            if (selectionSeed != 0u)
+            {
+                if (selectionContext == CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY)
+                    ctxFactor = 600;
+                else if (selectionContext == CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY)
+                    ctxFactor = 1000;
+            }
+
+            if (ctxFactor > 0 && candCount >= 2u)
+            {
+                u32 weights[3] = { 1000u, 0u, 0u };
+                u32 totalW = weights[0];
+                s32 denom = maxGap * maxGap;
+
+                for (i = 1u; i < candCount; i++)
+                {
+                    s32 rem = maxGap - (bestScore - scores[ranked[i]]);
+                    if (rem > 0)
+                    {
+                        s32 baseW = (1000 * rem * rem) / denom;
+                        s32 effW = (baseW * ctxFactor) / 1000;
+                        if (effW > 0)
+                        {
+                            weights[i] = (u32)effW;
+                            totalW += weights[i];
+                        }
+                    }
+                }
+
+                if (totalW > weights[0])
+                {
+                    u32 roll = MixSelectionSeedRom(selectionSeed) % totalW;
+                    u32 accum = 0u;
+                    for (i = 0u; i < candCount; i++)
+                    {
+                        accum += weights[i];
+                        if (roll < accum)
+                        {
+                            chosenRank = i;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (outSelectedRank != NULL)
+                *outSelectedRank = chosenRank;
+
+            outIndices[outCount++] = ranked[chosenRank];
+            picked[ranked[chosenRank]] = TRUE;
         }
     }
 
@@ -798,9 +932,7 @@ bool32 CustomAiTeamSelect_BuildPacket(
 
     return TRUE;
 }
-#endif
-
-u8 CustomAiTeamSelect_ChooseIndices(
+bool32 CustomAiTeamSelect_BuildPacketWithVariety(
     const struct Pokemon *selfRoster,
     u8 selfCount,
     const struct Pokemon *oppRoster,
@@ -809,6 +941,32 @@ u8 CustomAiTeamSelect_ChooseIndices(
     u8 pickCount,
     u8 hintCoreMask,
     bool32 aceReserveLast,
+    u8 selectionContext,
+    u32 selectionSeed,
+    struct CustomMgbaAiSelectPacket *outPkt)
+{
+    if (!CustomAiTeamSelect_BuildPacket(
+            selfRoster, selfCount, oppRoster, oppCount,
+            isDoubles, pickCount, hintCoreMask, aceReserveLast, outPkt))
+        return FALSE;
+
+    outPkt->selectionContext = selectionContext;
+    outPkt->selectionSeed = selectionSeed;
+    return TRUE;
+}
+#endif
+
+u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 selectionContext,
+    u32 selectionSeed,
     u8 *outIndices,
     u8 maxOutCount,
     struct CustomAiTeamSelectDiag *outDiag)
@@ -816,6 +974,8 @@ u8 CustomAiTeamSelect_ChooseIndices(
     u8 clampedSelf;
     u8 targetPick;
     u8 fallbackCount;
+    u8 fallbackRank = 0u;
+    u8 fallbackVariants = 1u;
     u8 allowedGimmickMask;
 
     if (outDiag != NULL)
@@ -840,7 +1000,11 @@ u8 CustomAiTeamSelect_ChooseIndices(
         outIndices[0] = 0u;
         PopulateFallbackBattlePlan(selfRoster, outIndices, 1u, allowedGimmickMask);
         if (outDiag != NULL)
+        {
             outDiag->selectedCount = 1u;
+            outDiag->selectedRank = 0u;
+            outDiag->variantCount = 1u;
+        }
         return 1u;
     }
 
@@ -848,9 +1012,10 @@ u8 CustomAiTeamSelect_ChooseIndices(
     // Attempt synchronous host RPC when Poketopia-extended mGBA is attached and opponent info exists.
     if (oppRoster != NULL && oppCount > 0 && CustomMgbaExt_Probe())
     {
-        if (CustomAiTeamSelect_BuildPacket(
+        if (CustomAiTeamSelect_BuildPacketWithVariety(
                 selfRoster, clampedSelf, oppRoster, oppCount,
-                isDoubles, targetPick, hintCoreMask, aceReserveLast, &sAiSelectReqPkt)
+                isDoubles, targetPick, hintCoreMask, aceReserveLast,
+                selectionContext, selectionSeed, &sAiSelectReqPkt)
          && CustomMgbaExt_RequestAiTeamSelect(&sAiSelectReqPkt, NULL))
         {
             const struct CustomMgbaAiSelectPacket *resp = CustomMgbaExt_GetLastAiSelectPacket();
@@ -873,6 +1038,8 @@ u8 CustomAiTeamSelect_ChooseIndices(
                 {
                     outDiag->usedHostRpc = TRUE;
                     outDiag->selectedCount = targetPick;
+                    outDiag->selectedRank = resp->outSelectedRank;
+                    outDiag->variantCount = resp->outVariantCount;
                     outDiag->plansEvaluated = resp->outPlansEvaluated;
                     outDiag->detectedSelfCombo = resp->outDetectedSelfCombo;
                     outDiag->detectedOppCombo = resp->outDetectedOppCombo;
@@ -885,14 +1052,40 @@ u8 CustomAiTeamSelect_ChooseIndices(
     }
 #endif
 
-    // Transparent deterministic fallback for stock mGBA, real GBA hardware, or missing host TSVs.
+    // Transparent fallback for stock mGBA, real GBA hardware, or missing host TSVs.
     fallbackCount = SelectIndicesFallbackRom(
         selfRoster, clampedSelf, oppRoster, oppCount,
-        isDoubles, targetPick, hintCoreMask, aceReserveLast, allowedGimmickMask, outIndices);
+        isDoubles, targetPick, hintCoreMask, aceReserveLast,
+        allowedGimmickMask, selectionContext, selectionSeed,
+        outIndices, &fallbackRank, &fallbackVariants);
     PopulateFallbackBattlePlan(selfRoster, outIndices, fallbackCount, allowedGimmickMask);
     if (outDiag != NULL)
+    {
         outDiag->selectedCount = fallbackCount;
+        outDiag->selectedRank = fallbackRank;
+        outDiag->variantCount = fallbackVariants;
+    }
     return fallbackCount;
+}
+
+u8 CustomAiTeamSelect_ChooseIndices(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 pickCount,
+    u8 hintCoreMask,
+    bool32 aceReserveLast,
+    u8 *outIndices,
+    u8 maxOutCount,
+    struct CustomAiTeamSelectDiag *outDiag)
+{
+    return CustomAiTeamSelect_ChooseIndicesWithVariety(
+        selfRoster, selfCount, oppRoster, oppCount,
+        isDoubles, pickCount, hintCoreMask, aceReserveLast,
+        CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC, 0u,
+        outIndices, maxOutCount, outDiag);
 }
 
 u8 CustomAiTeamSelect_ApplyToParty(

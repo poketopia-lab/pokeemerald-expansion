@@ -40,6 +40,8 @@ STATIC_ASSERT(CUSTOM_COLOSSEUM_ITEM_PACK_COUNT == CUSTOM_COLOSSEUM_ITEM_PACK_SHO
               CustomColosseumItemPackShopCountMismatch);
 
 static EWRAM_DATA struct CustomColosseumRunState sRunState = {0};
+static EWRAM_DATA u8 sSparringAttempts = 0u;
+static EWRAM_DATA u32 sColosseumSelectSeq = 0u;
 
 /* =========================================================================
  * Static theme Colosseum definitions (5 original cups)
@@ -2518,6 +2520,81 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     return opp;
 }
 
+void CustomColosseum_ResolveSelectionVariety(u8 *outContext, u32 *outSeed)
+{
+    const struct CustomColosseumSaveData *save;
+    const struct CustomColosseumCupRecord *rec;
+    bool32 isDoubles;
+    u16 clears;
+    u8 attempts;
+    u8 lostFlag;
+    u8 ctx;
+    u32 seed;
+
+    // Idle state and Opening Exhibition stay strictly deterministic rank-1.
+    if (!sRunState.runActive
+     || sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        if (outContext != NULL)
+            *outContext = CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC;
+        if (outSeed != NULL)
+            *outSeed = 0u;
+        return;
+    }
+
+    sColosseumSelectSeq++;
+
+    // Sparring mode tracks session attempt count in EWRAM without mutating SaveBlock3.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+    {
+        ctx = (sSparringAttempts == 0u)
+            ? CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING
+            : CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY;
+        seed = (((u32)Random() << 16) ^ (u32)Random())
+             ^ ((u32)sRunState.format << 20)
+             ^ ((u32)sSparringAttempts << 8)
+             ^ sColosseumSelectSeq;
+        if (seed == 0u)
+            seed = 1u;
+        if (outContext != NULL)
+            *outContext = ctx;
+        if (outSeed != NULL)
+            *outSeed = seed;
+        return;
+    }
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+    rec = &save->cups[sRunState.colosseumId];
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    clears = isDoubles ? rec->doublesClears : rec->singlesClears;
+    attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+    lostFlag = isDoubles ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+
+    if (clears > 0u)
+        ctx = CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY;
+    else if ((rec->flags & lostFlag) != 0u || attempts > 0u)
+        ctx = CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY;
+    else
+        ctx = CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING;
+
+    seed = (((u32)Random() << 16) ^ (u32)Random())
+         ^ ((u32)sRunState.colosseumId << 24)
+         ^ ((u32)sRunState.format << 20)
+         ^ ((u32)sRunState.rank << 16)
+         ^ ((u32)sRunState.battleIndex << 12)
+         ^ ((u32)(save->totalWins + save->totalLosses) << 8)
+         ^ ((u32)attempts << 4)
+         ^ sColosseumSelectSeq;
+    if (seed == 0u)
+        seed = 1u;
+
+    if (outContext != NULL)
+        *outContext = ctx;
+    if (outSeed != NULL)
+        *outSeed = seed;
+}
+
 u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
 {
     const struct CustomColosseumOpponentDef *opp;
@@ -2525,6 +2602,8 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
     bool32 aceReserveLast;
     u8 pickCount;
     u8 hintCoreMask = 0u;
+    u8 selCtx = CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC;
+    u32 selSeed = 0u;
 
     // Guard invalid output buffer, zero capacity, or idle run.
     if (outIndices == NULL || maxOutCount == 0 || !sRunState.runActive)
@@ -2542,9 +2621,10 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
         hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
 
     aceReserveLast = (!isDoubles && (sRunState.activeAiFlags & AI_FLAG_ACE_POKEMON) != 0);
+    CustomColosseum_ResolveSelectionVariety(&selCtx, &selSeed);
 
-    // Delegate to unified AI selector (HPTB host RPC on Poketopia mGBA, deterministic ROM fallback otherwise).
-    return CustomAiTeamSelect_ChooseIndices(
+    // Delegate to unified AI selector (HPTB host RPC on Poketopia mGBA, ROM fallback otherwise).
+    return CustomAiTeamSelect_ChooseIndicesWithVariety(
         sRunState.currentOpponentRoster,
         PARTY_SIZE,
         sRunState.playerRoster,
@@ -2553,6 +2633,8 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
         pickCount,
         hintCoreMask,
         aceReserveLast,
+        selCtx,
+        selSeed,
         outIndices,
         maxOutCount,
         NULL);
@@ -2619,6 +2701,8 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
         sRunState.runActive = FALSE;
         sRunState.runCleared = (battleOutcome == B_OUTCOME_WON) ? TRUE : FALSE;
         sRunState.runFailed = (battleOutcome != B_OUTCOME_WON) ? TRUE : FALSE;
+        if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING && sSparringAttempts < 0xFFu)
+            sSparringAttempts++;
         CustomAiTeamSelect_ResetBattlePlan();
 #if CUSTOM_QUEST
         if (specialKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
@@ -2689,6 +2773,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
                     rec->doublesClearRank = achievedRank;
                 if (rec->doublesClears < 0xFFFFu)
                     rec->doublesClears++;
+                if (rec->doublesAttempts < 0xFFu)
+                    rec->doublesAttempts++;
+                rec->flags &= (u8)(~CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST);
             }
             else
             {
@@ -2696,6 +2783,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
                     rec->singlesClearRank = achievedRank;
                 if (rec->singlesClears < 0xFFFFu)
                     rec->singlesClears++;
+                if (rec->singlesAttempts < 0xFFu)
+                    rec->singlesAttempts++;
+                rec->flags &= (u8)(~CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST);
             }
 
             CustomColosseum_AddBp(awardedBp);
@@ -2757,6 +2847,17 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             sRunState.lastTradeClearedDupItem = FALSE;
         }
 
+        if (isDoubles)
+        {
+            if (rec->doublesAttempts < 0xFFu)
+                rec->doublesAttempts++;
+        }
+        else
+        {
+            if (rec->singlesAttempts < 0xFFu)
+                rec->singlesAttempts++;
+        }
+
         sRunState.battleIndex++;
 #if CUSTOM_QUEST
         if (CustomQuest_BattleFinish(B_OUTCOME_WON) == 0)
@@ -2800,6 +2901,18 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     if (save->totalLosses < 0xFFFFu)
         save->totalLosses++;
     save->currentStreak = 0;
+    if (isDoubles)
+    {
+        if (rec->doublesAttempts < 0xFFu)
+            rec->doublesAttempts++;
+        rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST;
+    }
+    else
+    {
+        if (rec->singlesAttempts < 0xFFu)
+            rec->singlesAttempts++;
+        rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+    }
     sRunState.lastBattleBpAwarded = 0;
     sRunState.lastBattleMoneyAwarded = 0;
     sRunState.neonTradeAvailable = FALSE;
@@ -2829,9 +2942,24 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
     // of Cauldron-boosted BP and prize money already earned.
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
     {
+        struct CustomColosseumCupRecord *rec = &save->cups[sRunState.colosseumId];
+        bool32 isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+
         if (save->totalLosses < 0xFFFFu)
             save->totalLosses++;
         save->currentStreak = 0;
+        if (isDoubles)
+        {
+            if (rec->doublesAttempts < 0xFFu)
+                rec->doublesAttempts++;
+            rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST;
+        }
+        else
+        {
+            if (rec->singlesAttempts < 0xFFu)
+                rec->singlesAttempts++;
+            rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+        }
     }
 
     sRunState.lastBattleBpAwarded = 0;

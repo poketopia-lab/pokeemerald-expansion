@@ -1614,3 +1614,70 @@ TEST("CustomColosseum enforces strict cup entry split and Factory dynamic rental
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum tracks persistent selection variety across first run, defeat retry, home reentry, and post-clear rematch")
+{
+    u8 ctx = 0xFFu;
+    u32 seed1 = 0u;
+    u32 seed2 = 0u;
+    u32 i;
+    const struct CustomColosseumCupRecord *rec;
+
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+
+    // Idle state resolves to DETERMINISTIC / 0.
+    CustomColosseum_ResolveSelectionVariety(&ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC);
+    EXPECT_EQ(seed1, 0u);
+
+    // 1. Fresh Gate Singles run starts as FIRST_MEETING with a non-zero seed.
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_ResolveSelectionVariety(&ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING);
+    EXPECT(seed1 != 0u);
+
+    // 2. Defeat sets Singles attempts & LAST_LOST without touching Doubles; re-entering Gate Singles resolves as LOSS_RETRY.
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    rec = CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_GATE);
+    EXPECT_EQ(rec->singlesAttempts, 1u);
+    EXPECT_EQ(rec->doublesAttempts, 0u);
+    EXPECT((rec->flags & CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST) != 0u);
+    EXPECT((rec->flags & CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST) == 0u);
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_ResolveSelectionVariety(&ctx, &seed2);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY);
+    EXPECT(seed2 != 0u);
+    EXPECT(seed2 != seed1);
+
+    // 3. Clearing all 7 battles clears LAST_LOST and promotes subsequent Gate Singles runs to REMATCH_VARIETY.
+    for (i = 0; i < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    rec = CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_GATE);
+    EXPECT_EQ(rec->singlesClears, 1u);
+    EXPECT((rec->flags & CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST) == 0u);
+
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_ResolveSelectionVariety(&ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY);
+    CustomColosseum_AbortRun();
+
+    // 4. Gate Doubles remains an independent FIRST_MEETING until attempted.
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_ResolveSelectionVariety(&ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING);
+
+    ResetColosseumTestEnv();
+}

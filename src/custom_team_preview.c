@@ -38,6 +38,19 @@
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
 
+#define CUSTOM_TRAINER_VARIETY_SLOTS     32u
+#define CUSTOM_TRAINER_VARIETY_FLAG_LOST (1u << 0)
+#define CUSTOM_TRAINER_VARIETY_FLAG_WON  (1u << 1)
+#define CUSTOM_TRAINER_KEY_NONE          0xFFFFu
+#define CUSTOM_TRAINER_KEY_FACILITY_BASE 0x8000u
+
+struct CustomTrainerVarietyEntry
+{
+    u16 trainerKey;
+    u8 attempts;
+    u8 flags;
+};
+
 struct CustomTeamPreviewBattleSession
 {
     struct Pokemon savedParty[PARTY_SIZE];
@@ -52,11 +65,15 @@ struct CustomTeamPreviewBattleSession
     bool8 isFacility;                    /* TRUE for Battle Frontier facility battles */
     u8 transition;
     u16 song;
+    u16 trackedTrainerKey;               /* Trainer ID or 0x8000 | facility for selection variety tracking */
     MainCallback postBattleCallback;
 };
 
 static EWRAM_DATA struct CustomTeamPreviewState sPreviewState = {0};
 static EWRAM_DATA struct CustomTeamPreviewBattleSession sBattleSession = {0};
+static EWRAM_DATA struct CustomTrainerVarietyEntry sTrainerVarietyTable[CUSTOM_TRAINER_VARIETY_SLOTS] = {0};
+static EWRAM_DATA u8 sTrainerVarietyNextSlot = 0u;
+static EWRAM_DATA u32 sTrainerVarietySeq = 0u;
 
 static void SyncSelectionOrder(void)
 {
@@ -681,6 +698,11 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
     memcpy(sBattleSession.originalSlotMap, origSlotMap, sizeof(origSlotMap));
     sBattleSession.retainBattleChanges = retainBattleChanges ? TRUE : FALSE;
     sBattleSession.isFacility = isFacility ? TRUE : FALSE;
+    sBattleSession.trackedTrainerKey = CUSTOM_TRAINER_KEY_NONE;
+    if (!isFacility
+     && TRAINER_BATTLE_PARAM.opponentA != TRAINER_NONE
+     && TRAINER_BATTLE_PARAM.opponentA != CUSTOM_TRAINER_KEY_NONE)
+        sBattleSession.trackedTrainerKey = TRAINER_BATTLE_PARAM.opponentA;
     return TRUE;
 }
 
@@ -708,12 +730,134 @@ bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void)
     return TRUE;
 }
 
+static struct CustomTrainerVarietyEntry *FindTrainerVarietyEntry(u16 trainerKey)
+{
+    u32 i;
+
+    // Ignore unset or sentinel keys.
+    if (trainerKey == TRAINER_NONE || trainerKey == CUSTOM_TRAINER_KEY_NONE)
+        return NULL;
+
+    for (i = 0; i < CUSTOM_TRAINER_VARIETY_SLOTS; i++)
+    {
+        if (sTrainerVarietyTable[i].trainerKey == trainerKey)
+            return &sTrainerVarietyTable[i];
+    }
+    return NULL;
+}
+
+void CustomTeamPreview_ResolveTrainerSelectionVariety(u16 trainerKey, bool32 checkVanillaFought, u8 *outContext, u32 *outSeed)
+{
+    const struct CustomTrainerVarietyEntry *entry;
+    u8 ctx = CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING;
+    u8 attempts = 0u;
+    u32 seed;
+
+    // Without a valid trainer key, keep deterministic rank-1 behavior.
+    if (trainerKey == TRAINER_NONE || trainerKey == CUSTOM_TRAINER_KEY_NONE)
+    {
+        if (outContext != NULL)
+            *outContext = CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC;
+        if (outSeed != NULL)
+            *outSeed = 0u;
+        return;
+    }
+
+    entry = FindTrainerVarietyEntry(trainerKey);
+    if (entry != NULL)
+    {
+        attempts = entry->attempts;
+        if ((entry->flags & CUSTOM_TRAINER_VARIETY_FLAG_WON) != 0u)
+            ctx = CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY;
+        else if ((entry->flags & CUSTOM_TRAINER_VARIETY_FLAG_LOST) != 0u || attempts > 0u)
+            ctx = CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY;
+    }
+
+    // Overworld story trainers already beaten in the save file stay REMATCH_VARIETY across EWRAM resets.
+    if (ctx != CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY
+     && checkVanillaFought
+     && trainerKey < TRAINERS_COUNT
+     && HasTrainerBeenFought(trainerKey))
+    {
+        ctx = CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY;
+    }
+
+    sTrainerVarietySeq++;
+    seed = (((u32)Random() << 16) ^ (u32)Random())
+         ^ ((u32)trainerKey << 16)
+         ^ ((u32)attempts << 8)
+         ^ sTrainerVarietySeq;
+    if (seed == 0u)
+        seed = 1u;
+
+    if (outContext != NULL)
+        *outContext = ctx;
+    if (outSeed != NULL)
+        *outSeed = seed;
+}
+
+void CustomTeamPreview_RecordTrainerBattleOutcome(u16 trainerKey, u8 battleOutcome)
+{
+    struct CustomTrainerVarietyEntry *entry;
+    u32 i;
+
+    // Ignore unset or sentinel keys.
+    if (trainerKey == TRAINER_NONE || trainerKey == CUSTOM_TRAINER_KEY_NONE)
+        return;
+
+    entry = FindTrainerVarietyEntry(trainerKey);
+    if (entry == NULL)
+    {
+        // Prefer an unused slot before rotating the oldest ring entry.
+        for (i = 0; i < CUSTOM_TRAINER_VARIETY_SLOTS; i++)
+        {
+            if (sTrainerVarietyTable[i].trainerKey == TRAINER_NONE)
+            {
+                entry = &sTrainerVarietyTable[i];
+                break;
+            }
+        }
+        if (entry == NULL)
+        {
+            entry = &sTrainerVarietyTable[sTrainerVarietyNextSlot];
+            sTrainerVarietyNextSlot = (u8)((sTrainerVarietyNextSlot + 1u) % CUSTOM_TRAINER_VARIETY_SLOTS);
+        }
+        entry->trainerKey = trainerKey;
+        entry->attempts = 0u;
+        entry->flags = 0u;
+    }
+
+    if (entry->attempts < 0xFFu)
+        entry->attempts++;
+
+    if (battleOutcome == B_OUTCOME_WON)
+    {
+        entry->flags |= CUSTOM_TRAINER_VARIETY_FLAG_WON;
+        entry->flags &= (u8)(~CUSTOM_TRAINER_VARIETY_FLAG_LOST);
+    }
+    else
+    {
+        entry->flags |= CUSTOM_TRAINER_VARIETY_FLAG_LOST;
+    }
+}
+
+void CustomTeamPreview_ResetTrainerVarietyHistory(void)
+{
+    memset(sTrainerVarietyTable, 0, sizeof(sTrainerVarietyTable));
+    sTrainerVarietyNextSlot = 0u;
+    sTrainerVarietySeq = 0u;
+}
+
 u8 CustomTeamPreview_CommitOpponentSelectionForBattle(void)
 {
     u8 selected[PARTY_SIZE];
     u8 oppCount;
     u8 oppPick;
     u8 outCount;
+    u8 selCtx = CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC;
+    u32 selSeed = 0u;
+    u16 trainerKey;
+    bool32 checkVanillaFought;
     bool32 isDoubles;
     u32 i;
 
@@ -740,8 +884,17 @@ u8 CustomTeamPreview_CommitOpponentSelectionForBattle(void)
         oppPick = CustomAiTeamSelect_ComputeTargetPickCount(oppCount, isDoubles, TRUE);
     }
 
+    trainerKey = sBattleSession.trackedTrainerKey;
+    if (trainerKey == CUSTOM_TRAINER_KEY_NONE
+     && TRAINER_BATTLE_PARAM.opponentA != TRAINER_NONE
+     && TRAINER_BATTLE_PARAM.opponentA != CUSTOM_TRAINER_KEY_NONE)
+        trainerKey = TRAINER_BATTLE_PARAM.opponentA;
+
+    checkVanillaFought = (!sBattleSession.isFacility && !sBattleSession.trimOpponentToPickCount);
+    CustomTeamPreview_ResolveTrainerSelectionVariety(trainerKey, checkVanillaFought, &selCtx, &selSeed);
+
     // Select using ONLY the player's pre-selection public roster (never builtEntryParty).
-    outCount = CustomAiTeamSelect_ChooseIndices(
+    outCount = CustomAiTeamSelect_ChooseIndicesWithVariety(
         sPreviewState.opponentParty,
         oppCount,
         sPreviewState.playerParty,
@@ -750,6 +903,8 @@ u8 CustomTeamPreview_CommitOpponentSelectionForBattle(void)
         oppPick,
         0u,
         FALSE,
+        selCtx,
+        selSeed,
         selected,
         PARTY_SIZE,
         NULL);
@@ -802,6 +957,11 @@ bool32 CustomTeamPreview_IsBattleSessionActive(void)
 static void CB2_CustomTeamPreview_EndBattle(void)
 {
     MainCallback next = sBattleSession.postBattleCallback;
+    u16 trackedKey = sBattleSession.trackedTrainerKey;
+    bool8 wasActive = sBattleSession.active;
+
+    if (wasActive && trackedKey != CUSTOM_TRAINER_KEY_NONE)
+        CustomTeamPreview_RecordTrainerBattleOutcome(trackedKey, gBattleOutcome);
 
     sBattleSession.postBattleCallback = NULL;
     CustomTeamPreview_RestorePartyAfterBattle();
@@ -965,6 +1125,7 @@ static void Task_CustomTeamPreview(u8 taskId)
                     InitTrainerBattleParameter();
                     TRAINER_BATTLE_PARAM.opponentA = TRAINER_STEVEN;
                     TRAINER_BATTLE_PARAM.opponentB = 0xFFFF;
+                    sBattleSession.trackedTrainerKey = TRAINER_STEVEN;
                     gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
                     CustomTeamPreview_CommitOpponentSelectionForBattle();
                     sBattleSession.transition = GetTrainerBattleTransition();
@@ -1060,6 +1221,7 @@ bool32 CustomTeamPreview_TryStartFacilityBattle(u8 facility, u8 transition, u16 
 
     sBattleSession.transition = transition;
     sBattleSession.song = song;
+    sBattleSession.trackedTrainerKey = (u16)(CUSTOM_TRAINER_KEY_FACILITY_BASE | facility);
     sBattleSession.postBattleCallback = postBattleCallback;
     sBattleSession.pendingBattleLaunch = TRUE;
     sBattleSession.trimOpponentToPickCount = FALSE;

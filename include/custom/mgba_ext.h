@@ -113,6 +113,12 @@ struct CustomMgbaDiagRecord
 #define CUSTOM_MGBA_AI_TERA_INTENT_OFFENSIVE     2u
 #define CUSTOM_MGBA_AI_TERA_INTENT_STATUS        3u
 
+/* Close-margin top-3 selection variety contexts mirrored in mGBA poketopia_ai_select.h. */
+#define CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC    0u
+#define CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING    1u
+#define CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY       2u
+#define CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY  3u
+
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
@@ -1820,18 +1826,25 @@ struct CustomMgbaAiSelectPacket
     /*0x028*/ s32 outWorstScore;       /* Host write-back: rank-1 worst-case score */
     /*0x02C*/ u16 outPlansEvaluated;   /* Host write-back: number of plans scored */
     /*0x02E*/ u8 outExtFlags;          /* Host write-back: CUSTOM_MGBA_AI_EXT_FLAG_* */
-    /*0x02F*/ u8 reserved1;
+    /*0x02F*/ u8 selectionContext;     /* CUSTOM_MGBA_AI_SELECT_CTX_* (0 = strict rank-1) */
 
     /*0x030*/ struct CustomMgbaAiSelectSelfMon selfParty[6];
     /*0x0F0*/ struct CustomMgbaAiSelectOppMon oppParty[6];
     /*0x120*/ struct CustomMgbaAiGimmickPlan outGimmickPlan;
-    /*0x128*/ u8 reservedTail[168];
+    /*0x128*/ u32 selectionSeed;       /* Non-zero seed for close-margin weighted draw */
+    /*0x12C*/ u8 outSelectedRank;      /* Host write-back: selected variant rank (0..2) */
+    /*0x12D*/ u8 outVariantCount;      /* Host write-back: eligible close-margin count (1..3) */
+    /*0x12E*/ u8 reservedTail[162];
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaAiGimmickPlan) == 8, CustomMgbaAiGimmickPlanAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectSelfMon) == 32, CustomMgbaAiSelectSelfMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectOppMon) == 8, CustomMgbaAiSelectOppMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectPacket) == 464, CustomMgbaAiSelectPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selectionContext) == 0x02F, CustomMgbaAiSelectCtxOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selectionSeed) == 0x128, CustomMgbaAiSelectSeedOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outSelectedRank) == 0x12C, CustomMgbaAiSelectRankOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outVariantCount) == 0x12D, CustomMgbaAiSelectVariantCountOffset);
 
 /*
  * Copies req into EWRAM, rings CUSTOM_MGBA_CMD_AI_SELECT_V1 synchronously,

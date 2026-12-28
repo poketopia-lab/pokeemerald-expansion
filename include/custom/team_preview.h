@@ -157,6 +157,29 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
 bool32 CustomTeamPreview_CommitConfirmedPartyForBattle(void);
 
 /*
+ * Resolves the AI selection variety context (FIRST_MEETING / LOSS_RETRY /
+ * REMATCH_VARIETY) and a non-zero RNG seed for an overworld trainer or facility
+ * battle using EWRAM retry history and optional vanilla HasTrainerBeenFought().
+ *
+ * Params:
+ *   trainerKey         - Trainer ID or 0x8000 | facilityId sentinel.
+ *   checkVanillaFought - TRUE for story overworld trainers so post-save rematches
+ *                        resolve as REMATCH_VARIETY even after EWRAM reset.
+ */
+void CustomTeamPreview_ResolveTrainerSelectionVariety(u16 trainerKey, bool32 checkVanillaFought, u8 *outContext, u32 *outSeed);
+
+/*
+ * Records a completed overworld/facility trainer battle outcome into the EWRAM
+ * selection-variety history table (no-op for trainerKey == 0 or 0xFFFF).
+ */
+void CustomTeamPreview_RecordTrainerBattleOutcome(u16 trainerKey, u8 battleOutcome);
+
+/*
+ * Clears the EWRAM trainer selection-variety history table (used by unit tests).
+ */
+void CustomTeamPreview_ResetTrainerVarietyHistory(void);
+
+/*
  * Applies AI opponent team selection onto gParties[B_TRAINER_OPPONENT_A] for the
  * active Team Preview session using strictly the player's pre-selection public
  * roster (sPreviewState.playerParty), never the player's confirmed pick slice.

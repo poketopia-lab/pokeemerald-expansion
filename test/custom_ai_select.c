@@ -673,3 +673,96 @@ TEST("CustomAiTeamSelect ROM fallback GetSpeciesBst reacts to Balance Mode OFF -
     gSaveBlock3Ptr->custom = savedCustom;
 }
 #endif // CUSTOM_BALANCE
+
+#if CUSTOM_MGBA_EXT
+TEST("CustomAiTeamSelect BuildPacketWithVariety stamps HPTB context/seed while keeping 464B ABI")
+{
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    SeedMon(&selfParty[0], SPECIES_CHARIZARD, ITEM_NONE, MOVE_FLAMETHROWER, MOVE_AIR_SLASH, MOVE_PROTECT, MOVE_NONE);
+    SeedMon(&selfParty[1], SPECIES_BLASTOISE, ITEM_NONE, MOVE_SURF, MOVE_ICE_BEAM, MOVE_PROTECT, MOVE_NONE);
+    SeedMon(&oppParty[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_PROTECT, MOVE_NONE);
+
+    // Default BuildPacket stays strictly deterministic (ctx=0, seed=0).
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 2, oppParty, 1, FALSE, 2, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.selectionContext, CUSTOM_MGBA_AI_SELECT_CTX_DETERMINISTIC);
+    EXPECT_EQ(pkt.selectionSeed, 0u);
+
+    // BuildPacketWithVariety propagates context and non-zero seed at exact HPTB offsets.
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacketWithVariety(
+                  selfParty, 2, oppParty, 1, FALSE, 2, 0u, FALSE,
+                  CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY, 0x12345678u, &pkt),
+              TRUE);
+    EXPECT_EQ(pkt.selectionContext, CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY);
+    EXPECT_EQ(pkt.selectionSeed, 0x12345678u);
+}
+#endif
+
+TEST("CustomAiTeamSelect ROM fallback ChooseIndicesWithVariety varies close leads on rematch and locks first meeting")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    u8 indices[PARTY_SIZE];
+    struct CustomAiTeamSelectDiag diag;
+    u32 seed;
+    u32 leadCounts[3] = { 0, 0, 0 };
+    u32 retryAlt = 0;
+    u32 rematchAlt = 0;
+
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+
+    // Three nearly-tied Normal-type attackers in Singles so fallback lead scores fall within close margin.
+    SeedMon(&selfParty[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_CRUNCH, MOVE_PROTECT);
+    SeedMon(&selfParty[1], SPECIES_URSARING, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_CRUNCH, MOVE_PROTECT);
+    SeedMon(&selfParty[2], SPECIES_KANGASKHAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_CRUNCH, MOVE_PROTECT);
+    SeedMon(&selfParty[3], SPECIES_ZIGZAGOON, ITEM_NONE, MOVE_TACKLE, MOVE_GROWL, MOVE_NONE, MOVE_NONE);
+    SeedMon(&oppParty[0], SPECIES_MILOTIC, ITEM_NONE, MOVE_SURF, MOVE_ICE_BEAM, MOVE_RECOVER, MOVE_PROTECT);
+
+    // FIRST_MEETING always locks to rank-1 even with non-zero seeds.
+    for (seed = 1u; seed <= 20u; seed++)
+    {
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndicesWithVariety(
+                      selfParty, 4, oppParty, 1, FALSE, 3, 0u, FALSE,
+                      CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING, 100u + seed,
+                      indices, PARTY_SIZE, &diag),
+                  3u);
+        EXPECT_EQ(diag.selectedRank, 0u);
+        EXPECT(diag.variantCount >= 2u);
+    }
+
+    // LOSS_RETRY and REMATCH_VARIETY select multiple distinct leads across seeds, with rematch >= retry alt rate.
+    for (seed = 1u; seed <= 60u; seed++)
+    {
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndicesWithVariety(
+                      selfParty, 4, oppParty, 1, FALSE, 3, 0u, FALSE,
+                      CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY, 2000u + seed,
+                      indices, PARTY_SIZE, &diag),
+                  3u);
+        if (diag.selectedRank > 0u)
+            retryAlt++;
+
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndicesWithVariety(
+                      selfParty, 4, oppParty, 1, FALSE, 3, 0u, FALSE,
+                      CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY, 2000u + seed,
+                      indices, PARTY_SIZE, &diag),
+                  3u);
+        if (diag.selectedRank > 0u)
+            rematchAlt++;
+        if (indices[0] < 3u)
+            leadCounts[indices[0]]++;
+    }
+
+    EXPECT(rematchAlt > 0u);
+    EXPECT(rematchAlt >= retryAlt);
+    EXPECT((leadCounts[0] > 0u) + (leadCounts[1] > 0u) + (leadCounts[2] > 0u) >= 2u);
+    CustomAiTeamSelect_ResetBattlePlan();
+    gSaveBlock3Ptr->custom = savedCustom;
+}

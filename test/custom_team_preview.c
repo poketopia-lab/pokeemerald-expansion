@@ -636,3 +636,40 @@ TEST("CustomTeamPreview emits diagnostic events on START rejection and confirmat
     EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED);
     EXPECT_EQ(diag->detail, 4u);
 }
+
+TEST("CustomTeamPreview tracks overworld trainer selection variety across first meeting, loss retry, and rematch")
+{
+    u8 ctx = 0xFFu;
+    u32 seed1 = 0u;
+    u32 seed2 = 0u;
+    u16 trainerId = TRAINER_SAWYER_1;
+
+    CustomTeamPreview_ResetTrainerVarietyHistory();
+    ClearTrainerFlag(trainerId);
+
+    // Unseen trainer resolves as FIRST_MEETING with a non-zero seed.
+    CustomTeamPreview_ResolveTrainerSelectionVariety(trainerId, TRUE, &ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING);
+    EXPECT(seed1 != 0u);
+
+    // After a defeat/forfeit, same trainer resolves as LOSS_RETRY and rotates seed.
+    CustomTeamPreview_RecordTrainerBattleOutcome(trainerId, B_OUTCOME_LOST);
+    CustomTeamPreview_ResolveTrainerSelectionVariety(trainerId, TRUE, &ctx, &seed2);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY);
+    EXPECT(seed2 != 0u);
+    EXPECT(seed2 != seed1);
+
+    // After a win, same trainer resolves as REMATCH_VARIETY.
+    CustomTeamPreview_RecordTrainerBattleOutcome(trainerId, B_OUTCOME_WON);
+    CustomTeamPreview_ResolveTrainerSelectionVariety(trainerId, TRUE, &ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY);
+
+    // Even after EWRAM history reset, vanilla HasTrainerBeenFought() marks defeated story trainers as REMATCH_VARIETY.
+    CustomTeamPreview_ResetTrainerVarietyHistory();
+    SetTrainerFlag(trainerId);
+    CustomTeamPreview_ResolveTrainerSelectionVariety(trainerId, TRUE, &ctx, &seed1);
+    EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY);
+
+    ClearTrainerFlag(trainerId);
+    CustomTeamPreview_ResetTrainerVarietyHistory();
+}
