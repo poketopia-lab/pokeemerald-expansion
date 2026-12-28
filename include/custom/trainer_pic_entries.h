@@ -61,10 +61,12 @@
     [TRAINER_PIC_CUSTOM_MISC_CALEM] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscCalem, gTrainerPalette_CustomMiscCalem),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscCalem, gTrainerBackPicPalette_CustomMiscCalem, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_DAWN] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscDawn, gTrainerPalette_CustomMiscDawn),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscDawn, gTrainerBackPicPalette_CustomMiscDawn, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_ELIO] =
     {
@@ -73,6 +75,7 @@
     [TRAINER_PIC_CUSTOM_MISC_ETHAN] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscEthan, gTrainerPalette_CustomMiscEthan),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscEthan, gTrainerBackPicPalette_CustomMiscEthan, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_FLORIAN] =
     {
@@ -129,10 +132,12 @@
     [TRAINER_PIC_CUSTOM_MISC_HILBERT] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscHilbert, gTrainerPalette_CustomMiscHilbert),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscHilbert, gTrainerBackPicPalette_CustomMiscHilbert, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_HILDA] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscHilda, gTrainerPalette_CustomMiscHilda),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscHilda, gTrainerBackPicPalette_CustomMiscHilda, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_JOHTO_BUGSY] =
     {
@@ -237,10 +242,12 @@
     [TRAINER_PIC_CUSTOM_MISC_LUCAS] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscLucas, gTrainerPalette_CustomMiscLucas),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscLucas, gTrainerBackPicPalette_CustomMiscLucas, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_LYRA] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscLyra, gTrainerPalette_CustomMiscLyra),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscLyra, gTrainerBackPicPalette_CustomMiscLyra, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_MISC_NATE] =
     {
@@ -385,6 +392,7 @@
     [TRAINER_PIC_CUSTOM_MISC_SERENA] =
     {
         .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_CustomMiscSerena, gTrainerPalette_CustomMiscSerena),
+        .backPic = TRAINER_BACK_PIC(5, gTrainerBackPic_CustomMiscSerena, gTrainerBackPicPalette_CustomMiscSerena, sBackAnims_Kanto),
     },
     [TRAINER_PIC_CUSTOM_SINNOH_AARON] =
     {
