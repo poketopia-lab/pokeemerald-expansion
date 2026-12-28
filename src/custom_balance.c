@@ -862,6 +862,12 @@ u32 CustomBalance_GetGulpMissileDamageDivisor(void)
     return CustomBalance_IsAbilitiesActiveFast() ? 3u : 4u;
 }
 
+u32 CustomBalance_GetSlowStartTurns(void)
+{
+    // Shorten Slow Start from vanilla 5 turns to 4 turns in Balance Abilities mode.
+    return CustomBalance_IsAbilitiesActiveFast() ? 4u : B_SLOW_START_TIMER;
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -1058,6 +1064,11 @@ bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move)
 u32 CustomBalance_GetGulpMissileDamageDivisor(void)
 {
     return 4u;
+}
+
+u32 CustomBalance_GetSlowStartTurns(void)
+{
+    return B_SLOW_START_TIMER;
 }
 
 #endif // CUSTOM_BALANCE

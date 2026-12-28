@@ -539,4 +539,13 @@ bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move);
  */
 u32 CustomBalance_GetGulpMissileDamageDivisor(void);
 
+/*
+ * Returns the turn duration for ABILITY_SLOW_START (4 turns in Balance Abilities
+ * mode; vanilla B_SLOW_START_TIMER = 5 turns otherwise).
+ *
+ * Returns:
+ *   4u when Balance Abilities mode is active; B_SLOW_START_TIMER otherwise.
+ */
+u32 CustomBalance_GetSlowStartTurns(void);
+
 #endif // GUARD_CUSTOM_BALANCE_H

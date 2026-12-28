@@ -3207,7 +3207,11 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         case ABILITY_SLOW_START:
             if (shouldAbilityTrigger)
             {
+#if CUSTOM_BALANCE
+                gBattleMons[battler].volatiles.slowStartTimer = CustomBalance_GetSlowStartTurns();
+#else
                 gBattleMons[battler].volatiles.slowStartTimer = B_SLOW_START_TIMER;
+#endif
                 gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_SWITCHIN_SLOWSTART;
                 BattleScriptCall(BattleScript_SwitchInAbilityMsg);
                 effect++;
