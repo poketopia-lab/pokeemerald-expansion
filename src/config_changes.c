@@ -22,6 +22,9 @@ const struct ConfigChanges sConfigChanges =
 
 #if TESTING
 EWRAM_DATA struct ConfigChanges *gConfigChangesTestOverride = NULL;
+#if CUSTOM_BALANCE
+EWRAM_DATA u32 gConfigChangesTestExplicitChampionsMask = 0;
+#endif
 #define UNPACK_CONFIG_OVERRIDE_GETTERS(_name, _field, ...)   case CONFIG_##_name: return gConfigChangesTestOverride->_field;
 #define UNPACK_CONFIG_GETTERS(_name, _field, ...) case CONFIG_##_name: return sConfigChanges._field;
 #define UNPACK_CONFIG_CLAMPER(_name, _field, _typeMaxValue, ...) case CONFIG_##_name: clampedValue = min(GET_CONFIG_MAXIMUM(_typeMaxValue), newValue); break;
@@ -40,6 +43,18 @@ EWRAM_DATA struct ConfigChanges *gConfigChangesTestOverride = NULL;
 ARM_FUNC u32 GetConfigInternal(enum ConfigTag _config)
 {
 #if TESTING
+    #if CUSTOM_BALANCE
+    {
+        u32 chBit = CUSTOM_BALANCE_CHAMPIONS_RULE_BIT(_config);
+        if (chBit < 32u && (gConfigChangesTestOverride == NULL || (gConfigChangesTestExplicitChampionsMask & (1u << chBit)) == 0u))
+        {
+            if (CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() && CustomBalance_IsChampionsModeActiveFast())
+                return GEN_CHAMPIONS;
+            if (_config == CONFIG_B_FAINTING_KEEPS_FORM)
+                return GEN_9;
+        }
+    }
+    #endif
     if (gConfigChangesTestOverride == NULL)
     {
         switch (_config)
@@ -56,6 +71,16 @@ ARM_FUNC u32 GetConfigInternal(enum ConfigTag _config)
         }
     }
     else
+#else
+    #if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_IS_CHAMPIONS_RULE_TAG(_config))
+    {
+        if (CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() && CustomBalance_IsChampionsModeActiveFast())
+            return GEN_CHAMPIONS;
+        if (_config == CONFIG_B_FAINTING_KEEPS_FORM)
+            return GEN_9;
+    }
+    #endif
 #endif
     {
         switch (_config)
@@ -94,6 +119,13 @@ void SetConfig(enum ConfigTag _config, u32 _value)
 #if TESTING
     // Clamping is done here instead of the switch due to an internal compiler error!
     u32 clampedValue = GetClampedValue(_config, _value);
+    #if CUSTOM_BALANCE
+    {
+        u32 chBit = CUSTOM_BALANCE_CHAMPIONS_RULE_BIT(_config);
+        if (chBit < 32u)
+            gConfigChangesTestExplicitChampionsMask |= (1u << chBit);
+    }
+    #endif
     switch (_config)
     {
     BATTLE_CONFIG_DEFINITIONS(UNPACK_CONFIG_SETTERS)
@@ -121,10 +153,16 @@ void TestInitConfigData(void)
     Free(gConfigChangesTestOverride);
     gConfigChangesTestOverride = Alloc(sizeof(sConfigChanges));
     memcpy(gConfigChangesTestOverride, &sConfigChanges, sizeof(sConfigChanges));
+#if CUSTOM_BALANCE
+    gConfigChangesTestExplicitChampionsMask = 0;
+#endif
 }
 
 void TestFreeConfigData(void)
 {
     FREE_AND_SET_NULL(gConfigChangesTestOverride);
+#if CUSTOM_BALANCE
+    gConfigChangesTestExplicitChampionsMask = 0;
+#endif
 }
 #endif

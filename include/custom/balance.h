@@ -3,6 +3,7 @@
 
 #include "global.h"
 #include "constants/abilities.h"
+#include "constants/battle.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
@@ -148,6 +149,54 @@ static inline bool32 CustomBalance_IsBonusMovesActiveFast(void)
 }
 
 /*
+ * Maps the 22 upstream GEN_CHAMPIONS battle config tags to bit indices 0..21
+ * (32 for all other tags). Evaluated at compile time inside each inline
+ * GetConfig_<tag>() getter so non-Champions configs fold to zero overhead.
+ */
+#define CUSTOM_BALANCE_CHAMPIONS_RULE_BIT(tag) \
+    ((tag) == CONFIG_B_PARALYSIS_CHANCE ? 0u : \
+     (tag) == CONFIG_B_SLEEP_TURNS ? 1u : \
+     (tag) == CONFIG_B_FREEZE_TURNS ? 2u : \
+     (tag) == CONFIG_B_MEGA_EVO_SPEED_SWAP ? 3u : \
+     (tag) == CONFIG_B_KNOCK_OFF_REMOVAL ? 4u : \
+     (tag) == CONFIG_B_FIRST_TURN_MOVE ? 5u : \
+     (tag) == CONFIG_B_SALT_CURE_DAMAGE ? 6u : \
+     (tag) == CONFIG_B_BELCH_SELECTABLE ? 7u : \
+     (tag) == CONFIG_B_STUFF_CHEEKS_SELECTABLE ? 8u : \
+     (tag) == CONFIG_B_SPIT_UP_SELECTABLE ? 9u : \
+     (tag) == CONFIG_B_MOVES_THAT_REMOVE_TYPE ? 10u : \
+     (tag) == CONFIG_B_LAST_RESORT_SELECTABLE ? 11u : \
+     (tag) == CONFIG_B_FAINT_MOVE_EFFECT_TIMING ? 12u : \
+     (tag) == CONFIG_B_SHEER_FORCE_TIMING ? 13u : \
+     (tag) == CONFIG_B_ENCORE_PRIORITY ? 14u : \
+     (tag) == CONFIG_B_RAGE_FIST ? 15u : \
+     (tag) == CONFIG_B_MOVE_EFFECTS_BEFORE_MOVES ? 16u : \
+     (tag) == CONFIG_B_QUEUED_SWITCH_TIMINGS ? 17u : \
+     (tag) == CONFIG_B_UNSEEN_FIST_PIERCING_DRILL ? 18u : \
+     (tag) == CONFIG_B_RUN_AWAY ? 19u : \
+     (tag) == CONFIG_B_EMERGENCY_EXIT ? 20u : \
+     (tag) == CONFIG_B_FAINTING_KEEPS_FORM ? 21u : 32u)
+
+#define CUSTOM_BALANCE_IS_CHAMPIONS_RULE_TAG(tag) (CUSTOM_BALANCE_CHAMPIONS_RULE_BIT(tag) < 32u)
+
+/*
+ * Resolves a move's target with Champions Mode runtime overrides applied.
+ *
+ * Params:
+ *   moveId        - Move enum to inspect.
+ *   vanillaTarget - Fallback vanilla target from gMovesInfo.
+ * Returns:
+ *   TARGET_USER_OR_ALLY for MOVE_MILK_DRINK when Champions Mode is active;
+ *   otherwise vanillaTarget.
+ */
+static inline enum MoveTarget CustomBalance_GetMoveTarget(enum Move moveId, enum MoveTarget vanillaTarget)
+{
+    if (__builtin_expect(moveId == MOVE_MILK_DRINK && CustomBalance_IsChampionsModeActiveFast(), 0))
+        return TARGET_USER_OR_ALLY;
+    return vanillaTarget;
+}
+
+/*
  * O(1) inline lookup checking whether species has any entry in the ROM bonus-move bitset.
  * Independent of CUSTOM_SAVE_FLAG_BONUS_MOVES_ON.
  */
@@ -162,6 +211,14 @@ static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species
 #define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) 0
 #define CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() 0
 #define CUSTOM_BALANCE_MOVE_LAYER_MAYBE_ON() 0
+#define CUSTOM_BALANCE_CHAMPIONS_RULE_BIT(tag) 32u
+#define CUSTOM_BALANCE_IS_CHAMPIONS_RULE_TAG(tag) 0
+
+static inline enum MoveTarget CustomBalance_GetMoveTarget(enum Move moveId, enum MoveTarget vanillaTarget)
+{
+    (void)moveId;
+    return vanillaTarget;
+}
 
 static inline bool32 CustomBalance_IsChampionsModeActiveFast(void)
 {

@@ -340,6 +340,9 @@ static inline enum MoveTarget GetMoveTarget(enum Move moveId)
 {
     moveId = SanitizeMoveId(moveId);
     enum MoveTarget target = gMovesInfo[moveId].target;
+#if CUSTOM_BALANCE && !TESTING
+    target = CustomBalance_GetMoveTarget(moveId, target);
+#endif
     assertf(target != TARGET_SMART || gMovesInfo[moveId].strikeCount > 1, "Smart target requires strikeCount > 1: %S", gMovesInfo[moveId].name);
     return target;
 }
@@ -445,7 +448,12 @@ static inline bool32 MoveIgnoresKingsRock(enum Move moveId)
 
 static inline bool32 IsPunchingMove(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].punchingMove;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (__builtin_expect(moveId == MOVE_DOUBLE_SHOCK && CustomBalance_IsChampionsModeActiveFast(), 0))
+        return TRUE;
+#endif
+    return gMovesInfo[moveId].punchingMove;
 }
 
 static inline bool32 IsBitingMove(enum Move moveId)
@@ -460,7 +468,12 @@ static inline bool32 IsPulseMove(enum Move moveId)
 
 static inline bool32 IsSoundMove(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].soundMove;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (__builtin_expect(moveId == MOVE_DRAGON_CHEER && CustomBalance_IsChampionsModeActiveFast(), 0))
+        return TRUE;
+#endif
+    return gMovesInfo[moveId].soundMove;
 }
 
 static inline bool32 IsBallisticMove(enum Move moveId)
@@ -485,7 +498,15 @@ static inline bool32 IsWindMove(enum Move moveId)
 
 static inline bool32 IsSlicingMove(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].slicingMove;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON()
+     && __builtin_expect(moveId == MOVE_METAL_CLAW || moveId == MOVE_CRUSH_CLAW || moveId == MOVE_DRAGON_CLAW
+                      || moveId == MOVE_SHADOW_CLAW || moveId == MOVE_DIRE_CLAW, 0)
+     && CustomBalance_IsChampionsModeActiveFast())
+        return TRUE;
+#endif
+    return gMovesInfo[moveId].slicingMove;
 }
 
 static inline bool32 IsHealingMove(enum Move moveId)
@@ -540,7 +561,12 @@ static inline bool32 MoveThawsUser(enum Move moveId)
 
 static inline bool32 MoveIgnoresSubstitute(enum Move moveId)
 {
-    return gMovesInfo[SanitizeMoveId(moveId)].ignoresSubstitute;
+    moveId = SanitizeMoveId(moveId);
+#if CUSTOM_BALANCE
+    if (__builtin_expect(moveId == MOVE_HOWL && CustomBalance_IsChampionsModeActiveFast(), 0))
+        return TRUE;
+#endif
+    return gMovesInfo[moveId].ignoresSubstitute;
 }
 
 static inline bool32 MoveForcesPressure(enum Move moveId)

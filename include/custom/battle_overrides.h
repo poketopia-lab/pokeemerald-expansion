@@ -127,4 +127,15 @@
 #define CUSTOM_KANTO_PRESENTATION TRUE
 #endif
 
+/*
+ * Compile Mega Evolution and Palafin Hero Form faint-retention entries into
+ * form_change_tables.h so Champions Mode can toggle B_FAINTING_KEEPS_FORM
+ * cleanly at runtime (src/pokemon.c checks GetConfig(B_FAINTING_KEEPS_FORM)).
+ */
+#ifndef B_FAINTING_KEEPS_FORM
+#error "Upstream B_FAINTING_KEEPS_FORM macro was renamed or removed"
+#endif
+#undef B_FAINTING_KEEPS_FORM
+#define B_FAINTING_KEEPS_FORM GEN_CHAMPIONS
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H
