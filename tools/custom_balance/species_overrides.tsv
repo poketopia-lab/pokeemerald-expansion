@@ -143,9 +143,9 @@ SPECIES_LUNATONE	95	55	80	115	105	80						Wave 3 full-moon meteorite Levitate sp
 SPECIES_SOLROCK	95	115	105	55	80	80						Wave 3 solar-absorbing meteorite Levitate physical attacker
 SPECIES_LUMINEON	85	69	85	95	100	101	TYPE_WATER	TYPE_FAIRY				Wave 3 glowing deep-sea star-fin fish (Water/Fairy)
 SPECIES_LIEPARD	72	102	60	102	60	119						Wave 3 silent nocturnal ambush leopard mixed speedster
-SPECIES_SIMISAGE	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_TOUGH_CLAWS	ABILITY_OVERGROW	Wave 3 barbed-tail wild melee monkey (Tough Claws)
-SPECIES_SIMISEAR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_SHEER_FORCE	ABILITY_BLAZE	Wave 3 searing ember-scattering monkey (Sheer Force)
-SPECIES_SIMIPOUR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_MEGA_LAUNCHER	ABILITY_TORRENT	Wave 3 concrete-breaking pressurized water tail (Mega Launcher)
+SPECIES_SIMISAGE	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_TOUGH_CLAWS	ABILITY_OVERGROW	Wave 3 barbed-tail forest berry monkey (Fast Eater / Tough Claws)
+SPECIES_SIMISEAR	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_SHEER_FORCE	ABILITY_BLAZE	Wave 3 sweet-loving ember monkey (Fast Eater / Sheer Force)
+SPECIES_SIMIPOUR	80	108	70	108	70	109			ABILITY_CUSTOM_FAST_EATER	ABILITY_MEGA_LAUNCHER	ABILITY_TORRENT	Wave 3 concrete-breaking water monkey (Fast Eater / Mega Launcher)
 SPECIES_SWOOBAT	78	57	70	95	75	120						Wave 3 ultrasonic courting bat bulk and speed (conservative SpA for Simple)
 SPECIES_AUDINO	115	60	95	80	95	50	TYPE_NORMAL	TYPE_FAIRY				Wave 3 caring nurse Pokemon bulk and Mega-aligned Fairy typing
 SPECIES_LEAVANNY	80	115	85	70	85	105			ABILITY_SHARPNESS	ABILITY_CHLOROPHYLL	ABILITY_OVERCOAT	Wave 3 leaf-cutting tailor arms (Sharpness) and speed
@@ -168,3 +168,64 @@ SPECIES_FALINKS	80	110	110	70	75	90	TYPE_FIGHTING	TYPE_STEEL	ABILITY_BATTLE_ARMO
 SPECIES_SQUAWKABILLY_GREEN	85	112	68	50	68	107						Wave 3 noisy flock parrot propagated across all 4 colors (keeps color HAs)
 SPECIES_RABSCA	85	50	95	125	115	45			ABILITY_SYNCHRONIZE	ABILITY_MAGIC_BOUNCE	ABILITY_TELEPATHY	Wave 3 mystic psychic-orb rolling scarab (Magic Bounce)
 SPECIES_VELUZA	95	115	80	78	75	92			ABILITY_MOLD_BREAKER	ABILITY_REGENERATOR	ABILITY_SHARPNESS	Wave 3 flesh-shedding regenerative predator fish (Regenerator)
+# --- Wave 4: struggling sub-legendaries (q=10) & upper-C final evolutions (q=14, ecologically grounded) ---
+SPECIES_ARTICUNO	90	70	100	110	125	85			ABILITY_PRESSURE	ABILITY_SNOW_WARNING	ABILITY_SNOW_CLOAK	Wave 4 wing-flapping snowfall lore (Snow Warning) and 580 BST redistribution
+SPECIES_REGICE	85	35	100	110	200	50			ABILITY_CLEAR_BODY	ABILITY_FILTER	ABILITY_ICE_BODY	Wave 4 ancient solid Antarctic glacier ice (Filter) with canonical 580 BST redistribution
+SPECIES_UXIE	85	55	130	85	130	95						Wave 4 Being of Knowledge bulk/utility with canonical 580 BST redistribution
+SPECIES_MESPRIT	85	85	100	115	100	95	TYPE_PSYCHIC	TYPE_FAIRY				Wave 4 Being of Emotion lake spirit Psychic/Fairy with canonical 580 BST redistribution
+SPECIES_JIRACHI	100	100	100	100	100	100			ABILITY_SERENE_GRACE	ABILITY_SHELL_ARMOR	ABILITY_HEALER	Wave 4 restrained Wish mythical keeping iconic all-100 600 BST (crystalline Shell Armor / Healer)
+SPECIES_VICTINI	90	110	90	110	90	110			ABILITY_VICTORY_STAR	ABILITY_POWER_SPOT	ABILITY_COMPETITIVE	Wave 4 Victory mythical keeping canonical 600 BST (90/110 symmetric redistribution, Power Spot / Competitive)
+SPECIES_VILEPLUME	85	80	95	120	100	55						Wave 4 toxic paralytic pollen flower bulky special attacker
+SPECIES_GOLDUCK	85	82	82	110	88	98	TYPE_WATER	TYPE_PSYCHIC				Wave 4 shimmering-forehead psychic swimmer lore (Water/Psychic)
+SPECIES_GOLEM	90	125	130	55	75	50						Wave 4 volcanic-crater boulder shed-hide bulk and physical power
+SPECIES_GOLEM_ALOLA	90	125	130	60	75	50						Wave 4 electrified rock launcher bulk and Galvanize power
+SPECIES_DODRIO	75	120	75	60	70	120			ABILITY_RECKLESS	ABILITY_EARLY_BIRD	ABILITY_TANGLED_FEET	Wave 4 vigorous plains-racing three-headed sprinter (Reckless)
+SPECIES_MR_MIME	60	45	75	112	125	103						Wave 4 pantomime barrier master special bulk and speed
+SPECIES_LANTURN	125	58	75	96	96	70						Wave 4 deep-sea bioluminescent angler fish defensive pivot
+SPECIES_XATU	80	75	80	108	85	107						Wave 4 future-seeing emissary Magic Bounce special speedster
+SPECIES_GRANBULL	100	125	85	60	75	55			ABILITY_INTIMIDATE	ABILITY_STRONG_JAW	ABILITY_RATTLED	Wave 4 heavy-fanged developed lower jaw lore (Strong Jaw) and bulk
+SPECIES_OCTILLERY	85	105	85	115	85	50			ABILITY_MEGA_LAUNCHER	ABILITY_SNIPER	ABILITY_MOODY	Wave 4 artillery-blasting suction-cup octopus (Mega Launcher)
+SPECIES_SWELLOW	72	98	68	85	65	132						Wave 4 high-altitude diving swallow mixed speedster
+SPECIES_NINJASK	70	105	55	55	60	160						Wave 4 high-speed darting cicada glass cannon
+SPECIES_CRADILY	96	85	105	95	115	44						Wave 4 heavy seafloor tidepool crinoid Storm Drain tank
+SPECIES_ARMALDO	85	130	105	70	85	65			ABILITY_BATTLE_ARMOR	ABILITY_SHARPNESS	ABILITY_SWIFT_SWIM	Wave 4 ocean-hunting claw-and-wing fossil predator (Sharpness)
+SPECIES_RELICANTH	105	105	135	45	75	65						Wave 4 100-million-year seafloor living fossil Rock Head breaker
+SPECIES_BASTIODON	85	60	168	50	138	30			ABILITY_STURDY	ABILITY_BULLETPROOF	ABILITY_SOUNDPROOF	Wave 4 rock-hard frontal shield wall protecting young (Bulletproof)
+SPECIES_LOPUNNY	75	96	90	54	100	115			ABILITY_CUTE_CHARM	ABILITY_SCRAPPY	ABILITY_LIMBER	Wave 4 sprightly jumping rabbit with Mega-aligned Scrappy
+SPECIES_HONCHKROW	105	130	62	108	62	83						Wave 4 nocturnal Murkrow-swarm boss Moxie wallbreaker
+SPECIES_PURUGLY	85	102	75	64	75	119						Wave 4 brazen nest-claiming brute cat fast physical disruptor
+SPECIES_SKUNTANK	108	103	80	85	75	89			ABILITY_POISON_TOUCH	ABILITY_AFTERMATH	ABILITY_CORROSION	Wave 4 festering noxious tail spray (Poison Touch / Corrosion)
+SPECIES_MUSHARNA	120	55	95	115	105	35			ABILITY_MISTY_SURGE	ABILITY_SYNCHRONIZE	ABILITY_TELEPATHY	Wave 4 forehead dream-mist emanation lore (Misty Surge)
+SPECIES_LILLIGANT	80	60	80	120	85	100						Wave 4 carefully tended blooming flower Quiver Dance sweeper
+SPECIES_COFAGRIGUS	78	50	145	105	110	35						Wave 4 pure-gold cursed coffin physical wall HP and SpA boost
+SPECIES_SAWSBUCK_SPRING	88	112	78	60	78	109						Wave 4 magnificent-horned seasonal harbinger propagated across all 4 seasons
+SPECIES_BEHEEYEM	85	75	85	132	105	48						Wave 4 memory-manipulating finger-flashing Analytic wallbreaker
+SPECIES_PANGORO	100	130	85	69	78	68						Wave 4 fist-conversing brawler Iron Fist / Scrappy bruiser
+SPECIES_CARBINK	70	50	150	65	150	50						Wave 4 deep-underground high-pressure jewel tank HP boost
+SPECIES_TREVENANT	95	120	85	65	90	65						Wave 4 root-controlling cursed forest guardian Harvest bruiser
+SPECIES_GOURGEIST_AVERAGE	75	100	125	65	85	90						Wave 4 eerie nocturnal pumpkin spirit Average size buff
+SPECIES_GOURGEIST_SMALL	65	95	125	65	85	105						Wave 4 eerie nocturnal pumpkin spirit Small fast size buff
+SPECIES_GOURGEIST_LARGE	85	105	125	65	85	75						Wave 4 eerie nocturnal pumpkin spirit Large bulky size buff
+SPECIES_GOURGEIST_SUPER	95	110	125	65	85	60						Wave 4 eerie nocturnal pumpkin spirit Super tank size buff
+SPECIES_CRABOMINABLE	105	132	90	62	85	51			ABILITY_THICK_FAT	ABILITY_IRON_FIST	ABILITY_ANGER_POINT	Wave 4 snowy-mountain thick-furred crab (Thick Fat) and bulk
+SPECIES_ORANGURU	98	60	90	102	118	62						Wave 4 lofty-canopy wise strategist matching wits with Slowking
+SPECIES_KOMALA	80	122	78	75	105	70						Wave 4 perpetually sleeping tossing-and-turning Comatose bruiser
+SPECIES_BRUXISH	78	115	78	70	78	101						Wave 4 shell-grinding psychic reef fish Strong Jaw / Dazzling striker
+SPECIES_ELDEGOSS	80	50	98	95	128	69						Wave 4 nutrient-seed wind-drifting cotton Regenerator support
+SPECIES_DREDNAW	95	122	98	48	78	84						Wave 4 steel-shearing aggressive jaws Strong Jaw / Swift Swim breaker
+SPECIES_PERRSERKER	85	120	108	50	75	62						Wave 4 hardened-hair iron-helmet battle-thrill Viking cat
+SPECIES_MR_RIME	85	85	80	115	100	75			ABILITY_DANCER	ABILITY_SCREEN_CLEANER	ABILITY_ICE_BODY	Wave 4 skilled ice-cane tap-dancing lore (Dancer)
+SPECIES_RUNERIGUS	78	108	145	50	110	34						Wave 4 cursed ancient rune painting HP and physical wall boost
+SPECIES_STONJOURNER	100	130	135	20	55	75						Wave 4 dynamic-kicking grassland megalith survivable SpD floor
+SPECIES_EXEGGUTOR_ALOLA	100	110	92	130	85	48						Wave 4 towering Alolan palm dragon bulky Harvest attacker
+SPECIES_SLOWBRO_GALAR	100	105	102	110	83	35						Wave 4 Shellder-spice chemical Poison/Psychic mixed Regenerator tank
+SPECIES_DECIDUEYE_HISUI	95	118	88	95	98	76						Wave 4 cold-insulated Hisuian martial archer Scrappy speed/bulk boost
+SPECIES_MEOWSTIC_M	85	48	90	90	95	112						Wave 4 protective defensive male Prankster support specialist
+SPECIES_MEOWSTIC_F	80	48	80	112	85	115						Wave 4 aggressive offensive female Competitive special striker
+SPECIES_OINKOLOGNE_M	115	112	85	59	88	71						Wave 4 glossy-skinned scent-emitting male Lingering Aroma bruiser
+SPECIES_OINKOLOGNE_F	120	95	82	65	103	70						Wave 4 soothing floral-aroma meticulous female Aroma Veil support
+SPECIES_BRAMBLEGHAST	70	122	80	80	80	103						Wave 4 life-draining enveloping tumbleweed Wind Rider striker
+SPECIES_TOEDSCRUEL	85	70	78	95	122	100						Wave 4 forest-colony mushroom keeping Mycelium Might balance constraint
+SPECIES_KLAWF	85	112	120	35	70	83						Wave 4 cliff-ambush crustacean Anger Shell / Regenerator bruiser
+SPECIES_SCOVILLAIN	80	115	75	115	75	85						Wave 4 spicy-brained dual-head rampaging Chlorophyll mixed attacker
+SPECIES_BOMBIRDIER	80	115	90	60	90	95						Wave 4 loud rock-dropping apron stork Rocky Payload striker

@@ -79,6 +79,7 @@ FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool], ...] = (
     ("SPECIES_CRAMORANT", "sCramorantFormSpeciesIdTable", 3, False),
     ("SPECIES_ORICORIO_BAILE", "sOricorioFormSpeciesIdTable", 4, True),
     ("SPECIES_SQUAWKABILLY_GREEN", "sSquawkabillyFormSpeciesIdTable", 4, True),
+    ("SPECIES_SAWSBUCK_SPRING", "sSawsbuckFormSpeciesIdTable", 4, True),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.
@@ -2050,6 +2051,54 @@ def find_test_battle_collisions(
     return collisions
 
 
+def find_colosseum_roster_collisions(
+    repo_root: pathlib.Path,
+    bonus_moves: list[BonusMoveEntry],
+    meta: RepoMetadata,
+) -> list[str]:
+    """Scan Colosseum static/variant rosters for moves that would be rejected when Bonus Moves is OFF.
+
+    Args:
+      repo_root: Repository root path.
+      bonus_moves: Validated bonus-move entries.
+      meta: Preprocessed repository metadata for species/move alias canonicalization.
+    Returns:
+      List of human-readable collision descriptions (empty when clean).
+    Preconditions:
+      bonus_moves entries use canonical species/move symbols present in meta.
+    Postconditions:
+      Any (species, move) pair present in tools/custom_colosseum/opponent_variants.tsv is flagged.
+    Edge cases:
+      Returns [] when opponent_variants.tsv does not exist.
+    """
+    tsv_path = repo_root / "tools" / "custom_colosseum" / "opponent_variants.tsv"
+    if not tsv_path.is_file():
+        return []
+    bonus_by_sp: dict[str, set[str]] = {
+        e.species: {m for m in e.moves if m != "MOVE_NONE"} for e in bonus_moves
+    }
+    collisions: list[str] = []
+    seen: set[str] = set()
+    for lineno, raw in enumerate(tsv_path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("trainer_key"):
+            continue
+        cols = line.split("\t")
+        if len(cols) < 17:
+            continue
+        sp_canon = _canonicalize_species_token(cols[6].strip(), meta)
+        if sp_canon is None or sp_canon not in bonus_by_sp:
+            continue
+        for mv_tok in cols[16].split(","):
+            mv_canon = _canonicalize_move_token(mv_tok.strip(), meta)
+            if mv_canon is not None and mv_canon in bonus_by_sp[sp_canon]:
+                msg = f"tools/custom_colosseum/opponent_variants.tsv:{lineno}: {sp_canon} uses {mv_canon}"
+                if msg not in seen:
+                    seen.add(msg)
+                    collisions.append(msg)
+    return collisions
+
+
 def _expect_value_error(label: str, fn) -> None:
     """Assert that callable fn raises ValueError; fail with AssertionError otherwise.
 
@@ -2331,6 +2380,10 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
 
         collisions = find_test_battle_collisions(repo_root, data.bonus_moves, meta)
         assert not collisions, f"test/battle collisions found:\n" + "\n".join(collisions)
+        colosseum_collisions = find_colosseum_roster_collisions(repo_root, data.bonus_moves, meta)
+        assert not colosseum_collisions, (
+            "Colosseum roster collisions found:\n" + "\n".join(colosseum_collisions)
+        )
 
         # Synthetic collision scanner test: nested braces, multiple Moves(...), comments, aliases, and TURN { MOVE(...) }.
         synth_repo = tmp_dir / "synth_repo"

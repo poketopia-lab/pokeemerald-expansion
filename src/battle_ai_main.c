@@ -25,6 +25,7 @@
 #include "util.h"
 #include "custom/abilities.h"
 #include "custom/ai_battle.h"
+#include "custom/balance.h"
 #include "script.h"
 #include "constants/abilities.h"
 #include "constants/battle_ai.h"
@@ -5098,6 +5099,10 @@ static s32 AI_CalcMoveEffectScore(enum BattlerId battlerAtk, enum BattlerId batt
         break;
     case EFFECT_FOCUS_ENERGY:
         if (AI_HasAbility(battlerAtk, ABILITY_SUPER_LUCK)
+#if CUSTOM_BALANCE
+         || (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON)
+          && CustomBalance_HasVictoryStarAiCritBonus(battlerAtk))
+#endif
          || aiData->holdEffects[battlerAtk] == HOLD_EFFECT_SCOPE_LENS
          || HasMoveWithFlag(battlerAtk, GetMoveCriticalHitStage))
             ADJUST_SCORE(GOOD_EFFECT);

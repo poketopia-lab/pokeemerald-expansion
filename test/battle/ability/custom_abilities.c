@@ -38,8 +38,9 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(ABILITY_CUSTOM_ARCANE_LENS, 326);
     EXPECT_EQ(ABILITY_CUSTOM_VENOM_CLOAK, 327);
     EXPECT_EQ(ABILITY_CUSTOM_MYSTIC_CHORUS, 328);
-    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 329);
-    EXPECT_EQ(ABILITIES_COUNT, 329);
+    EXPECT_EQ(ABILITY_CUSTOM_FAST_EATER, 329);
+    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 330);
+    EXPECT_EQ(ABILITIES_COUNT, 330);
 
     // ABI stability guards.
     EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
@@ -55,6 +56,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_ARCANE_LENS].breakable, FALSE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].breakable, TRUE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].breakable, FALSE);
+    EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_FAST_EATER].breakable, FALSE);
 
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_FROST_AURA].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_TEMPEST_VEIL].aiRating, 8);
@@ -65,6 +67,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_ARCANE_LENS].aiRating, 8);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].aiRating, 8);
+    EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_FAST_EATER].aiRating, 7);
 
 #if CUSTOM_PASSIVE_ABILITY
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GLACEON), ABILITY_CUSTOM_FROST_AURA);
@@ -1281,6 +1284,433 @@ SINGLE_BATTLE_TEST("CustomAbilities Mystic Chorus boosts Sp. Atk in Passive slot
         CustomPassive_SetEnabled(FALSE);
     } FINALLY {
         EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.3), results[1].damage);
+    }
+}
+#endif
+
+/* ============================================================================
+ * 10. Fast Eater (unconditionally eats held Berry on entry and after Recycle)
+ * ============================================================================ */
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater eats stat-boost Berries immediately on switch-in")
+{
+    enum Item berry;
+    enum Stat expectedStat;
+
+    PARAMETRIZE { berry = ITEM_PETAYA_BERRY;  expectedStat = STAT_SPATK; }
+    PARAMETRIZE { berry = ITEM_SALAC_BERRY;   expectedStat = STAT_SPEED; }
+    PARAMETRIZE { berry = ITEM_LIECHI_BERRY;  expectedStat = STAT_ATK; }
+    PARAMETRIZE { berry = ITEM_KEE_BERRY;     expectedStat = STAT_DEF; }
+    PARAMETRIZE { berry = ITEM_MARANGA_BERRY; expectedStat = STAT_SPDEF; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(berry); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(player->statStages[expectedStat], DEFAULT_STAT_STAGE + 1);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater eats Lansat and Micle Berries immediately on switch-in")
+{
+    enum Item berry;
+
+    PARAMETRIZE { berry = ITEM_LANSAT_BERRY; }
+    PARAMETRIZE { berry = ITEM_MICLE_BERRY; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(berry); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        if (berry == ITEM_LANSAT_BERRY)
+            EXPECT_GT((u32)player->volatiles.criticalHitBoost, 0u);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater wastes Sitrus, Lum, Yache, and Pomeg Berries at full HP")
+{
+    enum Item berry;
+
+    PARAMETRIZE { berry = ITEM_SITRUS_BERRY; }
+    PARAMETRIZE { berry = ITEM_LUM_BERRY; }
+    PARAMETRIZE { berry = ITEM_YACHE_BERRY; }
+    PARAMETRIZE { berry = ITEM_POMEG_BERRY; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(berry); HP(200); MaxHP(200); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(player->hp, 200);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater heals when eating Sitrus Berry below max HP")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_SITRUS_BERRY); HP(120); MaxHP(200); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        HP_BAR(player, damage: -50);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(player->hp, 170);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater eats Figy Berry at full HP and confuses on disliked nature")
+{
+    u32 nature;
+    bool32 expectConfusion;
+
+    PARAMETRIZE { nature = NATURE_MODEST;  expectConfusion = TRUE; }  // -Atk dislikes Spicy (Figy)
+    PARAMETRIZE { nature = NATURE_ADAMANT; expectConfusion = FALSE; } // +Atk likes Spicy (Figy)
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Nature(nature); Item(ITEM_FIGY_BERRY); HP(200); MaxHP(200); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE, WITH_RNG(RNG_CONFUSION, FALSE)); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        if (expectConfusion)
+        {
+            NOT HP_BAR(player);
+            ANIMATION(ANIM_TYPE_STATUS, B_ANIM_STATUS_CONFUSION, player);
+        }
+        else
+        {
+            NONE_OF {
+                HP_BAR(player);
+                ANIMATION(ANIM_TYPE_STATUS, B_ANIM_STATUS_CONFUSION, player);
+            }
+        }
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(player->hp, 200);
+        if (expectConfusion)
+            EXPECT_GT((u32)player->volatiles.confusionTimer, 0u);
+        else
+            EXPECT_EQ((u32)player->volatiles.confusionTimer, 0u);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Custap Berry grants priority on Turn 1 then expires on Turn 2")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_CUSTAP_BERRY); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(150); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        MESSAGE("Wobbuffet can act faster than normal, thanks to its Custap Berry!");
+        // Turn 1: slower player acts first due to Fast Eater Custap Berry.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        // Turn 2: Custap priority has expired so faster opponent acts first.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Custap Berry works on mid-battle switch-in for next turn")
+{
+    GIVEN {
+        PLAYER(SPECIES_WYNAUT) { Speed(50); }
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_CUSTAP_BERRY); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(150); }
+    } WHEN {
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        // Turn 2: newly switched-in slower player moves first.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        // Turn 3: expired, faster opponent moves first.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Jaboca and Rowap Berries deal 1/8 damage on entry and respect Magic Guard")
+{
+    enum Item berry;
+    enum Ability oppAbility;
+    s32 expectedDamage;
+
+    PARAMETRIZE { berry = ITEM_JABOCA_BERRY; oppAbility = ABILITY_TELEPATHY;   expectedDamage = 50; }
+    PARAMETRIZE { berry = ITEM_ROWAP_BERRY;  oppAbility = ABILITY_TELEPATHY;   expectedDamage = 50; }
+    PARAMETRIZE { berry = ITEM_JABOCA_BERRY; oppAbility = ABILITY_MAGIC_GUARD; expectedDamage = 0; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(berry); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(oppAbility); HP(400); MaxHP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        if (expectedDamage > 0)
+            HP_BAR(opponent, damage: expectedDamage);
+        else
+            NOT HP_BAR(opponent);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(opponent->hp, 400 - expectedDamage);
+    }
+}
+
+DOUBLE_BATTLE_TEST("CustomAbilities Fast Eater Jaboca Berry hits exactly one living opponent in Doubles")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_JABOCA_BERRY); }
+        PLAYER(SPECIES_WYNAUT);
+        OPPONENT(SPECIES_WOBBUFFET) { HP(400); MaxHP(400); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(400); MaxHP(400); }
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_CELEBRATE); MOVE(playerRight, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(playerLeft, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, playerLeft);
+    } THEN {
+        u32 totalDamage = (400 - opponentLeft->hp) + (400 - opponentRight->hp);
+        EXPECT_EQ(playerLeft->item, ITEM_NONE);
+        EXPECT_EQ(totalDamage, 50u);
+        EXPECT((opponentLeft->hp == 350 && opponentRight->hp == 400)
+            || (opponentLeft->hp == 400 && opponentRight->hp == 350));
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater is blocked by Unnerve, As One, and Neutralizing Gas")
+{
+    enum Ability oppAbility;
+
+    PARAMETRIZE { oppAbility = ABILITY_UNNERVE; }
+    PARAMETRIZE { oppAbility = ABILITY_AS_ONE_ICE_RIDER; }
+    PARAMETRIZE { oppAbility = ABILITY_NEUTRALIZING_GAS; }
+
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_PETAYA_BERRY); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(oppAbility); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        NONE_OF {
+            ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+            ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        }
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_PETAYA_BERRY);
+        EXPECT_EQ(player->statStages[STAT_SPATK], DEFAULT_STAT_STAGE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater is blocked by Magic Room on switch-in")
+{
+    GIVEN {
+        PLAYER(SPECIES_WYNAUT) { Speed(150); }
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_PETAYA_BERRY); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_MAGIC_ROOM); }
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_MAGIC_ROOM, opponent);
+        NONE_OF {
+            ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+            ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        }
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_PETAYA_BERRY);
+        EXPECT_EQ(player->statStages[STAT_SPATK], DEFAULT_STAT_STAGE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater is blocked by Embargo on Recycle")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_PETAYA_BERRY); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(150); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_EMBARGO); MOVE(player, MOVE_RECYCLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_EMBARGO, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RECYCLE, player);
+        MESSAGE("Wobbuffet found one Petaya Berry!");
+        NONE_OF {
+            ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+            ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        }
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_PETAYA_BERRY);
+        EXPECT_EQ(player->statStages[STAT_SPATK], DEFAULT_STAT_STAGE + 1);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Jaboca Berry can KO a low-HP opponent on switch-in")
+{
+    GIVEN {
+        PLAYER(SPECIES_WYNAUT);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_JABOCA_BERRY); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(10); MaxHP(400); }
+        OPPONENT(SPECIES_WYNAUT);
+    } WHEN {
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); SEND_OUT(opponent, 1); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        HP_BAR(opponent, hp: 0);
+        MESSAGE("The opposing Wobbuffet fainted!");
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater immediately eats Berries recovered by Recycle")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_PETAYA_BERRY); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_RECYCLE); }
+    } SCENE {
+        // Switch-in consumes Petaya (+1 SpA).
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        // Recycle restores Petaya and Fast Eater immediately consumes it again (+2 SpA).
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RECYCLE, player);
+        MESSAGE("Wobbuffet found one Petaya Berry!");
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(player->statStages[STAT_SPATK], DEFAULT_STAT_STAGE + 2);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Recycle with Custap Berry re-arms priority for the next turn")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_CUSTAP_BERRY); Speed(50); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(150); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_RECYCLE); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+        TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_TACKLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        // Turn 1: slower player moves first with Recycle and immediately eats Custap again.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RECYCLE, player);
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+        // Turn 2: re-armed Custap lets slower player move first again.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        // Turn 3: expired, faster opponent moves first.
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Recycle with Jaboca Berry damages opponent again")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_JABOCA_BERRY); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(400); MaxHP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_RECYCLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        HP_BAR(opponent, damage: 50);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RECYCLE, player);
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        HP_BAR(opponent, damage: 50);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(opponent->hp, 300);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater Recycle does not eat Berry when opponent has Unnerve")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_CUSTOM_FAST_EATER); Item(ITEM_PETAYA_BERRY); }
+        OPPONENT(SPECIES_WYNAUT);
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_UNNERVE); }
+    } WHEN {
+        TURN { SWITCH(opponent, 1); MOVE(player, MOVE_RECYCLE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_RECYCLE, player);
+        MESSAGE("Wobbuffet found one Petaya Berry!");
+        NOT ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_PETAYA_BERRY);
+        EXPECT_EQ(player->statStages[STAT_SPATK], DEFAULT_STAT_STAGE + 1);
+    }
+}
+
+#if CUSTOM_PASSIVE_ABILITY
+SINGLE_BATTLE_TEST("CustomAbilities Fast Eater works in Passive slot and doubles Jaboca with Ripen")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_CUSTOM_FAST_EATER);
+        PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_RIPEN); Item(ITEM_JABOCA_BERRY); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(400); MaxHP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_FAST_EATER);
+        ABILITY_POPUP(player, ABILITY_RIPEN);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
+        HP_BAR(opponent, damage: 100);
+    } THEN {
+        EXPECT_EQ(player->item, ITEM_NONE);
+        EXPECT_EQ(opponent->hp, 300);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
     }
 }
 #endif

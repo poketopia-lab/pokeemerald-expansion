@@ -2978,6 +2978,9 @@ static void ClearSetDataOnLeave(enum BattlerId battlerLeavingField)
     gBattleStruct->battlerState[battlerLeavingField].stompingTantrumTimer = 0;
     gBattleStruct->battlerState[battlerLeavingField].canPickupItem = FALSE;
     gBattleStruct->battlerState[battlerLeavingField].wasAboveHalfHp = gBattleMons[battlerLeavingField].hp > gBattleMons[battlerLeavingField].maxHP / 2;
+#if CUSTOM_ABILITIES
+    gBattleStruct->battlerState[battlerLeavingField].fastEaterCustap = FALSE;
+#endif
     gBattleStruct->choicedMove[battlerLeavingField] = MOVE_NONE;
     gBattleStruct->palaceFlags &= ~(1u << battlerLeavingField);
 
@@ -4720,6 +4723,14 @@ s32 GetWhichBattlerFasterArgsInternal(struct BattleCalcValues *calcValues, bool3
         // If both battlers are affected by one of these effects, order is determined by Speed.
         bool32 battler1HasQuickEffect = gProtectStructs[calcValues->battlerAtk].quickDraw || gProtectStructs[calcValues->battlerAtk].usedCustapBerry;
         bool32 battler2HasQuickEffect = gProtectStructs[calcValues->battlerDef].quickDraw || gProtectStructs[calcValues->battlerDef].usedCustapBerry;
+#if CUSTOM_ABILITIES
+        if (gProtectStructs[calcValues->battlerAtk].fastEaterCustapActive
+         || (checkPassive == PASSIVE_QUERY_AI && gBattleStruct->battlerState[calcValues->battlerAtk].fastEaterCustap))
+            battler1HasQuickEffect = TRUE;
+        if (gProtectStructs[calcValues->battlerDef].fastEaterCustapActive
+         || (checkPassive == PASSIVE_QUERY_AI && gBattleStruct->battlerState[calcValues->battlerDef].fastEaterCustap))
+            battler2HasQuickEffect = TRUE;
+#endif
         bool32 battler1HasStallingAbility = CustomPassive_HasQueryAbility(calcValues->battlerAtk, calcValues->abilities[calcValues->battlerAtk], ABILITY_STALL, checkPassive)
             || gProtectStructs[calcValues->battlerAtk].myceliumMight;
         bool32 battler2HasStallingAbility = CustomPassive_HasQueryAbility(calcValues->battlerDef, calcValues->abilities[calcValues->battlerDef], ABILITY_STALL, checkPassive)
@@ -4943,6 +4954,13 @@ static void SetActionsAndBattlersTurnOrder(void)
             {
                 calcValues.abilities[battler] = GetBattlerAbility(battler);
                 calcValues.holdEffects[battler] = GetBattlerHoldEffect(battler);
+#if CUSTOM_ABILITIES
+                if (gBattleStruct->battlerState[battler].fastEaterCustap)
+                {
+                    gProtectStructs[battler].fastEaterCustapActive = TRUE;
+                    gBattleStruct->battlerState[battler].fastEaterCustap = FALSE;
+                }
+#endif
             }
             for (u32 turnOrderIndex = 0; turnOrderIndex < gBattlersCount - 1; turnOrderIndex++)
             {
@@ -4979,6 +4997,9 @@ static void TurnValuesCleanUp(bool32 endTurn)
             gProtectStructs[i].quash = FALSE;
             gProtectStructs[i].usedCustapBerry = FALSE;
             gProtectStructs[i].quickDraw = FALSE;
+#if CUSTOM_ABILITIES
+            gProtectStructs[i].fastEaterCustapActive = FALSE;
+#endif
         }
         else
         {

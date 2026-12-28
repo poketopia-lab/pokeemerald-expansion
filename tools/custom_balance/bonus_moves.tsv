@@ -150,3 +150,65 @@ SPECIES_FALINKS	MOVE_BULLET_PUNCH	MOVE_WIDE_GUARD	MOVE_SACRED_SWORD	MOVE_HEAVY_S
 SPECIES_SQUAWKABILLY_GREEN	MOVE_CLOSE_COMBAT	MOVE_SUCKER_PUNCH	MOVE_DEFOG	MOVE_FIRST_IMPRESSION	Noisy flock parrot dive-bomb ambush and wing gusts (all 4 colors)
 SPECIES_RABSCA	MOVE_MOONLIGHT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_POLLEN_PUFF	Mystic psychic-orb rolling scarab lunar heal and energy spheres
 SPECIES_VELUZA	MOVE_SACRED_SWORD	MOVE_WAVE_CRASH	MOVE_X_SCISSOR	MOVE_JET_PUNCH	Flesh-shedding high-speed predatory fish Sharpness slashes and jet lunge
+# --- Wave 4: struggling sub-legendaries (q=10) & upper-C final evolutions (q=14, ecologically grounded) ---
+SPECIES_ARTICUNO	MOVE_AURA_SPHERE	MOVE_CALM_MIND	MOVE_CHILLY_RECEPTION	MOVE_MOONBLAST	Legendary ice bird glacial blizzard pivot, serene setup, and lunar aura
+SPECIES_REGICE	MOVE_RECOVER	MOVE_FREEZE_DRY	MOVE_CALM_MIND	MOVE_AURA_SPHERE	Antarctic glacier body ice regeneration, sub-zero freeze, and energy sphere
+SPECIES_UXIE	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_PARTING_SHOT	MOVE_TELEPORT	Being of Knowledge defensive sustain, strategic pivot, and psychic warp
+SPECIES_MESPRIT	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	Being of Emotion lake spirit Fairy STAB, aura energy, and emotional pivot
+SPECIES_REGIGIGAS	MOVE_SLACK_OFF	MOVE_BULK_UP	MOVE_HEADLONG_RUSH	MOVE_ICE_SPINNER	Continent-towing colossus heavy charge, rest, and elemental golem craft
+SPECIES_JIRACHI	MOVE_MOONLIGHT	MOVE_TELEPORT	MOVE_HEAL_PULSE	MOVE_POWER_GEM	Restrained starlight wish support and crystalline beam without extra flinch/status abuse
+SPECIES_VICTINI	MOVE_BLUE_FLARE	MOVE_AURA_SPHERE	MOVE_VICTORY_DANCE	MOVE_MORNING_SUN	Victory mythical radiant fire, boundless energy sphere, Victory Dance, and solar recovery
+SPECIES_VILEPLUME	MOVE_EARTH_POWER	MOVE_MORTAL_SPIN	MOVE_CLEAR_SMOG	MOVE_MYSTICAL_FIRE	Toxic pollen flower noxious cloud clear, poison spin, and warm spore glow
+SPECIES_GOLDUCK	MOVE_EXPANDING_FORCE	MOVE_AURA_SPHERE	MOVE_RECOVER	MOVE_FREEZE_DRY	Psychic-forehead adept swimmer mental waves, cold-water chill, and rest
+SPECIES_GOLEM	MOVE_HEAD_SMASH	MOVE_ACCELEROCK	MOVE_HEADLONG_RUSH	MOVE_RAPID_SPIN	Volcanic boulder roller heavy rock slam, rolling spin, and priority stone
+SPECIES_GOLEM_ALOLA	MOVE_ZING_ZAP	MOVE_ACCELEROCK	MOVE_HEAD_SMASH	MOVE_RAPID_SPIN	Electrified rock-firing boulder charged tackle, rapid roll, and priority
+SPECIES_DODRIO	MOVE_HIGH_JUMP_KICK	MOVE_HEADLONG_RUSH	MOVE_U_TURN	MOVE_EXTREME_SPEED	Vigorously plains-racing runner Reckless kicks, sprint charge, and pivot
+SPECIES_MR_MIME	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_ALLURING_VOICE	MOVE_AURA_SPHERE	Pantomime master theatrical voice, Fairy STAB, and tricky exit
+SPECIES_LANTURN	MOVE_RECOVER	MOVE_PARABOLIC_CHARGE	MOVE_FREEZE_DRY	MOVE_TAIL_GLOW	Deep-sea glowing dorsal orbs bioluminescent Tail Glow and abyssal sustain
+SPECIES_XATU	MOVE_HURRICANE	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	Otherworldly future-seeing bird mystic wind, prophetic flames, and pivot
+SPECIES_GRANBULL	MOVE_JAW_LOCK	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	Heavy-fanged developed lower jaw Strong Jaw clamp and laid-back rest
+SPECIES_OCTILLERY	MOVE_DARK_PULSE	MOVE_AURA_SPHERE	MOVE_DRAGON_PULSE	MOVE_FLIP_TURN	Artillery-cannon octopus Mega Launcher pulse arsenal and ink escape pivot
+SPECIES_SWELLOW	MOVE_CLOSE_COMBAT	MOVE_HYPER_VOICE	MOVE_FIRST_IMPRESSION	MOVE_AURA_SPHERE	High-altitude diving swallow swooping strike and resonant sky cry
+SPECIES_NINJASK	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	MOVE_LEAF_BLADE	MOVE_KNOCK_OFF	Blindingly fast darting cicada ambush strike and ninja blade/disarm
+SPECIES_CRADILY	MOVE_STRENGTH_SAP	MOVE_SCORCHING_SANDS	MOVE_SPIKES	MOVE_SHORE_UP	Warm-sea beach tidepool crinoid coastal sand heal and seabed hazards
+SPECIES_ARMALDO	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	MOVE_SACRED_SWORD	MOVE_FLIP_TURN	Ocean-diving ancient predator Sharpness claws and aquatic hunting pivot
+SPECIES_RELICANTH	MOVE_WAVE_CRASH	MOVE_FLIP_TURN	MOVE_ACCELEROCK	MOVE_SLACK_OFF	Seafloor-walking ancient coelacanth Rock Head surge and slow fossil rest
+SPECIES_BASTIODON	MOVE_SHORE_UP	MOVE_SPIKES	MOVE_MIRROR_COAT	MOVE_HEAD_SMASH	Fortress-faced shield dinosaur mineral repair, wall hazards, and ram
+SPECIES_LOPUNNY	MOVE_BULK_UP	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_SLACK_OFF	Cautious agile rabbit Scrappy martial setup, disarm, and graceful exit
+SPECIES_HONCHKROW	MOVE_CLOSE_COMBAT	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_SWORDS_DANCE	Nocturnal flock-boss crow ruthless close brawling and intimidating exit
+SPECIES_PURUGLY	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_CRUNCH	Brazen nest-claiming brute cat heavy fangs, lazy sprawl, and rowdy exit
+SPECIES_SKUNTANK	MOVE_PARTING_SHOT	MOVE_MORTAL_SPIN	MOVE_SLACK_OFF	MOVE_EARTHQUAKE	Festering noxious-spray skunk toxic spin, foul retreat, and heavy stomp
+SPECIES_MUSHARNA	MOVE_TELEPORT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_RECOVER	Dream-eating mist tapir psychic warp, dream energy, and serene recovery
+SPECIES_LILLIGANT	MOVE_MOONBLAST	MOVE_EARTH_POWER	MOVE_FIERY_DANCE	MOVE_STRENGTH_SAP	Blooming graceful flower vibrant petal dance and floral vitality drain
+SPECIES_COFAGRIGUS	MOVE_RECOVER	MOVE_STRENGTH_SAP	MOVE_SCORCHING_SANDS	MOVE_AURA_SPHERE	Cursed pure-gold tomb coffin desert sand heat, life drain, and sustain
+SPECIES_SAWSBUCK_SPRING	MOVE_CLOSE_COMBAT	MOVE_U_TURN	MOVE_ICE_SPINNER	MOVE_SUCKER_PUNCH	Seasonal-horned forest stag winter chill spin, antler clash, and leap
+SPECIES_BEHEEYEM	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Memory-altering extraterrestrial psychic beams and eerie retreat
+SPECIES_PANGORO	MOVE_SUCKER_PUNCH	MOVE_MACH_PUNCH	MOVE_SLACK_OFF	MOVE_HEADLONG_RUSH	Fist-conversing giant panda Iron Fist priority punch and heavy charge
+SPECIES_CARBINK	MOVE_RECOVER	MOVE_TELEPORT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	Deep-underground high-temperature jewel beams, crystal repair, and warp
+SPECIES_TREVENANT	MOVE_STRENGTH_SAP	MOVE_SYNTHESIS	MOVE_BULK_UP	MOVE_HEADLONG_RUSH	Root-controlling forest guardian woodland vitality drain and heavy slam
+SPECIES_GOURGEIST_AVERAGE	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_FLARE_BLITZ	MOVE_BODY_PRESS	Nocturnal lantern spirit eerie drain, jack-o-lantern flame rush, and wall
+SPECIES_GOURGEIST_SMALL	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_FLARE_BLITZ	MOVE_BODY_PRESS	Nocturnal lantern spirit eerie drain, jack-o-lantern flame rush, and wall
+SPECIES_GOURGEIST_LARGE	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_FLARE_BLITZ	MOVE_BODY_PRESS	Nocturnal lantern spirit eerie drain, jack-o-lantern flame rush, and wall
+SPECIES_GOURGEIST_SUPER	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_FLARE_BLITZ	MOVE_BODY_PRESS	Nocturnal lantern spirit eerie drain, jack-o-lantern flame rush, and wall
+SPECIES_CRABOMINABLE	MOVE_ICE_SHARD	MOVE_SLACK_OFF	MOVE_BULLET_PUNCH	MOVE_HAMMER_ARM	Snowy-mountain boxing crab Iron Fist priority fists and frigid ice shard
+SPECIES_ORANGURU	MOVE_SLACK_OFF	MOVE_TELEPORT	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Wise jungle-canopy sage calm rest, psychic warp, and tactical retreat
+SPECIES_KOMALA	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_HIGH_HORSEPOWER	MOVE_HEAVY_SLAM	Perpetually sleeping log-hugging koala restful recovery and rolling slam
+SPECIES_BRUXISH	MOVE_CLOSE_COMBAT	MOVE_JAW_LOCK	MOVE_FIRE_FANG	MOVE_THUNDER_FANG	Shell-grinding psychic reef fish Strong Jaw elemental fangs and clamp
+SPECIES_ELDEGOSS	MOVE_STRENGTH_SAP	MOVE_MYSTICAL_FIRE	MOVE_DAZZLING_GLEAM	MOVE_WHIRLWIND	Wind-drifting nutrient-cotton flower breeze scatter and vitality drain
+SPECIES_DREDNAW	MOVE_ACCELEROCK	MOVE_FLIP_TURN	MOVE_WAVE_CRASH	MOVE_PSYCHIC_FANGS	Steel-shearing snapping turtle Strong Jaw fangs and rushing water lunge
+SPECIES_PERRSERKER	MOVE_BULLET_PUNCH	MOVE_SUCKER_PUNCH	MOVE_DRAIN_PUNCH	MOVE_SLACK_OFF	Iron-helmeted battle-thrill cat Tough Claws metallic punches and rest
+SPECIES_MR_RIME	MOVE_AURA_SPHERE	MOVE_QUIVER_DANCE	MOVE_MOONBLAST	MOVE_CHILLY_RECEPTION	Tap-dancing ice-cane entertainer graceful dance boost and frosty exit
+SPECIES_RUNERIGUS	MOVE_SHORE_UP	MOVE_STRENGTH_SAP	MOVE_HEADLONG_RUSH	MOVE_SPIKES	Cursed earthen rune slab desert sand repair, stone hazards, and charge
+SPECIES_STONJOURNER	MOVE_ACCELEROCK	MOVE_HIGH_JUMP_KICK	MOVE_HEADLONG_RUSH	MOVE_SHORE_UP	Dynamic-kicking megalith rock-kick arsenal, earthen heal, and priority
+SPECIES_EXEGGUTOR_ALOLA	MOVE_SLACK_OFF	MOVE_EARTH_POWER	MOVE_FOCUS_BLAST	MOVE_STRENGTH_SAP	Towering tropical palm dragon relaxed sun rest and deep-root sap drain
+SPECIES_SLOWBRO_GALAR	MOVE_SCORCHING_SANDS	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_MORTAL_SPIN	Chemical-spice Shellder arm toxic spin, coastal heat, and reliable rest
+SPECIES_DECIDUEYE_HISUI	MOVE_MACH_PUNCH	MOVE_FIRST_IMPRESSION	MOVE_ICE_SPINNER	MOVE_SACRED_SWORD	Hisuian cold-insulated martial archer Scrappy priority kicks and blades
+SPECIES_MEOWSTIC_M	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	MOVE_DAZZLING_GLEAM	MOVE_ENCORE	Protective male psychic cat partner shielding and Prankster disruption
+SPECIES_MEOWSTIC_F	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_VACUUM_WAVE	MOVE_ICE_BEAM	Aggressive female psychic cat Competitive special coverage and priority
+SPECIES_OINKOLOGNE_M	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_HEADLONG_RUSH	MOVE_SUCKER_PUNCH	Glossy-skinned proud boar heavy charge, relaxed rest, and brawling tools
+SPECIES_OINKOLOGNE_F	MOVE_SLACK_OFF	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_WISH	Soothing floral-aroma sow comforting Wish support and gentle pivot
+SPECIES_BRAMBLEGHAST	MOVE_LEAF_BLADE	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_SYNTHESIS	Enveloping desert tumbleweed swift ambush, thorny blades, and sun heal
+SPECIES_TOEDSCRUEL	MOVE_STRENGTH_SAP	MOVE_SCORCHING_SANDS	MOVE_DEFOG	MOVE_SYNTHESIS	Forest-colony mushroom woodland drain, forest air clear, and earthen heat
+SPECIES_KLAWF	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	MOVE_SHORE_UP	MOVE_BULK_UP	Cliff-ambush giant crab priority strike, coastal rock heal, and shell flex
+SPECIES_SCOVILLAIN	MOVE_EARTH_POWER	MOVE_SLUDGE_BOMB	MOVE_MORNING_SUN	MOVE_WEATHER_BALL	Spicy dual-head rampager volcanic heat coverage and solar sustain
+SPECIES_BOMBIRDIER	MOVE_CLOSE_COMBAT	MOVE_ACCELEROCK	MOVE_SPIKES	MOVE_DEFOG	Rock-dropping noisy stork Rocky Payload priority pebbles and wing hazards

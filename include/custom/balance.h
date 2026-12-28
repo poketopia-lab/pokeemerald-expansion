@@ -11,6 +11,8 @@
 #include "constants/species.h"
 #include "custom/save_data.h"
 
+struct DamageContext;
+
 #define CUSTOM_BALANCE_MAX_BONUS_MOVES            4u
 #define CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)
 #define CUSTOM_BALANCE_MOVE_BITSET_BYTES          ((MOVES_COUNT_GEN9 + 7u) / 8u)
@@ -730,5 +732,54 @@ bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move);
  *   3u when Balance Abilities mode is active; 4u otherwise.
  */
 u32 CustomBalance_GetGulpMissileDamageDivisor(void);
+
+/*
+ * Returns the turn duration for ABILITY_SLOW_START (4 turns in Balance Abilities
+ * mode; vanilla B_SLOW_START_TIMER = 5 turns otherwise).
+ *
+ * Returns:
+ *   4u when Balance Abilities mode is active; B_SLOW_START_TIMER otherwise.
+ */
+u32 CustomBalance_GetSlowStartTurns(void);
+
+/*
+ * Returns the percentage accuracy multiplier for ABILITY_VICTORY_STAR
+ * (120 = 1.2x in Balance Abilities mode; 110 = 1.1x in vanilla).
+ *
+ * Returns:
+ *   120u when Balance Abilities mode is active; 110u otherwise.
+ */
+u32 CustomBalance_GetVictoryStarAccuracyMultiplier(void);
+
+/*
+ * Returns the Balance Abilities critical-hit stage bonus granted by
+ * ABILITY_VICTORY_STAR (+1 when the attacker or a living double-battle partner
+ * has Victory Star in its normal or active passive slot; capped at +1 even when
+ * both allies have it).
+ *
+ * Preconditions:
+ *   `ctx` has `abilities[]` (and AI passive fields when `ctx->aiCalc` is TRUE)
+ *   populated for active battlers.
+ * Params:
+ *   ctx - Active DamageContext being evaluated (NULL safely returns 0).
+ * Returns:
+ *   1 when Balance Abilities mode is active and Victory Star applies; 0 otherwise.
+ */
+s32 CustomBalance_GetVictoryStarCritStageBonus(const struct DamageContext *ctx);
+
+/*
+ * Reports whether `battler` benefits from Balance Mode ABILITY_VICTORY_STAR's
+ * +1 critical-hit stage bonus according to AI-known abilities (self or living
+ * double-battle partner, normal or AI-known passive).
+ *
+ * Preconditions:
+ *   `gAiLogicData->abilities[]` is initialized for active battlers.
+ * Params:
+ *   battler - Attacking battler slot being evaluated by AI setup/item logic.
+ * Returns:
+ *   TRUE when Balance Abilities mode is active and AI-known Victory Star applies;
+ *   FALSE otherwise.
+ */
+bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler);
 
 #endif // GUARD_CUSTOM_BALANCE_H
