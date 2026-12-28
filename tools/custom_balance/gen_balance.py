@@ -53,6 +53,17 @@ MAX_PRE_EVO_HOPS = 4
 UNOWN_BASE_SYMBOL = "SPECIES_UNOWN"
 EXPECTED_UNOWN_FORM_COUNT = 28
 
+# Cosmetic and battle-only form groups that mirror a base row in species_overrides.tsv
+# (and optionally bonus_moves.tsv for cosmetic forms).
+FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool], ...] = (
+    # (base_symbol, C table name in form_species_tables.h, expected_count, propagate_bonus_moves)
+    (UNOWN_BASE_SYMBOL, "sUnownFormSpeciesIdTable", EXPECTED_UNOWN_FORM_COUNT, True),
+    ("SPECIES_MOTHIM_PLANT", "sMothimFormSpeciesIdTable", 3, True),
+    ("SPECIES_VIVILLON_ICY_SNOW", "sVivillonFormSpeciesIdTable", 20, True),
+    ("SPECIES_MORPEKO_FULL_BELLY", "sMorpekoFormSpeciesIdTable", 2, False),
+    ("SPECIES_CRAMORANT", "sCramorantFormSpeciesIdTable", 3, False),
+)
+
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.
 FORBIDDEN_BONUS_SPECIES: frozenset[str] = frozenset({
     "SPECIES_WOBBUFFET",
@@ -99,6 +110,8 @@ class RepoMetadata:
     move_pp: dict[str, int]
     move_effect: dict[str, str]
     unown_forms: tuple[str, ...]
+    species_form_groups: dict[str, tuple[str, ...]]
+    bonus_form_groups: dict[str, tuple[str, ...]]
     learnable_pools: dict[str, frozenset[str]]
 
 
@@ -283,44 +296,80 @@ def _canonical_symbol_by_id(enum_map: dict[str, int], header_path: pathlib.Path,
     return canonical
 
 
-def _parse_unown_forms(repo_root: pathlib.Path, species_ids: dict[str, int]) -> tuple[str, ...]:
-    """Extract all 28 cosmetic Unown form symbols from sUnownFormSpeciesIdTable.
+def _parse_form_group(
+    table_text: str,
+    table_name: str,
+    expected_count: int,
+    base_symbol: str,
+    species_ids: dict[str, int],
+) -> tuple[str, ...]:
+    """Extract ordered SPECIES_* symbols from a single form_species_tables.h array.
+
+    Args:
+      table_text: Full contents of src/data/pokemon/form_species_tables.h.
+      table_name: C symbol name of the form array (e.g. sUnownFormSpeciesIdTable).
+      expected_count: Expected number of unique species entries in the table.
+      base_symbol: Required first symbol of the group.
+      species_ids: Validated SPECIES_* -> numeric ID lookup.
+    Returns:
+      Ordered tuple of unique SPECIES_* symbols starting with base_symbol.
+    Preconditions:
+      species_ids contains enum values parsed from include/constants/species.h.
+    Postconditions:
+      len(result) == expected_count and result[0] == base_symbol.
+    Edge cases:
+      Raises ValueError if table_name is missing, contains unknown symbols, or
+      diverges from expected_count / base_symbol.
+    """
+    m = re.search(rf"{re.escape(table_name)}\s*\[\]\s*=\s*\{{(.*?)\}};", table_text, re.DOTALL)
+    if not m:
+        raise ValueError(f"{table_name} not found in form_species_tables.h")
+
+    forms: list[str] = []
+    for sym in re.findall(r"\b(SPECIES_[A-Z0-9_]+)\b", m.group(1)):
+        if sym not in species_ids:
+            raise ValueError(f"Unknown form symbol in {table_name}: {sym}")
+        if sym not in forms:
+            forms.append(sym)
+
+    if len(forms) != expected_count or forms[0] != base_symbol:
+        raise ValueError(
+            f"Expected {expected_count} forms in {table_name} starting with {base_symbol}, got {len(forms)} ({forms[:3]})"
+        )
+    return tuple(forms)
+
+
+def _parse_form_groups(
+    repo_root: pathlib.Path, species_ids: dict[str, int]
+) -> tuple[tuple[str, ...], dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    """Extract all configured cosmetic and battle form groups from form_species_tables.h.
 
     Args:
       repo_root: Repository root path.
       species_ids: Validated SPECIES_* -> numeric ID lookup.
     Returns:
-      Ordered tuple of 28 Unown SPECIES_* symbols starting with SPECIES_UNOWN.
+      Tuple of (unown_forms, species_form_groups, bonus_form_groups).
     Preconditions:
-      species_ids contains enum values parsed from include/constants/species.h.
+      src/data/pokemon/form_species_tables.h exists in repo_root.
     Postconditions:
-      len(result) == EXPECTED_UNOWN_FORM_COUNT, result[0] == UNOWN_BASE_SYMBOL, and
-      every returned symbol exists in species_ids with no duplicates.
+      unown_forms matches FORM_GROUP_SPECS entry for SPECIES_UNOWN.
     Edge cases:
-      Raises ValueError if form_species_tables.h or sUnownFormSpeciesIdTable is missing,
-      contains an unknown SPECIES_* symbol, or yields a count other than 28.
+      Raises ValueError if form_species_tables.h is missing or any group fails validation.
     """
     table_path = repo_root / "src" / "data" / "pokemon" / "form_species_tables.h"
     if not table_path.is_file():
         raise ValueError(f"form_species_tables.h not found: {table_path}")
 
-    text = table_path.read_text(encoding="utf-8")
-    m = re.search(r"sUnownFormSpeciesIdTable\s*\[\]\s*=\s*\{(.*?)\};", text, re.DOTALL)
-    if not m:
-        raise ValueError("sUnownFormSpeciesIdTable not found in form_species_tables.h")
+    table_text = table_path.read_text(encoding="utf-8")
+    species_groups: dict[str, tuple[str, ...]] = {}
+    bonus_groups: dict[str, tuple[str, ...]] = {}
+    for base_sym, table_name, expected_count, prop_bonus in FORM_GROUP_SPECS:
+        forms = _parse_form_group(table_text, table_name, expected_count, base_sym, species_ids)
+        species_groups[base_sym] = forms
+        if prop_bonus:
+            bonus_groups[base_sym] = forms
 
-    forms: list[str] = []
-    for sym in re.findall(r"\b(SPECIES_[A-Z0-9_]+)\b", m.group(1)):
-        if sym not in species_ids:
-            raise ValueError(f"Unknown Unown form symbol in sUnownFormSpeciesIdTable: {sym}")
-        if sym not in forms:
-            forms.append(sym)
-
-    if len(forms) != EXPECTED_UNOWN_FORM_COUNT or forms[0] != UNOWN_BASE_SYMBOL:
-        raise ValueError(
-            f"Expected {EXPECTED_UNOWN_FORM_COUNT} Unown forms starting with {UNOWN_BASE_SYMBOL}, got {len(forms)}"
-        )
-    return tuple(forms)
+    return species_groups[UNOWN_BASE_SYMBOL], species_groups, bonus_groups
 
 
 def _parse_moves_pp_and_effect(
@@ -754,7 +803,7 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
     moves_count_gen9 = move_counts["MOVES_COUNT_GEN9"]
 
     move_pp, move_effect = _parse_moves_pp_and_effect(cpp, repo_root, type_ids)
-    unown_forms = _parse_unown_forms(repo_root, species_ids)
+    unown_forms, species_form_groups, bonus_form_groups = _parse_form_groups(repo_root, species_ids)
     learnable_pools = _collect_learnable_pools(cpp, repo_root, species_ids, species_aliases)
 
     return RepoMetadata(
@@ -773,6 +822,8 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
         move_pp=move_pp,
         move_effect=move_effect,
         unown_forms=unown_forms,
+        species_form_groups=species_form_groups,
+        bonus_form_groups=bonus_form_groups,
         learnable_pools=learnable_pools,
     )
 
@@ -863,7 +914,7 @@ def load_species_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[Speci
         if all(v is None for v in stats) and all(v is None for v in types) and all(v is None for v in abilities):
             raise ValueError(f"{ctx}: empty species override row for {species_sym}")
 
-        targets = meta.unown_forms if species_sym == UNOWN_BASE_SYMBOL else (species_sym,)
+        targets = meta.species_form_groups.get(species_sym, (species_sym,))
         for target_sym in targets:
             target_id = meta.species_ids[target_sym]
             if target_id in seen_ids:
@@ -1072,7 +1123,7 @@ def load_bonus_moves(path: pathlib.Path, meta: RepoMetadata) -> list[BonusMoveEn
 
         resolved_moves: list[str] = []
         seen_row_move_ids: set[int] = set()
-        targets = meta.unown_forms if species_sym == UNOWN_BASE_SYMBOL else (species_sym,)
+        targets = meta.bonus_form_groups.get(species_sym, (species_sym,))
         vanilla_union: set[str] = set()
         for t in targets:
             vanilla_union.update(meta.learnable_pools.get(t, ()))
@@ -1340,13 +1391,28 @@ def render_header(data: BalanceData, num_species: int) -> str:
         "{",
     ]
     for e in data.species_overrides:
-        lines.append(
+        row_str = (
             f"    {{ .species = {e.species}, "
             f".baseHP = {e.hp}, .baseAttack = {e.atk}, .baseDefense = {e.defense}, "
             f".baseSpAttack = {e.spa}, .baseSpDefense = {e.spd}, .baseSpeed = {e.spe}, "
             f".type1 = {e.type1}, .type2 = {e.type2}, "
             f".abilities = {{ {e.abilities[0]}, {e.abilities[1]}, {e.abilities[2]} }} }},"
         )
+        if any(ab.startswith("ABILITY_CUSTOM_") for ab in e.abilities):
+            fb = tuple(
+                "CUSTOM_BALANCE_ABILITY_KEEP" if ab.startswith("ABILITY_CUSTOM_") else ab
+                for ab in e.abilities
+            )
+            fb_str = (
+                f"    {{ .species = {e.species}, "
+                f".baseHP = {e.hp}, .baseAttack = {e.atk}, .baseDefense = {e.defense}, "
+                f".baseSpAttack = {e.spa}, .baseSpDefense = {e.spd}, .baseSpeed = {e.spe}, "
+                f".type1 = {e.type1}, .type2 = {e.type2}, "
+                f".abilities = {{ {fb[0]}, {fb[1]}, {fb[2]} }} }},"
+            )
+            lines.extend(["#if CUSTOM_ABILITIES", row_str, "#else", fb_str, "#endif"])
+        else:
+            lines.append(row_str)
     lines.extend([
         "};",
         "",
@@ -1659,14 +1725,22 @@ def find_test_battle_collisions(
     test_start_pat = re.compile(r"\b(?:[A-Z0-9_]+_TEST|TEST)\s*\(")
     mon_decl_pat = re.compile(
         r"\b(PLAYER_LEFT|PLAYER_RIGHT|OPPONENT_LEFT|OPPONENT_RIGHT|PLAYER|OPPONENT)"
-        r"\s*\(\s*(SPECIES_[A-Z0-9_]+)\s*\)"
+        r"\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)"
     )
+    species_var_pat = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(SPECIES_[A-Z0-9_]+)\b")
+    move_var_pat = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(MOVE_[A-Z0-9_]+)\b")
     turn_start_pat = re.compile(r"\bTURN\s*\{")
     turn_move_pat = re.compile(
         r"\bMOVE\s*\(\s*(playerLeft|playerRight|player|opponentLeft|opponentRight|opponent)"
-        r"\s*,\s*(MOVE_[A-Z0-9_]+)\b"
+        r"\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\b"
     )
     collisions: list[str] = []
+    seen_collisions: set[str] = set()
+
+    def _record_collision(msg: str) -> None:
+        if msg not in seen_collisions:
+            seen_collisions.add(msg)
+            collisions.append(msg)
 
     for c_path in sorted(test_dir.rglob("*.c")):
         rel_path = c_path.relative_to(repo_root)
@@ -1691,9 +1765,9 @@ def find_test_battle_collisions(
                 for mv_tok in re.findall(r"\b(MOVE_[A-Z0-9_]+)\b", mm.group(1)):
                     mv_canon = _canonicalize_move_token(mv_tok, meta)
                     if mv_canon is not None and mv_canon in bonus_by_sp[sp_canon]:
-                        collisions.append(f"{rel_path}: {sp_canon} uses {mv_canon}")
+                        _record_collision(f"{rel_path}: {sp_canon} uses {mv_canon}")
 
-        # Pass 2: TURN { MOVE(actor, MOVE_...) } within each *_TEST(...) { ... } body.
+        # Pass 2: TURN { MOVE(actor, MOVE_... | var) } and parameterized Moves(var) within each *_TEST(...) { ... } body.
         tpos = 0
         while True:
             tm = test_start_pat.search(text, tpos)
@@ -1714,8 +1788,20 @@ def find_test_battle_collisions(
                 break
             test_body, tpos = body_parsed
 
-            player_list: list[str] = []
-            opponent_list: list[str] = []
+            species_vars: dict[str, set[str]] = {}
+            for sm in species_var_pat.finditer(test_body):
+                sp_canon = _canonicalize_species_token(sm.group(2), meta)
+                if sp_canon is not None:
+                    species_vars.setdefault(sm.group(1), set()).add(sp_canon)
+
+            move_vars: dict[str, set[str]] = {}
+            for vm in move_var_pat.finditer(test_body):
+                mv_canon = _canonicalize_move_token(vm.group(2), meta)
+                if mv_canon is not None:
+                    move_vars.setdefault(vm.group(1), set()).add(mv_canon)
+
+            player_list: list[set[str]] = []
+            opponent_list: list[set[str]] = []
             actor_species: dict[str, set[str]] = {
                 "player": set(),
                 "playerLeft": set(),
@@ -1726,33 +1812,64 @@ def find_test_battle_collisions(
             }
             for dm in mon_decl_pat.finditer(test_body):
                 macro, sp_tok = dm.group(1), dm.group(2)
-                sp_canon = _canonicalize_species_token(sp_tok, meta)
-                if sp_canon is None:
+                resolved_species: set[str] = set()
+                if sp_tok.startswith("SPECIES_"):
+                    sp_canon = _canonicalize_species_token(sp_tok, meta)
+                    if sp_canon is not None:
+                        resolved_species.add(sp_canon)
+                elif sp_tok in species_vars:
+                    resolved_species.update(species_vars[sp_tok])
+                if not resolved_species:
                     continue
+
                 if macro == "PLAYER":
-                    player_list.append(sp_canon)
+                    player_list.append(resolved_species)
                     if len(player_list) == 1:
-                        actor_species["player"].add(sp_canon)
-                        actor_species["playerLeft"].add(sp_canon)
+                        actor_species["player"].update(resolved_species)
+                        actor_species["playerLeft"].update(resolved_species)
                     elif len(player_list) == 2:
-                        actor_species["playerRight"].add(sp_canon)
+                        actor_species["playerRight"].update(resolved_species)
                 elif macro == "PLAYER_LEFT":
-                    actor_species["playerLeft"].add(sp_canon)
-                    actor_species["player"].add(sp_canon)
+                    actor_species["playerLeft"].update(resolved_species)
+                    actor_species["player"].update(resolved_species)
                 elif macro == "PLAYER_RIGHT":
-                    actor_species["playerRight"].add(sp_canon)
+                    actor_species["playerRight"].update(resolved_species)
                 elif macro == "OPPONENT":
-                    opponent_list.append(sp_canon)
+                    opponent_list.append(resolved_species)
                     if len(opponent_list) == 1:
-                        actor_species["opponent"].add(sp_canon)
-                        actor_species["opponentLeft"].add(sp_canon)
+                        actor_species["opponent"].update(resolved_species)
+                        actor_species["opponentLeft"].update(resolved_species)
                     elif len(opponent_list) == 2:
-                        actor_species["opponentRight"].add(sp_canon)
+                        actor_species["opponentRight"].update(resolved_species)
                 elif macro == "OPPONENT_LEFT":
-                    actor_species["opponentLeft"].add(sp_canon)
-                    actor_species["opponent"].add(sp_canon)
+                    actor_species["opponentLeft"].update(resolved_species)
+                    actor_species["opponent"].update(resolved_species)
                 elif macro == "OPPONENT_RIGHT":
-                    actor_species["opponentRight"].add(sp_canon)
+                    actor_species["opponentRight"].update(resolved_species)
+
+                # Also check Moves(...) inside this mon's optional brace block for parameterized species/move vars.
+                after_decl = dm.end()
+                while after_decl < len(test_body) and test_body[after_decl].isspace():
+                    after_decl += 1
+                if after_decl < len(test_body) and test_body[after_decl] == "{":
+                    mon_parsed = gsr.extract_c_brace_body(test_body, after_decl)
+                    if mon_parsed is not None:
+                        mon_body, _ = mon_parsed
+                        for mm in moves_pat.finditer(mon_body):
+                            for tok in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\b", mm.group(1)):
+                                resolved_moves: set[str] = set()
+                                if tok.startswith("MOVE_"):
+                                    mv_canon = _canonicalize_move_token(tok, meta)
+                                    if mv_canon is not None:
+                                        resolved_moves.add(mv_canon)
+                                elif tok in move_vars:
+                                    resolved_moves.update(move_vars[tok])
+                                for sp_canon in resolved_species:
+                                    if sp_canon not in bonus_by_sp:
+                                        continue
+                                    for mv_canon in resolved_moves:
+                                        if mv_canon in bonus_by_sp[sp_canon]:
+                                            _record_collision(f"{rel_path}: {sp_canon} uses {mv_canon}")
 
             turn_pos = 0
             while True:
@@ -1766,14 +1883,23 @@ def find_test_battle_collisions(
 
                 for mvm in turn_move_pat.finditer(turn_body):
                     actor, mv_tok = mvm.group(1), mvm.group(2)
-                    mv_canon = _canonicalize_move_token(mv_tok, meta)
-                    if mv_canon is None:
+                    resolved_moves: set[str] = set()
+                    if mv_tok.startswith("MOVE_"):
+                        mv_canon = _canonicalize_move_token(mv_tok, meta)
+                        if mv_canon is not None:
+                            resolved_moves.add(mv_canon)
+                    elif mv_tok in move_vars:
+                        resolved_moves.update(move_vars[mv_tok])
+                    if not resolved_moves:
                         continue
                     for sp_canon in actor_species[actor]:
-                        if sp_canon in bonus_by_sp and mv_canon in bonus_by_sp[sp_canon]:
-                            collisions.append(
-                                f"{rel_path}: {sp_canon} uses {mv_canon} ({actor} in TURN)"
-                            )
+                        if sp_canon not in bonus_by_sp:
+                            continue
+                        for mv_canon in resolved_moves:
+                            if mv_canon in bonus_by_sp[sp_canon]:
+                                _record_collision(
+                                    f"{rel_path}: {sp_canon} uses {mv_canon} ({actor} in TURN)"
+                                )
     return collisions
 
 
@@ -2037,6 +2163,14 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         for u_sym in meta.unown_forms:
             assert u_sym in sp_override_syms, f"Missing Unown species override: {u_sym}"
             assert u_sym in bm_syms, f"Missing Unown bonus moves: {u_sym}"
+        for group_base, forms in meta.species_form_groups.items():
+            if group_base in sp_override_syms:
+                for f_sym in forms:
+                    assert f_sym in sp_override_syms, f"Missing propagated species override: {f_sym}"
+        for group_base, forms in meta.bonus_form_groups.items():
+            if group_base in bm_syms:
+                for f_sym in forms:
+                    assert f_sym in bm_syms, f"Missing propagated bonus moves: {f_sym}"
 
         collisions = find_test_battle_collisions(repo_root, data.bonus_moves, meta)
         assert not collisions, f"test/battle collisions found:\n" + "\n".join(collisions)
@@ -2055,12 +2189,12 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
                         /* comment with fake { and Moves(MOVE_FLAMETHROWER) */
                         { .nested = 1; }
                         Moves(MOVE_TACKLE);
-                        Moves(MOVE_POWER_GEM);
+                        Moves(MOVE_AURORA_VEIL);
                     }
                     PLAYER(SPECIES_UNOWN) {
-                        // Moves(MOVE_PSYSHOCK);
+                        // Moves(MOVE_HEART_SWAP);
                         { { int x = 0; (void)x; } }
-                        Moves(MOVE_ANCIENTPOWER);
+                        Moves(MOVE_POWER_SWAP);
                     }
                 }
             }
@@ -2078,6 +2212,18 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
                     TURN { MOVE(opponent, MOVE_OVERHEAT); }
                 }
             }
+            SINGLE_BATTLE_TEST("parametrize move synthetic")
+            {
+                enum Move move;
+                PARAMETRIZE { move = MOVE_CELEBRATE; }
+                PARAMETRIZE { move = MOVE_OVERHEAT; }
+                GIVEN {
+                    PLAYER(SPECIES_SPINDA);
+                    OPPONENT(SPECIES_WOBBUFFET);
+                } WHEN {
+                    TURN { MOVE(player, move); }
+                }
+            }
             """,
             encoding="utf-8",
         )
@@ -2090,11 +2236,14 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             )
         ]
         synth_collisions = find_test_battle_collisions(synth_repo, spinda_overheat_bonus, meta)
-        assert len(synth_collisions) == 3, f"Expected 3 synthetic collisions, got {synth_collisions}"
-        assert any("SPECIES_CASTFORM_NORMAL uses MOVE_POWER_GEM" in c for c in synth_collisions), synth_collisions
-        assert any("SPECIES_UNOWN uses MOVE_ANCIENT_POWER" in c for c in synth_collisions), synth_collisions
+        assert len(synth_collisions) == 4, f"Expected 4 synthetic collisions, got {synth_collisions}"
+        assert any("SPECIES_CASTFORM_NORMAL uses MOVE_AURORA_VEIL" in c for c in synth_collisions), synth_collisions
+        assert any("SPECIES_UNOWN uses MOVE_POWER_SWAP" in c for c in synth_collisions), synth_collisions
         assert any(
             "SPECIES_SPINDA uses MOVE_OVERHEAT (opponent in TURN)" in c for c in synth_collisions
+        ), synth_collisions
+        assert any(
+            "SPECIES_SPINDA uses MOVE_OVERHEAT (player in TURN)" in c for c in synth_collisions
         ), synth_collisions
 
         # Verify --out-tsv-dir export emits all 4 normalized files with matching row counts.
@@ -2126,7 +2275,7 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         f"items={len(data.item_overrides)}, "
         f"moves={len(data.move_overrides)}, "
         f"bonus={len(data.bonus_moves)}, "
-        "negative_fixtures=24, collision_synth_checks=3, test_battle_collisions=0"
+        "negative_fixtures=24, collision_synth_checks=4, test_battle_collisions=0"
     )
     return 0
 

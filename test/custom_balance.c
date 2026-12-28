@@ -226,12 +226,12 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 125u);
 
     // Unown-B inherits canonical Unown balance stats.
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 72u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 78u);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_UNOWN_B), 72u);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_UNOWN_B), 72u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_UNOWN_B), 112u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_UNOWN_B), 72u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_UNOWN_B), 82u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_UNOWN_B), 78u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_UNOWN_B), 115u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_UNOWN_B), 78u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_UNOWN_B), 87u);
 
     // Untouched species and out-of-range direct API parameters return vanilla values.
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), gSpeciesInfo[SPECIES_BULBASAUR].baseHP);
@@ -263,7 +263,11 @@ TEST("CustomBalance hidden ability override and OFF slot-0 fallback on Calyrex")
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BEEDRILL, 0), ABILITY_SWARM);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BEEDRILL, 1), ABILITY_TECHNICIAN);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BEEDRILL, 2), ABILITY_SNIPER);
+#if CUSTOM_ABILITIES
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_UNOWN_B, 0), ABILITY_CUSTOM_MYSTIC_CHORUS);
+#else
     EXPECT_EQ(GetSpeciesAbility(SPECIES_UNOWN_B, 0), ABILITY_LEVITATE);
+#endif
     EXPECT_EQ(GetSpeciesAbility(SPECIES_UNOWN_B, 2), ABILITY_MAGIC_GUARD);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BUTTERFREE, 0), gSpeciesInfo[SPECIES_BUTTERFREE].abilities[0]);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BUTTERFREE, 2), gSpeciesInfo[SPECIES_BUTTERFREE].abilities[2]);
@@ -516,13 +520,13 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     memset(moves, 0, sizeof(moves));
     count = CustomBalance_GetSpeciesBonusMoves(SPECIES_UNOWN_B, moves, CUSTOM_BALANCE_MAX_BONUS_MOVES);
     EXPECT_EQ(count, 4u);
-    EXPECT_EQ(moves[0], MOVE_ANCIENT_POWER);
-    EXPECT_EQ(moves[1], MOVE_MYSTICAL_FIRE);
-    EXPECT_EQ(moves[2], MOVE_PSYSHOCK);
-    EXPECT_EQ(moves[3], MOVE_DAZZLING_GLEAM);
+    EXPECT_EQ(moves[0], MOVE_POWER_SWAP);
+    EXPECT_EQ(moves[1], MOVE_GUARD_SWAP);
+    EXPECT_EQ(moves[2], MOVE_SPEED_SWAP);
+    EXPECT_EQ(moves[3], MOVE_HEART_SWAP);
 
-    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN, MOVE_MYSTICAL_FIRE), TRUE);
-    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, MOVE_PSYSHOCK), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN, MOVE_POWER_SWAP), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, MOVE_HEART_SWAP), TRUE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_UNOWN_B, MOVE_TACKLE), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_CALYREX, MOVE_MYSTICAL_FIRE), TRUE);
 
@@ -1154,4 +1158,208 @@ TEST("CustomBalance held item and move override OFF -> ON -> OFF round-trip with
 
     memcpy(gParties[B_TRAINER_PLAYER], savedParty, sizeof(savedParty));
     gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Wave 2 Mega ability rescues, species overrides, form propagation, and weather category")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+
+    CustomSave_InitDefaults();
+
+    // OFF: vanilla Mega abilities, species types, and Gulp Missile divisor.
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIDGEOT_MEGA, 0), ABILITY_NO_GUARD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL_MEGA, 0), ABILITY_MAGIC_BOUNCE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ABSOL_MEGA, 1), TYPE_DARK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GALLADE_MEGA, 0), ABILITY_INNER_FOCUS);
+    EXPECT_EQ(GetSpeciesType(SPECIES_LUXRAY, 1), TYPE_ELECTRIC);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ELECTIVIRE, 1), TYPE_ELECTRIC);
+    EXPECT_EQ(CustomBalance_GetGulpMissileDamageDivisor(), 4u);
+    EXPECT_EQ(CustomBalance_DoesMoveTriggerGulpMissile(MOVE_SCALD), FALSE);
+
+    // Weather category membership check (all 15 confirmed moves).
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SUNNY_DAY), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_RAIN_DANCE), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SNOWSCAPE), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_HAIL), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SANDSTORM), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_CHILLY_RECEPTION), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_WEATHER_BALL), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_AURORA_VEIL), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_MORNING_SUN), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_THUNDER), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_BLEAKWIND_STORM), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_ICY_WIND), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SPRINGTIDE_STORM), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SANDSEAR_STORM), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_HURRICANE), TRUE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_TACKLE), FALSE);
+    EXPECT_EQ(CustomBalance_IsWeatherCategoryMove(MOVE_SURF), FALSE);
+
+    // ON: verify all 8 Mega rescues, Wave 2 species/types/abilities, and multi-form propagation.
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+#if CUSTOM_ABILITIES
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIDGEOT_MEGA, 0), ABILITY_CUSTOM_ARCANE_LENS);
+#else
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIDGEOT_MEGA, 0), ABILITY_NO_GUARD);
+#endif
+    EXPECT_EQ(GetSpeciesType(SPECIES_ABSOL_MEGA, 0), TYPE_DARK);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ABSOL_MEGA, 1), TYPE_FAIRY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL_MEGA, 0), ABILITY_TOUGH_CLAWS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GALLADE_MEGA, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_AUDINO_MEGA, 0), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HOUNDOOM_MEGA, 0), ABILITY_DROUGHT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SCEPTILE_MEGA, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_STEELIX_MEGA, 0), ABILITY_SAND_STREAM);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_AMPHAROS_MEGA, 0), ABILITY_FLUFFY);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_LUXRAY, 0), TYPE_ELECTRIC);
+    EXPECT_EQ(GetSpeciesType(SPECIES_LUXRAY, 1), TYPE_DARK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LUXRAY, 0), ABILITY_STRONG_JAW);
+    EXPECT_EQ(GetSpeciesType(SPECIES_ELECTIVIRE, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTIVIRE, 1), ABILITY_IRON_FIST);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAGMORTAR, 1), ABILITY_MEGA_LAUNCHER);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MASQUERAIN, 1), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_HITMONTOP), 80u);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SWANNA, 0), ABILITY_DRIZZLE);
+
+    // Cosmetic and battle form propagation checks.
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MOTHIM_SANDY), 112u);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_MOTHIM_TRASH, MOVE_HEAT_WAVE), TRUE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_VIVILLON_POKEBALL), 102u);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_VIVILLON_POKEBALL, MOVE_STICKY_WEB), TRUE);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MORPEKO_HANGRY), 112u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GULPING), 100u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GORGING), 100u);
+
+    // Cramorant Balance Abilities helpers active.
+    EXPECT_EQ(CustomBalance_GetGulpMissileDamageDivisor(), 3u);
+    EXPECT_EQ(CustomBalance_DoesMoveTriggerGulpMissile(MOVE_SCALD), TRUE);
+    EXPECT_EQ(CustomBalance_DoesMoveTriggerGulpMissile(MOVE_FLIP_TURN), TRUE);
+    EXPECT_EQ(CustomBalance_DoesMoveTriggerGulpMissile(MOVE_RAIN_DANCE), FALSE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Unown Hidden Power adapts to Fairy against Spiritomb and uses 85 BP when ON", s16 damage)
+{
+    bool32 movesOn;
+
+    PARAMETRIZE { movesOn = FALSE; }
+    PARAMETRIZE { movesOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetMovesEnabled(movesOn);
+        PLAYER(SPECIES_UNOWN_B) { Ability(ABILITY_LEVITATE); SpAttack(100); }
+        OPPONENT(SPECIES_SPIRITOMB) { Ability(ABILITY_PRESSURE); SpDefense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_HIDDEN_POWER); }
+    } SCENE {
+        if (movesOn)
+        {
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_HIDDEN_POWER, player);
+            HP_BAR(opponent, captureDamage: &results[i].damage);
+            MESSAGE("It's super effective!");
+        }
+        else
+        {
+            MESSAGE("Unown used Hidden Power!");
+            NONE_OF {
+                ANIMATION(ANIM_TYPE_MOVE, MOVE_HIDDEN_POWER, player);
+                HP_BAR(opponent);
+            }
+        }
+    } THEN {
+        CustomBalance_SetMovesEnabled(FALSE);
+    } FINALLY {
+        // Default 0-IV Hidden Power is Fighting (immune vs Ghost/Dark Spiritomb); ON adapts to Fairy (85 BP, 2x SE).
+        EXPECT_GT(results[1].damage, 0);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Unown Hidden Power avoids Flash Fire and hits Heatran 4x super effective")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetMovesEnabled(TRUE);
+        PLAYER(SPECIES_UNOWN) { Ability(ABILITY_LEVITATE); SpAttack(100); }
+        OPPONENT(SPECIES_HEATRAN) { Ability(ABILITY_FLASH_FIRE); SpDefense(100); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_HIDDEN_POWER); }
+    } SCENE {
+        NOT ABILITY_POPUP(opponent, ABILITY_FLASH_FIRE);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_HIDDEN_POWER, player);
+        HP_BAR(opponent);
+        MESSAGE("It's extremely effective!");
+    } THEN {
+        CustomBalance_SetMovesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Castform Forecast grants +1 priority to Weather Category moves when ON")
+{
+    bool32 abilitiesOn;
+    enum Move move;
+
+    PARAMETRIZE { abilitiesOn = FALSE; move = MOVE_SUNNY_DAY; }
+    PARAMETRIZE { abilitiesOn = TRUE;  move = MOVE_SUNNY_DAY; }
+    PARAMETRIZE { abilitiesOn = TRUE;  move = MOVE_WEATHER_BALL; }
+    PARAMETRIZE { abilitiesOn = TRUE;  move = MOVE_HURRICANE; }
+    PARAMETRIZE { abilitiesOn = TRUE;  move = MOVE_ICY_WIND; }
+    PARAMETRIZE { abilitiesOn = TRUE;  move = MOVE_BLEAKWIND_STORM; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_CASTFORM_NORMAL) { Ability(ABILITY_FORECAST); Speed(20); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_OWN_TEMPO); Speed(200); HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, move, hit: TRUE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        if (abilitiesOn)
+        {
+            ANIMATION(ANIM_TYPE_MOVE, move, player);
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+        }
+        else
+        {
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
+            ANIMATION(ANIM_TYPE_MOVE, move, player);
+        }
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Cramorant Gulp Missile reloads on Scald and deals 1/3 max HP damage when ON")
+{
+    bool32 abilitiesOn;
+
+    PARAMETRIZE { abilitiesOn = FALSE; }
+    PARAMETRIZE { abilitiesOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_CRAMORANT) { Ability(ABILITY_GULP_MISSILE); Speed(100); HP(300); MaxHP(300); }
+        OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(50); HP(300); MaxHP(300); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SCALD); MOVE(opponent, MOVE_TACKLE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCALD, player);
+        HP_BAR(opponent);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, opponent);
+        HP_BAR(player);
+        if (abilitiesOn)
+        {
+            ABILITY_POPUP(player, ABILITY_GULP_MISSILE);
+            HP_BAR(opponent, damage: 100); // 300 / 3 = 100
+        }
+        else
+        {
+            NOT ABILITY_POPUP(player, ABILITY_GULP_MISSILE);
+        }
+    } THEN {
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
 }

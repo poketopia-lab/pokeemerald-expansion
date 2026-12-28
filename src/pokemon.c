@@ -6166,7 +6166,11 @@ enum Species GetFormChangeTargetSpecies_Internal(struct FormChangeContext ctx)
             break;
         case FORM_CHANGE_BATTLE_HP_PERCENT_DURING_MOVE:
             if (ctx.ability == formChanges[i].param1
-                && gCurrentMove == formChanges[i].param4)
+                && (gCurrentMove == formChanges[i].param4
+#if CUSTOM_BALANCE
+                 || (formChanges[i].param1 == ABILITY_GULP_MISSILE && CustomBalance_DoesMoveTriggerGulpMissile(gCurrentMove))
+#endif
+                ))
             {
                 // We multiply by 100 to make sure that integer division doesn't mess with the health check.
                 u32 hpCheck = ctx.hp * 100 * 100 / ctx.maxHP;

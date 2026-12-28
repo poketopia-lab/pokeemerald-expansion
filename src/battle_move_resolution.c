@@ -1037,6 +1037,10 @@ static enum CancelerResult CancelerSetTargets(struct BattleCalcValues *cv)
     }
 
     SetDynamicMoveCategory(cv->battlerAtk, cv->battlerDef, cv->move);
+#if CUSTOM_BALANCE
+    if (cv->moveEffect == EFFECT_HIDDEN_POWER && CustomBalance_IsMovesActiveFast())
+        CustomBalance_TrySetUnownHiddenPowerType(cv->battlerAtk, cv->battlerDef, cv->abilities[cv->battlerDef], cv->holdEffects[cv->battlerDef], PASSIVE_QUERY_LIVE);
+#endif
     return CANCELER_RESULT_SUCCESS;
 }
 

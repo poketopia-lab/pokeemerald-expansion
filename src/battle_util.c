@@ -4551,7 +4551,11 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
                 break;
 
             if (!IsAbilityAndRecord(gBattlerAttacker, GetBattlerAbility(gBattlerAttacker), ABILITY_MAGIC_GUARD))
+#if CUSTOM_BALANCE
+                SetPassiveDamageAmount(gBattlerAttacker, GetNonDynamaxMaxHP(gBattlerAttacker) / CustomBalance_GetGulpMissileDamageDivisor());
+#else
                 SetPassiveDamageAmount(gBattlerAttacker, GetNonDynamaxMaxHP(gBattlerAttacker) / 4);
+#endif
 
             switch (speciesForm)
             {
@@ -7307,6 +7311,10 @@ static inline u32 CalcMoveBasePower(struct DamageContext *ctx)
 
             basePower = (40 * powerBits) / 63 + 30;
         }
+#if CUSTOM_BALANCE
+        if (CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON))
+            basePower = CustomBalance_GetUnownHiddenPowerBasePower(battlerAtk, basePower);
+#endif
         break;
     }
     case EFFECT_GRAV_APPLE:
@@ -7983,6 +7991,10 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
         case ABILITY_CUSTOM_ARCANE_LENS:
             modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetAttackerStatModifier(curAb, moveType, IsBattleMoveSpecial(move)));
             break;
+        case ABILITY_CUSTOM_MYSTIC_CHORUS:
+            if (IsBattleMoveSpecial(move))
+                modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetMysticChorusModifier(battlerAtk));
+            break;
 #endif
         default:
             break;
@@ -8234,6 +8246,10 @@ static inline u32 CalcDefenseStat(struct DamageContext *ctx)
             }
             break;
         default:
+#if CUSTOM_ABILITIES
+            if (__builtin_expect(curAb == ABILITY_CUSTOM_MYSTIC_CHORUS, 0))
+                modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, CustomAbilities_GetMysticChorusModifier(battlerDef));
+#endif
             break;
         }
         if (__builtin_expect(pass != 0 || CustomPassive_CalcHasNoPassives(ctx), 1))

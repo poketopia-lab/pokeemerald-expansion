@@ -71,3 +71,11 @@
         .aiRating = 7,
         .breakable = TRUE,
     },
+
+    [ABILITY_CUSTOM_MYSTIC_CHORUS] =
+    {
+        .name = _("Mystic Chorus"),
+        .description = COMPOUND_STRING("Ups Sp. Atk/Def/Sp. Def per ally."),
+        .aiRating = 8,
+        .breakable = FALSE,
+    },

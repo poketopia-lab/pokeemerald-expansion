@@ -11,7 +11,7 @@ species	passiveAbility	reason
 SPECIES_CATERPIE	ABILITY_COMPOUND_EYES	Improves accuracy on early-route bug utility and chip moves
 SPECIES_WEEDLE	ABILITY_TOXIC_CHAIN	Adds bad-poison pressure to fragile early-route Bug/Poison baseline
 SPECIES_LEDYBA	ABILITY_SPEED_BOOST	Guarantees speed escalation for minimal-stat early-route support bug
-SPECIES_UNOWN	ABILITY_ADAPTABILITY	Amplifies Hidden Power and Psychic STAB across all 28 Unown forms
+SPECIES_UNOWN	ABILITY_POWER_SPOT	Empowers adjacent allies in Doubles fitting Unown's collective ruin lore across all 28 forms
 SPECIES_COSMOG	ABILITY_MAGIC_BOUNCE	Deflects hazards and status for non-combat cosmic baby
 SPECIES_COSMOEM	ABILITY_REGENERATOR	Sustains 131/131 defenses on pivots alongside Sturdy
 SPECIES_SUNKERN	ABILITY_DROUGHT	Self-activates Chlorophyll and Solar Power for lowest-BST Grass line

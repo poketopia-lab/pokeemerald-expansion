@@ -1005,7 +1005,7 @@ TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Roc
     };
     static const enum Move sLedianMovesWithSmash[4] = { MOVE_VICTORY_DANCE, MOVE_ROCK_SMASH, MOVE_NONE, MOVE_NONE };
     static const enum Move sLedianMovesNoSmash[4] = { MOVE_VICTORY_DANCE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE };
-    static const enum Move sUnownMoves[4] = { MOVE_ANCIENT_POWER, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+    static const enum Move sUnownMoves[4] = { MOVE_POWER_SWAP, MOVE_NONE, MOVE_NONE, MOVE_NONE };
     struct CustomMgbaMoveEditorPacket pkt;
     struct Pokemon *mon;
     u8 origPp;
@@ -1097,7 +1097,7 @@ TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Roc
     EXPECT_EQ(pkt.statusCode, CUSTOM_MOVE_EDIT_OK);
     EXPECT_EQ(memcmp(pkt.statusUtf8, sExpectedReplacePrompt, sizeof(sExpectedReplacePrompt)), 0);
     /* Stored move/PP MUST remain untouched until user confirms replacement. */
-    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_ANCIENT_POWER);
+    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_POWER_SWAP);
     EXPECT_EQ(GetMonData(mon, MON_DATA_PP1), origPp);
 
     /* Test stabOnly == 1 + empty filter too via DPAD_RIGHT after returning to Slots. */
@@ -1117,10 +1117,10 @@ TEST("CustomMoveEditorUi HPT4 syncs balanceModeMask, disallowed bonus flags, Roc
     EXPECT_EQ(pkt.categoryFilter, CUSTOM_MGBA_MOVE_CAT_ALL);
     EXPECT_EQ(pkt.candidateCursor, 1u);
     EXPECT_EQ(pkt.visibleCandidates[1].move, MOVE_HIDDEN_POWER);
-    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_ANCIENT_POWER);
+    EXPECT_EQ(GetMonData(mon, MON_DATA_MOVE1), MOVE_POWER_SWAP);
     EXPECT_EQ(GetMonData(mon, MON_DATA_PP1), origPp);
 
-    /* Confirming replacement with [A] replaces MOVE_ANCIENT_POWER and clears disallowedBonusMask. */
+    /* Confirming replacement with [A] replaces MOVE_POWER_SWAP and clears disallowedBonusMask. */
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_SLOTS);
