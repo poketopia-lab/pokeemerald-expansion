@@ -118,3 +118,53 @@ SPECIES_CRAMORANT	85	85	75	100	100	95						Wave 2 Gulp Missile buff; propagated 
 SPECIES_SHIFTRY	90	108	70	98	70	89						Wave 2 Wind Rider/Chlorophyll Grass/Dark buff
 SPECIES_FLAPPLE	75	118	85	95	65	87			ABILITY_RIPEN	ABILITY_TINTED_LENS	ABILITY_HUSTLE	Wave 2 Tinted Lens/Hustle Grass/Dragon striker
 SPECIES_APPLETUN	115	85	95	110	95	30						Wave 2 bulky Ripen/Thick Fat Grass/Dragon tank
+# --- Wave 3: remaining low-C / struggling final evolutions (ecologically grounded) ---
+SPECIES_MAROWAK	80	90	115	50	90	60						Wave 3 Bone Keeper hardened spirit bulk/speed (keeps modest Atk for Thick Club)
+SPECIES_CAMERUPT	95	105	90	115	90	40			ABILITY_MAGMA_ARMOR	ABILITY_SOLID_ROCK	ABILITY_SHEER_FORCE	Wave 3 220kg volcanic crater camel bulk with Mega-aligned Sheer Force
+SPECIES_PINCURCHIN	80	105	110	95	100	15						Wave 3 sturdy spiny sea urchin Electric Surge setter (keeps 15 Spe)
+SPECIES_FLYGON	80	105	80	105	80	105			ABILITY_LEVITATE	ABILITY_SAND_STREAM	ABILITY_COMPOUND_EYES	Wave 3 Mystic desert spirit sandstorm wings (Sand Stream) and lens goggles (Compound Eyes)
+SPECIES_BANETTE	75	125	75	85	75	85			ABILITY_INSOMNIA	ABILITY_PRANKSTER	ABILITY_CURSED_BODY	Wave 3 cursed marionette doll with Mega-aligned Prankster
+SPECIES_EISCUE_ICE	85	98	115	65	95	62						Wave 3 frigid-ocean Ice Face penguin bulk and physical punch
+SPECIES_EISCUE_NOICE	85	98	75	65	55	142						Wave 3 Eiscue Noice synced offense and fast penguin agility
+SPECIES_VENOMOTH	75	65	70	110	85	105						Wave 3 nocturnal Poison Moth Tinted Lens special striker
+SPECIES_PERSIAN	75	95	65	75	70	125						Wave 3 sleek Classy Cat Technician speedster
+SPECIES_PERSIAN_ALOLA	80	65	70	95	80	120						Wave 3 plush Fur Coat Dark-type special pivot
+SPECIES_VICTREEBEL	85	115	75	110	75	80			ABILITY_CHLOROPHYLL	ABILITY_CORROSION	ABILITY_GLUTTONY	Wave 3 pitcher-plant digestive acid (Corrosion) and mixed bulk
+SPECIES_HYPNO	100	78	85	95	120	67			ABILITY_INSOMNIA	ABILITY_BAD_DREAMS	ABILITY_INNER_FOCUS	Wave 3 pendulum hypnosis and dream-eating lore (Bad Dreams)
+SPECIES_JYNX	75	50	55	125	105	105			ABILITY_OBLIVIOUS	ABILITY_DANCER	ABILITY_DRY_SKIN	Wave 3 rhythmic dancing lore (Dancer) and special offense
+SPECIES_BELLOSSOM	85	80	100	105	110	60	TYPE_GRASS	TYPE_FAIRY	ABILITY_CHLOROPHYLL	ABILITY_DANCER	ABILITY_HEALER	Wave 3 sun-summoning flower spirit (Grass/Fairy, Dancer)
+SPECIES_JUMPLUFF	85	65	80	75	105	120			ABILITY_CHLOROPHYLL	ABILITY_WIND_RIDER	ABILITY_INFILTRATOR	Wave 3 warm southern wind drifter (Wind Rider) support speedster
+SPECIES_EXPLOUD	110	95	75	112	80	78			ABILITY_SOUNDPROOF	ABILITY_PUNK_ROCK	ABILITY_SCRAPPY	Wave 3 full-body sound organs (Punk Rock) loud-noise wallbreaker
+SPECIES_VOLBEAT	80	95	85	55	95	100	TYPE_BUG	TYPE_ELECTRIC				Wave 3 glowing-taillight firefly (Bug/Electric) Prankster pivot
+SPECIES_ILLUMISE	80	55	85	95	95	100	TYPE_BUG	TYPE_FAIRY				Wave 3 night-sky swarm leader firefly (Bug/Fairy) Prankster support
+SPECIES_WAILORD	170	90	65	100	65	60			ABILITY_WATER_VEIL	ABILITY_THICK_FAT	ABILITY_PRESSURE	Wave 3 deep-diving 10000ft blimp whale blubber (Thick Fat) and bulk
+SPECIES_GRUMPIG	95	45	80	105	120	85			ABILITY_THICK_FAT	ABILITY_OWN_TEMPO	ABILITY_DANCER	Wave 3 black-pearl psychic odd-dance lore (Dancer) and special bulk
+SPECIES_LUNATONE	95	55	80	115	105	80						Wave 3 full-moon meteorite Levitate special attacker
+SPECIES_SOLROCK	95	115	105	55	80	80						Wave 3 solar-absorbing meteorite Levitate physical attacker
+SPECIES_LUMINEON	85	69	85	95	100	101	TYPE_WATER	TYPE_FAIRY				Wave 3 glowing deep-sea star-fin fish (Water/Fairy)
+SPECIES_LIEPARD	72	102	60	102	60	119						Wave 3 silent nocturnal ambush leopard mixed speedster
+SPECIES_SIMISAGE	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_TOUGH_CLAWS	ABILITY_OVERGROW	Wave 3 barbed-tail wild melee monkey (Tough Claws)
+SPECIES_SIMISEAR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_SHEER_FORCE	ABILITY_BLAZE	Wave 3 searing ember-scattering monkey (Sheer Force)
+SPECIES_SIMIPOUR	80	108	70	108	70	109			ABILITY_GLUTTONY	ABILITY_MEGA_LAUNCHER	ABILITY_TORRENT	Wave 3 concrete-breaking pressurized water tail (Mega Launcher)
+SPECIES_SWOOBAT	78	57	70	95	75	120						Wave 3 ultrasonic courting bat bulk and speed (conservative SpA for Simple)
+SPECIES_AUDINO	115	60	95	80	95	50	TYPE_NORMAL	TYPE_FAIRY				Wave 3 caring nurse Pokemon bulk and Mega-aligned Fairy typing
+SPECIES_LEAVANNY	80	115	85	70	85	105			ABILITY_SHARPNESS	ABILITY_CHLOROPHYLL	ABILITY_OVERCOAT	Wave 3 leaf-cutting tailor arms (Sharpness) and speed
+SPECIES_BASCULIN_RED_STRIPED	78	108	72	82	62	108						Wave 3 aggressive hostile Red-Striped fish striker (below Basculegion BST)
+SPECIES_BASCULIN_BLUE_STRIPED	78	108	72	82	62	108						Wave 3 aggressive hostile Blue-Striped fish striker (below Basculegion BST)
+SPECIES_CRUSTLE	85	115	135	65	85	50						Wave 3 200kg territorial boulder-shell crab bulk and power
+SPECIES_CARRACOSTA	85	118	135	85	80	37			ABILITY_SOLID_ROCK	ABILITY_STRONG_JAW	ABILITY_SWIFT_SWIM	Wave 3 steel-beam-chewing prototurtle jaws (Strong Jaw) and bulk
+SPECIES_GARBODOR	95	105	95	65	95	75			ABILITY_POISON_TOUCH	ABILITY_WEAK_ARMOR	ABILITY_AFTERMATH	Wave 3 unidentified toxic sludge contact (Poison Touch) and bulk
+SPECIES_STUNFISK	115	66	95	98	108	32			ABILITY_STATIC	ABILITY_WATER_ABSORB	ABILITY_SAND_VEIL	Wave 3 seashore mud ambush trap fish (Water Absorb) and bulk
+SPECIES_STUNFISK_GALAR	115	98	110	66	95	32			ABILITY_MIMICRY	ABILITY_IRON_BARBS	ABILITY_STRONG_JAW	Wave 3 jagged steel-fin bear trap ambush (Iron Barbs / Strong Jaw)
+SPECIES_HEATMOR	88	108	75	115	75	79			ABILITY_TOUGH_CLAWS	ABILITY_FLASH_FIRE	ABILITY_WHITE_SMOKE	Wave 3 fiery tongue and claws melting Durant steel (Tough Claws)
+SPECIES_MALAMAR	95	102	95	75	85	83						Wave 3 hypnotic tentacle overturning squid Contrary bruiser
+SPECIES_ORICORIO_BAILE	80	70	75	112	80	108						Wave 3 passionate Dancer bird propagated across all 4 styles
+SPECIES_LURANTIS	85	115	98	85	98	54			ABILITY_SHARPNESS	ABILITY_LEAF_GUARD	ABILITY_CONTRARY	Wave 3 Bloom Sickle petal blades (Sharpness) and Contrary bulk
+SPECIES_PALOSSAND	100	75	120	110	95	35			ABILITY_WATER_COMPACTION	ABILITY_SAND_STREAM	ABILITY_SAND_VEIL	Wave 3 250kg cursed sand castle conjuring sandstorms (Sand Stream)
+SPECIES_TURTONATOR	85	80	135	108	95	36			ABILITY_SHELL_ARMOR	ABILITY_AFTERMATH	ABILITY_NONE	Wave 3 212kg chemically unstable explosive shell (Aftermath) and HP
+SPECIES_TOGEDEMARU	78	108	80	40	80	114						Wave 3 agile spiny roly-poly electric hedgehog striker
+SPECIES_GREEDENT	135	105	105	55	90	20						Wave 3 berry-hoarding plump Cheek Pouch squirrel tank
+SPECIES_FALINKS	80	110	110	70	75	90	TYPE_FIGHTING	TYPE_STEEL	ABILITY_BATTLE_ARMOR	ABILITY_STAMINA	ABILITY_DEFIANT	Wave 3 armored brass-and-shield 6-trooper phalanx (Fighting/Steel, Stamina)
+SPECIES_SQUAWKABILLY_GREEN	85	112	68	50	68	107						Wave 3 noisy flock parrot propagated across all 4 colors (keeps color HAs)
+SPECIES_RABSCA	85	50	95	125	115	45			ABILITY_SYNCHRONIZE	ABILITY_MAGIC_BOUNCE	ABILITY_TELEPATHY	Wave 3 mystic psychic-orb rolling scarab (Magic Bounce)
+SPECIES_VELUZA	95	115	80	78	75	92			ABILITY_MOLD_BREAKER	ABILITY_REGENERATOR	ABILITY_SHARPNESS	Wave 3 flesh-shedding regenerative predator fish (Regenerator)

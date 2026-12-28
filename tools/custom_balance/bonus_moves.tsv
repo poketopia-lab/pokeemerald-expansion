@@ -101,3 +101,52 @@ SPECIES_CRAMORANT	MOVE_FLIP_TURN	MOVE_FREEZE_DRY	MOVE_SCORCHING_SANDS	MOVE_SPARK
 SPECIES_SHIFTRY	MOVE_CLOSE_COMBAT	MOVE_SACRED_SWORD	MOVE_U_TURN	MOVE_TRIPLE_AXEL	Physical Fighting/Ice coverage and pivot
 SPECIES_FLAPPLE	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	MOVE_HIGH_HORSEPOWER	MOVE_SUPERPOWER	Priority and anti-Steel physical coverage
 SPECIES_APPLETUN	MOVE_EARTH_POWER	MOVE_FLAMETHROWER	MOVE_CALM_MIND	MOVE_STRENGTH_SAP	Bulky Dragon/Grass setup, anti-Steel coverage, and sustain
+# --- Wave 3: remaining low-C / struggling final evolutions (ecologically grounded) ---
+SPECIES_MAROWAK	MOVE_HEADLONG_RUSH	MOVE_BULK_UP	MOVE_BODY_PRESS	MOVE_SUCKER_PUNCH	Hardened bone-wielding warrior physical Ground STAB and brawling moves
+SPECIES_CAMERUPT	MOVE_SLACK_OFF	MOVE_POWER_GEM	MOVE_CLEAR_SMOG	MOVE_MORNING_SUN	Volcanic camel recovery, volcanic mineral gem, and crater smoke
+SPECIES_PINCURCHIN	MOVE_VOLT_SWITCH	MOVE_SPIKY_SHIELD	MOVE_FLIP_TURN	MOVE_PARABOLIC_CHARGE	Marine sea urchin spiky defense and electric pivot tools
+SPECIES_FLYGON	MOVE_QUIVER_DANCE	MOVE_SANDSEAR_STORM	MOVE_HYPER_VOICE	MOVE_SNARL	Singing wings and desert sandstorm flapping from Pokedex lore
+SPECIES_BANETTE	MOVE_PARTING_SHOT	MOVE_PLAY_ROUGH	MOVE_DRAIN_PUNCH	MOVE_SWITCHEROO	Cursed plush marionette prankster disruption and melee tools
+SPECIES_EISCUE_ICE	MOVE_ICE_SHARD	MOVE_TRIPLE_AXEL	MOVE_CHILLY_RECEPTION	MOVE_WAVE_CRASH	Frigid-ocean diving penguin Ice priority, spinning kicks, and surf charge
+SPECIES_VENOMOTH	MOVE_MOONBLAST	MOVE_POLLEN_PUFF	MOVE_CORROSIVE_GAS	MOVE_HURRICANE	Nocturnal poison moth scales, lunar light, and wing gales
+SPECIES_PERSIAN	MOVE_TAIL_SLAP	MOVE_TRIPLE_AXEL	MOVE_CRUSH_CLAW	MOVE_SLACK_OFF	Sleek feline tail/claw Technician multi-hits and lazy cat rest
+SPECIES_PERSIAN_ALOLA	MOVE_SLACK_OFF	MOVE_ALLURING_VOICE	MOVE_MOONLIGHT	MOVE_VACUUM_WAVE	Pampered nocturnal royal cat recovery and special priority
+SPECIES_VICTREEBEL	MOVE_SNAP_TRAP	MOVE_MORTAL_SPIN	MOVE_GUNK_SHOT	MOVE_APPLE_ACID	Carnivorous pitcher plant trap jaws and corrosive digestive acid
+SPECIES_HYPNO	MOVE_MOONLIGHT	MOVE_DARK_PULSE	MOVE_YAWN	MOVE_PARTING_SHOT	Nocturnal hypnosis pendulum lullaby, dream darkness, and pivot
+SPECIES_JYNX	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_TEETER_DANCE	Rhythmic dancing humanoid ice-psychic coverage and dance disruption
+SPECIES_BELLOSSOM	MOVE_EARTH_POWER	MOVE_FIERY_DANCE	MOVE_MORNING_SUN	MOVE_MYSTICAL_FIRE	Sun-summoning tropical flower ritual dance and solar warmth
+SPECIES_JUMPLUFF	MOVE_WHIRLWIND	MOVE_DEFOG	MOVE_HURRICANE	MOVE_AIR_SLASH	Wind-riding cottonweed gusts and southern breeze control
+SPECIES_EXPLOUD	MOVE_ALLURING_VOICE	MOVE_SNARL	MOVE_PARTING_SHOT	MOVE_NOBLE_ROAR	Full-body sound organs vocal disruption and Punk Rock voice tools
+SPECIES_VOLBEAT	MOVE_VOLT_SWITCH	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_ZING_ZAP	Glowing-taillight firefly electric pivot and swift insect strike
+SPECIES_ILLUMISE	MOVE_MOONBLAST	MOVE_QUIVER_DANCE	MOVE_PARTING_SHOT	MOVE_VOLT_SWITCH	Nocturnal night-sky firefly leader lunar light and wing dance
+SPECIES_WAILORD	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_HAZE	MOVE_WAVE_CRASH	Giant diving whale momentum pivot, ocean mist, and heavy breach
+SPECIES_GRUMPIG	MOVE_SLACK_OFF	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	Black-pearl psychic energy spheres and relaxed pig sustain
+SPECIES_LUNATONE	MOVE_DAZZLING_GLEAM	MOVE_MYSTICAL_FIRE	MOVE_TELEPORT	MOVE_FREEZE_DRY	Full-moon meteorite starlight, cosmic chill, and psychic warp
+SPECIES_SOLROCK	MOVE_SOLAR_BLADE	MOVE_HEAD_SMASH	MOVE_BULK_UP	MOVE_SACRED_SWORD	Solar-absorbing meteorite radiant blades and meteoric impact
+SPECIES_LUMINEON	MOVE_QUIVER_DANCE	MOVE_MOONBLAST	MOVE_FREEZE_DRY	MOVE_LIFE_DEW	Deep-sea glowing butterfly-fin fish starlight dance and frigid water
+SPECIES_LIEPARD	MOVE_SWITCHEROO	MOVE_MOONLIGHT	MOVE_TRIPLE_AXEL	MOVE_HYPNOSIS	Silent nocturnal feline trickery, agile kicks, and night stealth
+SPECIES_SIMISAGE	MOVE_WOOD_HAMMER	MOVE_CLOSE_COMBAT	MOVE_U_TURN	MOVE_SUCKER_PUNCH	Ill-tempered barbed-tail forest monkey heavy melee and ambush
+SPECIES_SIMISEAR	MOVE_ERUPTION	MOVE_AURA_SPHERE	MOVE_SLACK_OFF	MOVE_DARK_PULSE	Ember-scattering fiery monkey burst offense and laid-back rest
+SPECIES_SIMIPOUR	MOVE_WATER_SPOUT	MOVE_AURA_SPHERE	MOVE_FREEZE_DRY	MOVE_SLACK_OFF	High-pressure water-jet tail blasts, Mega Launcher pulse, and rest
+SPECIES_SWOOBAT	MOVE_MOONBLAST	MOVE_HYPER_VOICE	MOVE_MYSTICAL_FIRE	MOVE_ALLURING_VOICE	Courting ultrasonic bat soundwaves and nocturnal lunar coverage
+SPECIES_AUDINO	MOVE_MOONBLAST	MOVE_FOLLOW_ME	MOVE_TELEPORT	MOVE_PARTING_SHOT	Caring nurse Pokemon Fairy offense and team redirection/pivot
+SPECIES_LEAVANNY	MOVE_SACRED_SWORD	MOVE_FIRST_IMPRESSION	MOVE_U_TURN	MOVE_PSYCHO_CUT	Leaf-cutting tailor arms Sharpness slicing moves and bug momentum
+SPECIES_BASCULIN_RED_STRIPED	MOVE_CLOSE_COMBAT	MOVE_IRON_HEAD	MOVE_SUCKER_PUNCH	MOVE_JAW_LOCK	Vicious aggressive Red-Striped fish biting and reckless brawling
+SPECIES_BASCULIN_BLUE_STRIPED	MOVE_CLOSE_COMBAT	MOVE_IRON_HEAD	MOVE_SUCKER_PUNCH	MOVE_JAW_LOCK	Vicious aggressive Blue-Striped fish biting and headbutt brawling
+SPECIES_CRUSTLE	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	MOVE_HEAD_SMASH	MOVE_SHORE_UP	Territorial stone-home crab boulder clash and rocky-shore sustain
+SPECIES_CARRACOSTA	MOVE_ACCELEROCK	MOVE_FLIP_TURN	MOVE_PSYCHIC_FANGS	MOVE_WAVE_CRASH	Steel-chewing ancient sea turtle Strong Jaw bite and ocean charge
+SPECIES_GARBODOR	MOVE_MORTAL_SPIN	MOVE_KNOCK_OFF	MOVE_EARTHQUAKE	MOVE_CRUNCH	Toxic trash heap hazard spin, corrosive sludge, and heavy slam
+SPECIES_STUNFISK	MOVE_VOLT_SWITCH	MOVE_SHORE_UP	MOVE_SCORCHING_SANDS	MOVE_PARABOLIC_CHARGE	Seashore mud electric trap healing mud and shock discharge
+SPECIES_STUNFISK_GALAR	MOVE_SHORE_UP	MOVE_SPIKES	MOVE_JAW_LOCK	MOVE_IRON_HEAD	Jagged steel-fin mud trap clamping jaws and seabed hazards
+SPECIES_HEATMOR	MOVE_POWER_WHIP	MOVE_EARTH_POWER	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	Fiery whip-like anteater tongue, earth melting, and steel-crushing melee
+SPECIES_MALAMAR	MOVE_SUCKER_PUNCH	MOVE_HAMMER_ARM	MOVE_PARTING_SHOT	MOVE_POWER_WHIP	Tentacle-wrapping hypnotic squid Contrary arm smash and whip bind
+SPECIES_ORICORIO_BAILE	MOVE_FIERY_DANCE	MOVE_HEAT_WAVE	MOVE_MOONBLAST	MOVE_ENERGY_BALL	Passionate dancing bird fiery steps and special coverage (all 4 styles)
+SPECIES_LURANTIS	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	MOVE_SACRED_SWORD	MOVE_HAMMER_ARM	Bloom Sickle petal-blade strikes with Sharpness and Contrary synergy
+SPECIES_PALOSSAND	MOVE_WILL_O_WISP	MOVE_BODY_PRESS	MOVE_STRENGTH_SAP	MOVE_SANDSEAR_STORM	Cursed 250kg sand castle life-draining curse and desert whirlwinds
+SPECIES_TURTONATOR	MOVE_MORNING_SUN	MOVE_EARTH_POWER	MOVE_STEALTH_ROCK	MOVE_ERUPTION	Volcanic explosive-shell turtle eruption blasts and solar sustain
+SPECIES_TOGEDEMARU	MOVE_RAPID_SPIN	MOVE_SPIKES	MOVE_BULLET_PUNCH	MOVE_ICE_SPINNER	Roly-poly iron-spine hedgehog spinning clear and metallic strikes
+SPECIES_GREEDENT	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_YAWN	MOVE_HAMMER_ARM	Slow-witted berry-hoarding squirrel bulky recovery, sleepy yawn, and heavy paw slam
+SPECIES_FALINKS	MOVE_BULLET_PUNCH	MOVE_WIDE_GUARD	MOVE_SACRED_SWORD	MOVE_HEAVY_SLAM	Armored 6-trooper phalanx shield wall, brass slam, and blade drill
+SPECIES_SQUAWKABILLY_GREEN	MOVE_CLOSE_COMBAT	MOVE_SUCKER_PUNCH	MOVE_DEFOG	MOVE_FIRST_IMPRESSION	Noisy flock parrot dive-bomb ambush and wing gusts (all 4 colors)
+SPECIES_RABSCA	MOVE_MOONLIGHT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_POLLEN_PUFF	Mystic psychic-orb rolling scarab lunar heal and energy spheres
+SPECIES_VELUZA	MOVE_SACRED_SWORD	MOVE_WAVE_CRASH	MOVE_X_SCISSOR	MOVE_JET_PUNCH	Flesh-shedding high-speed predatory fish Sharpness slashes and jet lunge
