@@ -43,6 +43,7 @@ union CustomMgbaModalTransferBuf
 
 static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
 static EWRAM_DATA u32 sSeqModal = 0;
+static EWRAM_DATA struct CustomMgbaDiagRecord sLastDiagEvent = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -1085,6 +1086,33 @@ const struct CustomMgbaPartyPickerPacket *CustomMgbaExt_GetLastPartyPickerPacket
 {
     // Returns static EWRAM HPTJ buffer for host inspection and unit tests.
     return &sCustomMgbaModalBuf.partyPicker;
+}
+
+void CustomMgbaExt_EmitDiagEvent(enum CustomMgbaDiagEvent eventId, u8 detail, u16 arg1)
+{
+    // Always record the latest payload in EWRAM so headless unit tests can assert on it.
+    sLastDiagEvent.eventId = (u8)eventId;
+    sLastDiagEvent.detail = detail;
+    sLastDiagEvent.arg1 = arg1;
+
+    // Emit host register doorbell only when Poketopia-extended mGBA is attached.
+    if (!CustomMgbaExt_Probe())
+        return;
+
+    *REG_CUSTOM_MGBA_EXT_DIAG0 = (u16)(((u16)detail << 8) | (u8)eventId);
+    *REG_CUSTOM_MGBA_EXT_DIAG1 = arg1;
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_DIAG_EVENT_V1;
+}
+
+const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void)
+{
+    // Returns cached 4-byte diagnostic record for unit test verification.
+    return &sLastDiagEvent;
+}
+
+void CustomMgbaExt_ClearLastDiagEvent(void)
+{
+    memset(&sLastDiagEvent, 0, sizeof(sLastDiagEvent));
 }
 
 #endif // CUSTOM_MGBA_EXT

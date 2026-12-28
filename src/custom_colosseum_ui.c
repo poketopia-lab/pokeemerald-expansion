@@ -394,6 +394,11 @@ static void TryStartSelectedCup(void)
 
     if (res != CUSTOM_COLOSSEUM_OK)
     {
+        u16 packed = (u16)((sUiState.selectedCup & 0xFu)
+                         | ((sUiState.entrySource & 3u) << 4)
+                         | ((sUiState.entryIndex & 0xFu) << 6)
+                         | (((u8)ruleResult.violation & 0x3Fu) << 10));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_START_REJECTED, (u8)res, packed);
         SetStatusText(DescribeColosseumError(res, &ruleResult));
         PlaySE(SE_FAILURE);
         sUiState.dirty = TRUE;
@@ -402,6 +407,17 @@ static void TryStartSelectedCup(void)
 
     // Prepare Battle 1/7 opponent and switch HPT7 into Intermission screen.
     opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        u8 detail = (u8)((sUiState.selectedCup & 0xFu)
+                       | ((sUiState.selectedFormat & 1u) << 4)
+                       | ((sUiState.selectedRank & 1u) << 5)
+                       | ((sUiState.entrySource & 3u) << 6));
+        u16 packed = (u16)((sUiState.entryIndex & 0xFu)
+                         | ((sUiState.cauldronLevel & 0xFu) << 4)
+                         | ((run->activeGimmickMask & 0xFFu) << 8));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_RUN_START, detail, packed);
+    }
     SyncIntermissionPreviewFromRun(opp);
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
     sUiState.retireConfirm = FALSE;
@@ -1700,6 +1716,14 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
     // Record outcome in persistent SaveBlock3 and core run state (no-op for Opening/Sparring stats).
     CustomColosseum_RecordBattleOutcome(battleOutcome);
     run = CustomColosseum_GetRunState();
+    {
+        u16 packed = (u16)((run->battleIndex & 0xFu)
+                         | ((run->colosseumId & 0xFu) << 4)
+                         | ((run->battlesWonInRun & 0xFu) << 8)
+                         | ((run->runCleared ? 1u : 0u) << 12)
+                         | ((run->runFailed ? 1u : 0u) << 13));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_BATTLE_RESULT, battleOutcome, packed);
+    }
 
     sUiState.pendingBattlePreview = FALSE;
     sUiState.pendingDirectBattle = FALSE;
@@ -2259,9 +2283,19 @@ static void BeginRoundTeamPreview(void)
     enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
     u8 i;
 
-    CustomColosseum_BuildBattleRules((enum CustomColosseumId)run->colosseumId,
-                                     (enum CustomColosseumFormat)run->format,
-                                     &rules);
+    // Derive effective preview rules from the active run (rental tier / Neon trade overrides).
+    if (!CustomColosseum_BuildActiveRunRules(&rules))
+    {
+        u16 packed = (u16)((run->colosseumId & 0xFu)
+                         | ((run->format & 1u) << 4)
+                         | ((run->entrySource & 3u) << 5)
+                         | ((run->entryIndex & 0xFu) << 7));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL, 1u, packed);
+        sUiState.pendingBattlePreview = FALSE;
+        SetStatusText("選出ルールの初期化に失敗しました");
+        CustomColosseumUi_Publish();
+        return;
+    }
 
     memset(previewRoster, 0, sizeof(previewRoster));
     for (i = 0; i < PARTY_SIZE; i++)
@@ -2281,6 +2315,11 @@ static void BeginRoundTeamPreview(void)
         }
         if (previewCount == 0)
         {
+            u16 packed = (u16)((run->colosseumId & 0xFu)
+                             | ((run->format & 1u) << 4)
+                             | ((run->entrySource & 3u) << 5)
+                             | ((run->entryIndex & 0xFu) << 7));
+            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL, 2u, packed);
             sUiState.pendingBattlePreview = FALSE;
             SetStatusText("戦闘可能なポケモンがいません（Yで蘇生するかBで撤退）");
             CustomColosseumUi_Publish();
@@ -2306,6 +2345,11 @@ static void BeginRoundTeamPreview(void)
             pickCount,
             &rules))
     {
+        u16 packed = (u16)((run->colosseumId & 0xFu)
+                         | ((run->format & 1u) << 4)
+                         | ((run->entrySource & 3u) << 5)
+                         | ((run->entryIndex & 0xFu) << 7));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL, 3u, packed);
         sUiState.pendingBattlePreview = FALSE;
         SetStatusText("選出画面の初期化に失敗しました");
         CustomColosseumUi_Publish();
@@ -2315,6 +2359,19 @@ static void BeginRoundTeamPreview(void)
     sUiState.pendingBattlePreview = FALSE;
     sUiState.inTeamPreview = TRUE;
     CustomTeamPreview_Publish();
+}
+
+bool32 CustomColosseumUi_BeginPendingTeamPreview(void)
+{
+    // Ignore calls when Intermission has not requested Team Preview transition.
+    if (!sUiState.pendingBattlePreview)
+        return FALSE;
+
+    // Delegate directly to BeginRoundTeamPreview so live and test paths match verbatim.
+    BeginRoundTeamPreview();
+
+    // Returns TRUE iff Team Preview initialized cleanly and entered active state.
+    return sUiState.inTeamPreview ? TRUE : FALSE;
 }
 
 static void Task_CustomColosseumUi(u8 taskId)
@@ -2392,7 +2449,7 @@ static void Task_CustomColosseumUi(u8 taskId)
     }
 
     if (sUiState.pendingBattlePreview)
-        BeginRoundTeamPreview();
+        CustomColosseumUi_BeginPendingTeamPreview();
 }
 
 static void LaunchColosseumUiFromScript(struct ScriptContext *ctx, u8 initialTab)

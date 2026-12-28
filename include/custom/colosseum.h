@@ -327,6 +327,24 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefFor
 bool32 CustomColosseum_BuildBattleRules(enum CustomColosseumId colosseumId, enum CustomColosseumFormat format, struct CustomBattleRules *outRules);
 
 /*
+ * Populates outRules with the effective Team Preview validation rules for the
+ * currently active Colosseum run. Inherits baseline cup/format clauses from
+ * CustomColosseum_BuildBattleRules(), then aligns restrictedPolicy with the
+ * chosen Factory rental tier (Standard / GS Max-2 / Unlimited) or allows
+ * restricted/mythical species legally acquired via Neon Trade.
+ *
+ * Params:
+ *   outRules - Destination rule struct (returns FALSE if NULL).
+ * Preconditions:
+ *   A Colosseum run has been started via CustomColosseum_StartRun*() (runActive == TRUE).
+ * Postconditions:
+ *   When returning TRUE, outRules contains valid clauses ready for CustomTeamPreview_InitFromParties().
+ * Returns:
+ *   TRUE when a run is active and outRules was populated; FALSE if outRules is NULL or no run is active.
+ */
+bool32 CustomColosseum_BuildActiveRunRules(struct CustomBattleRules *outRules);
+
+/*
  * Returns the required Team Preview pick count (3 for Singles, 4 for Doubles).
  */
 u8 CustomColosseum_GetPickCount(enum CustomColosseumFormat format);

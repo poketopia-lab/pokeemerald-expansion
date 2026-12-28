@@ -492,22 +492,42 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     // [START] confirms once pickCount slots are selected
     if (gbaNewKeys & START_BUTTON)
     {
-        if (sPreviewState.selectedCount == sPreviewState.pickCount)
+        if (sPreviewState.selectedCount == sPreviewState.pickCount
+         && CustomTeamPreview_BuildSelectedParty(
+                sPreviewState.builtEntryParty,
+                PARTY_SIZE,
+                &sPreviewState.builtEntryCount,
+                &sPreviewState.lastRuleResult))
         {
-            if (CustomTeamPreview_BuildSelectedParty(
-                    sPreviewState.builtEntryParty,
-                    PARTY_SIZE,
-                    &sPreviewState.builtEntryCount,
-                    &sPreviewState.lastRuleResult))
-            {
-                sPreviewState.confirmed = TRUE;
-                sPreviewState.active = FALSE;
 #if CUSTOM_MGBA_EXT
-                CustomMgbaExt_HideOverlay();
+            u16 s0 = (sPreviewState.builtEntryCount > 0) ? (sPreviewState.selectedSlots[0] & 7u) : 7u;
+            u16 s1 = (sPreviewState.builtEntryCount > 1) ? (sPreviewState.selectedSlots[1] & 7u) : 7u;
+            u16 s2 = (sPreviewState.builtEntryCount > 2) ? (sPreviewState.selectedSlots[2] & 7u) : 7u;
+            u16 s3 = (sPreviewState.builtEntryCount > 3) ? (sPreviewState.selectedSlots[3] & 7u) : 7u;
+            u16 packed = (u16)(s0 | (s1 << 3) | (s2 << 6) | (s3 << 9)
+                             | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 12));
+            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED, sPreviewState.builtEntryCount, packed);
 #endif
-                return FALSE;
-            }
+            sPreviewState.confirmed = TRUE;
+            sPreviewState.active = FALSE;
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_HideOverlay();
+#endif
+            return FALSE;
         }
+#if CUSTOM_MGBA_EXT
+        {
+            u8 reason = (sPreviewState.selectedCount != sPreviewState.pickCount)
+                ? 0xFFu
+                : (u8)sPreviewState.lastRuleResult.violation;
+            u16 packed = (u16)((sPreviewState.selectedCount & 0xFu)
+                             | ((sPreviewState.pickCount & 0xFu) << 4)
+                             | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 8));
+            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED, reason, packed);
+        }
+#endif
+        // Play failure feedback so rejected START presses never appear silently ignored.
+        PlaySE(SE_FAILURE);
     }
 
     if (sPreviewState.dirty)
