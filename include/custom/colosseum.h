@@ -34,6 +34,7 @@
 #define CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT     4u
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
 #define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
+#define CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT   3u
 #define CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT   12u
 #define CUSTOM_COLOSSEUM_SHOP_COUNT             16u
 #define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
@@ -161,6 +162,17 @@ enum CustomColosseumAiStyle
     CUSTOM_COLOSSEUM_AI_SETUP_SWEEP = 5,
 };
 
+/*
+ * Roster variation policy controlling whether an opponent rotates across 3
+ * distinct 6-Pokemon patterns (A/B/C) on retries and rematches or stays fixed.
+ */
+enum CustomColosseumRosterPolicy
+{
+    CUSTOM_COLOSSEUM_ROSTER_AUTO = 0,         /* Regular NPCs vary (3 patterns); Leaders stay fixed */
+    CUSTOM_COLOSSEUM_ROSTER_FIXED = 1,        /* Always fixed to Pattern A regardless of isLeader */
+    CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL = 2, /* Uses 3 patterns even when isLeader == TRUE */
+};
+
 enum CustomColosseumResult
 {
     CUSTOM_COLOSSEUM_OK = 0,
@@ -253,6 +265,7 @@ struct CustomColosseumOpponentDef
     enum TrainerClassID trainerClass;
     enum TrainerPicID trainerPic;
     bool8 isLeader;
+    u8 rosterPolicy;             /* enum CustomColosseumRosterPolicy */
     u8 aiStyle;                  /* enum CustomColosseumAiStyle */
     u8 doublesCoreCount;         /* 1 or 2: slots locked as opening core in Doubles */
     struct CustomColosseumMonSpec members[PARTY_SIZE];
@@ -303,7 +316,9 @@ struct CustomColosseumRunState
     u32 baseMoneyEarnedInRun;    /* 1.0x base money earned so far (guaranteed kept on defeat) */
     u32 lastBattleMoneyAwarded;  /* Prize money awarded by the most recent RecordBattleOutcome() */
     u8 playerRosterCount;        /* Valid entries in playerRoster[] */
+    u8 activeVariantIndex;       /* Active opponent roster pattern [0..2] for current battle */
     u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP]; /* 6 unique pool indices drawn from [0..9] */
+    u8 opponentVariants[CUSTOM_COLOSSEUM_BATTLES_PER_CUP];      /* Pre-rolled pattern [0..2] per round */
     u8 lastSelectedSlots[PARTY_SIZE]; /* playerRoster indices sent into active battle */
     u8 activeGimmickMask;        /* Cached allowedGimmickMask for active battle hooks */
     u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
@@ -351,6 +366,58 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDef(en
  * Master upgraded rematch team) for (colosseumId, rank), or NULL if invalid.
  */
 const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefForRank(enum CustomColosseumId colosseumId, enum CustomColosseumRank rank);
+
+/*
+ * Reports whether opp is allowed to vary across multiple 6-Pokemon roster
+ * patterns according to its explicit rosterPolicy and isLeader boss flag.
+ *
+ * Params:
+ *   opp - Base or variant opponent descriptor (returns FALSE if NULL).
+ * Returns:
+ *   TRUE when FIXED is not set and either VARIANT_POOL is set or (AUTO && !isLeader).
+ */
+bool32 CustomColosseum_OpponentAllowsRosterVariants(const struct CustomColosseumOpponentDef *opp);
+
+/*
+ * Returns how many roster patterns (1 or CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
+ * are available for baseOpp (0 if baseOpp is NULL).
+ *
+ * Params:
+ *   baseOpp - Pointer to a base opponent descriptor in ROM.
+ * Returns:
+ *   0 if NULL; 3 when policy allows variants and variant tables exist; 1 otherwise.
+ */
+u8 CustomColosseum_GetOpponentVariantCount(const struct CustomColosseumOpponentDef *baseOpp);
+
+/*
+ * Resolves a specific roster pattern [0..count-1] for baseOpp.
+ * Variant 0 always returns baseOpp; variants 1..2 return generated ROM patterns
+ * when enabled for baseOpp.
+ *
+ * Params:
+ *   baseOpp      - Base opponent descriptor pointer (returns NULL if NULL).
+ *   variantIndex - Zero-based pattern index [0..2].
+ * Returns:
+ *   Pointer to the resolved opponent descriptor, or NULL if out of range.
+ */
+const struct CustomColosseumOpponentDef *CustomColosseum_GetOpponentVariantDef(const struct CustomColosseumOpponentDef *baseOpp, u8 variantIndex);
+
+/*
+ * Returns the active variant opponent descriptor for the current battle round
+ * (or NULL when no Colosseum run is active).
+ *
+ * Preconditions:
+ *   sRunState.runActive == TRUE.
+ * Returns:
+ *   Active Pattern A/B/C descriptor matching currentOpponentRoster, or NULL if idle.
+ */
+const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVariantDef(void);
+
+/*
+ * Returns the active opponent roster pattern index [0..2] for the current round
+ * (always 0 when idle or facing a fixed-roster opponent).
+ */
+u8 CustomColosseum_GetActiveVariantIndex(void);
 
 /*
  * Populates outRules with the exact entry clauses (Species/Item/Egg clauses,

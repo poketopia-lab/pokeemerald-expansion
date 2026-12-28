@@ -1681,3 +1681,356 @@ TEST("CustomColosseum tracks persistent selection variety across first run, defe
 
     ResetColosseumTestEnv();
 }
+
+static bool32 TestUtf8StringsEqual(const char *a, const char *b)
+{
+    if (a == NULL || b == NULL)
+        return a == b;
+    while (*a != '\0' && *b != '\0')
+    {
+        if (*a != *b)
+            return FALSE;
+        a++;
+        b++;
+    }
+    return (*a == *b);
+}
+
+static u32 TestCountSharedNatDex(const struct CustomColosseumOpponentDef *a, const struct CustomColosseumOpponentDef *b)
+{
+    u32 i;
+    u32 j;
+    u32 shared = 0u;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u16 dexA = SpeciesToNationalPokedexNum(a->members[i].species);
+        for (j = 0; j < PARTY_SIZE; j++)
+        {
+            if (dexA == SpeciesToNationalPokedexNum(b->members[j].species))
+            {
+                shared++;
+                break;
+            }
+        }
+    }
+    return shared;
+}
+
+static void ValidateVariantSetForTier(
+    const struct CustomColosseumOpponentDef *base,
+    enum CustomColosseumId ruleCup,
+    u8 gimmickMask)
+{
+    const struct CustomColosseumOpponentDef *v1;
+    const struct CustomColosseumOpponentDef *v2;
+    struct CustomBattleRules rules;
+    struct Pokemon party[PARTY_SIZE];
+    u32 v;
+    u32 m;
+
+    v1 = CustomColosseum_GetOpponentVariantDef(base, 1u);
+    v2 = CustomColosseum_GetOpponentVariantDef(base, 2u);
+    EXPECT_NE(v1, NULL);
+    EXPECT_NE(v2, NULL);
+    EXPECT(v1 != base);
+    EXPECT(v2 != base);
+    EXPECT(v1 != v2);
+
+    /* Distinct Japanese theme names across Pattern A / B / C. */
+    EXPECT_EQ(TestUtf8StringsEqual(base->archetypeUtf8, v1->archetypeUtf8), FALSE);
+    EXPECT_EQ(TestUtf8StringsEqual(base->archetypeUtf8, v2->archetypeUtf8), FALSE);
+    EXPECT_EQ(TestUtf8StringsEqual(v1->archetypeUtf8, v2->archetypeUtf8), FALSE);
+
+    /* Aggressive distinctness: <= 1 overlapping National Dex species across A/B, A/C, B/C. */
+    EXPECT_LE(TestCountSharedNatDex(base, v1), 1u);
+    EXPECT_LE(TestCountSharedNatDex(base, v2), 1u);
+    EXPECT_LE(TestCountSharedNatDex(v1, v2), 1u);
+
+    EXPECT_EQ(CustomColosseum_BuildBattleRules(ruleCup, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules), TRUE);
+
+    for (v = 1u; v <= 2u; v++)
+    {
+        const struct CustomColosseumOpponentDef *cur = (v == 1u) ? v1 : v2;
+
+        EXPECT_EQ(TestUtf8StringsEqual(cur->nameUtf8, base->nameUtf8), TRUE);
+        EXPECT_EQ(cur->trainerClass, base->trainerClass);
+        EXPECT_EQ(cur->trainerPic, base->trainerPic);
+        EXPECT_EQ(cur->isLeader, base->isLeader);
+
+        /* Validate materialized team under both Champions and Vanilla EV modes. */
+        CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_CHAMPIONS);
+        memset(party, 0, sizeof(party));
+        for (m = 0; m < PARTY_SIZE; m++)
+            CustomColosseum_BuildMonFromSpec(&party[m], &cur->members[m], gimmickMask);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(party, PARTY_SIZE, &rules, NULL), TRUE);
+        VerifyRosterEvBounds(party, PARTY_SIZE, TRUE);
+
+        CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
+        memset(party, 0, sizeof(party));
+        for (m = 0; m < PARTY_SIZE; m++)
+            CustomColosseum_BuildMonFromSpec(&party[m], &cur->members[m], gimmickMask);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(party, PARTY_SIZE, &rules, NULL), TRUE);
+        VerifyRosterEvBounds(party, PARTY_SIZE, FALSE);
+    }
+
+    CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_CHAMPIONS);
+}
+
+TEST("CustomColosseum enforces boss roster policy flags across regular NPCs, fixed bosses, exception bosses, and intro trainers")
+{
+    u32 tier;
+    u32 idx;
+    u32 cup;
+    u32 rank;
+    const struct CustomColosseumOpponentDef *opening;
+    const struct CustomColosseumOpponentDef *warmup0;
+    const struct CustomColosseumOpponentDef *warmup1;
+
+    ResetColosseumTestEnv();
+
+    EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(NULL), FALSE);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(NULL), 0u);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(NULL, 0u), NULL);
+    EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef(), NULL);
+    EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+
+    /* All 30 regular opponents vary across 3 patterns by default (AUTO && !isLeader). */
+    for (tier = 0; tier < 3u; tier++)
+    {
+        for (idx = 0; idx < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; idx++)
+        {
+            const struct CustomColosseumOpponentDef *base = CustomColosseum_GetRegularOpponentDef((u8)tier, (u8)idx);
+
+            EXPECT_NE(base, NULL);
+            EXPECT_EQ(base->isLeader, FALSE);
+            EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(base), TRUE);
+            EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(base), CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT);
+            EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(base, 0u), base);
+            EXPECT_NE(CustomColosseum_GetOpponentVariantDef(base, 1u), NULL);
+            EXPECT_NE(CustomColosseum_GetOpponentVariantDef(base, 2u), NULL);
+            EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(base, 3u), NULL);
+        }
+    }
+
+    /* Bosses stay fixed by default; only explicitly flagged exception bosses (Factory Giovanni, Starview Red) vary. */
+    for (cup = 0; cup < CUSTOM_COLOSSEUM_COUNT; cup++)
+    {
+        bool32 isExceptionBoss = (cup == CUSTOM_COLOSSEUM_FACTORY || cup == CUSTOM_COLOSSEUM_STARVIEW);
+
+        for (rank = 0; rank < CUSTOM_COLOSSEUM_RANK_COUNT; rank++)
+        {
+            const struct CustomColosseumOpponentDef *leader = CustomColosseum_GetLeaderOpponentDefForRank(
+                (enum CustomColosseumId)cup, (enum CustomColosseumRank)rank);
+
+            EXPECT_NE(leader, NULL);
+            EXPECT_EQ(leader->isLeader, TRUE);
+            EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(leader), isExceptionBoss);
+            EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(leader),
+                      isExceptionBoss ? CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT : 1u);
+            EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(leader, 0u), leader);
+            if (isExceptionBoss)
+            {
+                EXPECT_EQ(leader->rosterPolicy, CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL);
+                EXPECT_NE(CustomColosseum_GetOpponentVariantDef(leader, 1u), NULL);
+                EXPECT_NE(CustomColosseum_GetOpponentVariantDef(leader, 2u), NULL);
+                EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(leader, 3u), NULL);
+            }
+            else
+            {
+                EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(leader, 1u), NULL);
+                EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(leader, 2u), NULL);
+            }
+        }
+    }
+
+    /* Opening Exhibition and Gate Warmup challengers are explicitly FIXED despite !isLeader. */
+    opening = CustomColosseum_GetOpeningOpponentDef();
+    EXPECT_NE(opening, NULL);
+    EXPECT_EQ(opening->isLeader, FALSE);
+    EXPECT_EQ(opening->rosterPolicy, CUSTOM_COLOSSEUM_ROSTER_FIXED);
+    EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(opening), FALSE);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(opening), 1u);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(opening, 1u), NULL);
+
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    warmup0 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(warmup0->rosterPolicy, CUSTOM_COLOSSEUM_ROSTER_FIXED);
+    EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(warmup0), FALSE);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(warmup0), 1u);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    warmup1 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(warmup1->rosterPolicy, CUSTOM_COLOSSEUM_ROSTER_FIXED);
+    EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(warmup1), FALSE);
+    EXPECT_EQ(CustomColosseum_GetOpponentVariantCount(warmup1), 1u);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum validates all 68 generated opponent variant rosters under Champions and Vanilla EV rules")
+{
+    u32 idx;
+
+    ResetColosseumTestEnv();
+
+    for (idx = 0; idx < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; idx++)
+    {
+        ValidateVariantSetForTier(CustomColosseum_GetRegularOpponentDef(0u, (u8)idx),
+            CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+        ValidateVariantSetForTier(CustomColosseum_GetRegularOpponentDef(1u, (u8)idx),
+            CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+        ValidateVariantSetForTier(CustomColosseum_GetRegularOpponentDef(2u, (u8)idx),
+            CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+    }
+
+    ValidateVariantSetForTier(
+        CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_STANDARD),
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+    ValidateVariantSetForTier(
+        CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_MASTER),
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+    ValidateVariantSetForTier(
+        CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_STANDARD),
+        CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+    ValidateVariantSetForTier(
+        CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER),
+        CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum varies regular and exception-boss rosters across retries and rematches while keeping fixed bosses locked")
+{
+    struct Pokemon rosterA[PARTY_SIZE];
+    struct Pokemon rosterB[PARTY_SIZE];
+    const struct CustomColosseumOpponentDef *baseOpp;
+    const struct CustomColosseumOpponentDef *varOpp;
+    u8 count = 0;
+    u8 regularMask = 0u;
+    u8 fixedBossMask = 0u;
+    u8 factoryBossMask = 0u;
+    u8 starviewBossMask = 0u;
+    u32 runIdx;
+    u32 r;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+
+    /* 1. Fresh Sunset Singles run (FIRST_MEETING) starts on canonical Pattern A (variant 0) and stays stable on re-prepare. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
+    EXPECT_NE(baseOpp, NULL);
+    EXPECT_EQ(count, PARTY_SIZE);
+    EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+    EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef(), baseOpp);
+    EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), baseOpp->members[0].species);
+
+    /* Calling PrepareCurrentBattle twice on the same round must never re-roll the opponent mid-round. */
+    EXPECT_EQ(CustomColosseum_PrepareCurrentBattle(rosterB, &count), baseOpp);
+    EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+    EXPECT_EQ(GetMonData(&rosterB[0], MON_DATA_SPECIES), GetMonData(&rosterA[0], MON_DATA_SPECIES));
+
+    /* Lose Round 1 to enter LOSS_RETRY state for Sunset Singles. */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+
+    /* 2. Retries across regular Sunset opponents hit all 3 roster variants (0, 1, 2) while keeping base pointer identity. */
+    for (runIdx = 0; runIdx < 24u; runIdx++)
+    {
+        u8 vIdx;
+
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
+        varOpp = CustomColosseum_GetActiveOpponentVariantDef();
+        vIdx = CustomColosseum_GetActiveVariantIndex();
+
+        EXPECT_NE(baseOpp, NULL);
+        EXPECT_NE(varOpp, NULL);
+        EXPECT_LT(vIdx, CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT);
+        EXPECT_EQ(varOpp, CustomColosseum_GetOpponentVariantDef(baseOpp, vIdx));
+        EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), varOpp->members[0].species);
+
+        /* Re-preparing the same round keeps the exact same variant and species. */
+        EXPECT_EQ(CustomColosseum_PrepareCurrentBattle(rosterB, &count), baseOpp);
+        EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), vIdx);
+        EXPECT_EQ(GetMonData(&rosterB[0], MON_DATA_SPECIES), varOpp->members[0].species);
+
+        regularMask |= (u8)(1u << vIdx);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(regularMask, 0x7u);
+
+    /* 3. Fixed boss (Sunset Leader Brock) always stays on Variant 0 across repeated post-clear rematches. */
+    for (runIdx = 0; runIdx < 8u; runIdx++)
+    {
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
+        EXPECT_EQ(baseOpp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_STANDARD));
+        EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+        EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef(), baseOpp);
+        EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), baseOpp->members[0].species);
+        fixedBossMask |= (u8)(1u << CustomColosseum_GetActiveVariantIndex());
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(fixedBossMask, 0x1u);
+
+    /* 4. Exception boss Factory Giovanni varies across all 3 patterns on rematches while returning base Leader pointer. */
+    for (runIdx = 0; runIdx < 24u; runIdx++)
+    {
+        u8 vIdx;
+
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
+        varOpp = CustomColosseum_GetActiveOpponentVariantDef();
+        vIdx = CustomColosseum_GetActiveVariantIndex();
+
+        EXPECT_EQ(baseOpp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_STANDARD));
+        EXPECT_EQ(varOpp, CustomColosseum_GetOpponentVariantDef(baseOpp, vIdx));
+        EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), varOpp->members[0].species);
+        factoryBossMask |= (u8)(1u << vIdx);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(factoryBossMask, 0x7u);
+
+    /* 5. Exception boss Starview Master Red varies across all 3 Master patterns on rematches. */
+    for (runIdx = 0; runIdx < 24u; runIdx++)
+    {
+        u8 vIdx;
+
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
+        varOpp = CustomColosseum_GetActiveOpponentVariantDef();
+        vIdx = CustomColosseum_GetActiveVariantIndex();
+
+        EXPECT_EQ(baseOpp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER));
+        EXPECT_EQ(varOpp, CustomColosseum_GetOpponentVariantDef(baseOpp, vIdx));
+        EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), varOpp->members[0].species);
+        starviewBossMask |= (u8)(1u << vIdx);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(starviewBossMask, 0x7u);
+
+    ResetColosseumTestEnv();
+}
