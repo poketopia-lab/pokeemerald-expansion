@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle.h"
+#include "battle_ai_util.h"
 #include "battle_util.h"
 #include "constants/battle.h"
 #include "custom/abilities.h"
@@ -1083,6 +1084,68 @@ u32 CustomBalance_GetGulpMissileDamageDivisor(void)
     return CustomBalance_IsAbilitiesActiveFast() ? 3u : 4u;
 }
 
+u32 CustomBalance_GetSlowStartTurns(void)
+{
+    // Shorten Slow Start from vanilla 5 turns to 4 turns in Balance Abilities mode.
+    return CustomBalance_IsAbilitiesActiveFast() ? 4u : B_SLOW_START_TIMER;
+}
+
+u32 CustomBalance_GetVictoryStarAccuracyMultiplier(void)
+{
+    // Raise Victory Star accuracy from vanilla 1.1x to 1.2x in Balance Abilities mode.
+    return CustomBalance_IsAbilitiesActiveFast() ? 120u : 110u;
+}
+
+s32 CustomBalance_GetVictoryStarCritStageBonus(const struct DamageContext *ctx)
+{
+    // Guard Balance Abilities mode, null context, and out-of-range attacker slot.
+    if (!CustomBalance_IsAbilitiesActiveFast() || ctx == NULL || ctx->battlerAtk >= gBattlersCount)
+        return 0;
+
+    // Grant +1 crit stage when the attacker itself has Victory Star (normal or passive).
+    if (CustomPassive_HasCalcAbility(ctx, ctx->battlerAtk, ABILITY_VICTORY_STAR))
+        return 1;
+
+    // In doubles, also grant +1 crit stage when a living partner has Victory Star (capped at +1).
+    if (IsDoubleBattle())
+    {
+        enum BattlerId partner = GetPartnerBattler(ctx->battlerAtk);
+
+        if (partner < gBattlersCount
+         && IsBattlerAlive(partner)
+         && CustomPassive_HasCalcAbility(ctx, partner, ABILITY_VICTORY_STAR))
+            return 1;
+    }
+
+    // No active Victory Star on attacker's side.
+    return 0;
+}
+
+bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler)
+{
+    // Guard Balance Abilities mode and invalid battler index.
+    if (!CustomBalance_IsAbilitiesActiveFast() || battler >= gBattlersCount)
+        return FALSE;
+
+    // Check attacker's own AI-known normal or passive Victory Star.
+    if (AI_HasAbility(battler, ABILITY_VICTORY_STAR))
+        return TRUE;
+
+    // In doubles, also check a living partner's AI-known normal or passive Victory Star.
+    if (IsDoubleBattle())
+    {
+        enum BattlerId partner = GetPartnerBattler(battler);
+
+        if (partner < gBattlersCount
+         && IsBattlerAlive(partner)
+         && AI_HasAbility(partner, ABILITY_VICTORY_STAR))
+            return TRUE;
+    }
+
+    // Neither attacker nor living partner exposes Victory Star to the AI.
+    return FALSE;
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -1308,6 +1371,28 @@ bool32 CustomBalance_DoesMoveTriggerGulpMissile(enum Move move)
 u32 CustomBalance_GetGulpMissileDamageDivisor(void)
 {
     return 4u;
+}
+
+u32 CustomBalance_GetSlowStartTurns(void)
+{
+    return B_SLOW_START_TIMER;
+}
+
+u32 CustomBalance_GetVictoryStarAccuracyMultiplier(void)
+{
+    return 110u;
+}
+
+s32 CustomBalance_GetVictoryStarCritStageBonus(const struct DamageContext *ctx)
+{
+    (void)ctx;
+    return 0;
+}
+
+bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
 }
 
 #endif // CUSTOM_BALANCE

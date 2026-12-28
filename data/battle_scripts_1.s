@@ -5013,3 +5013,64 @@ BattleScript_BelchFails::
 	printstring STRINGID_BELCHCANTSELECT
 	waitmessage B_WAIT_TIME_LONG
 	goto BattleScript_MoveEnd
+
+BattleScript_CustomFastEater::
+	call BattleScript_AbilityPopUpScripting
+	waitabilitypopup
+	callnative BS_CustomFastEaterConsume
+	return
+
+BattleScript_CustomFastEaterRecycle::
+	printsavedstring
+	waitmessage B_WAIT_TIME_LONG
+	call BattleScript_CustomFastEater
+	return
+
+BattleScript_CustomFastEaterWasteBerry::
+	call BattleScript_ItemPopUpScripting
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
+	waitanimation
+	destroyitempopup
+	removeitem BS_SCRIPTING
+	return
+
+BattleScript_CustomFastEaterConfuseOnly::
+	call BattleScript_ItemPopUpScripting
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
+	waitanimation
+	seteffectprimary BS_SCRIPTING, BS_SCRIPTING, MOVE_EFFECT_CONFUSION
+	destroyitempopup
+	removeitem BS_SCRIPTING
+	return
+
+BattleScript_CustomFastEaterCustap::
+	call BattleScript_ItemPopUpScripting
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
+	waitanimation
+	saveattacker
+	copybyte gBattlerAttacker, sBATTLER
+	printstring STRINGID_CANACTFASTERTHANKSTO
+	restoreattacker
+	waitmessage B_WAIT_TIME_LONG
+	destroyitempopup
+	removeitem BS_SCRIPTING
+	return
+
+BattleScript_CustomFastEaterJabocaRowapRipen::
+	call BattleScript_AbilityPopUpScripting
+	waitabilitypopup
+BattleScript_CustomFastEaterJabocaRowap::
+	call BattleScript_ItemPopUpScripting
+	playanimation BS_SCRIPTING, B_ANIM_HELD_ITEM_BERRY
+	waitanimation
+	healthbarupdate BS_EFFECT_BATTLER
+	datahpupdate BS_EFFECT_BATTLER, ASSURANCE_DOUBLE
+	saveattacker
+	copybyte gBattlerAttacker, gEffectBattler
+	printstring STRINGID_HURTBYITEM
+	restoreattacker
+	waitmessage B_WAIT_TIME_LONG
+	destroyitempopup
+	removeitem BS_SCRIPTING
+	tryfaintmon BS_EFFECT_BATTLER
+	return

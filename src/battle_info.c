@@ -43,6 +43,9 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "constants/pokemon.h"
+#if CUSTOM_BALANCE
+#include "custom/balance.h"
+#endif
 
 _Static_assert(B_BATTLE_INFO_BUTTON == R_BUTTON || B_BATTLE_INFO_BUTTON == L_BUTTON, "must be L_BUTTON or R_BUTTON");
 
@@ -2257,7 +2260,11 @@ static void Detail_BuildActiveEffectsForBattler(void)
     TryAddActiveStatusTimer(INFO_FUTURE_ATTACK, gBattleStruct->futureSight[battler].counter, 3, side);
     TryAddActiveStatusTimer(INFO_THROAT_CHOP, vol->throatChopTimer, B_THROAT_CHOP_TIMER, side);
     TryAddActiveStatusTimer(INFO_LASER_FOCUS, vol->laserFocusTimer, B_LASER_FOCUS_TIMER, side);
+#if CUSTOM_BALANCE
+    TryAddActiveStatusTimer(INFO_SLOW_START, vol->slowStartTimer, CustomBalance_GetSlowStartTurns(), side);
+#else
     TryAddActiveStatusTimer(INFO_SLOW_START, vol->slowStartTimer, B_SLOW_START_TIMER, side);
+#endif
     TryAddActiveStatusTimer(INFO_SYRUPY, vol->syrupBombTimer, B_SYRUP_BOMB_TIMER, side);
     TryAddActiveStatusTimer(INFO_WISH, gBattleStruct->wish[battler].counter, 2, side);
     TryAddActiveStatusTimer(INFO_PERISHING, vol->perishSongTimer, 3, side);
