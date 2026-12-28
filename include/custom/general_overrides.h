@@ -188,4 +188,13 @@
 #define CUSTOM_TRAINER_SPRITES TRUE
 #endif
 
+/*
+ * Enable DP/Platinum and HGSS BGM tracks (142 songs) and DS DirectSound samples
+ * imported from Pokabbie/pokeemerald-rogue (expansion branch) appended after
+ * PH_NURSE_SOLO (609) without shifting upstream song IDs.
+ */
+#ifndef CUSTOM_DS_BGM
+#define CUSTOM_DS_BGM TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

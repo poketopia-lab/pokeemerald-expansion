@@ -9041,3 +9041,7 @@ DirectSoundWaveData_sd90_classical_whistle::
 	.align 2
 DirectSoundWaveData_sd90_enhanced_delay_shaku::
 	.incbin "sound/direct_sound_samples/sd90_enhanced_delay_shaku.bin"
+
+.if CUSTOM_DS_BGM == TRUE
+.include "sound/custom_ds_direct_sound_data.inc"
+.endif

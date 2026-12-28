@@ -33,3 +33,7 @@ keysplit tuba, 24
 keysplit french_horn, 36
 	split 0, 66
 	split 1, 108
+
+.if CUSTOM_DS_BGM == TRUE
+.include "sound/custom_ds_keysplit_tables.inc"
+.endif

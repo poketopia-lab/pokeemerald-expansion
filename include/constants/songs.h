@@ -557,4 +557,8 @@
 #define PHONEME_ID(song)            ((song) - FIRST_PHONEME_SONG)
 #define PHONEME_ID_NONE             0xFF
 
+#if CUSTOM_DS_BGM
+#include "custom/ds_bgm_ids.h"
+#endif
+
 #endif  // GUARD_CONSTANTS_SONGS_H
