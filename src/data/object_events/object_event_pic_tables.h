@@ -2494,3 +2494,7 @@ static const struct SpriteFrameImage sPicTable_MomFrlg[] = {
 };
 
 #endif // IS_FRLG
+
+#if CUSTOM_OVERWORLD_NPCS
+#include "custom/ow_npc_pic_tables.h"
+#endif

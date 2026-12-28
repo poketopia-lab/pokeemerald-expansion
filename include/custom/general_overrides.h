@@ -197,4 +197,13 @@
 #define CUSTOM_DS_BGM TRUE
 #endif
 
+/*
+ * Enable overworld trainer NPC sprites (154 regional/rival/team/misc NPCs)
+ * imported from Pokabbie/pokeemerald-rogue (expansion branch) appended after
+ * OBJ_EVENT_GFX_BREAKABLE_ROCK_FRLG without shifting upstream object event IDs.
+ */
+#ifndef CUSTOM_OVERWORLD_NPCS
+#define CUSTOM_OVERWORLD_NPCS TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H
