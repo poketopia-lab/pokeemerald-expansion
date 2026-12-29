@@ -70,7 +70,7 @@ EXPECTED_UNOWN_FORM_COUNT = 28
 
 # Cosmetic and battle-only form groups that mirror a base row in species_overrides.tsv
 # (and optionally bonus_moves.tsv for cosmetic forms).
-FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str], ...] = (
+FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str | tuple[str, ...]], ...] = (
     # (base_symbol, C table name in form_species_tables.h, expected_count, propagate_bonus_moves, include_prefix, exclude_suffix)
     (UNOWN_BASE_SYMBOL, "sUnownFormSpeciesIdTable", EXPECTED_UNOWN_FORM_COUNT, True, "", ""),
     ("SPECIES_MOTHIM_PLANT", "sMothimFormSpeciesIdTable", 3, True, "", ""),
@@ -96,6 +96,8 @@ FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str], ...] = (
     ("SPECIES_KELDEO_ORDINARY", "sKeldeoFormSpeciesIdTable", 2, True, "", ""),
     ("SPECIES_GENESECT", "sGenesectFormSpeciesIdTable", 5, True, "", ""),
     ("SPECIES_MAGEARNA", "sMagearnaFormSpeciesIdTable", 2, True, "", "_MEGA"),
+    ("SPECIES_PIKACHU", "sPikachuFormSpeciesIdTable", 15, True, "", ("_GMAX", "_STARTER")),
+    ("SPECIES_PICHU", "sPichuFormSpeciesIdTable", 2, True, "", ""),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.
@@ -338,7 +340,7 @@ def _parse_form_group(
     base_symbol: str,
     species_ids: dict[str, int],
     include_prefix: str = "",
-    exclude_suffix: str = "",
+    exclude_suffix: str | tuple[str, ...] = "",
 ) -> tuple[str, ...]:
     """Extract ordered SPECIES_* symbols from a single form_species_tables.h array.
 

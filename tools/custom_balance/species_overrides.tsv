@@ -509,3 +509,148 @@ SPECIES_GALLADE	74	125	70	65	115	89						Wave 8 courteous elbow-blade swordsman 
 SPECIES_MAMOSWINE	112	132	84	70	68	84						Wave 8 10000-year ice-age mammoth restrained +20 BST lift (550 BST; Colosseum Thick Fat kept)
 SPECIES_AZUMARILL	105	50	85	60	85	55						Wave 8 camouflaged aquatic rabbit restrained +20 bulk/Spe lift (exact 50 Atk kept for Huge Power; Colosseum Huge Power kept)
 SPECIES_OKIDOGI	90	128	116	58	88	80						Wave 8 muscle-stimulated chain hound restrained +5 bulk lift (560 BST)
+
+# Wave 10: Gen 1-2 F..D+ NFEs + Partner Eevee (Eviolite-safe, strictly below evolution BST; Pichu x2 & Pikachu x15 via FORM_GROUP_SPECS)
+SPECIES_BULBASAUR	52	55	54	74	70	53				ABILITY_FLOWER_VEIL		Sun-napping seed frog modest sprout lift (358 BST) and protective Flower Veil
+SPECIES_IVYSAUR	66	68	66	90	84	66				ABILITY_FLOWER_VEIL		Sturdy-legged budding frog balanced mid-stage lift (440 BST < Venusaur 525) with Flower Veil
+SPECIES_CHARMANDER	46	60	48	70	56	75				ABILITY_FLASH_FIRE		Tail-flame lizard nimble spark lift (355 BST) and Flash Fire slot
+SPECIES_CHARMELEON	64	74	62	90	70	88				ABILITY_SHEER_FORCE		Fierce-clawed fire lizard crisp mid-stage offense (448 BST < Charizard 534) with Sheer Force
+SPECIES_SQUIRTLE	52	54	70	62	68	52				ABILITY_SHELL_ARMOR		Grooved-shell pond turtle steady lift (358 BST) and Shell Armor slot
+SPECIES_WARTORTLE	66	70	84	78	84	66				ABILITY_MEGA_LAUNCHER		Furry-tailed veteran turtle balanced lift (448 BST < Blastoise 530) with Mega Launcher
+SPECIES_CATERPIE	55	38	42	30	30	55				ABILITY_GLUTTONY		Voracious leaf-eater caterpillar modest lift (250 BST) with Gluttony
+SPECIES_METAPOD	68	25	65	45	35	37				ABILITY_STURDY		Iron-slab cocoon modest shell lift (275 BST < Butterfree 465) with Sturdy
+SPECIES_WEEDLE	50	48	38	25	30	62				ABILITY_POISON_TOUCH		Sharp-scent stinger larva nimble lift (253 BST) with Poison Touch
+SPECIES_KAKUNA	65	35	60	35	35	45				ABILITY_IRON_BARBS		Tree-clinging barbed pupa modest lift (275 BST < Beedrill 465) with Iron Barbs
+SPECIES_PIDGEY	48	55	46	48	44	69				ABILITY_GALE_WINGS		Homing-instinct songbird brisk lift (310 BST) with Gale Wings
+SPECIES_PIDGEOTTO	70	72	60	65	58	83				ABILITY_GALE_WINGS		Territorial sky patroller mid-stage lift (408 BST < Pidgeot 515) with Gale Wings
+SPECIES_RATTATA	40	68	42	30	42	85			ABILITY_SCRAPPY			Vigilant nimble mouse brisk lift (307 BST < Raticate 503) replacing Run Away with Scrappy
+SPECIES_SPEAROW	48	72	38	36	38	82				ABILITY_INTIMIDATE		Keening-cry hawk brisk offense lift (314 BST < Fearow 512) with Intimidate
+SPECIES_EKANS	45	72	52	48	60	68						Coiled ambush snake clean lift (345 BST < Arbok 515) keeping Intimidate/Shed Skin
+SPECIES_SANDSHREW	58	85	90	25	40	52				ABILITY_ROUGH_SKIN		Ball-curling armored shrew lift (350 BST < Sandslash 515) with Rough Skin
+SPECIES_NIDORAN_F	62	55	58	52	50	53				ABILITY_SHEER_FORCE		Toxic-barbed small burrower modest lift (330 BST) with Sheer Force
+SPECIES_NIDORINA	76	70	72	66	64	64				ABILITY_SHEER_FORCE		Protective herd burrower mid-stage lift (412 BST < Nidoqueen 545) with Sheer Force
+SPECIES_NIDORAN_M	54	66	48	52	48	62				ABILITY_SHEER_FORCE		Alert-eared horn burrower modest lift (330 BST) with Sheer Force
+SPECIES_NIDORINO	68	82	62	66	62	74				ABILITY_SHEER_FORCE		Diamond-horned striker mid-stage lift (414 BST < Nidoking 545) with Sheer Force
+SPECIES_VULPIX	46	46	46	66	70	76				ABILITY_FUR_COAT		Six-tailed fox spirit modest lift (350 BST < Ninetales 540) with plush Fur Coat
+SPECIES_JIGGLYPUFF	120	50	30	62	35	33						Lullaby balloon fairy clean vocal lift (330 BST < Wigglytuff 515) keeping Competitive/Friend Guard
+SPECIES_ZUBAT	48	55	42	40	48	67				ABILITY_FRISK		Echolocating cave bat brisk lift (300 BST < Golbat 455) with Frisk
+SPECIES_ODDISH	52	55	60	84	70	39				ABILITY_EFFECT_SPORE		Moonlight-soaking root weed clean lift (360 BST) with Effect Spore
+SPECIES_GLOOM	66	70	74	94	80	46				ABILITY_EFFECT_SPORE		Noxious-nectar bud mid-stage lift (430 BST < Vileplume 535) with Effect Spore
+SPECIES_PARAS	45	80	62	50	60	38						Tochukaso-bearing cicada clean lift (335 BST < Parasect 510) keeping Dry Skin
+SPECIES_VENONAT	66	60	56	56	62	55						Radar-eyed furry insect steady lift (355 BST < Venomoth 510) keeping Compound Eyes/Tinted Lens
+SPECIES_DIGLETT	20	70	30	40	50	105						Soil-tilling farm mole brisk lift (315 BST < Dugtrio 485) keeping Arena Trap
+SPECIES_MEOWTH	48	58	42	52	48	98			ABILITY_LIMBER			Silent-clawed coin cat nimble lift (346 BST < Persian 505) replacing Pickup with Limber
+SPECIES_PSYDUCK	58	58	54	78	58	64						Headache-psychic duck clean lift (370 BST < Golduck 545) keeping Cloud Nine/Swift Swim
+SPECIES_MANKEY	48	90	42	40	50	80						Hair-trigger tree monkey brisk offense lift (350 BST < Primeape 455)
+SPECIES_PRIMEAPE	70	112	62	60	72	100						Blood-pumping martial ape restrained D+ polish (476 BST < Annihilape 535, Def/SpD +2)
+SPECIES_GROWLITHE	62	80	52	78	56	72						Loyal scent-tracking pup solid lift (400 BST < Arcanine 560) keeping Intimidate
+SPECIES_POLIWAG	48	58	46	52	48	96						Slick-skinned spiral tadpole brisk lift (348 BST)
+SPECIES_POLIWHIRL	70	74	70	62	58	96						Oily-skinned grappling frog clean lift (430 BST < Poliwrath 540/Politoed 535)
+SPECIES_ABRA	32	20	22	112	60	98						18-hour sleeping esper modest psychic lift (344 BST < Kadabra 400)
+SPECIES_KADABRA	45	35	34	126	72	110						Alpha-wave spoon esper restrained D+ polish (422 BST < Alakazam 520, Def/SpD +4/+2)
+SPECIES_MACHOP	76	90	56	40	42	46						Tireless mountain martial artist steady lift (350 BST) keeping Guts/No Guard
+SPECIES_MACHOKE	86	108	74	52	64	52						Power-belted heavy lifter clean lift (436 BST < Machamp 535, Def/SpD +4)
+SPECIES_BELLSPROUT	56	82	42	78	38	52				ABILITY_CORROSION		Swaying flexible sprout brisk lift (348 BST) with digestive Corrosion
+SPECIES_WEEPINBELL	70	98	56	92	52	64				ABILITY_CORROSION		Branch-hanging pitcher plant mid-stage lift (432 BST < Victreebel 540) with Corrosion
+SPECIES_TENTACOOL	48	48	42	64	105	78						Water-bodied jellyfish clean lift (385 BST < Tentacruel 545, SpD +5)
+SPECIES_GEODUDE	48	88	105	35	38	30						Mountain-climbing boulder arm steady lift (344 BST, Def +5)
+SPECIES_GRAVELER	64	104	120	48	52	42						Slope-tumbling four-armed rock clean lift (430 BST < Golem 525, Def +5)
+SPECIES_PONYTA	58	94	60	72	68	98			ABILITY_RECKLESS			Hard-hoofed fire foal clean lift (450 BST < Rapidash 540) replacing Run Away with Reckless
+SPECIES_SLOWPOKE	96	72	70	56	50	20						River-fishing dopey otter modest lift (364 BST < Slowbro/Slowking 510) keeping Regenerator
+SPECIES_MAGNEMITE	35	40	75	104	62	54						Iron-attracting magnet orb clean lift (370 BST < Magneton 465, Def +5)
+SPECIES_DODUO	45	94	52	40	42	85			ABILITY_SCRAPPY			Twin-headed watchful runner brisk lift (358 BST < Dodrio 520) replacing Run Away with Scrappy
+SPECIES_SEEL	74	56	62	60	76	56						Ice-punching sea lion balanced lift (384 BST < Dewgong 525) keeping Thick Fat
+SPECIES_GRIMER	88	90	56	48	58	35			ABILITY_REGENERATOR			Wastewater-feeding sludge modest lift (375 BST < Muk 535) replacing Stench with Regenerator
+SPECIES_SHELLDER	40	76	105	56	35	50						Sand-burrowing bivalve clean lift (362 BST < Cloyster 555, Def +5) keeping Skill Link
+SPECIES_GASTLY	38	40	35	108	42	88						Gaseous eaves-dweller brisk lift (351 BST < Haunter 405) keeping Levitate
+SPECIES_HAUNTER	50	52	48	122	58	100						Darkness-beckoning phantom restrained D+ polish (430 BST < Gengar 525, Def/SpD +3)
+SPECIES_ONIX	50	65	160	30	50	75						Magnet-brain rock serpent offense/HP lift (430 BST < Steelix 540, Def strictly 160)
+SPECIES_DROWZEE	70	56	52	60	96	50				ABILITY_PSYCHIC_SURGE		Dream-eating tapir balanced lift (384 BST < Hypno 545) with Psychic Surge
+SPECIES_KRABBY	42	112	95	30	34	62						Shore-burrowing pincer crab crisp offense lift (375 BST < Kingler 520, Def +5)
+SPECIES_VOLTORB	50	40	56	72	62	108						Volatile sphere mimic brisk speed/SpA lift (388 BST < Electrode 535)
+SPECIES_EXEGGCUTE	68	48	84	76	54	48				ABILITY_PSYCHIC_SURGE		Telepathic six-egg cluster steady lift (378 BST < Exeggutor 545) with Psychic Surge
+SPECIES_CUBONE	60	50	100	45	58	47						Moon-gazing skull orphan lift (360 BST < Marowak 485; Thick Club Atk strictly 50!)
+SPECIES_LICKITUNG	98	68	80	68	80	38				ABILITY_THICK_FAT		Texture-tasting long tongue steady lift (432 BST < Lickilicky 540, Def/SpD +5) with Thick Fat
+SPECIES_KOFFING	50	72	100	72	52	42						Swirling-gas floater steady lift (388 BST < Weezing 490/520, Def +5) keeping Levitate/NGas
+SPECIES_RHYHORN	88	95	100	35	38	34						Unstoppable rocky charger steady lift (390 BST < Rhydon 485, Def +5)
+SPECIES_TANGELA	72	60	115	108	44	66						Snapping-vine thicket restrained D+ polish (465 BST < Tangrowth 550; Def strictly 115!)
+SPECIES_HORSEA	40	48	75	82	35	70						Ink-spitting swift seahorse crisp lift (350 BST < Seadra 440, Def +5)
+SPECIES_SEADRA	62	70	98	104	50	92						Venom-barbed herbal seahorse restrained D- polish (476 BST < Kingdra 555, Def +3)
+SPECIES_GOLDEEN	56	78	66	45	58	72						Waterfall-leaping horned carp clean lift (375 BST < Seaking 515) keeping Lightning Rod
+SPECIES_STARYU	42	52	60	84	62	92			ABILITY_REGENERATOR			Core-regenerating night star brisk lift (392 BST < Starmie 545) replacing Illuminate with Regenerator
+SPECIES_MAGIKARP	30	15	60	20	30	85				ABILITY_RUN_AWAY		Current-tossed leaping carp lighthearted lift (240 BST < Gyarados 555; passive Huge Power safe)
+SPECIES_EEVEE	62	65	56	56	70	66			ABILITY_SCRAPPY			Unstable-DNA adaptable fox balanced lift (375 BST < Eeveelutions 525/545) with Scrappy
+SPECIES_PORYGON	72	66	74	96	80	48						Cyberspace virtual polygon steady lift (436 BST < Porygon2 515, Def/SpD +4/+5)
+SPECIES_OMANYTE	46	48	105	100	62	44						Revived spiral-shell fossil steady lift (405 BST < Omastar 530, Def +5)
+SPECIES_KABUTO	42	92	95	60	52	64						Ancient benthic horseshoe crab crisp lift (405 BST < Kabutops 530, Def +5)
+SPECIES_DRATINI	50	74	52	60	58	60						Molting life-energy serpent clean lift (354 BST < Dragonair 420) keeping Shed Skin/Marvel Scale
+SPECIES_DRAGONAIR	68	92	70	80	74	78						Weather-calling crystal serpent clean mid-stage lift (462 BST < Dragonite 600, Def/SpD +5/+4)
+SPECIES_PICHU	32	50	24	48	44	72				ABILITY_CUTE_CHARM		Spark-spilling tiny mouse (Normal/Spiky-Eared) brisk lift (270 BST < Pikachu 395) with Cute Charm
+SPECIES_CLEFFA	60	32	36	58	62	26						Shooting-star ring dancer modest lift (274 BST < Clefairy 323) keeping Magic/Friend Guard
+SPECIES_IGGLYBUFF	98	36	24	54	30	24						Bouncy singing puffball modest lift (266 BST < Jigglypuff 330) keeping Competitive/Friend Guard
+SPECIES_TYROGUE	46	52	44	40	44	52						Daily-training martial sprout lively lift (278 BST < Hitmons 510) keeping Guts/Vital Spirit
+SPECIES_SMOOCHUM	54	35	24	96	72	74			ABILITY_COMPETITIVE			Mirror-checking ice cherub crisp SpA/Spe lift (355 BST < Jynx 515) with Competitive
+SPECIES_ELEKID	54	72	44	76	62	102				ABILITY_MOTOR_DRIVE		Arm-spinning spark plug brisk lift (410 BST < Electabuzz 490) with Motor Drive
+SPECIES_MAGBY	54	84	44	82	62	92				ABILITY_FLASH_FIRE		Yellow-flame ember chick brisk lift (418 BST < Magmar 495) with Flash Fire
+SPECIES_MIME_JR	34	32	52	84	96	70						Movement-mimicking young mime crisp lift (368 BST < Mr. Mime 460/520) keeping Filter/Technician
+SPECIES_HAPPINY	110	5	10	30	70	40						White-stone carrying cherub gentle lift (265 BST < Chansey 450, Def/SpD +5)
+SPECIES_MUNCHLAX	140	94	44	44	88	12			ABILITY_REGENERATOR			Whole-swallowing glutton restrained lift (422 BST < Snorlax 555, Def/SpD +4/+3) with Regenerator
+SPECIES_RATTATA_ALOLA	40	68	42	30	42	85						Door-gnawing urban burglar nimble lift (307 BST < Raticate-A 503) keeping Hustle/Thick Fat
+SPECIES_SANDSHREW_ALOLA	58	86	94	15	42	55				ABILITY_ICE_SCALES		Steel-ice mountain shrew lift (350 BST < Sandslash-A 515, Def +4) with Ice Scales
+SPECIES_VULPIX_ALOLA	46	46	46	66	70	76				ABILITY_FUR_COAT		Ice-shard skulk fox clean lift (350 BST < Ninetales-A 505) with snowy Fur Coat
+SPECIES_DIGLETT_ALOLA	20	70	35	40	50	100						Steel-whiskered volcanic mole brisk lift (315 BST < Dugtrio-A 500) keeping Tangling Hair
+SPECIES_MEOWTH_ALOLA	48	42	42	66	48	98			ABILITY_FUR_COAT			Royal-pampered sly cat crisp SpA/Spe lift (344 BST < Persian-A 510) with Fur Coat
+SPECIES_GEODUDE_ALOLA	48	88	105	38	38	30						Iron-sand magnetic stone steady lift (347 BST, Def +5) keeping Galvanize
+SPECIES_GRAVELER_ALOLA	64	104	120	52	52	42						Dravite-smashing flash rock clean lift (434 BST < Golem-A 530, Def +5) keeping Galvanize
+SPECIES_GRIMER_ALOLA	88	90	56	48	58	35						Waste-eating crystal sludge modest lift (375 BST < Muk-A 525) keeping Poison Touch
+SPECIES_MEOWTH_GALAR	58	80	62	44	48	52			ABILITY_STEELY_SPIRIT			Iron-hardened seafaring cat brisk brawler lift (344 BST < Perrserker 500) with Steely Spirit
+SPECIES_PONYTA_GALAR	58	94	60	74	70	96			ABILITY_SHARPNESS			Healing-horn forest unicorn clean lift (452 BST < Rapidash-G 540) with Sharpness
+SPECIES_SLOWPOKE_GALAR	96	72	70	56	50	20						Spice-infused zoned-out otter modest lift (364 BST < Slowbro/Slowking-G 507/535)
+SPECIES_FARFETCHD_GALAR	62	105	62	60	66	68				ABILITY_SHARPNESS		Thick-leek Galar warrior crisp lift (423 BST < Sirfetch'd 545) with Sharpness
+SPECIES_MR_MIME_GALAR	56	68	68	98	94	104						Ice-floor tap-dancer restrained D+ polish (488 BST < Mr. Rime 540, Def/SpD +3/+4)
+SPECIES_GROWLITHE_HISUI	68	86	52	72	56	66						Igneous-furred pair patroller clean lift (400 BST < Arcanine-H 560) keeping Intimidate/Rock Head
+SPECIES_VOLTORB_HISUI	50	40	56	72	62	108						Seed-storing ancient orb brisk lift (388 BST < Electrode-H 535)
+SPECIES_EEVEE_STARTER	70	82	72	74	88	84			ABILITY_FRIEND_GUARD			Partner Eevee joyful bond lift (470 BST, Def/SpD +2/+3) replacing Run Away with Friend Guard
+SPECIES_CHIKORITA	54	54	70	62	70	52				ABILITY_TRIAGE		Sweet-fragrance leaf sprout steady lift (362 BST) with Triage
+SPECIES_BAYLEEF	68	68	84	76	84	66				ABILITY_FLOWER_VEIL		Spicy-ringed shoot dino clean mid-stage lift (446 BST < Meganium 560) with Flower Veil
+SPECIES_CYNDAQUIL	46	58	48	72	56	74				ABILITY_DROUGHT		Back-flaring shy echidna brisk lift (354 BST) with sunlit Drought
+SPECIES_QUILAVA	64	70	62	92	70	88				ABILITY_DROUGHT		Superheated-gust weasel clean mid-stage lift (446 BST < Typhlosion 550/553) with Drought
+SPECIES_TOTODILE	56	76	68	48	54	54				ABILITY_STRONG_JAW		Playful-nipping jaw croc brisk lift (356 BST) with Strong Jaw
+SPECIES_CROCONAW	72	92	84	60	68	68				ABILITY_STRONG_JAW		Barbed-fang river croc clean mid-stage lift (444 BST < Feraligatr 555) with Strong Jaw
+SPECIES_SENTRET	48	62	42	40	52	46			ABILITY_FUR_COAT			Tail-standing lookout scout steady lift (290 BST < Furret 505) with Fur Coat
+SPECIES_HOOTHOOT	68	36	38	56	64	60						Earth-sensing punctual owl clean lift (322 BST < Noctowl 515) keeping Tinted Lens
+SPECIES_LEDYBA	50	32	38	56	86	68				ABILITY_FRIEND_GUARD		Scent-signaling cluster ladybug clean lift (330 BST < Ledian 490) with Friend Guard
+SPECIES_SPINARAK	50	74	48	48	48	46						Web-nerve ambush spider clean lift (314 BST < Ariados 475) keeping Sniper/Insomnia
+SPECIES_CHINCHOU	84	44	46	70	66	74				ABILITY_DRIZZLE		Deep-sea bioluminescent angler steady lift (384 BST < Lanturn 520) with Drizzle
+SPECIES_TOGEPI	46	25	70	56	70	33						Happiness-storing eggshell modest lift (300 BST < Togetic 405, Def/SpD +5)
+SPECIES_TOGETIC	62	42	88	92	108	48						Good-fortune floating fairy restrained D+ polish (440 BST < Togekiss 560, Def/SpD +3)
+SPECIES_NATU	48	56	52	84	52	82						Savanna tree-hopping mystic bird brisk lift (374 BST < Xatu 535) keeping Magic Bounce
+SPECIES_MAREEP	64	46	46	78	54	44				ABILITY_FLUFFY		Static-charging wool lamb cozy lift (332 BST) with Fluffy
+SPECIES_FLAAFFY	78	60	62	92	68	54				ABILITY_FLUFFY		Slick-rubber fleece sheep clean mid-stage lift (414 BST < Ampharos 545) with Fluffy
+SPECIES_MARILL	78	20	56	30	56	52						Water-repellent buoyant mouse clean lift (292 BST < Azumarill 440; Huge Power Atk strictly 20!)
+SPECIES_HOPPIP	46	42	46	46	62	68				ABILITY_WIND_RIDER		Wind-drifting leaf bud breezy lift (310 BST) with Wind Rider
+SPECIES_SKIPLOOM	64	52	56	58	72	92				ABILITY_WIND_RIDER		Warmth-blooming cottonweed breezy lift (394 BST < Jumpluff 530) with Wind Rider
+SPECIES_AIPOM	62	82	60	44	60	96			ABILITY_TECHNICIAN			Hand-tailed canopy monkey brisk lift (404 BST < Ambipom 518) with Technician
+SPECIES_SUNKERN	52	42	40	60	40	42						Nutrient-conserving tiny seed heartfelt lift (276 BST < Sunflora 495, Def/SpD +10) keeping Solar Power
+SPECIES_YANMA	72	72	52	88	52	102						360-degree hovering dragonfly crisp lift (438 BST < Yanmega 540) keeping Speed Boost/Compound Eyes
+SPECIES_WOOPER	68	58	52	36	35	25						Slime-coated amphibious salamander cozy lift (274 BST < Quagsire 475, SpD +10) keeping Water Absorb/Unaware
+SPECIES_MISDREAVUS	66	60	64	94	88	92						Fear-absorbing sobbing spirit restrained D+ polish (464 BST < Mismagius 540, Def/SpD +4/+3)
+SPECIES_GIRAFARIG	76	84	68	98	68	90						Dual-brained savanna grazer restrained D+ polish (484 BST < Farigiraf 520, Def/SpD +3)
+SPECIES_PINECO	58	76	95	42	44	25				ABILITY_IRON_BARBS		Branch-hanging pinecone bagworm steady lift (340 BST < Forretress 505, Def +5) with Iron Barbs
+SPECIES_DUNSPARCE	106	80	74	72	70	52				ABILITY_EARTH_EATER		Backwards-drilling burrow snake clean lift (454 BST < Dudunsparce 550, Def/SpD +4/+5) with Earth Eater
+SPECIES_SNUBBULL	68	90	58	46	48	42				ABILITY_STRONG_JAW		Fang-baring affectionate pup solid lift (352 BST < Granbull 500) with Strong Jaw
+SPECIES_TEDDIURSA	68	90	56	56	56	50			ABILITY_GUTS			Honey-palm forest cub steady lift (376 BST < Ursaring 500) replacing Pickup with Guts
+SPECIES_SLUGMA	54	46	50	84	50	28						Volcanic magma slug warm lift (312 BST < Magcargo 500, Def/SpD +10) keeping Flame Body/Weak Armor
+SPECIES_SWINUB	60	66	48	38	38	62						Mushroom-rooting snow pig nimble lift (312 BST < Piloswine 450) keeping Thick Fat
+SPECIES_REMORAID	46	76	44	78	44	74						Water-jet marksman fish crisp lift (362 BST < Octillery 525) keeping Sniper
+SPECIES_HOUNDOUR	54	70	38	90	58	76			ABILITY_INTIMIDATE			Pack-hunting dark pup brisk lift (386 BST < Houndoom 540) replacing Early Bird with Intimidate
+SPECIES_PHANPY	96	72	66	46	48	50			ABILITY_STURDY			Ear-fanning strong calf hearty lift (378 BST < Donphan 535) replacing Pickup with Sturdy
+SPECIES_STANTLER	78	102	66	92	68	90						Illusion-antlered forest stag restrained D+ polish (496 BST < Wyrdeer 560, Def/SpD +4/+3)
+SPECIES_LARVITAR	58	76	56	52	56	52						Soil-eating mountain larva steady lift (350 BST < Pupitar 410) keeping Guts
+SPECIES_PUPITAR	76	94	74	72	74	64				ABILITY_STURDY		Gas-jet hard shell pupa clean lift (454 BST < Tyranitar 600, Def/SpD +4) with Sturdy
+SPECIES_AZURILL	60	20	46	30	46	34						Bouncy-tail water mouse baby lift (236 BST < Marill 292; Huge Power Atk strictly 20!)
+SPECIES_WYNAUT	100	23	53	23	53	23						Fruit-loving patient counter baby modest bulk lift (275 BST < Wobbuffet 425; bonus moves forbidden)
+SPECIES_BONSLY	60	90	100	15	52	22						Sweat-crying arid mimic rock steady lift (339 BST < Sudowoodo 510, Def +5)
+SPECIES_MANTYKE	56	26	56	72	124	62						Surface-gliding friendly ray clean lift (396 BST < Mantine 530, SpD +4)
+SPECIES_SNEASEL_HISUI	60	102	58	40	78	120						Venom-clawed cliff climber restrained D+ polish (458 BST < Sneasler 510, Def/SpD +3)
+SPECIES_WOOPER_PALDEA	68	58	52	36	35	25						Poison-film bog walker cozy lift (274 BST < Clodsire 450, SpD +10) keeping Water Absorb/Unaware

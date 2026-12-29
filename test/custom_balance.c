@@ -257,8 +257,8 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_UNOWN_B), 87u);
 
     // Untouched species and out-of-range direct API parameters return vanilla values.
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), gSpeciesInfo[SPECIES_BULBASAUR].baseHP);
-    EXPECT_EQ(GetSpeciesType(SPECIES_BULBASAUR, 0), gSpeciesInfo[SPECIES_BULBASAUR].types[0]);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MEWTWO), gSpeciesInfo[SPECIES_MEWTWO].baseHP);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MEWTWO, 0), gSpeciesInfo[SPECIES_MEWTWO].types[0]);
     EXPECT_EQ(CustomBalance_GetSpeciesType(SPECIES_MEGANIUM, 2u, TYPE_NORMAL), TYPE_NORMAL);
     EXPECT_EQ(CustomBalance_GetSpeciesBaseStat(SPECIES_MEGANIUM, 99u, 42u), 42u);
 
@@ -2944,6 +2944,72 @@ TEST("CustomBalance Wave 9 A-..S+ bonus-moves-only, form groups, Ditto/Smeargle 
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TATSUGIRI_DROOPY, MOVE_RECOVER), TRUE);
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GENESECT_BURN, MOVE_AURA_SPHERE), TRUE);
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_INCINEROAR, MOVE_BODY_PRESS), TRUE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pichu groups, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across competitive NFEs, Gen 1-2 NFEs, and Pikachu/Pichu groups. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_CLEFAIRY, MOVE_PARTING_SHOT), TRUE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), 45);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_BULBASAUR, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_ONIX), 45);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WYNAUT), 95);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_EEVEE_STARTER), 65);
+
+    /* ON: competitive NFEs bonus-only; Gen 1-2 Eviolite-safe buffs; Huge Power/Thick Club/Wynaut guards. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Competitive C-..A- NFEs + Partner Pikachu keep strictly vanilla stats & abilities while gaining bonus moves. */
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PORYGON2), 90);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_DUSCLOPS), 130);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CHANSEY), 250);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), FALSE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PORYGON2, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CLEFAIRY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DUSCLOPS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PIKACHU_STARTER, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* Gen 1-2 F..D+ NFE Eviolite-safe lifts & gimmick guards. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), 52);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_BULBASAUR, 1), ABILITY_FLOWER_VEIL);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_ONIX), 65);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_ONIX), 160);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_TANGELA), 115);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MARILL), 20);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_AZURILL), 20);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_CUBONE), 50);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WYNAUT), 100);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_WYNAUT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_EEVEE_STARTER, 0), ABILITY_FRIEND_GUARD);
+
+    /* Pikachu x15 (excl. GMax/Starter) & Pichu x2 form-group propagation. */
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 100);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_LIBRE), 100);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PIKACHU_WORLD, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 32);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PICHU_SPIKY_EARED, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), TRUE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), 45);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
