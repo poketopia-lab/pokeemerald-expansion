@@ -2747,3 +2747,72 @@ TEST("CustomBalance Wave 6 E-..C+ finals, cosmetic form groups, Mega rescues, an
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 7 B- finals, Polteageist x2, Eeveelutions/Rotom sync, canonical legends, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 7 B- finals, form groups, and legends. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_UMBREON, 1), ABILITY_SYNCHRONIZE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ESPEON, 1), ABILITY_SYNCHRONIZE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VAPOREON, 1), ABILITY_WATER_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GENGAR, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_HEAT, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_WASH, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POLTEAGEIST_ANTIQUE), 60);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_REGIROCK, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOODRA, 1), ABILITY_HYDRATION);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAIKOU, 1), ABILITY_NONE);
+
+    /* ON: Wave 7 B- buffs, Eeveelutions/Rotom parity, Polteageist x2, canonical 570/580/590/600 legends. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_UMBREON, 1), ABILITY_FILTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ESPEON, 1), ABILITY_PSYCHIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VAPOREON, 1), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GENGAR, 0), ABILITY_CURSED_BODY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GENGAR, 1), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_NOIVERN, 0), ABILITY_PUNK_ROCK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_COPPERAJAH, 1), ABILITY_WATER_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CHANDELURE, 1), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_ETERNAL, 1), ABILITY_MAGIC_GUARD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_HEAT, 1), ABILITY_FLASH_FIRE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_WASH, 0), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_WASH, 1), ABILITY_HYDRATION);
+
+    /* Polteageist x2 cosmetic propagation. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POLTEAGEIST_ANTIQUE), 68);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_POLTEAGEIST_ANTIQUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[2], MOVE_SCALD);
+
+    /* Canonical BST preservation on mythicals / sub-legendaries / pseudos / Paradox. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CELEBI), 100);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CELEBI, 1), ABILITY_SERENE_GRACE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHAYMIN_LAND), 100);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SHAYMIN_LAND, 1), ABILITY_FLOWER_VEIL);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_REGIROCK), 200);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_REGIROCK, 1), ABILITY_SOLID_ROCK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOODRA, 1), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_GOODRA), 150);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAIKOU, 1), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_RAIKOU), 115);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_THORNS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GLASTRIER, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_UMBREON, 1), ABILITY_SYNCHRONIZE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GENGAR, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POLTEAGEIST_ANTIQUE), 60);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_REGIROCK, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOODRA, 1), ABILITY_HYDRATION);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
