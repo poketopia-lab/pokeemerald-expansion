@@ -3013,3 +3013,60 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 11 Gen 3-5 NFEs, Burmy/Shellos/Deerling groups, gimmick guards, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 11 Gen 3-5 NFEs and cosmetic form groups. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_TREECKO), 40);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BURMY_TRASH), 40);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHELLOS_EAST), 76);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_DEERLING_WINTER), 75);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 0), ABILITY_PLUS);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CLAMPERL), 35);
+
+    /* ON: Eviolite-safe Gen 3-5 buffs, gimmick guards, and form-group propagation. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Gimmick guards: Slakoth Truant, Meditite Pure Power Atk=40, Clamperl Deep Sea SpA=74/SpD=55, Archen Defeatist. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SLAKOTH, 0), ABILITY_TRUANT);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MEDITITE), 40);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CLAMPERL), 74);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_CLAMPERL), 55);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ARCHEN, 0), ABILITY_DEFEATIST);
+
+    /* Representative Gen 3-5 NFE upgrades. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TREECKO, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIBRAVA, 1), ABILITY_TINTED_LENS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 0), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 1), ABILITY_MOTOR_DRIVE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FRAXURE, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_CRANIDOS), 130);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CRANIDOS, 1), ABILITY_ROCK_HEAD);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CLAMPERL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* Burmy x3, Shellos x2, Deerling x4 propagation. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BURMY_TRASH), 52);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_BURMY_SANDY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHELLOS_EAST), 84);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SHELLOS_EAST, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_DEERLING_WINTER), 86);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DEERLING_AUTUMN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BURMY_TRASH), 40);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHELLOS_EAST), 76);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_DEERLING_WINTER), 75);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 0), ABILITY_PLUS);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
