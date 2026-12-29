@@ -101,10 +101,17 @@ TEST("CustomPokedexUi: HPTK packet ABI, full NatDex catalog, sort, and rule-axis
         EXPECT_LT(pkt.totalListCount, allCount);
     }
 
-    // Pressing A on Tab 0 (Stats/Abilities) MUST NOT jump to Tab 1 (Moves).
+    // Pressing A on Tab 0 (Stats/Abilities) stays on Tab 0 and focuses Ability 1 (never jumps to Tab 1).
     EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
     CustomPokedexUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.activeTab, CUSTOM_POKEDEX_TAB_STATS_ABILITIES);
+    EXPECT_EQ(pkt.focusPane, CUSTOM_POKEDEX_FOCUS_DETAIL);
+    EXPECT_EQ(pkt.abilityCursor, 0u);
+    EXPECT_EQ(pkt.abilityDetailOpen, 0u);
+
+    // Pressing B returns focus cleanly to left list before switching tabs.
+    EXPECT_EQ(CustomPokedexUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.focusPane, CUSTOM_POKEDEX_FOCUS_LIST);
 
     // Switch to Tab 1 (Moves): verify Type-sorted order (type asc) and [ZR] move filter vs [SELECT] list sort separation.
@@ -259,10 +266,17 @@ TEST("CustomPokedexUi: move details resolve Zacian Behemoth Blade and Alolan Rai
                 foundIronHead = TRUE;
                 EXPECT_EQ(pkt.tab.moves.visibleMoves[rel].category, 0u); /* Physical */
                 EXPECT_NE(pkt.tab.moves.visibleMoves[rel].modFlags & CUSTOM_POKEDEX_MMOD_HAS_TRANSFORM, 0u);
+                EXPECT_NE(pkt.tab.moves.visibleMoves[rel].modFlags & CUSTOM_POKEDEX_MMOD_CHAMPIONS, 0u);
                 EXPECT_EQ(pkt.tab.moves.detailTransformMove, MOVE_BEHEMOTH_BLADE);
                 EXPECT_EQ(pkt.tab.moves.detailTransformItem, ITEM_RUSTED_SWORD);
                 EXPECT_EQ(pkt.tab.moves.detailTransformSpecies, SPECIES_ZACIAN_CROWNED);
                 break;
+            }
+            if (rel < pkt.tab.moves.moveVisibleCount
+             && pkt.tab.moves.visibleMoves[rel].move == MOVE_IRON_TAIL)
+            {
+                // Ordinary PP-scaled moves MUST NOT get noisy MMOD_CHAMPIONS badges.
+                EXPECT_EQ(pkt.tab.moves.visibleMoves[rel].modFlags & CUSTOM_POKEDEX_MMOD_CHAMPIONS, 0u);
             }
         }
         if (pkt.tab.moves.moveCursor + 1u >= pkt.tab.moves.totalMoves)
@@ -715,6 +729,164 @@ TEST("CustomPokedexUi: Balance Abilities marks Standard/Zen Darmanitan modified 
     EXPECT_EQ(seenGalarZen, TRUE);
 
     CustomBalance_SetAbilitiesEnabled(FALSE);
+    CustomPokedexUi_CloseImmediate();
+}
+
+TEST("CustomPokedexUi: per-category modMask separates stats, types, abilities, bonus moves, and form changes")
+{
+    struct CustomMgbaPokedexPacket pkt;
+    u16 rel;
+
+    ResetPokedexTestEnv();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // 1. Arbok has stats + types + bonus moves when enabled, and zero mask when all toggles are OFF.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_ARBOK, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    rel = (u16)(pkt.listCursor - pkt.listScroll);
+    EXPECT_EQ(pkt.currentModMask, 0u);
+    EXPECT_EQ(pkt.listRows[rel].modMask, 0u);
+    EXPECT_EQ(pkt.listRows[rel].rowFlags & CUSTOM_POKEDEX_ROW_BALANCE_MOD, 0u);
+
+    // Enable Stats/Types only -> STATS and TYPES bits set, BONUS_MOVES still clear.
+    CustomBalance_SetStatsTypesEnabled(TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_STATS, 0u);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_TYPES, 0u);
+    EXPECT_EQ(pkt.currentModMask & CUSTOM_POKEDEX_MOD_BONUS_MOVES, 0u);
+    EXPECT_EQ(pkt.listRows[rel].modMask, pkt.currentModMask);
+    EXPECT_NE(pkt.listRows[rel].rowFlags & CUSTOM_POKEDEX_ROW_BALANCE_MOD, 0u);
+
+    // Enable Bonus Moves -> BONUS_MOVES bit joins without clobbering STATS/TYPES.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_BONUS_MOVES, 0u);
+    EXPECT_EQ(pkt.listRows[rel].modMask, pkt.currentModMask);
+    CustomPokedexUi_CloseImmediate();
+
+    // 2. Standard Darmanitan with Balance Abilities ON sets FORM_CHANGE bit (not STATS/TYPES),
+    //    and packs the same bit into Tab 2 formFlags while leaving Galarian unflagged.
+    CustomBalance_SetStatsTypesEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomBalance_SetAbilitiesEnabled(TRUE);
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_DARMANITAN_STANDARD, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_FORM_CHANGE, 0u);
+    EXPECT_EQ(pkt.currentModMask & CUSTOM_POKEDEX_MOD_STATS, 0u);
+    EXPECT_NE(pkt.abilitySpecModMask & CUSTOM_POKEDEX_ABSPEC_HIDDEN, 0u);
+
+    EXPECT_EQ(CustomPokedexUi_StepInput(L_BUTTON, 0), TRUE); /* Tab 2: Evo/Forms */
+    CustomPokedexUi_BuildPacket(&pkt);
+    {
+        u32 i;
+        bool32 checkedStd = FALSE;
+        for (i = 0; i < pkt.tab.evoForms.formListCount; i++)
+        {
+            const struct CustomMgbaPokedexFormEntry *ent = &pkt.tab.evoForms.forms[i];
+            if (ent->species == SPECIES_DARMANITAN_STANDARD)
+            {
+                u8 packedMask = (u8)(ent->formFlags >> CUSTOM_POKEDEX_FORM_MOD_SHIFT);
+                checkedStd = TRUE;
+                EXPECT_NE(packedMask & CUSTOM_POKEDEX_MOD_FORM_CHANGE, 0u);
+            }
+        }
+        EXPECT_EQ(checkedStd, TRUE);
+    }
+    CustomPokedexUi_CloseImmediate();
+
+    // 3. Linoone with Balance Abilities ON swaps ability slots -> ABILITIES bit set.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_LINOONE, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_ABILITIES, 0u);
+    CustomPokedexUi_CloseImmediate();
+}
+
+TEST("CustomPokedexUi: Tab 0 ability focus, detail modal, and vanilla-only abilitySpecModMask")
+{
+    struct CustomMgbaPokedexPacket pkt;
+
+    ResetPokedexTestEnv();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomPassive_SetEnabled(FALSE);
+
+    // 1. Zangoose: Ability 1 = Immunity, Ability 2 = NONE (skipped), Hidden = Toxic Boost.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_ZANGOOSE, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilitySpecModMask, 0u);
+
+    // Champions Mode ON -> Toxic Boost (slot 2 / Hidden) is flagged as vanilla spec-modified.
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilitySpecModMask & CUSTOM_POKEDEX_ABSPEC_SLOT0, 0u);
+    EXPECT_NE(pkt.abilitySpecModMask & CUSTOM_POKEDEX_ABSPEC_HIDDEN, 0u);
+
+    // Enter Tab 0 detail via [A] -> focuses slot 0 (Ability 1).
+    EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.focusPane, CUSTOM_POKEDEX_FOCUS_DETAIL);
+    EXPECT_EQ(pkt.abilityCursor, 0u);
+
+    // DPAD_DOWN skips empty Ability 2 and lands directly on Hidden (slot 2); passive is OFF so another DOWN wraps to 0.
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityCursor, 2u);
+
+    // [X] while focused in Tab 0 opens Ability Detail modal (without cycling forms); [B] closes modal.
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityDetailOpen, 1u);
+
+    // DPAD_UP inside open modal moves directly to slot 0 while keeping modal open.
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_UP, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityDetailOpen, 1u);
+    EXPECT_EQ(pkt.abilityCursor, 0u);
+
+    // Dismiss modal via [B], then re-open via [A], then dismiss via [A].
+    EXPECT_EQ(CustomPokedexUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityDetailOpen, 0u);
+    EXPECT_EQ(pkt.focusPane, CUSTOM_POKEDEX_FOCUS_DETAIL);
+
+    EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityDetailOpen, 1u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityDetailOpen, 0u);
+
+    // Enabling Passive exposes slot 3 in DPAD_DOWN cycling.
+    CustomPassive_SetEnabled(TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE); /* 0 -> 2 */
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE); /* 2 -> 3 (Passive) */
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.abilityCursor, 3u);
+    CustomPokedexUi_CloseImmediate();
+
+    // 2. Balance Abilities ON flags Forecast (Castform) and Victory Star (Victini) spec-modified.
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomBalance_SetAbilitiesEnabled(TRUE);
+    CustomPassive_SetEnabled(FALSE);
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_CASTFORM, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.abilitySpecModMask & CUSTOM_POKEDEX_ABSPEC_SLOT0, 0u);
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_VICTINI, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.abilitySpecModMask & CUSTOM_POKEDEX_ABSPEC_SLOT0, 0u);
+    CustomPokedexUi_CloseImmediate();
+
+    // 3. Newly added custom abilities (e.g. Simisage ABILITY_CUSTOM_FAST_EATER) set MOD_ABILITIES
+    //    for the slot swap, but MUST NOT set abilitySpecModMask (no vanilla baseline to modify).
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_SIMISAGE, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_ABILITIES, 0u);
+    EXPECT_EQ(pkt.abilitySpecModMask, 0u);
     CustomPokedexUi_CloseImmediate();
 }
 

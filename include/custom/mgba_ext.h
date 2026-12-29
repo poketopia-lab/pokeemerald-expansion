@@ -3027,6 +3027,19 @@ enum CustomMgbaPokedexEvoRelation
 #define CUSTOM_POKEDEX_FLAG_CAN_RETURN_HOME    (1u << 6)
 #define CUSTOM_POKEDEX_FLAG_HAS_EVO_HISTORY    (1u << 7)
 
+/* Per-species active Balance modification breakdown bitmask (modMask in listRows, evos, forms, currentModMask). */
+#define CUSTOM_POKEDEX_MOD_STATS               (1u << 0) /* Base stat(s) modified by active Balance Stats/Types */
+#define CUSTOM_POKEDEX_MOD_TYPES               (1u << 1) /* Type 1 or 2 modified by active Balance Stats/Types */
+#define CUSTOM_POKEDEX_MOD_ABILITIES           (1u << 2) /* Ability slot(s) modified by active Balance Abilities */
+#define CUSTOM_POKEDEX_MOD_BONUS_MOVES         (1u << 3) /* Bonus learnset move(s) added by active Bonus Moves */
+#define CUSTOM_POKEDEX_MOD_FORM_CHANGE         (1u << 4) /* Form-change table modified (e.g. Standard Darmanitan Zen) */
+
+/* Active vanilla-ability spec modification bitmask for Tab 0 slots (CustomMgbaPokedexPacket.abilitySpecModMask). */
+#define CUSTOM_POKEDEX_ABSPEC_SLOT0            (1u << 0) /* Ability 1 spec changed from vanilla */
+#define CUSTOM_POKEDEX_ABSPEC_SLOT1            (1u << 1) /* Ability 2 spec changed from vanilla */
+#define CUSTOM_POKEDEX_ABSPEC_HIDDEN           (1u << 2) /* Hidden ability spec changed from vanilla */
+#define CUSTOM_POKEDEX_ABSPEC_PASSIVE          (1u << 3) /* Passive ability spec changed from vanilla (only when passive ON) */
+
 /* Per-row left-list flags (CustomMgbaPokedexListRow.rowFlags). */
 #define CUSTOM_POKEDEX_ROW_ORIGIN_MON          (1u << 0)
 #define CUSTOM_POKEDEX_ROW_BALANCE_MOD         (1u << 1)
@@ -3047,10 +3060,11 @@ enum CustomMgbaPokedexEvoRelation
 #define CUSTOM_POKEDEX_EVO_FLAG_BALANCE_MOD    (1u << 1)
 #define CUSTOM_POKEDEX_EVO_FLAG_SCOUT_ELIGIBLE (1u << 2)
 
-/* Form row flags (CustomMgbaPokedexFormEntry.formFlags). */
+/* Form row flags (CustomMgbaPokedexFormEntry.formFlags). Bits 3..7 pack CUSTOM_POKEDEX_MOD_* (5 bits). */
 #define CUSTOM_POKEDEX_FORM_FLAG_ACTIVE        (1u << 0)
 #define CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD   (1u << 1)
 #define CUSTOM_POKEDEX_FORM_FLAG_SELECTABLE    (1u << 2)
+#define CUSTOM_POKEDEX_FORM_MOD_SHIFT          3u
 
 struct CustomMgbaPokedexListRow
 {
@@ -3059,7 +3073,7 @@ struct CustomMgbaPokedexListRow
     /*0x04*/ u8 costQuarter;
     /*0x05*/ u8 tier;
     /*0x06*/ u8 rowFlags;
-    /*0x07*/ u8 type1;
+    /*0x07*/ u8 modMask; /* CUSTOM_POKEDEX_MOD_* breakdown (replaces unused type1 byte) */
 };
 
 struct CustomMgbaPokedexMoveRow
@@ -3090,7 +3104,8 @@ struct CustomMgbaPokedexEvoEntry
     /*0x07*/ u8 evoFlags;
     /*0x08*/ u8 type1;
     /*0x09*/ u8 type2;
-    /*0x0A*/ u16 reserved;
+    /*0x0A*/ u8 modMask;  /* CUSTOM_POKEDEX_MOD_* breakdown */
+    /*0x0B*/ u8 reserved;
 };
 
 struct CustomMgbaPokedexFormEntry
@@ -3201,7 +3216,11 @@ struct CustomMgbaPokedexPacket
     /*0x0A7*/ u8 rankGimmickAxis;         /* enum CustomMgbaPokedexGimmickAxis */
 
     /*0x0A8*/ union CustomMgbaPokedexTabPayload tab; /* 248 B */
-    /*0x1A0*/ u8 statusUtf8[48];          /* Optional NUL-terminated UTF-8 status message */
+    /*0x1A0*/ u8 currentModMask;          /* CUSTOM_POKEDEX_MOD_* for currentSpecies across all tabs */
+    /*0x1A1*/ u8 abilityCursor;           /* Tab 0 detail focus slot (0=Ab1, 1=Ab2, 2=Hidden, 3=Passive) */
+    /*0x1A2*/ u8 abilityDetailOpen;       /* 1 when Tab 0 Ability Detail modal is open, else 0 */
+    /*0x1A3*/ u8 abilitySpecModMask;      /* CUSTOM_POKEDEX_ABSPEC_* vanilla-ability spec changes active */
+    /*0x1A4*/ u8 statusUtf8[44];          /* Optional NUL-terminated UTF-8 status message */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaPokedexListRow) == 8, CustomMgbaPokedexListRowAbiSize);
@@ -3210,6 +3229,7 @@ STATIC_ASSERT(sizeof(struct CustomMgbaPokedexEvoEntry) == 12, CustomMgbaPokedexE
 STATIC_ASSERT(sizeof(struct CustomMgbaPokedexFormEntry) == 12, CustomMgbaPokedexFormEntryAbiSize);
 STATIC_ASSERT(sizeof(union CustomMgbaPokedexTabPayload) == 248, CustomMgbaPokedexTabPayloadAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaPokedexPacket) == 464, CustomMgbaPokedexPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaPokedexPacket, currentModMask) == 0x1A0, CustomMgbaPokedexCurrentModMaskOffset);
 
 /*
  * Copies a populated 464-byte HPTK Pokedex packet into the shared modal EWRAM

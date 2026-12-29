@@ -576,6 +576,29 @@ u32 CustomBalance_GetMovePP(enum Move moveId, u32 vanillaPP);
 s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority);
 
 /*
+ * Reports whether `moveId` has an explicit Balance Moves override active right now.
+ *
+ * Params:
+ *   moveId - Move enum to inspect.
+ * Returns:
+ *   TRUE when Balance Moves mode is ON and `moveId` appears in the balance moves table;
+ *   FALSE otherwise.
+ */
+bool32 CustomBalance_IsMoveBalanceModified(enum Move moveId);
+
+/*
+ * Reports whether `moveId` has an explicit Champions Mode move override active right now
+ * (excluding universal base-PP tier scaling).
+ *
+ * Params:
+ *   moveId - Move enum to inspect.
+ * Returns:
+ *   TRUE when Champions Mode is ON and `moveId` has an explicit Champions numerical,
+ *   target, or secondary-effect override; FALSE otherwise.
+ */
+bool32 CustomBalance_IsMoveChampionsModified(enum Move moveId);
+
+/*
  * Resolves a move's additional effect count with Champions Mode applied.
  *
  * Params:
