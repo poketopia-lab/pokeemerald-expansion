@@ -655,10 +655,10 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CALYREX, NULL, 0u), 4u);
 
     // Species without bonus moves and invalid species IDs return 0 / FALSE.
-    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_BULBASAUR, moves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MEWTWO, moves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_NONE, moves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves((enum Species)NUM_SPECIES, moves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
-    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_BULBASAUR, MOVE_HEAT_WAVE), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_MEWTWO, MOVE_HEAT_WAVE), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_NONE, MOVE_HEAT_WAVE), FALSE);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove((enum Species)NUM_SPECIES, MOVE_HEAT_WAVE), FALSE);
 
@@ -670,7 +670,7 @@ TEST("CustomBalance bonus move lookup, Unown-B propagation, truncation, and boun
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_UNOWN), TRUE);
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_UNOWN_B), TRUE);
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_SPINDA), TRUE);
-    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_METAGROSS), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_DITTO), FALSE);
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_WOBBUFFET), FALSE);
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_NONE), FALSE);
     EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast((enum Species)NUM_SPECIES), FALSE);
@@ -2871,6 +2871,79 @@ TEST("CustomBalance Wave 8 B+ restrained polish, Sinistcha x2, canonical 570/580
     EXPECT_EQ(GetSpeciesAbility(SPECIES_HAXORUS, 0), ABILITY_RIVALRY);
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 10);
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MEW, MOVE_MOONBLAST), TRUE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Wave 9 A-..S+ bonus-moves-only, form groups, Ditto/Smeargle skip, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: Wave 9 bonus moves disallowed across base species and propagated cosmetic/drive forms. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TATSUGIRI_DROOPY, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MAUSHOLD_FOUR, MOVE_FAKE_OUT), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ZARUDE_DADA, MOVE_SUCKER_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_KELDEO_RESOLUTE, MOVE_FREEZE_DRY), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GENESECT_BURN, MOVE_AURA_SPHERE), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MAGEARNA_ORIGINAL, MOVE_METEOR_BEAM), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GARCHOMP, MOVE_DRAGON_DANCE), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_INCINEROAR, MOVE_BODY_PRESS), TRUE);
+
+    /* ON: Wave 9 bonus moves active; stats & abilities remain strictly vanilla; Ditto/Smeargle/Megas skipped. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Strictly vanilla stats & abilities on A-..S+ species. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GARCHOMP), 108);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_GARCHOMP), 130);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GARCHOMP, 0), ABILITY_SAND_VEIL);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_DRAGONITE), 134);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DRAGONITE, 2), ABILITY_MULTISCALE);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_INCINEROAR), 115);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_INCINEROAR, 2), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MAGEARNA), 130);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAGEARNA, 0), ABILITY_SOUL_HEART);
+
+    /* 6 newly propagated cosmetic/drive form groups. */
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TATSUGIRI_DROOPY, MOVE_RECOVER), FALSE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_TATSUGIRI_STRETCHY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_RECOVER);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MAUSHOLD_FOUR, MOVE_FAKE_OUT), FALSE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MAUSHOLD_FOUR, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ZARUDE_DADA, MOVE_SUCKER_PUNCH), FALSE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_KELDEO_RESOLUTE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_FREEZE_DRY);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GENESECT_BURN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_AURA_SPHERE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MAGEARNA_ORIGINAL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_METEOR_BEAM);
+
+    /* Paired battle forms & restrained S-/S+ picks. */
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MIMIKYU_BUSTED, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_AEGISLASH_BLADE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PALAFIN_HERO, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_TERAPAGOS_TERASTAL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DARMANITAN_GALAR_ZEN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GARCHOMP, MOVE_DRAGON_DANCE), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_INCINEROAR, MOVE_BODY_PRESS), FALSE);
+
+    /* Intentional skips: Ditto, Smeargle, and Mega forms excluded from Tatsugiri/Magearna propagation. */
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DITTO, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SMEARGLE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MAGEARNA_MEGA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_TATSUGIRI_CURLY_MEGA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TATSUGIRI_DROOPY, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GENESECT_BURN, MOVE_AURA_SPHERE), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_INCINEROAR, MOVE_BODY_PRESS), TRUE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
