@@ -101,6 +101,12 @@ FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str | tuple[str, ...]], 
     ("SPECIES_BURMY_PLANT", "sBurmyFormSpeciesIdTable", 3, True, "", ""),
     ("SPECIES_SHELLOS_WEST", "sShellosFormSpeciesIdTable", 2, True, "", ""),
     ("SPECIES_DEERLING_SPRING", "sDeerlingFormSpeciesIdTable", 4, True, "", ""),
+    ("SPECIES_SCATTERBUG_ICY_SNOW", "sScatterbugFormSpeciesIdTable", 20, True, "", ""),
+    ("SPECIES_SPEWPA_ICY_SNOW", "sSpewpaFormSpeciesIdTable", 20, True, "", ""),
+    ("SPECIES_FLABEBE_RED", "sFlabebeFormSpeciesIdTable", 5, True, "", ""),
+    ("SPECIES_FLOETTE_RED", "sFloetteFormSpeciesIdTable", 5, True, "", ("_ETERNAL", "_MEGA")),
+    ("SPECIES_SINISTEA_PHONY", "sSinisteaFormSpeciesIdTable", 2, True, "", ""),
+    ("SPECIES_POLTCHAGEIST_COUNTERFEIT", "sPoltchageistFormSpeciesIdTable", 2, True, "", ""),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.

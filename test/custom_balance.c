@@ -3070,3 +3070,71 @@ TEST("CustomBalance Wave 11 Gen 3-5 NFEs, Burmy/Shellos/Deerling groups, gimmick
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 12 Gen 6-9 NFEs, 6 form groups, Pumpkaboo/Floette/Bunnelby/Poipole guards, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 12 Gen 6-9 NFEs and all 6 cosmetic form groups. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SCATTERBUG_POKEBALL), 38);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPEWPA_FANCY), 45);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLABEBE_WHITE), 44);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_BLUE, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 74);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 74);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POIPOLE), 67);
+
+    /* ON: Wave 12 buffs, 6 cosmetic groups, Eternal/Mega Floette isolation, Bunnelby/Wimpod/Poipole guards. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Gimmick & isolation guards: Huge Power Bunnelby Atk=36, Wimpod Wimp Out, Poipole prime stats, Eternal Floette preserved. */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_BUNNELBY), 36);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_WIMPOD, 0), ABILITY_WIMP_OUT);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POIPOLE), 71);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_POIPOLE), 79);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_POIPOLE), 79);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_ETERNAL, 1), ABILITY_MAGIC_GUARD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_BLUE, 1), ABILITY_TRIAGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROCKRUFF_OWN_TEMPO, 0), ABILITY_OWN_TEMPO);
+
+    /* Pumpkaboo x4 preserves size-specific HP/Speed curve with Flash Fire slot 0. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SMALL), 52);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SMALL), 66);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SUPER), 70);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SUPER), 48);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PUMPKABOO_SUPER, 0), ABILITY_FLASH_FIRE);
+
+    /* 6 cosmetic form groups: Scatterbug x20, Spewpa x20, Flabebe x5, Floette x5, Sinistea x2, Poltchageist x2. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SCATTERBUG_POKEBALL), 48);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SCATTERBUG_POKEBALL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPEWPA_FANCY), 58);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SPEWPA_FANCY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLABEBE_WHITE), 54);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLABEBE_WHITE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLOETTE_BLUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 86);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SINISTEA_ANTIQUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 86);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_POLTCHAGEIST_ARTISAN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* Representative Paldea NFEs + Gimmighoul Chest/Roaming. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GIMMIGHOUL_CHEST, 1), ABILITY_GOOD_AS_GOLD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GIMMIGHOUL_ROAMING, 1), ABILITY_INFILTRATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MASCHIFF, 1), ABILITY_GUARD_DOG);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SCATTERBUG_POKEBALL), 38);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_BLUE, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 74);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 74);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
