@@ -121,6 +121,9 @@ struct CustomMgbaDiagRecord
 #define CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY       2u
 #define CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY  3u
 
+/* Explicit decoy-mask flag in HPTB 0x130 (bit 7 set = bits 0..5 are explicit decoy mask). */
+#define CUSTOM_MGBA_AI_DECOY_MASK_EXPLICIT         0x80u
+
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
@@ -1882,7 +1885,8 @@ struct CustomMgbaAiSelectPacket
     /*0x12D*/ u8 outVariantCount;      /* Host write-back: eligible close-margin count (1..3) */
     /*0x12E*/ u8 selfPassiveEligibleMask; /* AI-side 6-mon slots eligible for passive evaluation */
     /*0x12F*/ u8 oppPassiveEligibleMask;  /* Player-side 6-mon slots with unlocked passives */
-    /*0x130*/ u8 reservedTail[160];
+    /*0x130*/ u8 selfDecoyMask;           /* Bit 7: EXPLICIT flag; bits 0..5: bluff/decoy slots */
+    /*0x131*/ u8 reservedTail[159];
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaAiGimmickPlan) == 8, CustomMgbaAiGimmickPlanAbiSize);
@@ -1894,6 +1898,7 @@ STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selectionSeed) == 0x128,
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outSelectedRank) == 0x12C, CustomMgbaAiSelectRankOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outVariantCount) == 0x12D, CustomMgbaAiSelectVariantCountOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selfPassiveEligibleMask) == 0x12E, CustomMgbaAiSelectPassiveMaskOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selfDecoyMask) == 0x130, CustomMgbaAiSelectDecoyMaskOffset);
 
 /*
  * Copies req into EWRAM, rings CUSTOM_MGBA_CMD_AI_SELECT_V1 synchronously,

@@ -1,0 +1,127 @@
+# Colosseum NPC Roster Conditional Overlays
+pool_id	slot_id	priority	cond_expr	species	item	ability_slot	nature	tera_type	iv_speed_zero	dmax_level	gmax_factor	is_shiny	points	moves	battle_core	decoy_flag	rationale
+gate_d_early_misty_a	1	10	BONUS											MOVE_WAVE_CRASH,MOVE_CLOSE_COMBAT,MOVE_SUCKER_PUNCH,MOVE_FLIP_TURN			Bonus coverage for Basculin Red
+gate_d_early_misty_a	1	20	PASSIVE&PASSIVE_SLOT_ACTIVE		ITEM_MYSTIC_WATER									MOVE_WAVE_CRASH,MOVE_AQUA_JET,MOVE_FLIP_TURN,MOVE_PROTECT			Passive Drizzle turns Red-Striped Basculin into self-rain pivot
+gate_d_early_misty_b	0	10	BONUS											MOVE_WAVE_CRASH,MOVE_CLOSE_COMBAT,MOVE_SUCKER_PUNCH,MOVE_PROTECT			Bonus moves for Basculin Blue
+gate_d_early_yuki_a	0	10	BAL_STATS&BAL_ABILITY		ITEM_LIFE_ORB	0								MOVE_CRUNCH,MOVE_HYPER_FANG,MOVE_SUCKER_PUNCH,MOVE_PROTECT			Balance Mode Strong Jaw S122 Raticate
+gate_d_early_yuki_a	0	20	BAL_STATS&BAL_ABILITY&BONUS		ITEM_LIFE_ORB	0								MOVE_EXTREME_SPEED,MOVE_CLOSE_COMBAT,MOVE_PSYCHIC_FANGS,MOVE_PROTECT			Balance+Bonus Strong Jaw+Extreme Speed Raticate
+gate_d_early_yuki_b	0	10	BONUS											MOVE_PARTING_SHOT,MOVE_CLOSE_COMBAT,MOVE_SLACK_OFF,MOVE_PSYCHIC_FANGS			Bonus Parting Shot + Slack Off pivot Alolan Raticate
+gate_d_early_yuki_c	0	10	BONUS											MOVE_FACADE,MOVE_EXTREME_SPEED,MOVE_EARTHQUAKE,MOVE_PROTECT			Bonus Extreme Speed + EQ for 2.0x Toxic Boost Zangoose
+gate_d_early_shun_b	1	10	CHAMPIONS		ITEM_METAL_COAT									MOVE_MAKE_IT_RAIN,MOVE_SHADOW_BALL,MOVE_NASTY_PLOT,MOVE_PROTECT			Champions Make It Rain C-2 favors Nasty Plot + Protect
+gate_d_mid_kai_a	1	10	CHAMPIONS		ITEM_METAL_COAT									MOVE_MAKE_IT_RAIN,MOVE_SHADOW_BALL,MOVE_NASTY_PLOT,MOVE_PROTECT			Champions Make It Rain C-2 adaptation
+sunset_d_early_yuki_a	0	10	BONUS											MOVE_PARTING_SHOT,MOVE_CLOSE_COMBAT,MOVE_SLACK_OFF,MOVE_PSYCHIC_FANGS			Bonus Parting Shot + Slack Off pivot
+sunset_d_early_yuki_b	0	10	BAL_STATS&BAL_ABILITY&BONUS		ITEM_LIFE_ORB	0								MOVE_EXTREME_SPEED,MOVE_CLOSE_COMBAT,MOVE_PSYCHIC_FANGS,MOVE_PROTECT			Balance+Bonus Strong Jaw Raticate
+reverse_d_early_misty_0	4	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_misty_0	4	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_misty_1	4	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_misty_1	4	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_misty_2	0	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_misty_2	0	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_misty_2	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_misty_2	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_yuki_0	1	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_yuki_0	1	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_yuki_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_yuki_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_yuki_1	3	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_yuki_1	3	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_yuki_1	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_yuki_1	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_yuki_2	6	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_yuki_2	6	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_blaine_0	2	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_blaine_0	2	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_blaine_0	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_blaine_0	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_blaine_1	2	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_blaine_1	2	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_blaine_1	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_blaine_1	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_blaine_2	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_blaine_2	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_blaine_2	7	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_blaine_2	7	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_erika_0	0	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_erika_0	0	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_erika_1	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_erika_1	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_erika_1	7	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_erika_1	7	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_erika_2	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_erika_2	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_dante_0	2	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_dante_0	2	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_dante_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_dante_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_dante_1	1	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_dante_1	1	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_dante_1	7	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_dante_1	7	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_dante_2	2	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_dante_2	2	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_dante_2	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_dante_2	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_shun_0	2	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_shun_0	2	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_shun_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_shun_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_shun_1	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_shun_1	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_early_shun_1	7	10	BAL_ABILITY			1											Balance Mode Snow Warning Articuno
+reverse_d_early_shun_1	7	20	BONUS											MOVE_BLIZZARD,MOVE_CHILLY_RECEPTION,MOVE_MOONBLAST,MOVE_PROTECT			Bonus Chilly Reception Articuno
+reverse_d_early_shun_2	2	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_early_shun_2	2	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_misty_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_misty_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_misty_1	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_misty_1	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_misty_2	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_misty_2	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_blaine_0	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_blaine_0	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_blaine_1	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_blaine_1	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_blaine_2	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_blaine_2	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_erika_0	2	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_erika_0	2	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_erika_1	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_erika_1	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_kai_2	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_kai_2	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_aoi_1	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_aoi_1	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_aoi_2	1	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_aoi_2	1	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_shun_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_shun_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mid_shun_1	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mid_shun_1	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_misty_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_misty_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_misty_1	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_misty_1	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_misty_2	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_misty_2	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_blaine_0	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_blaine_0	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_blaine_1	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_blaine_1	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_blaine_2	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_blaine_2	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_erika_0	2	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_erika_0	2	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_erika_1	5	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_erika_1	5	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_kai_2	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_kai_2	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_aoi_1	7	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_aoi_1	7	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_aoi_2	1	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_aoi_2	1	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_shun_0	4	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_shun_0	4	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_mst_shun_1	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_mst_shun_1	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+reverse_d_leader_std_sabrina	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_d_leader_std_sabrina	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice

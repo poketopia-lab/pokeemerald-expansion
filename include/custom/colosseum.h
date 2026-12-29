@@ -40,6 +40,35 @@
 #define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
+#define CUSTOM_COLOSSEUM_ROSTER_POOL_NONE       0xFFFFu
+
+/* 3-layer generated roster condition flags (mirrored in gen_colosseum_rosters.py). */
+#define COLOSSEUM_ROSTER_COND_GIMMICK_NONE        (1u << 0)
+#define COLOSSEUM_ROSTER_COND_GIMMICK_TERA        (1u << 1)
+#define COLOSSEUM_ROSTER_COND_GIMMICK_ALL         (1u << 2)
+#define COLOSSEUM_ROSTER_COND_CHAMPIONS           (1u << 3)
+#define COLOSSEUM_ROSTER_COND_BAL_STATS           (1u << 4)
+#define COLOSSEUM_ROSTER_COND_BAL_ABILITY         (1u << 5)
+#define COLOSSEUM_ROSTER_COND_BAL_ITEM            (1u << 6)
+#define COLOSSEUM_ROSTER_COND_BAL_MOVE            (1u << 7)
+#define COLOSSEUM_ROSTER_COND_BONUS               (1u << 8)
+#define COLOSSEUM_ROSTER_COND_PASSIVE             (1u << 9)
+#define COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE (1u << 10)
+
+/* 3-layer generated roster overlay field bitmasks (mirrored in gen_colosseum_rosters.py). */
+#define COLOSSEUM_OVL_FIELD_SPECIES               (1u << 0)
+#define COLOSSEUM_OVL_FIELD_ITEM                  (1u << 1)
+#define COLOSSEUM_OVL_FIELD_ABILITY_SLOT          (1u << 2)
+#define COLOSSEUM_OVL_FIELD_NATURE                (1u << 3)
+#define COLOSSEUM_OVL_FIELD_TERA_TYPE             (1u << 4)
+#define COLOSSEUM_OVL_FIELD_IV_SPEED_ZERO         (1u << 5)
+#define COLOSSEUM_OVL_FIELD_DMAX_LEVEL            (1u << 6)
+#define COLOSSEUM_OVL_FIELD_GMAX_FACTOR           (1u << 7)
+#define COLOSSEUM_OVL_FIELD_IS_SHINY              (1u << 8)
+#define COLOSSEUM_OVL_FIELD_POINTS                (1u << 9)
+#define COLOSSEUM_OVL_FIELD_MOVES                 (1u << 10)
+#define COLOSSEUM_OVL_FIELD_BATTLE_CORE           (1u << 11)
+#define COLOSSEUM_OVL_FIELD_DECOY_FLAG            (1u << 12)
 
 /* Gimmick permission bitmasks indexed by (1u << enum Gimmick). */
 #define CUSTOM_COLOSSEUM_GIMMICKS_NONE          0u
@@ -173,6 +202,37 @@ enum CustomColosseumRosterPolicy
     CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL = 2, /* Uses 3 patterns even when isLeader == TRUE */
 };
 
+/*
+ * Facility rule bucket for the 3-layer generated NPC roster tables.
+ * Mirrors POOL_GROUP_MAP in tools/custom_colosseum/gen_colosseum_rosters.py.
+ */
+enum CustomColosseumPoolGroup
+{
+    COLOSSEUM_POOL_GROUP_GATE_STD = 0,
+    COLOSSEUM_POOL_GROUP_SUNSET_NO_GIMMICK = 1,
+    COLOSSEUM_POOL_GROUP_REVERSE_INVERSE = 2,
+    COLOSSEUM_POOL_GROUP_CASTLE_GS = 3,
+    COLOSSEUM_POOL_GROUP_STARVIEW_ALL = 4,
+    COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE = 5,
+    COLOSSEUM_POOL_GROUP_NEON_TRADE = 6,
+    COLOSSEUM_POOL_GROUP_COUNT = 7,
+};
+
+/*
+ * Progression band within a facility and format for 3-layer roster selection.
+ * Mirrors ROUND_BAND_MAP in tools/custom_colosseum/gen_colosseum_rosters.py.
+ */
+enum CustomColosseumRosterBand
+{
+    COLOSSEUM_ROSTER_BAND_WARMUP = 0,
+    COLOSSEUM_ROSTER_BAND_EARLY = 1,
+    COLOSSEUM_ROSTER_BAND_MID_LATE = 2,
+    COLOSSEUM_ROSTER_BAND_MASTER = 3,
+    COLOSSEUM_ROSTER_BAND_LEADER_STD = 4,
+    COLOSSEUM_ROSTER_BAND_LEADER_MST = 5,
+    COLOSSEUM_ROSTER_BAND_COUNT = 6,
+};
+
 enum CustomColosseumResult
 {
     CUSTOM_COLOSSEUM_OK = 0,
@@ -272,6 +332,69 @@ struct CustomColosseumOpponentDef
 };
 
 /*
+ * Runtime rule predicate for 3-layer roster pool unlocks and overlays.
+ * Matches whenever (activeFlags & reqFlags) == reqFlags,
+ * (activeFlags & forbidFlags) == 0, and cauldronLevel >= minCauldron.
+ */
+struct CustomColosseumRosterCond
+{
+    u16 reqFlags;
+    u16 forbidFlags;
+    u8 minCauldron;
+    u8 pad;
+};
+
+/*
+ * Single member slot inside a 3-layer generated roster pool (6..12 entries).
+ */
+struct CustomColosseumRosterMember
+{
+    bool8 battleCore;            /* TRUE marks slot as opening synergy core hint */
+    bool8 decoyFlag;             /* TRUE marks slot as low-pick-weight team preview bluff */
+    struct CustomColosseumMonSpec spec;
+};
+
+/*
+ * Deterministic conditional patch applied to one pool slot when its predicate holds.
+ */
+struct CustomColosseumRosterOverlay
+{
+    u8 slotId;
+    u8 priority;
+    u16 fieldMask;               /* COLOSSEUM_OVL_FIELD_* bitmask */
+    struct CustomColosseumRosterCond cond;
+    bool8 battleCore;
+    bool8 decoyFlag;
+    struct CustomColosseumMonSpec spec;
+};
+
+/*
+ * ROM directory descriptor for one archetype pool (6..12 members + valid 6-mon combos).
+ */
+struct CustomColosseumRosterPool
+{
+    u8 poolGroup;                /* enum CustomColosseumPoolGroup */
+    u8 format;                   /* enum CustomColosseumFormat */
+    u8 roundBand;                /* enum CustomColosseumRosterBand */
+    u8 trainerIndex;             /* Aligned trainer slot [0..5] within band */
+    u8 archetypeIdx;             /* Archetype index [0..2] for this trainer */
+    bool8 isLeader;              /* TRUE for fixed Battle 7 Leaders */
+    u8 aiStyle;                  /* enum CustomColosseumAiStyle */
+    u8 memberCount;              /* Total members in pool [6..12] */
+    u16 memberOffset;            /* Offset into sGeneratedRosterMembers[] */
+    u16 comboOffset;             /* Offset into sGeneratedRosterCombos[] */
+    u16 comboCount;              /* Number of pre-validated 6-mon bitmasks (>= 1) */
+    u16 overlayOffset;           /* Offset into sGeneratedRosterOverlays[] */
+    u16 overlayCount;            /* Number of conditional overlays sorted by priority */
+    struct CustomColosseumRosterCond unlockCond;
+    const char *nameUtf8;
+    const char *archetypeUtf8;
+    const u8 *gbaName;
+    enum TrainerClassID trainerClass;
+    enum TrainerPicID trainerPic;
+};
+
+/*
  * Static descriptor for one BP Exchange unlock item.
  */
 struct CustomColosseumShopDef
@@ -327,6 +450,12 @@ struct CustomColosseumRunState
     u8 lastBattlePassiveExpGained; /* Passive EXP awarded to selected slots on most recent win */
     u8 lastBattlePassiveUnlockedCount; /* Count of species newly unlocking passive on most recent win */
     u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
+    bool8 activeSynthOppValid;   /* TRUE when activeSynthOppDef holds a 3-layer synthesized roster */
+    u8 activeBattleCoreMask;     /* Bits 0..5: opening core hint mask for current opponent */
+    u8 activeDecoyMask;          /* Bits 0..5: bluff/decoy slot mask forwarded via HPTB 0x130 */
+    u16 activeRosterPoolIdx;     /* Index into sGeneratedRosterPools[], or ROSTER_POOL_NONE */
+    u16 activeRosterComboMask;   /* Selected 6-bit-popcount slot bitmask inside active pool */
+    struct CustomColosseumOpponentDef activeSynthOppDef; /* Synthesized 6-mon active opponent */
     struct Pokemon playerRoster[PARTY_SIZE];
     struct Pokemon currentOpponentRoster[PARTY_SIZE];
     struct Pokemon lastDefeatedOpponentRoster[PARTY_SIZE]; /* Snapshot for Neon 1-for-1 trade */
@@ -423,6 +552,42 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVarian
  * (always 0 when idle or facing a fixed-roster opponent).
  */
 u8 CustomColosseum_GetActiveVariantIndex(void);
+
+/*
+ * Returns the 6-bit bluff/decoy slot bitmask for the active Colosseum opponent
+ * roster (bits 0..5 map to currentOpponentRoster[0..5]).
+ *
+ * Preconditions:
+ *   Safe to call in any state.
+ * Returns:
+ *   6-bit decoy mask when a 3-layer synthesized Colosseum battle is active;
+ *   0 when idle or using legacy fixed/variant tables.
+ */
+u8 CustomColosseum_GetActiveDecoyMask(void);
+
+/*
+ * Returns the 6-bit battle-core slot bitmask for the active Colosseum opponent
+ * roster (bits 0..5 map to currentOpponentRoster[0..5]).
+ *
+ * Preconditions:
+ *   Safe to call in any state.
+ * Returns:
+ *   6-bit battle-core mask when a 3-layer synthesized Colosseum battle is active;
+ *   0 when idle or using legacy fixed/variant tables.
+ */
+u8 CustomColosseum_GetActiveBattleCoreMask(void);
+
+/*
+ * Returns the active index into sGeneratedRosterPools[] for diagnostics/tests,
+ * or CUSTOM_COLOSSEUM_ROSTER_POOL_NONE (0xFFFF) when idle or on the legacy path.
+ */
+u16 CustomColosseum_GetActiveRosterPoolIndex(void);
+
+/*
+ * Returns the active 6-mon combo bitmask selected inside the active pool
+ * (0 when idle or on the legacy path).
+ */
+u16 CustomColosseum_GetActiveRosterComboMask(void);
 
 /*
  * Populates outRules with the exact entry clauses (Species/Item/Egg clauses,
