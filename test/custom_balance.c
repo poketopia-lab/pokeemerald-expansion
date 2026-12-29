@@ -2661,3 +2661,89 @@ TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ fina
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 6 E-..C+ finals, cosmetic form groups, Mega rescues, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 6 finals, form groups, and Mega rescues. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHEDINJA), 1);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_JOLTEON, 1), ABILITY_VOLT_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOLISOPOD, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GASTRODON_EAST), 111);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLORGES_WHITE, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DUDUNSPARCE_THREE_SEGMENT, 1), ABILITY_RUN_AWAY);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FAIRY, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VICTREEBEL_MEGA, 0), ABILITY_INNARDS_OUT);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS_MEGA, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GARCHOMP_MEGA, 0), ABILITY_SAND_FORCE);
+
+    /* ON: Wave 6 buffs, form propagations, gimmick/canonical BST guards, and Mega rescues. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Special gimmick / canonical BST guards stay intact. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHEDINJA), 1);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SHEDINJA, 0), ABILITY_WONDER_GUARD);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SHEDINJA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GUZZLORD), 223);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_DIGGERSBY), 56);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MEDICHAM), 60);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SOLO), 55);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SCHOOL), 55);
+
+    /* Representative E-..C+ buffs & Colosseum ability preservation. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM, 1), ABILITY_PRANKSTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_JOLTEON, 0), ABILITY_VOLT_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_JOLTEON, 1), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOLISOPOD, 0), ABILITY_EMERGENCY_EXIT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOLISOPOD, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TORTERRA, 1), ABILITY_GRASSY_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TYPHLOSION, 1), ABILITY_DROUGHT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DELPHOX, 1), ABILITY_PSYCHIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SWAMPERT, 0), ABILITY_TORRENT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SWAMPERT, 1), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_STARMIE, 0), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KINGDRA, 0), ABILITY_SWIFT_SWIM);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KINGDRA, 2), ABILITY_MEGA_LAUNCHER);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_SNORLAX), 75);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SNORLAX, 1), ABILITY_THICK_FAT);
+
+    /* Cosmetic / Memory form-group propagations (Gastrodon x2, Dudunsparce x2, Florges x5, Silvally x18). */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GASTRODON_EAST), 115);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GASTRODON_EAST, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DUDUNSPARCE_THREE_SEGMENT, 1), ABILITY_EARTH_EATER);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DUDUNSPARCE_THREE_SEGMENT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLORGES_WHITE, 1), ABILITY_GRASSY_SURGE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLORGES_WHITE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(GetSpeciesType(SPECIES_SILVALLY_FAIRY, 0), TYPE_FAIRY);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SILVALLY_FAIRY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_RECOVER);
+
+    /* Wave 6 C-..B+ Mega ability/type rescues. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VICTREEBEL_MEGA, 0), ABILITY_CORROSION);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SCOLIPEDE_MEGA, 0), ABILITY_MERCILESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MEOWSTIC_M_MEGA, 0), ABILITY_PSYCHIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MEOWSTIC_F_MEGA, 0), ABILITY_PSYCHIC_SURGE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS_MEGA, 0), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS_MEGA, 1), TYPE_STEEL);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FALINKS_MEGA, 0), ABILITY_STAMINA);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SKARMORY_MEGA, 0), ABILITY_TOUGH_CLAWS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GARCHOMP_MEGA, 0), ABILITY_SHARPNESS);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_JOLTEON, 1), ABILITY_VOLT_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLORGES_WHITE, 1), ABILITY_NONE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FAIRY, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VICTREEBEL_MEGA, 0), ABILITY_INNARDS_OUT);
+    EXPECT_EQ(GetSpeciesType(SPECIES_FALINKS_MEGA, 1), TYPE_FIGHTING);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
