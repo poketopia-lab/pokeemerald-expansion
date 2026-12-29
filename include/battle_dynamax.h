@@ -12,6 +12,8 @@ u32 GetNonDynamaxMaxHP(enum BattlerId battler);
 void UndoDynamax(enum BattlerId battler);
 
 enum Move GetMaxMove(enum BattlerId battler, enum Move baseMove);
+enum Move GetSpeciesGMaxMoveForType(enum Species species, enum Type moveType);
+enum Move GetSpeciesPrimaryGMaxMove(enum Species species, enum Type *outMoveType);
 u32 GetMaxMovePower(enum Move baseMove, enum Move move);
 bool32 IsMaxMove(enum Move move);
 void ChooseDamageNonTypesString(enum Type type);

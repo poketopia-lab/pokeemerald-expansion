@@ -893,10 +893,10 @@ TEST("CustomBattleUi: HD Ability/Item popups track slide-in, SE, live update, fi
     EXPECT_EQ(pkt.popups[2].state, CUSTOM_MGBA_BATTLE_POPUP_STATE_SLIDE_IN);
     EXPECT_EQ(pkt.popups[2].entryId, ITEM_AIR_BALLOON);
 
-    // Tick 10 frames: SE_BALL_TRAY_ENTER fires once during slide-in and both enter IDLE at progress=100.
+    // Tick 12 frames: SE_BALL_TRAY_ENTER fires once during slide-in and both enter IDLE at progress=100.
     {
         bool32 sawSe = FALSE;
-        for (f = 0; f < 10u; f++)
+        for (f = 0; f < 12u; f++)
         {
             seId = 0;
             CustomBattleUi_TickPopups(TRUE, &seId);
@@ -920,15 +920,15 @@ TEST("CustomBattleUi: HD Ability/Item popups track slide-in, SE, live update, fi
     EXPECT(CustomBattleUi_HasActivePopups());
     EXPECT(gBattleStruct->battlerState[B_BATTLER_2].activeAbilityPopUps);
 
-    // Destroying B_BATTLER_2 transitions it to SLIDE_OUT and clears activeAbilityPopUps after 8 frames.
+    // Destroying B_BATTLER_2 transitions it to SLIDE_OUT and clears activeAbilityPopUps after 10 frames.
     EXPECT(CustomBattleUi_RequestDestroyPopupSlot(B_BATTLER_2));
-    for (f = 0; f < 10u; f++)
+    for (f = 0; f < 12u; f++)
         CustomBattleUi_TickPopups(TRUE, NULL);
     EXPECT(!gBattleStruct->battlerState[B_BATTLER_2].activeAbilityPopUps);
     EXPECT(gBattleStruct->battlerState[B_BATTLER_1].activeAbilityPopUps);
 
-    // Releasing fixedPopup lets B_BATTLER_1 finish naturally and clears HasActivePopups.
-    for (f = 0; f < 60u; f++)
+    // Releasing fixedPopup lets B_BATTLER_1 finish naturally (84f idle + 10f slide-out) and clears HasActivePopups.
+    for (f = 0; f < 110u; f++)
         CustomBattleUi_TickPopups(FALSE, NULL);
     EXPECT(!gBattleStruct->battlerState[B_BATTLER_1].activeAbilityPopUps);
     EXPECT(!CustomBattleUi_HasActivePopups());

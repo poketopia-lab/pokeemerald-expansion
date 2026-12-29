@@ -1587,14 +1587,23 @@ static bool32 StepResultInput(u16 gbaNewKeys)
             }
             if (act == 1u)
             {
-                // [1] Jump directly into HPTD Box Organizer (or Setup tab outside Home).
+                // [1] Jump directly into HPTD Box Organizer (or Setup tab outside Home),
+                // preserving cup/format/rank/cauldron and selecting the edited Party on return.
+                const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
+                u8 retSource = (cup != NULL && cup->rentalOnly)
+                    ? CUSTOM_COLOSSEUM_ENTRY_RENTAL
+                    : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+                u8 retIndex = (retSource == CUSTOM_COLOSSEUM_ENTRY_RENTAL) ? sUiState.entryIndex : 0u;
                 if (sUiState.fromHomeHub)
                 {
+                    SaveReturnSelectionForEditJump(retSource, retIndex);
                     sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY;
                     sUiState.active = FALSE;
                     PlaySE(SE_SELECT);
                     return FALSE;
                 }
+                sUiState.entrySource = retSource;
+                sUiState.entryIndex = retIndex;
                 sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
                 sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SETUP;
                 RefreshLobbyPreviewAndEligibility();

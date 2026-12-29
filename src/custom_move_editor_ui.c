@@ -19,6 +19,7 @@
 #include "custom/move_editor.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -129,6 +130,8 @@ struct CustomMoveEditorUiState
     bool8 launchedFromScript;
     bool8 embeddedInStatus;
     bool8 editingStatus;
+    bool8 viewingPokedex;
+    bool8 exitToHome;
     bool8 sessionClosed;
     u8 sourceKind;        /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;       /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
@@ -854,8 +857,8 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // START toggles PP Max (0 <-> 3) on focused slot only when Champions fixed PP is OFF.
-    if (newKeys & START_BUTTON)
+    // DPAD_LEFT toggles PP Max (0 <-> 3) on focused slot only when Champions fixed PP is OFF (START opens HPTK Pokedex).
+    if (newKeys & DPAD_LEFT)
     {
 #if CUSTOM_BALANCE
         if (CustomBalance_IsChampionsModeActive())
@@ -1502,6 +1505,11 @@ bool32 CustomMoveEditorUi_DidCloseSession(void)
     return sMoveUiState.sessionClosed != FALSE;
 }
 
+bool32 CustomMoveEditorUi_DidRequestHome(void)
+{
+    return sMoveUiState.exitToHome != FALSE;
+}
+
 void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys)
 {
     // Seed previous virtual-key mask so buttons held at launch (e.g. ZR from HPT3) do not edge-fire.
@@ -1852,6 +1860,30 @@ static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action)
     return ExecutePendingMoveBillingAction();
 }
 
+#if CUSTOM_POKEDEX_HD_UI
+static __attribute__((noinline)) void TryOpenPokedexFromMoveEditor(u16 vkeys)
+{
+    struct Pokemon mon;
+
+    if (LoadActiveMon(&mon))
+    {
+        enum Species sp = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_TRAINING_JUMP,
+                                         sp,
+                                         CustomEditorSession_IsDirty(),
+                                         TRUE,
+                                         vkeys))
+        {
+            sMoveUiState.viewingPokedex = TRUE;
+            sMoveUiState.exitToHome = FALSE;
+            PlaySE(SE_SELECT);
+            return;
+        }
+    }
+    PlaySE(SE_BOO);
+}
+#endif
+
 bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
@@ -1859,6 +1891,31 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Guard inactive state cleanly.
     if (!sMoveUiState.active)
         return FALSE;
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Route all input to embedded HPTK Pokedex (TRAINING_JUMP) until B back or confirmed START->Home.
+    if (sMoveUiState.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sMoveUiState.viewingPokedex = FALSE;
+            sMoveUiState.prevVkeys = vkeys;
+            if (CustomPokedexUi_DidRequestHome())
+            {
+                CustomEditorSession_End();
+                sMoveUiState.sessionClosed = TRUE;
+                sMoveUiState.exitToHome = TRUE;
+                sMoveUiState.active = FALSE;
+                if (!sMoveUiState.embeddedInStatus)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+            // Normal B exit: return directly to this Pokemon's HPT4 screen with draft intact.
+            CustomMoveEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_STATE_EDITOR
     // Forward all input to embedded HPT3 Status Editor until player flips back ([ZR]) or finishes session (B).
@@ -1875,6 +1932,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             {
                 sMoveUiState.editingStatus = FALSE;
                 sMoveUiState.sessionClosed = TRUE;
+                sMoveUiState.exitToHome = CustomStateEditorUi_DidRequestHome() ? TRUE : FALSE;
                 sMoveUiState.active = FALSE;
                 if (!sMoveUiState.embeddedInStatus)
                     CustomMgbaExt_HideOverlay();
@@ -1916,6 +1974,15 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Champions Move Detail modal intercepts navigation/dismiss input cleanly above both panes.
     if (sMoveUiState.detailOpen)
         return HandleDetailOverlayInput(newKeys, newlyPressedVkeys);
+
+#if CUSTOM_POKEDEX_HD_UI
+    // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft.
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexFromMoveEditor(vkeys);
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_STATE_EDITOR
     // Virtual [ZL] flips seamlessly to/from HPT3 without prompting, carrying unsaved edits in the shared session.
@@ -2049,7 +2116,11 @@ static void Task_CustomMoveEditorUi(u8 taskId)
     }
 
     // Enable smooth D-Pad repeat for scrolling long move lists while keeping action buttons edge-only.
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle.
+    if (CustomPokedexUi_IsOpen())
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomMoveEditorUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sMoveUiState.launchedFromScript;
@@ -2139,6 +2210,8 @@ void CustomMoveEditorUi_Publish(void) {}
 void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded) { (void)embedded; }
 bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomMoveEditorUi_IsEditingStatus(void) { return FALSE; }
+bool32 CustomMoveEditorUi_DidCloseSession(void) { return FALSE; }
+bool32 CustomMoveEditorUi_DidRequestHome(void) { return FALSE; }
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 

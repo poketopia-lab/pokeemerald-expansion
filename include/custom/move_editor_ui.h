@@ -80,6 +80,12 @@ bool32 CustomMoveEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u
 bool32 CustomMoveEditorUi_DidCloseSession(void);
 
 /*
+ * Reports whether the most recent HPT4 exit requested a full unwind back to
+ * Poketopia Home Hub (via confirmed START inside embedded HPTK Pokedex).
+ */
+bool32 CustomMoveEditorUi_DidRequestHome(void);
+
+/*
  * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
  * right after opening from another HD screen (such as HPT3 via ZR) so held launch
  * buttons do not fire a spurious action on the first HPT4 frame.

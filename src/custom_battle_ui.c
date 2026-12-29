@@ -33,6 +33,9 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 #endif
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 
 /* =========================================================================
  * Persistent SaveBlock3 customFlags[] bit accessors (bits 12..14, v5 unchanged)
@@ -106,9 +109,9 @@ void CustomBattleUi_SetSurrenderMode(enum CustomSurrenderMode mode)
  * Transient HPT8 Battle UI & Surrender state machine (EWRAM)
  * ========================================================================= */
 
-#define CUSTOM_POPUP_SLIDE_IN_FRAMES  10u
-#define CUSTOM_POPUP_IDLE_FRAMES      36u
-#define CUSTOM_POPUP_SLIDE_OUT_FRAMES  8u
+#define CUSTOM_POPUP_SLIDE_IN_FRAMES  12u
+#define CUSTOM_POPUP_IDLE_FRAMES      84u
+#define CUSTOM_POPUP_SLIDE_OUT_FRAMES 10u
 
 struct CustomBattlePopupRuntime
 {
@@ -996,6 +999,22 @@ bool32 CustomBattleUi_StepActionShortcut(u16 vkeys, bool32 bagEnabled, u8 *outAc
     return FALSE;
 }
 
+/*
+ * Merges standard gamepad [SELECT] into the Surrender trigger bit alongside
+ * legacy keyboard [F]/L3 (CUSTOM_MGBA_VKEY_SURRENDER), while yielding [L+SELECT]
+ * to the battle debug menu when DEBUG_BATTLE_MENU is compiled ON.
+ */
+static u16 MergeSelectIntoSurrenderVkeys(u16 rawVkeys)
+{
+#if DEBUG_BATTLE_MENU == TRUE
+    if ((gMain.heldKeys & (L_BUTTON | SELECT_BUTTON)) == (L_BUTTON | SELECT_BUTTON))
+        return rawVkeys;
+#endif
+    if (gMain.heldKeys & SELECT_BUTTON)
+        rawVkeys |= CUSTOM_MGBA_VKEY_SURRENDER;
+    return rawVkeys;
+}
+
 void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys)
 {
     sBattleUi.surrenderDialogOpen = FALSE;
@@ -1645,10 +1664,14 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
         return FALSE;
     if (gBattleStruct == NULL || IsUnsupportedBattleType())
         return FALSE;
-    if (CustomBattleHud_IsOpen())
+    if (CustomBattleHud_IsOpen()
+#if CUSTOM_POKEDEX_HD_UI
+        || CustomPokedexUi_IsOpen()
+#endif
+    )
     {
-        // Prevent stale holdFrames or rising-edge misfires while HPT5 owns input.
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+        // Prevent stale holdFrames or rising-edge misfires while HPT5/HPTK owns input.
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(MergeSelectIntoSurrenderVkeys(CustomMgbaExt_ReadVirtualKeys()));
         return FALSE;
     }
 
@@ -1677,27 +1700,30 @@ bool32 CustomBattleUi_TryHandleActionInput(enum BattlerId battler)
         }
     }
 
-    // Handle top-left virtual Surrender button and modal confirmation dialog first.
+    // Handle top-left Surrender button ([SELECT] or legacy [F]/L3) and modal confirmation dialog first.
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
-    if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->ackBallUseBtn)
     {
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(rawVkeys);
-    }
-    else
-    {
-        bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
-        if (seId != 0)
-            PlaySE(seId);
-        if (confirmedSurrender)
+        u16 surrVkeys = MergeSelectIntoSurrenderVkeys(rawVkeys);
+        if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->ackBallUseBtn)
         {
-            sBattleUi.prevShortcutVkeys = rawVkeys;
-            EmitPreConfirmedSurrenderFromAction(battler);
-            return TRUE;
+            CustomBattleUi_CancelSurrenderHoldAndLatchKeys(surrVkeys);
         }
-        if (consumed)
+        else
         {
-            sBattleUi.prevShortcutVkeys = rawVkeys;
-            return TRUE;
+            bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, surrVkeys, &confirmedSurrender, &seId);
+            if (seId != 0)
+                PlaySE(seId);
+            if (confirmedSurrender)
+            {
+                sBattleUi.prevShortcutVkeys = rawVkeys;
+                EmitPreConfirmedSurrenderFromAction(battler);
+                return TRUE;
+            }
+            if (consumed)
+            {
+                sBattleUi.prevShortcutVkeys = rawVkeys;
+                return TRUE;
+            }
         }
     }
 
@@ -1758,10 +1784,14 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
         return FALSE;
     if (gBattleStruct == NULL || IsUnsupportedBattleType())
         return FALSE;
-    if (CustomBattleHud_IsOpen())
+    if (CustomBattleHud_IsOpen()
+#if CUSTOM_POKEDEX_HD_UI
+        || CustomPokedexUi_IsOpen()
+#endif
+    )
     {
-        // Prevent stale holdFrames or rising-edge misfires while HPT5 owns input.
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+        // Prevent stale holdFrames or rising-edge misfires while HPT5/HPTK owns input.
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(MergeSelectIntoSurrenderVkeys(CustomMgbaExt_ReadVirtualKeys()));
         return FALSE;
     }
 
@@ -1769,25 +1799,28 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
     sBattleUi.framePhase = (u8)phase;
     sBattleUi.frameBattler = (u8)battler;
 
-    // Handle top-left virtual Surrender button and modal confirmation dialog.
+    // Handle top-left Surrender button ([SELECT] or legacy [F]/L3) and modal confirmation dialog.
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
     sBattleUi.prevShortcutVkeys = rawVkeys;
-    if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->descriptionSubmenu)
     {
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(rawVkeys);
-    }
-    else
-    {
-        bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, rawVkeys, &confirmedSurrender, &seId);
-        if (seId != 0)
-            PlaySE(seId);
-        if (confirmedSurrender)
+        u16 surrVkeys = MergeSelectIntoSurrenderVkeys(rawVkeys);
+        if (!CustomBattleUi_CanForfeitInCurrentBattle() || gPaletteFade.active || gBattleStruct->descriptionSubmenu)
         {
-            CancelMoveOrTargetForPendingSurrender(battler, phase);
-            return TRUE;
+            CustomBattleUi_CancelSurrenderHoldAndLatchKeys(surrVkeys);
         }
-        if (consumed)
-            return TRUE;
+        else
+        {
+            bool32 consumed = CustomBattleUi_StepSurrenderInput(gMain.newKeys, surrVkeys, &confirmedSurrender, &seId);
+            if (seId != 0)
+                PlaySE(seId);
+            if (confirmedSurrender)
+            {
+                CancelMoveOrTargetForPendingSurrender(battler, phase);
+                return TRUE;
+            }
+            if (consumed)
+                return TRUE;
+        }
     }
 
     return FALSE;
@@ -1815,6 +1848,9 @@ void CustomBattleUi_SyncOverlay(void)
         && gMain.callback2 == BattleMainCB2
         && !sBattleUi.screenClosed
         && !CustomBattleHud_IsOpen()
+#if CUSTOM_POKEDEX_HD_UI
+        && !CustomPokedexUi_IsOpen()
+#endif
         && !IsUnsupportedBattleType()
         && gBattleStruct != NULL;
 
@@ -1850,12 +1886,12 @@ void CustomBattleUi_SyncOverlay(void)
     else if (canShowLive)
     {
         effectivePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE;
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(MergeSelectIntoSurrenderVkeys(CustomMgbaExt_ReadVirtualKeys()));
     }
     else
     {
         // Reset hold progress and latch virtual keys whenever HPT8 yields to HPT5, fades, or submenus.
-        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(CustomMgbaExt_ReadVirtualKeys());
+        CustomBattleUi_CancelSurrenderHoldAndLatchKeys(MergeSelectIntoSurrenderVkeys(CustomMgbaExt_ReadVirtualKeys()));
         PublishInactivePacketIfNeeded();
         return;
     }

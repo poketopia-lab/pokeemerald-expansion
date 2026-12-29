@@ -42,6 +42,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_OPTION_MAGIC      0x48545048u /* "HPTH" */
 #define CUSTOM_MGBA_EXT_SUMMARY_MAGIC     0x49545048u /* "HPTI" */
 #define CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC 0x4A545048u /* "HPTJ" */
+#define CUSTOM_MGBA_EXT_POKEDEX_MAGIC     0x4B545048u /* "HPTK" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -65,6 +66,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_SUMMARY_UI_V1     0x0012u
 #define CUSTOM_MGBA_CMD_PARTY_PICKER_V1   0x0013u
 #define CUSTOM_MGBA_CMD_DIAG_EVENT_V1     0x0014u
+#define CUSTOM_MGBA_CMD_POKEDEX_V1        0x0015u
 
 /*
  * Structured diagnostic event IDs emitted via REG_CUSTOM_MGBA_EXT_DIAG0/DIAG1
@@ -135,6 +137,7 @@ struct CustomMgbaDiagRecord
 #define CUSTOM_MGBA_VKEY_ZL               (1u << 2)
 #define CUSTOM_MGBA_VKEY_ZR               (1u << 3)
 #define CUSTOM_MGBA_VKEY_SURRENDER        (1u << 4)
+#define CUSTOM_MGBA_VKEY_POKEDEX          (1u << 5)
 
 /*
  * Runtime type-disclosure policy for Team Preview (see HD UI design rules).
@@ -1926,7 +1929,8 @@ enum CustomMgbaHomeItem
     CUSTOM_HOME_ITEM_OPTIONS   = 7,
     CUSTOM_HOME_ITEM_SAVE      = 8,
     CUSTOM_HOME_ITEM_FIELD     = 9,
-    CUSTOM_HOME_ITEM_COUNT     = 10,
+    CUSTOM_HOME_ITEM_POKEDEX   = 10,
+    CUSTOM_HOME_ITEM_COUNT     = 11,
 };
 
 /*
@@ -1964,7 +1968,8 @@ enum CustomMgbaHomePrepSlot
     CUSTOM_HOME_PREP_TEAMS    = 2,
     CUSTOM_HOME_PREP_ORGANIZE = 3,
     CUSTOM_HOME_PREP_SHOP     = 4,
-    CUSTOM_HOME_PREP_COUNT    = 5,
+    CUSTOM_HOME_PREP_POKEDEX  = 5,
+    CUSTOM_HOME_PREP_COUNT    = 6,
 };
 
 /*
@@ -2156,8 +2161,9 @@ enum CustomMgbaBoxActionItem
     CUSTOM_BOX_ACT_TRANSFER         = 1,
     CUSTOM_BOX_ACT_STATUS_HPT3      = 2,
     CUSTOM_BOX_ACT_MOVES_HPT4       = 3,
-    CUSTOM_BOX_ACT_RELEASE          = 4,
-    CUSTOM_BOX_ACT_COUNT            = 5,
+    CUSTOM_BOX_ACT_POKEDEX          = 4,
+    CUSTOM_BOX_ACT_RELEASE          = 5,
+    CUSTOM_BOX_ACT_COUNT            = 6,
 };
 
 enum CustomMgbaBoxFilterAttr
@@ -2911,6 +2917,304 @@ const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void);
  * Clears the cached last diagnostic event record (used by unit tests).
  */
 void CustomMgbaExt_ClearLastDiagEvent(void);
+
+/* =========================================================================
+ * HPTK v1 (0x0015) — 720x480 Unified HD Poketopia Pokedex Packet (464 B)
+ * ========================================================================= */
+
+#define CUSTOM_MGBA_POKEDEX_LIST_VISIBLE   10u
+#define CUSTOM_MGBA_POKEDEX_MOVES_VISIBLE  8u
+#define CUSTOM_MGBA_POKEDEX_EVOS_MAX       8u
+#define CUSTOM_MGBA_POKEDEX_FORMS_MAX      12u
+#define CUSTOM_MGBA_POKEDEX_RULE_AXES      6u
+#define CUSTOM_MGBA_POKEDEX_GIMMICK_AXES   6u
+#define CUSTOM_MGBA_POKEDEX_TYPE_CHART_LEN 20u
+
+enum CustomMgbaPokedexMode
+{
+    CUSTOM_POKEDEX_MODE_FULL              = 0,
+    CUSTOM_POKEDEX_MODE_TRAINING_JUMP     = 1,
+    CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED = 2,
+    CUSTOM_POKEDEX_MODE_COUNT             = 3,
+};
+
+enum CustomMgbaPokedexFocusPane
+{
+    CUSTOM_POKEDEX_FOCUS_LIST   = 0,
+    CUSTOM_POKEDEX_FOCUS_DETAIL = 1,
+};
+
+enum CustomMgbaPokedexTab
+{
+    CUSTOM_POKEDEX_TAB_STATS_ABILITIES = 0,
+    CUSTOM_POKEDEX_TAB_MOVES           = 1,
+    CUSTOM_POKEDEX_TAB_EVO_FORMS       = 2,
+    CUSTOM_POKEDEX_TAB_COUNT           = 3,
+};
+
+enum CustomMgbaPokedexSortMode
+{
+    CUSTOM_POKEDEX_SORT_NATDEX    = 0,
+    CUSTOM_POKEDEX_SORT_RANK_DESC = 1,
+    CUSTOM_POKEDEX_SORT_BST_DESC  = 2,
+    CUSTOM_POKEDEX_SORT_COUNT     = 3,
+};
+
+enum CustomMgbaPokedexRuleAxis
+{
+    CUSTOM_POKEDEX_RULE_ANCHOR     = 0,
+    CUSTOM_POKEDEX_RULE_SINGLES    = 1,
+    CUSTOM_POKEDEX_RULE_DOUBLES    = 2,
+    CUSTOM_POKEDEX_RULE_S_INVERSE  = 3,
+    CUSTOM_POKEDEX_RULE_D_INVERSE  = 4,
+    CUSTOM_POKEDEX_RULE_COUNT      = 5,
+};
+
+enum CustomMgbaPokedexGimmickAxis
+{
+    CUSTOM_POKEDEX_GIMMICK_ALL     = 0,
+    CUSTOM_POKEDEX_GIMMICK_MEGA    = 1,
+    CUSTOM_POKEDEX_GIMMICK_ZMOVE   = 2,
+    CUSTOM_POKEDEX_GIMMICK_DYNAMAX = 3,
+    CUSTOM_POKEDEX_GIMMICK_TERA    = 4,
+    CUSTOM_POKEDEX_GIMMICK_NONE    = 5,
+    CUSTOM_POKEDEX_GIMMICK_COUNT   = 6,
+};
+
+enum CustomMgbaPokedexMoveFilter
+{
+    CUSTOM_POKEDEX_MFILT_ALL      = 0,
+    CUSTOM_POKEDEX_MFILT_LEVEL    = 1,
+    CUSTOM_POKEDEX_MFILT_TM_TUTOR = 2,
+    CUSTOM_POKEDEX_MFILT_EGG      = 3,
+    CUSTOM_POKEDEX_MFILT_BONUS    = 4,
+    CUSTOM_POKEDEX_MFILT_COUNT    = 5,
+};
+
+enum CustomMgbaPokedexFormKind
+{
+    CUSTOM_POKEDEX_FORM_BASE     = 0,
+    CUSTOM_POKEDEX_FORM_MEGA     = 1,
+    CUSTOM_POKEDEX_FORM_GMAX     = 2,
+    CUSTOM_POKEDEX_FORM_REGIONAL = 3,
+    CUSTOM_POKEDEX_FORM_BATTLE   = 4,
+    CUSTOM_POKEDEX_FORM_OTHER    = 5,
+};
+
+enum CustomMgbaPokedexEvoRelation
+{
+    CUSTOM_POKEDEX_EVO_PRE_EVO = 0,
+    CUSTOM_POKEDEX_EVO_SELF    = 1,
+    CUSTOM_POKEDEX_EVO_STAGE1  = 2,
+    CUSTOM_POKEDEX_EVO_STAGE2  = 3,
+};
+
+/* Packet-level flags (CustomMgbaPokedexPacket.flags). */
+#define CUSTOM_POKEDEX_FLAG_DRAFT_DIRTY        (1u << 0)
+#define CUSTOM_POKEDEX_FLAG_CONFIRM_HOME_OPEN  (1u << 1)
+#define CUSTOM_POKEDEX_FLAG_CONFIRM_HOME_YES   (1u << 2)
+#define CUSTOM_POKEDEX_FLAG_MOVE_DETAIL_OPEN   (1u << 3)
+#define CUSTOM_POKEDEX_FLAG_PASSIVE_TOGGLE_ON  (1u << 4)
+#define CUSTOM_POKEDEX_FLAG_PASSIVE_UNLOCKED   (1u << 5)
+#define CUSTOM_POKEDEX_FLAG_CAN_RETURN_HOME    (1u << 6)
+#define CUSTOM_POKEDEX_FLAG_HAS_EVO_HISTORY    (1u << 7)
+
+/* Per-row left-list flags (CustomMgbaPokedexListRow.rowFlags). */
+#define CUSTOM_POKEDEX_ROW_ORIGIN_MON          (1u << 0)
+#define CUSTOM_POKEDEX_ROW_BALANCE_MOD         (1u << 1)
+#define CUSTOM_POKEDEX_ROW_OPPONENT_SIDE       (1u << 2)
+#define CUSTOM_POKEDEX_ROW_SCOUT_ELIGIBLE      (1u << 3)
+#define CUSTOM_POKEDEX_ROW_PRE_EVO_ALLOW       (1u << 4)
+#define CUSTOM_POKEDEX_ROW_HAS_FORMS           (1u << 5)
+
+/* Per-move modification flags (CustomMgbaPokedexMoveRow.modFlags). */
+#define CUSTOM_POKEDEX_MMOD_BALANCE            (1u << 0)
+#define CUSTOM_POKEDEX_MMOD_CHAMPIONS          (1u << 1)
+#define CUSTOM_POKEDEX_MMOD_HAS_TRANSFORM      (1u << 2)
+#define CUSTOM_POKEDEX_MMOD_HAS_SIG_ZMOVE      (1u << 3)
+#define CUSTOM_POKEDEX_MMOD_HAS_GMAX           (1u << 4)
+
+/* Evolution row flags (CustomMgbaPokedexEvoEntry.evoFlags). */
+#define CUSTOM_POKEDEX_EVO_FLAG_JUMPABLE       (1u << 0)
+#define CUSTOM_POKEDEX_EVO_FLAG_BALANCE_MOD    (1u << 1)
+#define CUSTOM_POKEDEX_EVO_FLAG_SCOUT_ELIGIBLE (1u << 2)
+
+/* Form row flags (CustomMgbaPokedexFormEntry.formFlags). */
+#define CUSTOM_POKEDEX_FORM_FLAG_ACTIVE        (1u << 0)
+#define CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD   (1u << 1)
+#define CUSTOM_POKEDEX_FORM_FLAG_SELECTABLE    (1u << 2)
+
+struct CustomMgbaPokedexListRow
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 natDexNum;
+    /*0x04*/ u8 costQuarter;
+    /*0x05*/ u8 tier;
+    /*0x06*/ u8 rowFlags;
+    /*0x07*/ u8 type1;
+};
+
+struct CustomMgbaPokedexMoveRow
+{
+    /*0x00*/ u16 move;
+    /*0x02*/ u8 type;
+    /*0x03*/ u8 category;
+    /*0x04*/ u8 power;
+    /*0x05*/ u8 accuracy;
+    /*0x06*/ u8 basePp;
+    /*0x07*/ s8 priority;
+    /*0x08*/ u8 sourceMask;
+    /*0x09*/ u8 level;
+    /*0x0A*/ u8 modFlags;
+    /*0x0B*/ u8 zPower;
+    /*0x0C*/ u16 maxMoveId;
+    /*0x0E*/ u8 maxPower;
+    /*0x0F*/ u8 zEffect;
+};
+
+struct CustomMgbaPokedexEvoEntry
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 natDexNum;
+    /*0x04*/ u8 relation;
+    /*0x05*/ u8 costQuarter;
+    /*0x06*/ u8 tier;
+    /*0x07*/ u8 evoFlags;
+    /*0x08*/ u8 type1;
+    /*0x09*/ u8 type2;
+    /*0x0A*/ u16 reserved;
+};
+
+struct CustomMgbaPokedexFormEntry
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 triggerItem;
+    /*0x04*/ u8 formKind;
+    /*0x05*/ u8 type1;
+    /*0x06*/ u8 type2;
+    /*0x07*/ u8 tier;
+    /*0x08*/ u8 costQuarter;
+    /*0x09*/ u8 formFlags;
+    /*0x0A*/ u16 gmaxMoveId;
+};
+
+union CustomMgbaPokedexTabPayload
+{
+    struct
+    {
+        /*0x00*/ u8 defEffNormal[CUSTOM_MGBA_POKEDEX_TYPE_CHART_LEN];
+        /*0x14*/ u8 defEffInverse[CUSTOM_MGBA_POKEDEX_TYPE_CHART_LEN];
+        /*0x28*/ u8 pad[208];
+    } stats;
+
+    struct
+    {
+        /*0x00*/ u16 totalMoves;
+        /*0x02*/ u16 moveCursor;
+        /*0x04*/ u16 moveScroll;
+        /*0x06*/ u8 moveVisibleCount;
+        /*0x07*/ u8 moveFilter;
+        /*0x08*/ struct CustomMgbaPokedexMoveRow visibleMoves[CUSTOM_MGBA_POKEDEX_MOVES_VISIBLE];
+        /*0x88*/ u16 detailSigZMove;
+        /*0x8A*/ u16 detailSigZItem;
+        /*0x8C*/ u16 detailTransformMove;
+        /*0x8E*/ u16 detailTransformItem;
+        /*0x90*/ u16 detailTransformSpecies;
+        /*0x92*/ u8 detailSigZPower;
+        /*0x93*/ u8 detailVanillaPower;
+        /*0x94*/ u8 detailVanillaAcc;
+        /*0x95*/ u8 detailVanillaPp;
+        /*0x96*/ u8 detailVanillaType;
+        /*0x97*/ s8 detailVanillaPriority;
+        /*0x98*/ u8 detailZEffect;
+        /*0x99*/ u8 detailTransformFlags;
+        /*0x9A*/ u16 detailZTypeMove;
+        /*0x9C*/ u8 pad[92];
+    } moves;
+
+    struct
+    {
+        /*0x00*/ u8 evoCount;
+        /*0x01*/ u8 detailCursor;
+        /*0x02*/ u8 formListCount;
+        /*0x03*/ u8 padHdr;
+        /*0x04*/ struct CustomMgbaPokedexEvoEntry evos[CUSTOM_MGBA_POKEDEX_EVOS_MAX];
+        /*0x64*/ struct CustomMgbaPokedexFormEntry forms[CUSTOM_MGBA_POKEDEX_FORMS_MAX];
+        /*0xF4*/ u8 pad[4];
+    } evoForms;
+};
+
+struct CustomMgbaPokedexPacket
+{
+    /*0x000*/ u32 magic;                  /* CUSTOM_MGBA_EXT_POKEDEX_MAGIC ("HPTK") */
+    /*0x004*/ u16 version;                /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_POKEDEX_V1 (0x0015) */
+    /*0x008*/ u32 sequence;               /* Monotonic packet sequence counter */
+    /*0x00C*/ u8 mode;                    /* enum CustomMgbaPokedexMode */
+    /*0x00D*/ u8 focusPane;               /* enum CustomMgbaPokedexFocusPane */
+    /*0x00E*/ u8 activeTab;               /* enum CustomMgbaPokedexTab */
+    /*0x00F*/ u8 sortMode;                /* enum CustomMgbaPokedexSortMode */
+    /*0x010*/ u8 rankRuleAxis;            /* enum CustomMgbaPokedexRuleAxis */
+    /*0x011*/ u8 flags;                   /* CUSTOM_POKEDEX_FLAG_* bitmask */
+    /*0x012*/ u8 balanceModeMask;         /* Active Balance/Bonus/Passive/Champions mask */
+    /*0x013*/ u8 formIndex;               /* Active form slot index [0..formCount-1] */
+    /*0x014*/ u16 totalListCount;         /* Total entries in left list */
+    /*0x016*/ u16 listCursor;             /* Selected entry index in left list */
+    /*0x018*/ u16 listScroll;             /* Top visible index in left list */
+    /*0x01A*/ u16 originSpecies;          /* Edited species in TRAINING_JUMP, else 0 */
+    /*0x01C*/ u16 currentSpecies;         /* Active resolved species (incl. form) */
+    /*0x01E*/ u16 natDexNum;              /* National Dex number */
+
+    /*0x020*/ struct CustomMgbaPokedexListRow listRows[CUSTOM_MGBA_POKEDEX_LIST_VISIBLE]; /* 80 B */
+
+    /*0x070*/ u8 effStats[6];             /* Effective H/A/B/C/D/S under active options */
+    /*0x076*/ s8 statDeltas[6];           /* Effective - Vanilla (0 when balance stats OFF) */
+    /*0x07C*/ u8 effTypes[2];             /* Effective type 1 / 2 */
+    /*0x07E*/ u8 vanillaTypes[2];         /* Vanilla type 1 / 2 */
+    /*0x080*/ u16 effAbilities[3];        /* Effective ability slots 0/1/hidden */
+    /*0x086*/ u16 vanillaAbilities[3];    /* Vanilla ability slots 0/1/hidden */
+    /*0x08C*/ u16 passiveAbility;         /* Static ROM passive (always populated for inspection) */
+    /*0x08E*/ u16 height;                 /* Decimeters (e.g. 17 = 1.7 m) */
+    /*0x090*/ u16 weight;                 /* Hectograms (e.g. 905 = 90.5 kg; 0 = G-Max unknown) */
+    /*0x092*/ u16 gmaxMoveId;             /* Species G-Max signature move ID (0 if none) */
+    /*0x094*/ u16 formTriggerItem;        /* Required item for active form (Mega stone, etc.) */
+    /*0x096*/ u8 costQuarter;             /* Active rule-axis cost (1..40, 0=unranked) */
+    /*0x097*/ u8 tier;                    /* Active rule-axis fine tier (0..15) */
+    /*0x098*/ u8 rankFlags;               /* CUSTOM_SPECIES_RANK_FLAG_* */
+    /*0x099*/ u8 formCount;               /* Total switchable forms for current species */
+    /*0x09A*/ u8 formKind;                /* enum CustomMgbaPokedexFormKind */
+    /*0x09B*/ u8 gmaxMoveType;            /* Base move type converted to gmaxMoveId */
+    /*0x09C*/ u16 baseSpecies;            /* Base species ID (formSpeciesIdTable[0] or self) */
+    /*0x09E*/ u8 passiveUnlockCur;        /* Future individual unlock progress (0 in v1) */
+    /*0x09F*/ u8 passiveUnlockReq;        /* Future individual unlock requirement (0 in v1) */
+    /*0x0A0*/ u8 ruleCosts[CUSTOM_MGBA_POKEDEX_GIMMICK_AXES]; /* Costs for all 6 gimmick axes under active format */
+    /*0x0A6*/ u8 listVisibleCount;        /* Valid entries in listRows[0..9] */
+    /*0x0A7*/ u8 rankGimmickAxis;         /* enum CustomMgbaPokedexGimmickAxis */
+
+    /*0x0A8*/ union CustomMgbaPokedexTabPayload tab; /* 248 B */
+    /*0x1A0*/ u8 statusUtf8[48];          /* Optional NUL-terminated UTF-8 status message */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaPokedexListRow) == 8, CustomMgbaPokedexListRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPokedexMoveRow) == 16, CustomMgbaPokedexMoveRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPokedexEvoEntry) == 12, CustomMgbaPokedexEvoEntryAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPokedexFormEntry) == 12, CustomMgbaPokedexFormEntryAbiSize);
+STATIC_ASSERT(sizeof(union CustomMgbaPokedexTabPayload) == 248, CustomMgbaPokedexTabPayloadAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaPokedexPacket) == 464, CustomMgbaPokedexPacketAbiSize);
+
+/*
+ * Copies a populated 464-byte HPTK Pokedex packet into the shared modal EWRAM
+ * union and rings the CUSTOM_MGBA_CMD_POKEDEX_V1 doorbell.
+ *
+ * Params:
+ *   pkt - Source packet (no-op if NULL).
+ */
+void CustomMgbaExt_PublishPokedex(const struct CustomMgbaPokedexPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTK buffer.
+ */
+const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

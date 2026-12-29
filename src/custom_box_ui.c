@@ -23,6 +23,7 @@
 #include "custom/colosseum_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
+#include "custom/pokedex_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/species_rank.h"
@@ -1289,6 +1290,36 @@ u8 CustomBoxUi_AutoBuildParty(enum CustomMgbaBoxAssistItem mode)
  *   Updates sBoxUi modal/filter/sort fields or triggers the selected action;
  *   closes the modal cleanly on B or confirm actions.
  */
+static bool32 TryOpenPokedexFromBox(u16 rawVkeys)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    enum Species focusSp = SPECIES_NONE;
+
+    if (sBoxUi.pane == CUSTOM_BOX_PANE_PARTY && sBoxUi.partyCursor < PARTY_SIZE)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][sBoxUi.partyCursor];
+        if (GetMonData(mon, MON_DATA_SANITY_HAS_SPECIES) && !GetMonData(mon, MON_DATA_IS_EGG))
+            focusSp = (enum Species)GetMonData(mon, MON_DATA_SPECIES);
+    }
+    else if (gPokemonStoragePtr != NULL && sBoxUi.boxId < TOTAL_BOXES_COUNT && sBoxUi.boxCursor < IN_BOX_COUNT)
+    {
+        struct BoxPokemon *bmon = &gPokemonStoragePtr->boxes[sBoxUi.boxId][sBoxUi.boxCursor];
+        if (GetBoxMonData(bmon, MON_DATA_SANITY_HAS_SPECIES) && !GetBoxMonData(bmon, MON_DATA_IS_EGG))
+            focusSp = (enum Species)GetBoxMonData(bmon, MON_DATA_SPECIES);
+    }
+
+    if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, focusSp, FALSE, FALSE, rawVkeys))
+    {
+        sBoxUi.viewingPokedex = TRUE;
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+#else
+    (void)rawVkeys;
+#endif
+    return FALSE;
+}
+
 static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
 {
     if (sBoxUi.modalKind == CUSTOM_BOX_MODAL_ACTION_MENU)
@@ -1334,6 +1365,8 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 return TryLaunchEmbeddedStatusEditor(rawVkeys) ? FALSE : TRUE;
             case CUSTOM_BOX_ACT_MOVES_HPT4:
                 return TryLaunchEmbeddedMoveEditor(rawVkeys) ? FALSE : TRUE;
+            case CUSTOM_BOX_ACT_POKEDEX:
+                return TryOpenPokedexFromBox(rawVkeys) ? FALSE : TRUE;
             case CUSTOM_BOX_ACT_RELEASE:
             {
                 const char *reason = NULL;
@@ -1676,6 +1709,18 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
     if (!sBoxUi.active)
         return FALSE;
 
+    /* Forward all inputs into embedded HPTK Pokedex while active. */
+    if (sBoxUi.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sBoxUi.viewingPokedex = FALSE;
+            sBoxUi.prevVkeys = vkeys;
+            CustomBoxUi_Publish();
+        }
+        return TRUE;
+    }
+
     /* Forward all inputs into embedded HPT3 Status Editor while active. */
     if (sBoxUi.editingStatus)
     {
@@ -1683,6 +1728,11 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
         {
             sBoxUi.editingStatus = FALSE;
             sBoxUi.prevVkeys = vkeys;
+            if (CustomStateEditorUi_DidRequestHome() && sBoxUi.fromHomeHub)
+            {
+                sBoxUi.active = FALSE;
+                return FALSE;
+            }
             CustomBoxUi_Publish();
         }
         return TRUE;
@@ -1695,6 +1745,11 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
         {
             sBoxUi.editingMoves = FALSE;
             sBoxUi.prevVkeys = vkeys;
+            if (CustomMoveEditorUi_DidRequestHome() && sBoxUi.fromHomeHub)
+            {
+                sBoxUi.active = FALSE;
+                return FALSE;
+            }
             CustomBoxUi_Publish();
         }
         return TRUE;
@@ -1743,6 +1798,11 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
         /* Direct launch into embedded HPT4 Move Editor. */
         TryLaunchEmbeddedMoveEditor(vkeys);
         return TRUE;
+    }
+    else if (newVkeys & CUSTOM_MGBA_VKEY_POKEDEX)
+    {
+        if (TryOpenPokedexFromBox(vkeys))
+            return TRUE;
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_Y)
     {
@@ -2115,7 +2175,11 @@ static void Task_CustomBoxUi(u8 taskId)
         return;
     }
 
-    if (!CustomBoxUi_StepInput(gMain.newKeys, vkeys))
+    u16 stepKeys = CustomPokedexUi_IsOpen()
+        ? CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys)
+        : gMain.newKeys;
+
+    if (!CustomBoxUi_StepInput(stepKeys, vkeys))
     {
         bool32 fromHome = sBoxUi.fromHomeHub;
         sBoxUi.fromHomeHub = FALSE;

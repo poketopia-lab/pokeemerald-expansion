@@ -206,4 +206,13 @@
 #define CUSTOM_OVERWORLD_NPCS TRUE
 #endif
 
+/*
+ * Enable the 720x480 HD Poketopia Pokedex UI (HPTK, command 0x0015) accessible
+ * from Home Hub (FULL), Training editors HPT3/HPT4 (TRAINING_JUMP), Box UI,
+ * and in-battle Party tracker HPT9 (BATTLE_RESTRICTED).
+ */
+#ifndef CUSTOM_POKEDEX_HD_UI
+#define CUSTOM_POKEDEX_HD_UI TRUE
+#endif
+
 #endif // GUARD_CUSTOM_GENERAL_OVERRIDES_H

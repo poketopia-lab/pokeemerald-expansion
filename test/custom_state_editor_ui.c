@@ -152,8 +152,9 @@ TEST("CustomStateEditorUi Tab 0 adjusts ability points, cycles presets, enforces
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_TOTAL_EXCEEDED);
     EXPECT_EQ(pkt.evTotal, 66);
 
-    /* START cycles to Preset 2: SPA/SPE/HP (H2, C32, S32, total 66) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    /* [X] cycles to Preset 2: SPA/SPE/HP (H2, C32, S32, total 66) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.presetIndex, CUSTOM_STAT_PRESET_SPA_SPE_HP);
     EXPECT_EQ(pkt.evs[3], 32); /* SpA */
@@ -208,8 +209,9 @@ TEST("CustomStateEditorUi Tab 1 reports IV/Lv mode locks, supports 6V/Lv50 enfor
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_LOCKED_BY_MODE);
     EXPECT_EQ(pkt.level, 30);
 
-    /* START on Level row enforces Lv50 cleanly */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    /* [X] on Level row enforces Lv50 cleanly */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_OK);
     EXPECT_EQ(pkt.level, 50);
@@ -303,9 +305,11 @@ TEST("CustomStateEditorUi Tab 2 and Tab 3 edit nature, ability, gender, ball, te
     /* Row 3: Friendship [X] snaps to 255, then [X] again snaps to 0 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.friendship, 255);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.friendship, 0);
 
@@ -362,7 +366,8 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     EXPECT_EQ(statusPkt.species, SPECIES_KORAIDON);
 
     /* Apply ATK/SPE preset (+32 Atk points) and change Tera Type on Tab 3 */
-    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomTeamEditor_StepInput(L_BUTTON, 0), TRUE); /* Tab 0 -> Tab 3 (GIMMICK) */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* Step Tera type off TYPE_FIRE */
     CustomStateEditorUi_BuildPacket(&statusPkt);
@@ -492,8 +497,9 @@ TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filt
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_CHOICE_SCARF);
     EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), FALSE);
 
-    /* Removing in vanilla mode returns Choice Scarf back to SaveBlock1.bag */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    /* Removing in vanilla mode via [X] (Default/None) returns Choice Scarf back to SaveBlock1.bag */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
     EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), TRUE);
 }
@@ -530,7 +536,8 @@ TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks 
     EXPECT_EQ(CustomStateEditorUi_ComputePendingBpCost(), 0);
 
     /* 2. Apply EV preset (3 BP) + change Nature (3 BP) = 6 BP (> 5 BP balance) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* AS preset */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 1 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 2 (Nature row 0) */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);   /* Nature changed */
@@ -577,7 +584,8 @@ TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks 
 
     /* 6. Re-open, edit EVs (3 BP) with 5 BP balance -> B -> A commits & deducts 3 BP (5 -> 2) */
     EXPECT_EQ(CustomStateEditorUi_InitForParty(1), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);
     EXPECT_EQ(CustomEconomy_GetBp(), 2);

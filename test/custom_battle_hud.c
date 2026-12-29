@@ -367,6 +367,19 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     EXPECT(CustomBattleHud_StepInput(0, CUSTOM_MGBA_VKEY_ZL));
     EXPECT(CustomBattleHud_IsOpen());
 
+    // On Page 0 (Field State), [LEFT/RIGHT] moves horizontally along [0, 1, 2, 3],
+    // [A] drills down into Page 1 (Mon Detail) on that battler, and [B] returns to Page 0.
+    EXPECT(CustomBattleHud_StepInput(DPAD_RIGHT, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 1u);
+    EXPECT(CustomBattleHud_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 1u);
+    EXPECT(CustomBattleHud_StepInput(B_BUTTON, 0));
+    EXPECT(CustomBattleHud_IsOpen());
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD);
+    EXPECT(CustomBattleHud_StepInput(DPAD_LEFT, 0));
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->focusSlot, 0u);
+
     // Release ZL: [R] switches to Page 1 (Mon Detail), D-Pad moves focus across screen-aligned rows
     // (Player Top 0 <-> Opp Top/Screen-Left 3, Player Bottom 1 <-> Opp Bottom/Screen-Right 2).
     EXPECT(CustomBattleHud_StepInput(R_BUTTON, 0));
@@ -394,6 +407,13 @@ TEST("CustomBattleHud: D-Pad / L / R navigation and B / ZL dismissal")
     EXPECT(!CustomBattleHud_StepInput(B_BUTTON, 0));
     EXPECT(!CustomBattleHud_IsOpen());
     EXPECT_EQ(CustomMgbaExt_GetLastPacket()->screenId, CUSTOM_MGBA_CMD_HIDE);
+
+    // Action-select [L] shortcut opens directly on Page 1 (Detail) and dismisses cleanly on B.
+    CustomBattleHud_Reset();
+    CustomBattleHud_OpenOnPage(B_BATTLER_0, 0, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
+    EXPECT_EQ(CustomMgbaExt_GetLastBattleHudPacket()->activePage, CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
+    EXPECT(!CustomBattleHud_StepInput(B_BUTTON, 0));
+    EXPECT(!CustomBattleHud_IsOpen());
 
     CustomBattleHud_Reset();
     CustomBattleHud_Open(B_BATTLER_0, 0);

@@ -127,6 +127,12 @@ bool32 CustomStateEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, 
 bool32 CustomStateEditorUi_DidCloseSession(void);
 
 /*
+ * Reports whether the most recent HPT3 exit requested a full unwind back to
+ * Poketopia Home Hub (via confirmed START inside embedded HPTK Pokedex).
+ */
+bool32 CustomStateEditorUi_DidRequestHome(void);
+
+/*
  * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
  * right after opening from another HD screen (such as HPT2 via ZL/X) so held
  * launch buttons do not fire a spurious action on the first HPT3 frame.

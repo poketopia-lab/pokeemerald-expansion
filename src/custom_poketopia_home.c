@@ -44,6 +44,7 @@
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/poketopia_home.h"
 #if CUSTOM_QUEST
 #include "custom/quest.h"
@@ -609,7 +610,8 @@ u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
                        | (1u << CUSTOM_HOME_ITEM_ORGANIZE)
                        | (1u << CUSTOM_HOME_ITEM_SHOP)
                        | (1u << CUSTOM_HOME_ITEM_OPTIONS)
-                       | (1u << CUSTOM_HOME_ITEM_SAVE));
+                       | (1u << CUSTOM_HOME_ITEM_SAVE)
+                       | (1u << CUSTOM_HOME_ITEM_POKEDEX));
     if (stage >= 2u)
     {
         unlockedMask |= (u16)(1u << CUSTOM_HOME_ITEM_RECORDS);
@@ -725,6 +727,7 @@ static u8 ResolveSubPageHomeItem(u8 pageMode, u8 subCursor)
         CUSTOM_HOME_ITEM_TEAMS,
         CUSTOM_HOME_ITEM_ORGANIZE,
         CUSTOM_HOME_ITEM_SHOP,
+        CUSTOM_HOME_ITEM_POKEDEX,
     };
     static const u8 sOtherItems[CUSTOM_HOME_OTHER_COUNT] =
     {
@@ -932,6 +935,10 @@ static void ActivateCanonicalHomeItem(u8 itemId)
     case CUSTOM_HOME_ITEM_SHOP:
         PlaySE(SE_SELECT);
         sHomeState.pendingAction = CUSTOM_HOME_ACTION_COLOSSEUM_SHOP;
+        break;
+    case CUSTOM_HOME_ITEM_POKEDEX:
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_POKEDEX;
         break;
     case CUSTOM_HOME_ITEM_RECORDS:
         PlaySE(SE_SELECT);
@@ -1162,6 +1169,15 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
 #if CUSTOM_QUEST
         PlaySE(SE_SELECT);
         sHomeState.pendingAction = CUSTOM_HOME_ACTION_QUESTS;
+        dirty = TRUE;
+#endif
+    }
+    else if (newVkeys & (CUSTOM_MGBA_VKEY_ZR | CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        // Poketopia Pokedex shortcut ([ZR] on gamepad, [G]/[R3] fallback) directly into HPTK FULL mode.
+#if CUSTOM_POKEDEX_HD_UI
+        PlaySE(SE_SELECT);
+        sHomeState.pendingAction = CUSTOM_HOME_ACTION_POKEDEX;
         dirty = TRUE;
 #endif
     }
@@ -1593,6 +1609,15 @@ static void DispatchPendingAction(u8 taskId, u8 action)
     case CUSTOM_HOME_ACTION_QUESTS:
 #if CUSTOM_QUEST
         if (CustomQuestUi_StartFromHome())
+        {
+            sHomeState.subOverlayActive = TRUE;
+            DestroyTask(taskId);
+        }
+#endif
+        break;
+    case CUSTOM_HOME_ACTION_POKEDEX:
+#if CUSTOM_POKEDEX_HD_UI
+        if (CustomPokedexUi_StartFromHome())
         {
             sHomeState.subOverlayActive = TRUE;
             DestroyTask(taskId);

@@ -22,6 +22,7 @@
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -156,6 +157,8 @@ struct CustomStateEditorUiState
     bool8 launchedFromHome;
     bool8 editingMoves;
     bool8 embeddedInMoves;
+    bool8 viewingPokedex;
+    bool8 exitToHome;
     bool8 sessionClosed;
     bool8 itemPickerActive;
     u8 itemCategory; /* enum CustomMgbaItemCategory */
@@ -1312,6 +1315,11 @@ bool32 CustomStateEditorUi_DidCloseSession(void)
     return sUiState.sessionClosed != FALSE;
 }
 
+bool32 CustomStateEditorUi_DidRequestHome(void)
+{
+    return sUiState.exitToHome != FALSE;
+}
+
 void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys)
 {
     // Seed previous virtual-key mask so buttons held at launch do not edge-fire.
@@ -1702,6 +1710,30 @@ static bool32 RequestStateBillingOrAction(enum CustomStateBillingAction action)
     return ExecutePendingStateBillingAction();
 }
 
+#if CUSTOM_POKEDEX_HD_UI
+static __attribute__((noinline)) void TryOpenPokedexFromStateEditor(u16 vkeys)
+{
+    struct Pokemon mon;
+
+    if (LoadActiveMon(&mon))
+    {
+        enum Species sp = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_TRAINING_JUMP,
+                                         sp,
+                                         CustomEditorSession_IsDirty(),
+                                         TRUE,
+                                         vkeys))
+        {
+            sUiState.viewingPokedex = TRUE;
+            sUiState.exitToHome = FALSE;
+            PlaySE(SE_SELECT);
+            return;
+        }
+    }
+    PlaySE(SE_BOO);
+}
+#endif
+
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
@@ -1710,6 +1742,31 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Guard inactive state cleanly.
     if (!sUiState.active)
         return FALSE;
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Route all input to embedded HPTK Pokedex (TRAINING_JUMP) until B back or confirmed START->Home.
+    if (sUiState.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sUiState.viewingPokedex = FALSE;
+            sUiState.prevVkeys = vkeys;
+            if (CustomPokedexUi_DidRequestHome())
+            {
+                CustomEditorSession_End();
+                sUiState.sessionClosed = TRUE;
+                sUiState.exitToHome = TRUE;
+                sUiState.active = FALSE;
+                if (!sUiState.embeddedInMoves)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+            // Normal B exit: return directly to this Pokemon's HPT3 screen with draft intact.
+            CustomStateEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_MOVE_EDITOR
     // Route all input to embedded HPT4 Move Editor until the player flips back ([ZL]) or finishes session (B).
@@ -1726,6 +1783,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             {
                 sUiState.editingMoves = FALSE;
                 sUiState.sessionClosed = TRUE;
+                sUiState.exitToHome = CustomMoveEditorUi_DidRequestHome() ? TRUE : FALSE;
                 sUiState.active = FALSE;
                 if (!sUiState.embeddedInMoves)
                     CustomMgbaExt_HideOverlay();
@@ -1777,6 +1835,15 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         CustomStateEditorUi_Publish();
         return TRUE;
     }
+
+#if CUSTOM_POKEDEX_HD_UI
+    // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft; presets stay on [X].
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexFromStateEditor(vkeys);
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_MOVE_EDITOR
     // Virtual [ZR] flips seamlessly to/from HPT4 without prompting, carrying unsaved edits in the shared session.
@@ -1975,7 +2042,11 @@ static void Task_CustomStateEditorUi(u8 taskId)
     }
 
     // Allow smooth D-Pad key repeat for dialing EVs/IVs/Level/Friendship while keeping action buttons edge-only.
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle instead of vanilla 5-frame speed.
+    if (CustomPokedexUi_IsOpen())
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomStateEditorUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sUiState.launchedFromScript;
@@ -2108,6 +2179,8 @@ void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded) { (void)embedded; }
 bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
 bool32 CustomStateEditorUi_IsItemPickerActive(void) { return FALSE; }
+bool32 CustomStateEditorUi_DidCloseSession(void) { return FALSE; }
+bool32 CustomStateEditorUi_DidRequestHome(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 bool32 CustomStateEditorUi_StartFromHome(void) { return FALSE; }
