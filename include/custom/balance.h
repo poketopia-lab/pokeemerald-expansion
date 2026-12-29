@@ -34,6 +34,7 @@ struct AdditionalEffect;
 
 #if CUSTOM_BALANCE
 extern const u8 gCustomBalanceBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES];
+extern const u8 gCustomBalanceBonusMoveBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
 extern const u8 gCustomBalanceMovePowerBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
 extern const u8 gCustomBalanceMoveAccuracyBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
 extern const u8 gCustomBalanceMovePpOverrideBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
@@ -649,6 +650,20 @@ u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 ma
 bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move);
 
 /*
+ * Out-of-line slow path for CustomBalance_IsDisallowedBonusMove() invoked only
+ * when `move` appears somewhere in gCustomBalanceBonusMoveBits[].
+ *
+ * Params:
+ *   species - Species enum to inspect.
+ *   move    - Move enum to inspect.
+ * Returns:
+ *   TRUE only when save is valid, BONUS MOVES is OFF, species/move are in range,
+ *   move appears in the species' ROM bonus move list, and the species cannot
+ *   learn move through vanilla learnset layers.
+ */
+bool32 CustomBalance_IsDisallowedBonusMoveSlow(enum Species species, enum Move move);
+
+/*
  * Reports whether `move` is a Balance Mode bonus move that is currently
  * disallowed for `species` because BONUS MOVES is OFF.
  *
@@ -661,7 +676,21 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move);
  *   learn move through vanilla learnset layers. Returns FALSE otherwise
  *   (including when CUSTOM_BALANCE is compiled out).
  */
-bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move);
+#if CUSTOM_BALANCE
+static inline bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
+{
+    if (!CustomBalance_MoveBitSet(gCustomBalanceBonusMoveBits, move))
+        return FALSE;
+    return CustomBalance_IsDisallowedBonusMoveSlow(species, move);
+}
+#else
+static inline bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
+{
+    (void)species;
+    (void)move;
+    return FALSE;
+}
+#endif
 
 /*
  * Recomputes party stats and clamps stale PP downward after toggling balance flags.

@@ -98,6 +98,9 @@ FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str | tuple[str, ...]], 
     ("SPECIES_MAGEARNA", "sMagearnaFormSpeciesIdTable", 2, True, "", "_MEGA"),
     ("SPECIES_PIKACHU", "sPikachuFormSpeciesIdTable", 15, True, "", ("_GMAX", "_STARTER")),
     ("SPECIES_PICHU", "sPichuFormSpeciesIdTable", 2, True, "", ""),
+    ("SPECIES_BURMY_PLANT", "sBurmyFormSpeciesIdTable", 3, True, "", ""),
+    ("SPECIES_SHELLOS_WEST", "sShellosFormSpeciesIdTable", 2, True, "", ""),
+    ("SPECIES_DEERLING_SPRING", "sDeerlingFormSpeciesIdTable", 4, True, "", ""),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.
@@ -1412,6 +1415,72 @@ def _build_move_override_bitsets(
     return bitsets
 
 
+def _build_bonus_move_bitset(
+    bonus_moves: list[BonusMoveEntry], meta: RepoMetadata
+) -> list[int]:
+    """Build ROM-const O(1) move bitset marking moves present in any bonus_moves.tsv row.
+
+    Args:
+      bonus_moves: Validated bonus move entries.
+      meta: Preprocessed repository metadata (moves_count_gen9 and move_ids).
+    Returns:
+      Byte list of length (MOVES_COUNT_GEN9 + 7) // 8.
+    Preconditions:
+      meta.moves_count_gen9 > 0 and every bonus move ID is in [1..moves_count_gen9 - 1].
+    Postconditions:
+      Bit mv_id is set iff mv_id appears in at least one entry of bonus_moves.
+    Edge cases:
+      Raises ValueError if moves_count_gen9 <= 0 or any move ID is out of range.
+    """
+    n_moves = meta.moves_count_gen9
+    if n_moves <= 0:
+        raise ValueError(f"moves_count_gen9 must be positive, got {n_moves}")
+    n_bytes = (n_moves + 7) // 8
+    bitset = [0] * n_bytes
+    for e in bonus_moves:
+        for mv_sym in e.moves[: e.count]:
+            if mv_sym == "MOVE_NONE":
+                continue
+            mid = meta.move_ids[mv_sym]
+            if mid <= 0 or mid >= n_moves:
+                raise ValueError(
+                    f"bonus move id {mid} ({mv_sym}) out of range [1..{n_moves - 1}]"
+                )
+            bitset[mid >> 3] |= 1 << (mid & 7)
+    return bitset
+
+
+def _build_species_index_table(
+    entries: list[SpeciesOverride] | list[BonusMoveEntry], num_species: int
+) -> list[int]:
+    """Build ROM-const O(1) species_id -> table-index lookup array (0xFFFF = absent).
+
+    Args:
+      entries: Sorted list of entries exposing a `species_id` attribute.
+      num_species: Total NUM_SPECIES bound.
+    Returns:
+      List of length num_species with 0xFFFF for absent species or 0-based index into entries.
+    Preconditions:
+      num_species > 0 and len(entries) < 0xFFFF.
+    Postconditions:
+      For every entry at index idx, result[entry.species_id] == idx.
+    Edge cases:
+      Raises ValueError if num_species <= 0, entry count overflows u16 sentinel, or species_id out of range.
+    """
+    if num_species <= 0:
+        raise ValueError(f"num_species must be positive, got {num_species}")
+    if len(entries) >= 0xFFFF:
+        raise ValueError(f"entry count {len(entries)} exceeds u16 index sentinel 0xFFFF")
+    table = [0xFFFF] * num_species
+    for idx, e in enumerate(entries):
+        if e.species_id <= 0 or e.species_id >= num_species:
+            raise ValueError(
+                f"species_id {e.species_id} ({e.species}) out of range [1..{num_species - 1}]"
+            )
+        table[e.species_id] = idx
+    return table
+
+
 def _build_champions_add_effect_idx(meta: RepoMetadata) -> list[int]:
     """Build ROM-const O(1) 1-based lookup table mapping move_id -> gCustomBalanceChampionsEffects[idx - 1]."""
     n_moves = meta.moves_count_gen9
@@ -1448,7 +1517,11 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
       Raises ValueError if species/move counts are invalid or IDs fall outside bitset bounds.
     """
     bitset = _build_bonus_species_bitset(data.bonus_moves, meta.num_species)
+    bonus_move_bitset = _build_bonus_move_bitset(data.bonus_moves, meta)
+    species_index = _build_species_index_table(data.species_overrides, meta.num_species)
+    bonus_index = _build_species_index_table(data.bonus_moves, meta.num_species)
     move_bitsets = _build_move_override_bitsets(data, meta)
+    move_bitsets["gCustomBalanceBonusMoveBits"] = bonus_move_bitset
     move_bitset_len = (meta.moves_count_gen9 + 7) // 8
     champions_add_effect_idx = _build_champions_add_effect_idx(meta)
     lines = [
@@ -1595,6 +1668,28 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
         lines.append(
             f"    {{ .species = {e.species}, .moves = {{ {moves_str} }}, .count = {e.count} }},"
         )
+    lines.extend([
+        "};",
+        "",
+        f"STATIC_ASSERT(NUM_SPECIES == {len(species_index)}u,",
+        "              CustomBalanceSpeciesIndexSizeMismatch);",
+        "static const u16 sCustomBalanceSpeciesIndex[NUM_SPECIES] =",
+        "{",
+    ])
+    for offset in range(0, len(species_index), 16):
+        chunk = ", ".join(f"{v}u" if v != 0xFFFF else "0xFFFFu" for v in species_index[offset : offset + 16])
+        lines.append(f"    {chunk},")
+    lines.extend([
+        "};",
+        "",
+        f"STATIC_ASSERT(NUM_SPECIES == {len(bonus_index)}u,",
+        "              CustomBalanceBonusIndexSizeMismatch);",
+        "static const u16 sCustomBalanceBonusIndex[NUM_SPECIES] =",
+        "{",
+    ])
+    for offset in range(0, len(bonus_index), 16):
+        chunk = ", ".join(f"{v}u" if v != 0xFFFF else "0xFFFFu" for v in bonus_index[offset : offset + 16])
+        lines.append(f"    {chunk},")
     lines.extend([
         "};",
         "",

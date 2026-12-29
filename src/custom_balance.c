@@ -58,7 +58,7 @@ const struct AdditionalEffect gCustomBalanceChampionsEffects[6] = {
 };
 
 /*
- * Finds a species override entry using binary search on the ID-sorted ROM table.
+ * Finds a species override entry using the O(1) ROM index table.
  *
  * Params:
  *   species - Species enum key.
@@ -67,29 +67,15 @@ const struct AdditionalEffect gCustomBalanceChampionsEffects[6] = {
  */
 static const struct CustomBalanceSpeciesOverride *FindSpeciesOverride(enum Species species)
 {
-    u32 lo = 0;
-    u32 hi = CUSTOM_BALANCE_SPECIES_OVERRIDE_COUNT;
+    u16 idx;
 
-    // Reject sentinel and out-of-range IDs before searching.
+    // Reject sentinel and out-of-range IDs before indexing ROM.
     if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return NULL;
 
-    // Half-open [lo, hi) binary search avoids unsigned underflow on miss.
-    while (lo < hi)
-    {
-        u32 mid = lo + ((hi - lo) >> 1);
-        u16 key = sCustomBalanceSpeciesOverrides[mid].species;
-
-        if (key == (u16)species)
-            return &sCustomBalanceSpeciesOverrides[mid];
-        if (key < (u16)species)
-            lo = mid + 1u;
-        else
-            hi = mid;
-    }
-
-    // No override entry exists for species.
-    return NULL;
+    // O(1) direct index lookup (0xFFFF marks species without an override row).
+    idx = sCustomBalanceSpeciesIndex[species];
+    return (idx < CUSTOM_BALANCE_SPECIES_OVERRIDE_COUNT) ? &sCustomBalanceSpeciesOverrides[idx] : NULL;
 }
 
 /*
@@ -198,7 +184,7 @@ static const struct CustomBalanceMoveOverride *FindChampionsMoveOverride(enum Mo
 }
 
 /*
- * Finds a species bonus move entry using binary search on the ID-sorted ROM table.
+ * Finds a species bonus move entry using the O(1) ROM index table.
  *
  * Params:
  *   species - Species enum key.
@@ -207,29 +193,15 @@ static const struct CustomBalanceMoveOverride *FindChampionsMoveOverride(enum Mo
  */
 static const struct CustomBalanceBonusMoveEntry *FindBonusMoves(enum Species species)
 {
-    u32 lo = 0;
-    u32 hi = CUSTOM_BALANCE_BONUS_MOVE_COUNT;
+    u16 idx;
 
-    // O(1) ROM bitset check skips binary search for species without bonus moves.
-    if (!CustomBalance_SpeciesHasBonusMovesFast(species))
+    // Reject sentinel and out-of-range IDs before indexing ROM.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
         return NULL;
 
-    // Half-open [lo, hi) binary search across ascending species IDs.
-    while (lo < hi)
-    {
-        u32 mid = lo + ((hi - lo) >> 1);
-        u16 key = sCustomBalanceBonusMoves[mid].species;
-
-        if (key == (u16)species)
-            return &sCustomBalanceBonusMoves[mid];
-        if (key < (u16)species)
-            lo = mid + 1u;
-        else
-            hi = mid;
-    }
-
-    // No bonus move entry exists for species.
-    return NULL;
+    // O(1) direct index lookup (0xFFFF marks species without bonus moves).
+    idx = sCustomBalanceBonusIndex[species];
+    return (idx < CUSTOM_BALANCE_BONUS_MOVE_COUNT) ? &sCustomBalanceBonusMoves[idx] : NULL;
 }
 
 /*
@@ -829,22 +801,18 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     return FALSE;
 }
 
-bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
+bool32 CustomBalance_IsDisallowedBonusMoveSlow(enum Species species, enum Move move)
 {
-    // Guard sentinel and out-of-range move IDs before bitset and save checks.
+    // Guard sentinel and out-of-range move IDs before table and save checks.
     if (move == MOVE_NONE || (u32)move >= MOVES_COUNT)
         return FALSE;
 
-    // Fast path: O(1) bitset skips species without bonus moves with zero cross-TU calls.
-    if (!CustomBalance_SpeciesHasBonusMovesFast(species))
+    // Check O(1) ROM species bonus table first before crossing into SaveBlock3 validation.
+    if (!CustomBalance_IsSpeciesBonusMove(species, move))
         return FALSE;
 
     // Never lock moves when save header is invalid or BONUS MOVES is ON (both via gSaveBlock3Ptr).
     if (!CustomSave_IsValid() || CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON))
-        return FALSE;
-
-    // Only moves listed in this species' ROM bonus table can be locked.
-    if (!CustomBalance_IsSpeciesBonusMove(species, move))
         return FALSE;
 
     // Defense-in-depth: never lock a move reachable via vanilla learnset layers.
@@ -1450,7 +1418,7 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     return FALSE;
 }
 
-bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
+bool32 CustomBalance_IsDisallowedBonusMoveSlow(enum Species species, enum Move move)
 {
     (void)species;
     (void)move;
