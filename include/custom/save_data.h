@@ -85,8 +85,9 @@
 #define CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON       29u /* 2nd species passive ability (0=OFF default, 1=ON) */
 #define CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN         30u /* 1 once Colosseum Party Guide FAQ intro has been acknowledged */
 #define CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF       31u /* 0 = Champions Mode ON (default), 1 = OFF (vanilla GEN_9 moves/PP) */
-/* Byte 4 (bits 32..39): Passive unlock boost and future custom toggles. */
+/* Byte 4 (bits 32..39): Passive unlock boost, battle timer, and future custom toggles. */
 #define CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED     32u /* 0 = per-species EXP unlock (default), 1 = all species passives unlocked */
+#define CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF         33u /* 0 = Battle Timer ON (60s/turn & 15m total, default), 1 = OFF */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

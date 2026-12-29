@@ -40,9 +40,9 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
 
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
-    EXPECT_EQ(CUSTOM_OPT_COUNT, 31);
+    EXPECT_EQ(CUSTOM_OPT_COUNT, 32);
     EXPECT_EQ(gameCount, 6);    /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 26); /* 25 Poketopia QoL/rule/economy/assist/Champions/4-way balance/bonus/passive/all-unlocked options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 27); /* 26 Poketopia QoL/rule/economy/assist/Champions/4-way balance/bonus/passive/all-unlocked/battle-timer options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -163,6 +163,7 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(draft.balanceMoves, FALSE);
     EXPECT_EQ(draft.bonusMoves, FALSE);
     EXPECT_EQ(draft.passiveAbility, FALSE);
+    EXPECT_EQ(draft.battleTimerEnabled, TRUE);
 
     /* Verify uniform ON=0 / OFF=1 choice adapter */
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_TEAM_PREVIEW), 0);
@@ -187,6 +188,7 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MOVES), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ABILITY), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_TIMER), 0);
 
     /* Mutate every single option through the UI choice adapter */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
@@ -218,6 +220,7 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MOVES, 0);         /* ON (bit 27) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES, 0);           /* ON (bit 28) */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ABILITY, 0);       /* ON (bit 29) */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_TIMER, 1);          /* OFF (bit 33) */
 
     CustomOptionMenu_CommitDraft(&draft);
 
@@ -253,6 +256,7 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), TRUE);
     EXPECT_EQ(CustomPassive_IsEnabled(), TRUE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), TRUE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF), TRUE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), 0x3Fu);
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
     EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_HOLD_DIALOG);
@@ -285,9 +289,11 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(reloaded.balanceMoves, TRUE);
     EXPECT_EQ(reloaded.bonusMoves, TRUE);
     EXPECT_EQ(reloaded.passiveAbility, TRUE);
+    EXPECT_EQ(reloaded.battleTimerEnabled, FALSE);
 
-    /* Round-trip Champions back to ON and AFFECTION, SWITCH ASSIST, 4-way BALANCE, BONUS MOVES, and PASSIVE ABILITY back to OFF */
+    /* Round-trip Champions and BATTLE TIMER back to ON and AFFECTION, SWITCH ASSIST, 4-way BALANCE, BONUS MOVES, and PASSIVE ABILITY back to OFF */
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_CHAMPIONS_MODE, 0);
+    CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_BATTLE_TIMER, 0);
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_AFFECTION_ASSIST, 1);
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_SHIFT_ASSIST, 1);
     CustomOptionMenu_SetDraftChoice(&reloaded, CUSTOM_OPT_BALANCE_STATS_TYPES, 1);
@@ -305,9 +311,11 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
     EXPECT_EQ(CustomPassive_IsEnabled(), FALSE);
     EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF), FALSE);
     EXPECT_EQ(CustomBalance_GetActiveModeMask(), CUSTOM_BALANCE_MODE_MASK_CHAMPIONS);
     CustomOptionMenu_LoadDraft(&draft);
     EXPECT_EQ(draft.championsMode, TRUE);
+    EXPECT_EQ(draft.battleTimerEnabled, TRUE);
     EXPECT_EQ(draft.affectionAssist, FALSE);
     EXPECT_EQ(draft.shiftAssist, FALSE);
     EXPECT_EQ(draft.balanceStatsTypes, FALSE);
@@ -324,6 +332,7 @@ TEST("CustomOptionMenu loads and commits all 29 options including INSTANT text s
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BALANCE_MOVES), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BONUS_MOVES), 1);
     EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ABILITY), 1);
+    EXPECT_EQ(CustomOptionMenu_GetDraftChoice(&draft, CUSTOM_OPT_BATTLE_TIMER), 0);
     EXPECT_EQ(reloaded.scoutFree, TRUE);
     EXPECT_EQ(reloaded.moveEditFree, TRUE);
     EXPECT_EQ(reloaded.stateEditFree, TRUE);
@@ -384,6 +393,9 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 23);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_PASSIVE_ABILITY);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 25);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BATTLE_TIMER);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
@@ -432,6 +444,7 @@ TEST("CustomOptionMenu LoadDraft safely initializes uninitialized CustomSaveData
     EXPECT_EQ(draft.balanceMoves, FALSE);
     EXPECT_EQ(draft.bonusMoves, FALSE);
     EXPECT_EQ(draft.passiveAbility, FALSE);
+    EXPECT_EQ(draft.battleTimerEnabled, TRUE);
 
     ResetOptionTestState();
 }
@@ -485,7 +498,7 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0); /* ON */
 
-    /* ALL tab serializes all 30 entries with HD 8-row viewport and dirty flag. */
+    /* ALL tab serializes all 32 entries with HD 8-row viewport and dirty flag. */
     CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_ALL, 13, 6, &draft, TRUE);
     EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_OPTION_MAGIC);
     EXPECT_EQ(pkt.version, CUSTOM_MGBA_EXT_ABI_VERSION);
@@ -515,6 +528,9 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     EXPECT_EQ(pkt.entryIds[29], CUSTOM_OPT_PASSIVE_ALL_UNLOCKED);
     EXPECT_EQ(pkt.choices[29], 1u);
     EXPECT_EQ(pkt.choiceCounts[29], 2u);
+    EXPECT_EQ(pkt.entryIds[30], CUSTOM_OPT_BATTLE_TIMER);
+    EXPECT_EQ(pkt.choices[30], 0u);
+    EXPECT_EQ(pkt.choiceCounts[30], 2u);
     EXPECT_EQ(pkt.entryIds[CUSTOM_OPT_COUNT - 1], CUSTOM_OPT_CLOSE);
     EXPECT_EQ(pkt.choiceCounts[CUSTOM_OPT_COUNT - 1], 0u);
 
