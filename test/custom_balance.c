@@ -2416,3 +2416,136 @@ TEST("CustomBalance Wave 5A calibrated minors, Furfrou 10-form propagation, Pyro
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 5B Gen 1-5 C- final evolutions and OFF vanilla parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: exact vanilla parity across Wave 5B representative species. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLAREON, 1), ABILITY_FLASH_FIRE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GLACEON, 1), ABILITY_SNOW_CLOAK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LUDICOLO, 2), ABILITY_OWN_TEMPO);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAMPARDOS, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 1), TYPE_GHOST);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DUSKNOIR), 45);
+    EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 1), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesType(SPECIES_BEARTIC, 1), TYPE_ICE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PROBOPASS, 2), ABILITY_SAND_FORCE);
+
+    /* ON: Wave 5B stats, types, abilities, and bonus moves. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_POLIWRATH, 1), ABILITY_IRON_FIST);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAPIDASH, 0), ABILITY_RECKLESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTRODE, 1), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLAREON, 1), ABILITY_FUR_COAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LUDICOLO, 2), ABILITY_DANCER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAMPARDOS, 1), ABILITY_ROCK_HEAD);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 0), TYPE_GHOST);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 1), TYPE_FAIRY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GLACEON, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PROBOPASS, 2), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DUSKNOIR), 70);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DUSKNOIR, 1), ABILITY_IRON_FIST);
+    EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 0), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SAMUROTT, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_THROH, 1), ABILITY_STAMINA);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SAWK, 1), ABILITY_IRON_FIST);
+    EXPECT_EQ(GetSpeciesType(SPECIES_BEARTIC, 0), TYPE_ICE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_BEARTIC, 1), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CRYOGONAL, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CRYOGONAL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_SCALD);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_BOUFFALANT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_HEAD_SMASH);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLAREON, 1), ABILITY_FLASH_FIRE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 1), TYPE_GHOST);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DUSKNOIR), 45);
+    EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 1), TYPE_WATER);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Wave 5C Gen 6-9 C- finals, Alcremie x63, Minior x7+x7, Rotom-Fan, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: exact vanilla parity across Wave 5C species, Alcremie, Minior, and Rotom-Fan. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FAN, 0), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAPIDASH_GALAR, 0), ABILITY_RUN_AWAY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_METEOR_VIOLET), 60);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MINIOR_CORE_VIOLET), 100);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAICHU_ALOLA, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ORTHWORM, 2), ABILITY_SAND_VEIL);
+
+    /* ON: Wave 5C buffs, Alcremie x63 propagation, Minior Meteor/Core x7+x7 sync, and Rotom-Fan fix. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOGOAT, 1), ABILITY_GRASSY_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SLURPUFF, 1), ABILITY_RIPEN);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_CLAWITZER), 73);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HELIOLISK, 1), ABILITY_SAND_RUSH);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TOUCANNON, 0), ABILITY_FLASH_FIRE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDDAY, 0), ABILITY_TECHNICIAN);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SALAZZLE, 1), ABILITY_MERCILESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ORBEETLE, 0), ABILITY_PSYCHIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DUBWOOL, 1), ABILITY_STAMINA);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SANDACONDA, 2), ABILITY_SAND_RUSH);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CENTISKORCH, 1), ABILITY_TOUGH_CLAWS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CURSOLA, 1), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FROSMOTH, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAICHU_ALOLA, 1), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RAPIDASH_GALAR, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ORTHWORM, 2), ABILITY_IRON_FIST);
+
+    /* Rotom-Fan replaces redundant Levitate with Aerilate / Wind Power and gains fan modes. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FAN, 0), ABILITY_AERILATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FAN, 1), ABILITY_WIND_POWER);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ROTOM_FAN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_HURRICANE);
+    EXPECT_EQ(movesOut[1], MOVE_TAILWIND);
+
+    /* Alcremie x63 trim propagation (G-Max excluded). */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL), 85);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, 1), ABILITY_FRIEND_GUARD);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_WISH);
+
+    /* Minior 7 Meteor + 7 Core disjoint stat sync (identical 70 HP) + shared bonus moves. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_METEOR_VIOLET), 70);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_MINIOR_METEOR_VIOLET), 115);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_CORE_VIOLET), 70);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MINIOR_CORE_VIOLET), 110);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_MINIOR_CORE_VIOLET), 125);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MINIOR_METEOR_VIOLET, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MINIOR_CORE_VIOLET, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[3], MOVE_ACCELEROCK);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FAN, 0), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_METEOR_VIOLET), 60);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MINIOR_CORE_VIOLET), 100);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
