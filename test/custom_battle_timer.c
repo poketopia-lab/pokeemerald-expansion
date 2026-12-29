@@ -160,6 +160,28 @@ TEST("CustomBattleTimer: PickFirstSwitchPartySlot skips active, fainted, eggs, a
     ResetTimerTestState();
 }
 
+TEST("CustomBattleTimer: PickFirstSwitchPartySlot ignores AI partner party index in multi tag battle")
+{
+    ResetTimerTestState();
+    SetupDoublesBattleFixture(100u, 100u);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_MULTI | BATTLE_TYPE_INGAME_PARTNER;
+    gBattlerPartyIndexes[0] = PARTY_SLOT_0; /* player active slot 0 */
+    gBattlerPartyIndexes[2] = PARTY_SLOT_1; /* AI partner active slot 1 (separate party) */
+
+    memset(gParties[B_TRAINER_PLAYER], 0, sizeof(gParties[B_TRAINER_PLAYER]));
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_PIKACHU, 50, 0x2001u, OTID_STRUCT_PLAYER_ID, 31);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_CHARIZARD, 50, 0x2002u, OTID_STRUCT_PLAYER_ID, 31);
+
+    /* Sanity check: partner battler indexes B_TRAINER_PARTNER, not B_TRAINER_PLAYER. */
+    EXPECT(GetBattlerParty(B_BATTLER_0) == gParties[B_TRAINER_PLAYER]);
+    EXPECT(GetBattlerParty(B_BATTLER_2) != gParties[B_TRAINER_PLAYER]);
+
+    /* Player slot 0 is active, while player slot 1 is a legal living bench mon despite partner using index 1. */
+    EXPECT_EQ(CustomBattleTimer_PickFirstSwitchPartySlot(B_BATTLER_0, 0u), 1u);
+
+    ResetTimerTestState();
+}
+
 TEST("CustomBattleTimer: turn/total countdown, Doubles shared turn, warnings, pause, and forfeit")
 {
     u32 i;

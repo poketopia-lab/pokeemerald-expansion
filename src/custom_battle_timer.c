@@ -224,8 +224,10 @@ u8 CustomBattleTimer_PickFirstSwitchPartySlot(enum BattlerId battler, u8 already
 
         for (b = 0; b < gBattlersCount && b < MAX_BATTLERS_COUNT; b++)
         {
+            // Compare party pointers so an AI partner's separate party index never blocks player bench slots.
             if (IsOnPlayerSide(b)
              && !(gAbsentBattlerFlags & (1u << b))
+             && GetBattlerParty(b) == gParties[B_TRAINER_PLAYER]
              && gBattlerPartyIndexes[b] == i)
             {
                 activeOnField = TRUE;
