@@ -2325,3 +2325,94 @@ SINGLE_BATTLE_TEST("CustomBalance Standard Darmanitan Zen Mode activates despite
         CustomBalance_SetAbilitiesEnabled(FALSE);
     }
 }
+
+TEST("CustomBalance Wave 5A calibrated minors, Furfrou 10-form propagation, Pyroar Mega isolation, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: exact vanilla parity across Wave 5A species, Furfrou trims, and Pyroar. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_STOUTLAND), 110);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MABOSSTIFF), 70);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_BOLTUND, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GRAPPLOCT, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GRAPPLOCT, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FURFROU_PHARAOH), 102);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FURFROU_KABUKI, 2), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PYROAR, 0), ABILITY_RIVALRY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLINKLANG, 0), ABILITY_PLUS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 0), ABILITY_STENCH);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SPIRITOMB, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDNIGHT, 0), ABILITY_KEEN_EYE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ARBOLIVA), 78);
+
+    /* ON: Wave 5A buffs, Furfrou x10 trim propagation, and Pyroar Mega isolation. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_STOUTLAND), 95);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_STOUTLAND), 118);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_STOUTLAND, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_PARTING_SHOT);
+    EXPECT_EQ(movesOut[2], MOVE_FOLLOW_ME);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MABOSSTIFF), 95);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MABOSSTIFF), 85);
+
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_BOLTUND), 110);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_BOLTUND, 1), ABILITY_MOTOR_DRIVE);
+
+    EXPECT_EQ(GetSpeciesType(SPECIES_GRAPPLOCT, 0), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GRAPPLOCT, 1), TYPE_WATER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GRAPPLOCT, 1), ABILITY_IRON_FIST);
+
+    /* Furfrou 10-form propagation across stats, Guard Dog HA, and bonus moves. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FURFROU_NATURAL), 85);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FURFROU_PHARAOH), 110);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FURFROU_KABUKI, 0), ABILITY_FUR_COAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FURFROU_KABUKI, 2), ABILITY_GUARD_DOG);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FURFROU_LA_REINE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_FOLLOW_ME);
+
+    /* Standard Pyroar buffed; Mega Pyroar strictly untouched. */
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PYROAR), 118);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PYROAR, 0), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PYROAR, 1), ABILITY_SOLAR_POWER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PYROAR, 2), ABILITY_COMPETITIVE);
+#if P_GEN_9_MEGA_EVOLUTIONS
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PYROAR_MEGA), gSpeciesInfo[SPECIES_PYROAR_MEGA].baseSpAttack);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PYROAR_MEGA, 0), gSpeciesInfo[SPECIES_PYROAR_MEGA].abilities[0]);
+#endif
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLINKLANG, 0), ABILITY_LEVITATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLINKLANG, 1), ABILITY_MOTOR_DRIVE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLINKLANG, 2), ABILITY_CLEAR_BODY);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 0), ABILITY_CORROSION);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 1), ABILITY_STICKY_HOLD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 2), ABILITY_POISON_TOUCH);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPIRITOMB), 75);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SPIRITOMB, 1), ABILITY_INTIMIDATE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDNIGHT, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDNIGHT, 2), ABILITY_NO_GUARD);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ARBOLIVA), 92);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ARBOLIVA), 130);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ARBOLIVA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[2], MOVE_LIFE_DEW);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FURFROU_PHARAOH), 102);
+    EXPECT_EQ(GetSpeciesType(SPECIES_GRAPPLOCT, 1), TYPE_FIGHTING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KLINKLANG, 0), ABILITY_PLUS);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
