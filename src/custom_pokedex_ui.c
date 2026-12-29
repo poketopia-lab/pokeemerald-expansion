@@ -99,6 +99,8 @@ struct PokedexUiState
     bool8 confirmHomeOpen;
     bool8 confirmHomeYes;  /* FALSE = safe default (No), TRUE = Yes */
     bool8 moveDetailOpen;
+    u8 abilityCursor;      /* Active slot index on Tab 0 detail focus (0=Ab1, 1=Ab2, 2=Hidden, 3=Passive) */
+    bool8 abilityDetailOpen;
     u8 evoCount;
     u8 evoFormCursor;      /* Cursor across [0 .. evoCount + formCount - 1] on Tab 2 */
     u8 evoHistoryDepth;
@@ -402,17 +404,26 @@ static u16 ComputeEffectiveBst(enum Species species)
 }
 
 /*
- * Returns TRUE if any currently active option modifies `species`'s stats, types,
- * abilities, or bonus moves. Returns FALSE when all relevant balance layers are OFF.
+ * Computes the per-category active Balance modification bitmask (CUSTOM_POKEDEX_MOD_*)
+ * for `species` under the currently enabled option toggles.
+ *
+ * Params:
+ *   species - Species ID to inspect.
+ * Returns:
+ *   Bitmask of CUSTOM_POKEDEX_MOD_* bits; 0 when `species` is invalid or has no
+ *   active balance modifications under current options.
  */
-static bool32 HasActiveBalanceModification(enum Species species)
+static u8 GetActiveBalanceModMask(enum Species species)
 {
+    u8 mask = 0u;
     u32 i;
 
+    // Invalid or out-of-range species has no modifications.
     if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
-        return FALSE;
+        return 0u;
 
 #if CUSTOM_BALANCE
+    // Stats and Types are governed by the Balance Stats/Types toggle.
     if (CustomBalance_IsStatsTypesActive())
     {
         if (GetSpeciesBaseHP(species) != gSpeciesInfo[species].baseHP
@@ -421,32 +432,190 @@ static bool32 HasActiveBalanceModification(enum Species species)
          || GetSpeciesBaseSpAttack(species) != gSpeciesInfo[species].baseSpAttack
          || GetSpeciesBaseSpDefense(species) != gSpeciesInfo[species].baseSpDefense
          || GetSpeciesBaseSpeed(species) != gSpeciesInfo[species].baseSpeed)
-            return TRUE;
+            mask |= CUSTOM_POKEDEX_MOD_STATS;
 
         if (GetSpeciesType(species, 0) != gSpeciesInfo[species].types[0]
          || GetSpeciesType(species, 1) != gSpeciesInfo[species].types[1])
-            return TRUE;
+            mask |= CUSTOM_POKEDEX_MOD_TYPES;
     }
 
+    // Ability slot overrides and species form-change table overrides share the Balance Abilities toggle.
     if (CustomBalance_IsAbilitiesActive())
     {
         for (i = 0; i < NUM_ABILITY_SLOTS; i++)
         {
             if (GetSpeciesAbility(species, (u8)i) != gSpeciesInfo[species].abilities[i])
-                return TRUE;
+            {
+                mask |= CUSTOM_POKEDEX_MOD_ABILITIES;
+                break;
+            }
         }
         if (CustomBalance_GetSpeciesFormChanges(species, gSpeciesInfo[species].formChangeTable)
          != gSpeciesInfo[species].formChangeTable)
-            return TRUE;
+            mask |= CUSTOM_POKEDEX_MOD_FORM_CHANGE;
     }
 
+    // Bonus learnset additions are governed by the Bonus Moves toggle.
     if (CustomBalance_IsBonusMovesActive() && CustomBalance_SpeciesHasBonusMovesFast(species))
-        return TRUE;
+        mask |= CUSTOM_POKEDEX_MOD_BONUS_MOVES;
 #else
     (void)i;
 #endif
 
+    // Non-zero only when at least one active balance layer modifies this species.
+    return mask;
+}
+
+/*
+ * Reports whether a vanilla ability's runtime battle specification is modified
+ * for `species` under currently active Balance Abilities or Champions options.
+ * Newly added custom abilities (ABILITY_CUSTOM_*) are intentionally excluded
+ * because they have no vanilla baseline to differ from.
+ *
+ * Params:
+ *   species - Species owning the ability (used for species-scoped Zen Mode).
+ *   ability - Ability enum to inspect.
+ * Returns:
+ *   TRUE when a vanilla ability has an active spec override; FALSE otherwise.
+ */
+static bool32 IsVanillaAbilitySpecModified(enum Species species, enum Ability ability)
+{
+    // Empty slot has no specification.
+    if (ability == ABILITY_NONE)
+        return FALSE;
+
+    // Newly added custom abilities are not vanilla-modified abilities.
+#ifdef ABILITY_CUSTOM_FIRST
+    if (ability >= ABILITY_CUSTOM_FIRST)
+        return FALSE;
+#endif
+
+#if CUSTOM_BALANCE
+    // Balance Abilities spec overrides (Forecast priority, Victory Star acc/crit, Standard Darmanitan Zen Mode).
+    if (CustomBalance_IsAbilitiesActive())
+    {
+        if (ability == ABILITY_FORECAST || ability == ABILITY_VICTORY_STAR)
+            return TRUE;
+#if P_FAMILY_DARUMAKA
+        if (ability == ABILITY_ZEN_MODE
+         && (species == SPECIES_DARMANITAN_STANDARD || species == SPECIES_DARMANITAN_ZEN))
+            return TRUE;
+#endif
+    }
+
+    // Champions Mode upstream GEN_CHAMPIONS ability spec overrides + 2.0x Toxic Boost.
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        switch (ability)
+        {
+        case ABILITY_RUN_AWAY:
+        case ABILITY_SHEER_FORCE:
+        case ABILITY_TOXIC_BOOST:
+        case ABILITY_WIMP_OUT:
+        case ABILITY_EMERGENCY_EXIT:
+        case ABILITY_UNSEEN_FIST:
+        case ABILITY_PIERCING_DRILL:
+            return TRUE;
+        default:
+            break;
+        }
+    }
+#else
+    (void)species;
+#endif
+
+    // Unmodified vanilla ability under current toggles.
     return FALSE;
+}
+
+/*
+ * Resolves the effective ability ID displayed in Tab 0 slot `slot`
+ * (0 = Ability 1, 1 = Ability 2, 2 = Hidden, 3 = Passive when Passive option is ON).
+ *
+ * Params:
+ *   species - Species currently displayed in the right pane.
+ *   slot    - Slot index in [0..3].
+ * Returns:
+ *   Effective Ability enum for the slot, or ABILITY_NONE when empty/disabled/invalid.
+ */
+static enum Ability GetTab0AbilityAtSlot(enum Species species, u8 slot)
+{
+    // Invalid species cannot expose any ability slot.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return ABILITY_NONE;
+
+    // Normal and hidden ability slots (0..2).
+    if (slot < NUM_ABILITY_SLOTS)
+        return GetSpeciesAbility(species, slot);
+
+    // Passive ability slot (3) is focusable strictly when Passive option is ON.
+    if (slot == NUM_ABILITY_SLOTS)
+    {
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsEnabled())
+            return CustomPassive_GetSpeciesPassive(species);
+#endif
+        return ABILITY_NONE;
+    }
+
+    // Out-of-range slot index.
+    return ABILITY_NONE;
+}
+
+/*
+ * Finds the first populated Tab 0 ability slot for `species` (preferring Ability 1).
+ *
+ * Params:
+ *   species - Species to inspect.
+ * Returns:
+ *   Slot index [0..3], or 0xFF when no ability slot is populated.
+ */
+static u8 FindFirstValidTab0Ability(enum Species species)
+{
+    u8 slot;
+
+    for (slot = 0u; slot <= NUM_ABILITY_SLOTS; slot++)
+    {
+        if (GetTab0AbilityAtSlot(species, slot) != ABILITY_NONE)
+            return slot;
+    }
+
+    // No focusable ability slot exists for this species.
+    return 0xFFu;
+}
+
+/*
+ * Steps the Tab 0 ability cursor forward (+1) or backward (-1), skipping empty
+ * slots and wrapping across populated slots [0..3].
+ *
+ * Params:
+ *   species - Species currently displayed.
+ *   current - Current cursor slot [0..3].
+ *   delta   - Step direction (+1 for down, -1 for up).
+ * Returns:
+ *   Next valid slot index, or `current` if fewer than 2 slots are populated.
+ */
+static u8 StepTab0AbilityCursor(enum Species species, u8 current, s32 delta)
+{
+    u8 stepCount = (u8)(NUM_ABILITY_SLOTS + 1u);
+    u8 idx = (current < stepCount) ? current : 0u;
+    u8 tries;
+
+    // Zero delta leaves cursor unchanged.
+    if (delta == 0)
+        return idx;
+
+    for (tries = 0u; tries < stepCount; tries++)
+    {
+        idx = (delta > 0)
+            ? (u8)((idx + 1u) % stepCount)
+            : (u8)((idx == 0u) ? (stepCount - 1u) : (idx - 1u));
+        if (GetTab0AbilityAtSlot(species, idx) != ABILITY_NONE)
+            return idx;
+    }
+
+    // Fallback when no populated slot was found.
+    return current;
 }
 
 /*
@@ -1301,10 +1470,13 @@ static void TryAppendEvoEntry(struct CustomMgbaPokedexEvoEntry *outEvos,
             return;
     }
 
+    u8 modMask;
+
     cost = GetCostForRuleAxis(sp, ruleAxis, sPokedex.rankGimmickAxis);
+    modMask = GetActiveBalanceModMask(sp);
     if (sPokedex.mode != CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED && relation != CUSTOM_POKEDEX_EVO_SELF)
         flags |= CUSTOM_POKEDEX_EVO_FLAG_JUMPABLE;
-    if (HasActiveBalanceModification(sp))
+    if (modMask != 0u)
         flags |= CUSTOM_POKEDEX_EVO_FLAG_BALANCE_MOD;
     if ((GetDisplayRankFlags(sp) & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE) != 0u)
         flags |= CUSTOM_POKEDEX_EVO_FLAG_SCOUT_ELIGIBLE;
@@ -1317,6 +1489,7 @@ static void TryAppendEvoEntry(struct CustomMgbaPokedexEvoEntry *outEvos,
     outEvos[*ioCount].evoFlags = flags;
     outEvos[*ioCount].type1 = (u8)GetSpeciesType(sp, 0);
     outEvos[*ioCount].type2 = (u8)GetSpeciesType(sp, 1);
+    outEvos[*ioCount].modMask = modMask;
     outEvos[*ioCount].reserved = 0;
     (*ioCount)++;
 }
@@ -1471,6 +1644,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
         u8 itemFlags = GetListFlagsAt(rowIdx);
         struct CustomMgbaPokedexListRow *row = &outPkt->listRows[i];
         u8 cost = GetCostForRuleAxis(sp, sPokedex.rankRuleAxis, sPokedex.rankGimmickAxis);
+        u8 modMask = GetActiveBalanceModMask(sp);
         u8 rFlags = 0;
         u8 rkFlags = GetDisplayRankFlags(sp);
 
@@ -1478,7 +1652,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
          && sPokedex.originBaseSpecies != SPECIES_NONE
          && (u16)sp == sPokedex.originBaseSpecies)
             rFlags |= CUSTOM_POKEDEX_ROW_ORIGIN_MON;
-        if (HasActiveBalanceModification(sp))
+        if (modMask != 0u)
             rFlags |= CUSTOM_POKEDEX_ROW_BALANCE_MOD;
         if ((itemFlags & LIST_ITEM_FLAG_OPPONENT) != 0u)
             rFlags |= CUSTOM_POKEDEX_ROW_OPPONENT_SIDE;
@@ -1494,7 +1668,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
         row->costQuarter = cost;
         row->tier = (u8)CustomSpeciesRank_GetTierFromCost(cost);
         row->rowFlags = rFlags;
-        row->type1 = (sp < NUM_SPECIES) ? (u8)GetSpeciesType(sp, 0) : TYPE_NONE;
+        row->modMask = modMask;
         outPkt->listVisibleCount++;
     }
 
@@ -1506,6 +1680,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
     outPkt->currentSpecies = (u16)curSpecies;
     outPkt->baseSpecies = (u16)baseSpecies;
     outPkt->natDexNum = gSpeciesInfo[curSpecies].natDexNum;
+    outPkt->currentModMask = GetActiveBalanceModMask(curSpecies);
 
     {
         u8 vanStats[6] = {
@@ -1541,17 +1716,35 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
 
     for (i = 0; i < NUM_ABILITY_SLOTS; i++)
     {
-        outPkt->effAbilities[i] = (u16)GetSpeciesAbility(curSpecies, (u8)i);
+        enum Ability effAb = GetSpeciesAbility(curSpecies, (u8)i);
+
+        outPkt->effAbilities[i] = (u16)effAb;
         outPkt->vanillaAbilities[i] = (u16)gSpeciesInfo[curSpecies].abilities[i];
+        if (IsVanillaAbilitySpecModified(curSpecies, effAb))
+            outPkt->abilitySpecModMask |= (u8)(1u << i);
     }
 
 #if CUSTOM_PASSIVE_ABILITY
     outPkt->passiveAbility = (u16)CustomPassive_GetSpeciesPassive(curSpecies);
     outPkt->passiveUnlockCur = CustomPassive_GetSpeciesExp(curSpecies);
     outPkt->passiveUnlockReq = CustomPassive_GetRequiredExp(curSpecies);
-    if (CustomPassive_IsEnabled() && CustomPassive_IsSpeciesUnlocked(curSpecies))
-        outPkt->flags |= CUSTOM_POKEDEX_FLAG_PASSIVE_UNLOCKED;
+    if (CustomPassive_IsEnabled())
+    {
+        if (CustomPassive_IsSpeciesUnlocked(curSpecies))
+            outPkt->flags |= CUSTOM_POKEDEX_FLAG_PASSIVE_UNLOCKED;
+        if (IsVanillaAbilitySpecModified(curSpecies, (enum Ability)outPkt->passiveAbility))
+            outPkt->abilitySpecModMask |= CUSTOM_POKEDEX_ABSPEC_PASSIVE;
+    }
 #endif
+
+    // Ensure Tab 0 ability cursor points to a valid slot whenever populated.
+    if (GetTab0AbilityAtSlot(curSpecies, sPokedex.abilityCursor) == ABILITY_NONE)
+    {
+        u8 firstValid = FindFirstValidTab0Ability(curSpecies);
+        sPokedex.abilityCursor = (firstValid != 0xFFu) ? firstValid : 0u;
+    }
+    outPkt->abilityCursor = sPokedex.abilityCursor;
+    outPkt->abilityDetailOpen = (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_STATS_ABILITIES && sPokedex.abilityDetailOpen) ? 1u : 0u;
 
     outPkt->height = gSpeciesInfo[curSpecies].height;
     outPkt->weight = gSpeciesInfo[curSpecies].weight;
@@ -1621,14 +1814,17 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
             u16 trMove = MOVE_NONE;
             enum Item sigZItem = ITEM_NONE;
 
+#if CUSTOM_BALANCE
+            if (CustomBalance_IsMoveBalanceModified(mv))
+                mFlags |= CUSTOM_POKEDEX_MMOD_BALANCE;
+            if (CustomBalance_IsMoveChampionsModified(mv))
+                mFlags |= CUSTOM_POKEDEX_MMOD_CHAMPIONS;
+#else
             if (effPow != gMovesInfo[mv].power
              || effAcc != gMovesInfo[mv].accuracy
              || effType != gMovesInfo[mv].type
              || effPrio != gMovesInfo[mv].priority)
                 mFlags |= CUSTOM_POKEDEX_MMOD_BALANCE;
-#if CUSTOM_BALANCE
-            if (CustomBalance_IsChampionsModeActive() && effPp != gMovesInfo[mv].pp)
-                mFlags |= CUSTOM_POKEDEX_MMOD_CHAMPIONS;
 #endif
             if (LookupConditionalMoveTransform(baseSpecies, curSpecies, mv, &trMove, NULL, NULL))
                 mFlags |= CUSTOM_POKEDEX_MMOD_HAS_TRANSFORM;
@@ -1717,13 +1913,14 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
             enum Species fsp = GetSelectedEntryFormAt(absIdx);
             struct CustomMgbaPokedexFormEntry *fEnt = &outPkt->tab.evoForms.forms[i];
             u8 fCost = GetCostForRuleAxis(fsp, sPokedex.rankRuleAxis, sPokedex.rankGimmickAxis);
+            u8 fModMask = GetActiveBalanceModMask(fsp);
             u8 fFlags = CUSTOM_POKEDEX_FORM_FLAG_SELECTABLE;
             enum Type gmaxType = TYPE_NONE;
 
             if (absIdx == sPokedex.formIndex)
                 fFlags |= CUSTOM_POKEDEX_FORM_FLAG_ACTIVE;
-            if (HasActiveBalanceModification(fsp))
-                fFlags |= CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD;
+            if (fModMask != 0u)
+                fFlags |= (u8)(CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD | ((fModMask & 0x1Fu) << CUSTOM_POKEDEX_FORM_MOD_SHIFT));
 
             fEnt->species = (u16)fsp;
             fEnt->triggerItem = (u16)FindFormTriggerItem(baseSpecies, fsp);
@@ -1777,6 +1974,8 @@ static bool32 TryEvolutionJump(enum Species targetSpecies)
     sPokedex.evoHistory[sPokedex.evoHistoryDepth].activeTab = prevTab;
     sPokedex.evoHistoryDepth++;
     sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_LIST;
+    sPokedex.abilityCursor = 0;
+    sPokedex.abilityDetailOpen = FALSE;
     return TRUE;
 }
 
@@ -1798,6 +1997,8 @@ static bool32 TryPopEvolutionHistory(void)
     sPokedex.activeTab = frame->activeTab;
     sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_LIST;
     sPokedex.moveDetailOpen = FALSE;
+    sPokedex.abilityCursor = 0;
+    sPokedex.abilityDetailOpen = FALSE;
     return TRUE;
 }
 
@@ -1854,6 +2055,8 @@ static void CycleActiveForm(void)
     sPokedex.moveCursor = 0;
     sPokedex.moveScroll = 0;
     sPokedex.moveDetailOpen = FALSE;
+    sPokedex.abilityCursor = 0;
+    sPokedex.abilityDetailOpen = FALSE;
     PlaySE(SE_SELECT);
 }
 
@@ -1880,6 +2083,8 @@ static bool32 MoveListCursor(s32 delta)
     sPokedex.moveScroll = 0;
     sPokedex.evoFormCursor = 0;
     sPokedex.moveDetailOpen = FALSE;
+    sPokedex.abilityCursor = 0;
+    sPokedex.abilityDetailOpen = FALSE;
     return TRUE;
 }
 
@@ -1908,6 +2113,38 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
         return TRUE;
     }
 
+    if (sPokedex.abilityDetailOpen)
+    {
+        // Allow browsing neighboring ability slots directly while modal is open, or dismiss via A/B/X.
+        if ((newKeys & (B_BUTTON | A_BUTTON)) || (newVkeys & CUSTOM_MGBA_VKEY_X))
+        {
+            sPokedex.abilityDetailOpen = FALSE;
+            PlaySE(SE_SELECT);
+            CustomPokedexUi_Publish();
+        }
+        else if (newKeys & DPAD_UP)
+        {
+            u8 nextSlot = StepTab0AbilityCursor(GetCurrentSpecies(), sPokedex.abilityCursor, -1);
+            if (nextSlot != sPokedex.abilityCursor)
+            {
+                sPokedex.abilityCursor = nextSlot;
+                PlaySE(SE_SELECT);
+                CustomPokedexUi_Publish();
+            }
+        }
+        else if (newKeys & DPAD_DOWN)
+        {
+            u8 nextSlot = StepTab0AbilityCursor(GetCurrentSpecies(), sPokedex.abilityCursor, 1);
+            if (nextSlot != sPokedex.abilityCursor)
+            {
+                sPokedex.abilityCursor = nextSlot;
+                PlaySE(SE_SELECT);
+                CustomPokedexUi_Publish();
+            }
+        }
+        return TRUE;
+    }
+
     if ((newKeys & START_BUTTON)
      && sPokedex.mode == CUSTOM_POKEDEX_MODE_TRAINING_JUMP
      && sPokedex.canReturnHome)
@@ -1931,6 +2168,7 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
     {
         sPokedex.activeTab = (sPokedex.activeTab == 0u) ? (CUSTOM_POKEDEX_TAB_COUNT - 1u) : (u8)(sPokedex.activeTab - 1u);
         sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_LIST;
+        sPokedex.abilityDetailOpen = FALSE;
         PlaySE(SE_SELECT);
         dirty = TRUE;
     }
@@ -1938,13 +2176,33 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
     {
         sPokedex.activeTab = (u8)((sPokedex.activeTab + 1u) % CUSTOM_POKEDEX_TAB_COUNT);
         sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_LIST;
+        sPokedex.abilityDetailOpen = FALSE;
         PlaySE(SE_SELECT);
         dirty = TRUE;
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_X)
     {
-        CycleActiveForm();
-        dirty = TRUE;
+        // While focused on a Tab 0 ability slot, [X] opens Ability Detail (matching status/editor [X] detail muscle memory);
+        // everywhere else [X] cycles forms as before.
+        if (sPokedex.focusPane == CUSTOM_POKEDEX_FOCUS_DETAIL
+         && sPokedex.activeTab == CUSTOM_POKEDEX_TAB_STATS_ABILITIES)
+        {
+            if (GetTab0AbilityAtSlot(GetCurrentSpecies(), sPokedex.abilityCursor) != ABILITY_NONE)
+            {
+                sPokedex.abilityDetailOpen = TRUE;
+                PlaySE(SE_SELECT);
+                dirty = TRUE;
+            }
+            else
+            {
+                PlaySE(SE_BOO);
+            }
+        }
+        else
+        {
+            CycleActiveForm();
+            dirty = TRUE;
+        }
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_Y)
     {
@@ -2011,9 +2269,24 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
         }
         else if (newKeys & A_BUTTON)
         {
-            /* Only Tab 1 (Moves) and Tab 2 (Evo/Forms) enter right-pane detail focus;
-               Tab 0 (Stats/Abilities) ignores A so users never jump tabs unexpectedly. */
-            if (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_MOVES)
+            // Each tab enters its own right-pane detail focus without switching tabs.
+            if (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_STATS_ABILITIES)
+            {
+                u8 firstSlot = FindFirstValidTab0Ability(GetCurrentSpecies());
+                if (firstSlot != 0xFFu)
+                {
+                    sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_DETAIL;
+                    sPokedex.abilityCursor = firstSlot;
+                    sPokedex.abilityDetailOpen = FALSE;
+                    PlaySE(SE_SELECT);
+                    dirty = TRUE;
+                }
+                else
+                {
+                    PlaySE(SE_BOO);
+                }
+            }
+            else if (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_MOVES)
             {
                 EnsureMoveCount(GetCurrentSpecies());
                 if (sPokedex.moveCount > 0u)
@@ -2073,8 +2346,47 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
         if (newKeys & B_BUTTON)
         {
             sPokedex.focusPane = CUSTOM_POKEDEX_FOCUS_LIST;
+            sPokedex.abilityDetailOpen = FALSE;
             PlaySE(SE_SELECT);
             dirty = TRUE;
+        }
+        else if (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_STATS_ABILITIES)
+        {
+            enum Species curSp = GetCurrentSpecies();
+
+            if (newKeys & A_BUTTON)
+            {
+                if (GetTab0AbilityAtSlot(curSp, sPokedex.abilityCursor) != ABILITY_NONE)
+                {
+                    sPokedex.abilityDetailOpen = TRUE;
+                    PlaySE(SE_SELECT);
+                    dirty = TRUE;
+                }
+                else
+                {
+                    PlaySE(SE_BOO);
+                }
+            }
+            else if (newKeys & DPAD_UP)
+            {
+                u8 nextSlot = StepTab0AbilityCursor(curSp, sPokedex.abilityCursor, -1);
+                if (nextSlot != sPokedex.abilityCursor)
+                {
+                    sPokedex.abilityCursor = nextSlot;
+                    PlaySE(SE_SELECT);
+                    dirty = TRUE;
+                }
+            }
+            else if (newKeys & DPAD_DOWN)
+            {
+                u8 nextSlot = StepTab0AbilityCursor(curSp, sPokedex.abilityCursor, 1);
+                if (nextSlot != sPokedex.abilityCursor)
+                {
+                    sPokedex.abilityCursor = nextSlot;
+                    PlaySE(SE_SELECT);
+                    dirty = TRUE;
+                }
+            }
         }
         else if (sPokedex.activeTab == CUSTOM_POKEDEX_TAB_MOVES)
         {
@@ -2191,6 +2503,8 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
                         SyncFormListScrollToIndex(fIdx);
                         sPokedex.moveCursor = 0;
                         sPokedex.moveScroll = 0;
+                        sPokedex.abilityCursor = 0;
+                        sPokedex.abilityDetailOpen = FALSE;
                         PlaySE(SE_SELECT);
                         dirty = TRUE;
                     }

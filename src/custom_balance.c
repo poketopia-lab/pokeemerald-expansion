@@ -685,6 +685,46 @@ s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
     return resolved;
 }
 
+bool32 CustomBalance_IsMoveBalanceModified(enum Move moveId)
+{
+    // Guard invalid IDs and Balance Moves OFF state.
+    if (!CustomBalance_IsMovesActive() || moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
+        return FALSE;
+
+    // Non-NULL lookup means an explicit Balance Moves table override is active.
+    return (FindMoveOverride(moveId) != NULL);
+}
+
+bool32 CustomBalance_IsMoveChampionsModified(enum Move moveId)
+{
+    // Guard invalid IDs and Champions Mode OFF state.
+    if (!CustomBalance_IsChampionsModeActive() || moveId == MOVE_NONE || (u32)moveId >= MOVES_COUNT_ALL)
+        return FALSE;
+
+    // Explicit numerical Champions move override (power/acc/PP/type/priority).
+    if (FindChampionsMoveOverride(moveId) != NULL)
+        return TRUE;
+
+    // Explicit Champions target or secondary-effect overrides (excluding universal PP scaling).
+    switch (moveId)
+    {
+    case MOVE_MILK_DRINK:
+    case MOVE_FREEZE_DRY:
+    case MOVE_ROCK_SLIDE:
+    case MOVE_IRON_HEAD:
+    case MOVE_MOONBLAST:
+    case MOVE_DIRE_CLAW:
+    case MOVE_TOXIC_THREAD:
+    case MOVE_MAKE_IT_RAIN:
+        return TRUE;
+    default:
+        break;
+    }
+
+    // No explicit Champions spec override on this move.
+    return FALSE;
+}
+
 u32 CustomBalance_GetMoveAdditionalEffectCount(enum Move moveId, u32 vanillaCount)
 {
     // Fast path: preserve vanilla additional effect count when Champions Mode is OFF.
@@ -1367,6 +1407,18 @@ s32 CustomBalance_GetMovePriority(enum Move moveId, s32 vanillaPriority)
 {
     (void)moveId;
     return vanillaPriority;
+}
+
+bool32 CustomBalance_IsMoveBalanceModified(enum Move moveId)
+{
+    (void)moveId;
+    return FALSE;
+}
+
+bool32 CustomBalance_IsMoveChampionsModified(enum Move moveId)
+{
+    (void)moveId;
+    return FALSE;
 }
 
 u32 CustomBalance_GetMoveAdditionalEffectCount(enum Move moveId, u32 vanillaCount)
