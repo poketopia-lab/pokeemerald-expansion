@@ -105,6 +105,7 @@ POOL_GROUP_MAP: dict[str, tuple[str, int]] = {
     "STARVIEW_ALL": ("COLOSSEUM_POOL_GROUP_STARVIEW_ALL", 4),
     "SURVIVAL_ENDURANCE": ("COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE", 5),
     "NEON_TRADE": ("COLOSSEUM_POOL_GROUP_NEON_TRADE", 6),
+    "FACTORY_LEADER": ("COLOSSEUM_POOL_GROUP_FACTORY_LEADER", 7),
 }
 
 FORMAT_MAP: dict[str, tuple[str, int]] = {
@@ -1181,7 +1182,7 @@ def _check_six_mon_constraints(
             if req_tag not in all_role_tags:
                 errors.append(f"{context_label}: slot {m.slot_id} ({m.species}) missing required tag '{req_tag}'")
 
-    if pool.pool_group in ("GATE_STD", "SUNSET_NO_GIMMICK", "REVERSE_INVERSE", "SURVIVAL_ENDURANCE"):
+    if pool.pool_group in ("GATE_STD", "SUNSET_NO_GIMMICK", "REVERSE_INVERSE", "SURVIVAL_ENDURANCE", "FACTORY_LEADER"):
         if restricted_count > 0 or mythical_count > 0:
             errors.append(
                 f"{context_label}: {pool.pool_group} forbids Restricted ({restricted_count}) and Mythical ({mythical_count})"
