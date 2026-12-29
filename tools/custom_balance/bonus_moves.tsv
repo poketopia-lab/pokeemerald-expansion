@@ -982,3 +982,148 @@ SPECIES_LARVESTA	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_EARTH_POWER	MOVE_ROOS
 SPECIES_DARUMAKA_GALAR	MOVE_ICE_SHARD	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	Cold-loving lively snowman quick snowball dart, heavy clash, winter nap, and playful knock
 SPECIES_YAMASK_GALAR	MOVE_SHORE_UP	MOVE_BODY_PRESS	MOVE_RECOVER	MOVE_SHADOW_SNEAK	Cursed-clay ghost rune-clay mend, heavy stone press, spectral reform, and creeping shadow
 SPECIES_ZORUA_HISUI	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	Snowy-plain phantom kit spiteful fade-out, spectral sphere, cold moonbeam, and eerie wisp
+
+# Wave 12: Gen 6-9 F..D+ NFEs ecological bonus moves (Scatterbug x20, Spewpa x20, Flabebe x5, Floette x5, Sinistea x2, Poltchageist x2 via FORM_GROUP_SPECS)
+SPECIES_CHESPIN	MOVE_SHORE_UP	MOVE_MACH_PUNCH	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Flexing-quill forest kit earthy mend, brisk punch, cozy den nap, and spiky lunge
+SPECIES_QUILLADIN	MOVE_SHORE_UP	MOVE_MACH_PUNCH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	Bumping-shell guardian woodland mend, quick fist jab, calm rest, and bold knight clash
+SPECIES_FENNEKIN	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_MORNING_SUN	MOVE_PARTING_SHOT	Hot-eared fennec fox desert starbeam, spark sphere, morning sun rest, and nimble step-back
+SPECIES_BRAIXEN	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_MORNING_SUN	MOVE_PARTING_SHOT	Flaming-twig apprentice mystic moonbeam, wand sphere, dawn recharge, and graceful exit
+SPECIES_FROAKIE	MOVE_AURA_SPHERE	MOVE_AQUA_CUTTER	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Frubbles-armored ninja frog focused orb, crisp water cut, bubble-smoke exit, and disarm
+SPECIES_FROGADIER	MOVE_AURA_SPHERE	MOVE_AQUA_CUTTER	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Tower-scaling swift frog concentrated orb, pressurized blade, smoke exit, and quick disarm
+SPECIES_BUNNELBY	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	Root-severing burrower soil mend, burrow nap, quick swipe, and tunnel ambush
+SPECIES_FLETCHLING	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Territorial songbird bold talon clash, diving ambush, darting fly-out, and beak swipe
+SPECIES_FLETCHINDER	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_SCORCHING_SANDS	Beak-spark hunter bold swoop clash, sudden dive, swift retreat, and blazing cinders
+SPECIES_SCATTERBUG_ICY_SNOW	MOVE_STICKY_WEB	MOVE_POLLEN_PUFF	MOVE_ACID_SPRAY	MOVE_INFESTATION	Black-powder buglet silk snare, fluffy spore orb, defensive spray, and leaf swarm
+SPECIES_SPEWPA_ICY_SNOW	MOVE_STICKY_WEB	MOVE_BODY_PRESS	MOVE_RECOVER	MOVE_POLLEN_PUFF	Beak-deflecting fur pupa silk trap, sturdy husk press, quiet mend, and shed powder puff
+SPECIES_LITLEO	MOVE_SCORCHING_SANDS	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_MORNING_SUN	Hot-blooded young lion scorching dust, blazing orb, proud retreat, and savanna sunlight
+SPECIES_FLABEBE_RED	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	Lifelong blossom partner floral dew mend, meadow root pulse, pure orb, and warm petal glow
+SPECIES_FLOETTE_RED	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	Petal-resonance keeper serene mend, garden pulse, bright sphere, and gentle prism wisp
+SPECIES_SKIDDO	MOVE_HIGH_HORSEPOWER	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	Leaf-back mountain kid sure-footed stomp, hillside rest, nimble bound-away, and bold butt
+SPECIES_PANCHAM	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Tough-acting playful panda brisk jab, cheeky ambush, bamboo nap, and eager headlong bop
+SPECIES_ESPURR	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_RECOVER	Ear-folded psychic cat contained aura orb, starry beam, quiet step-back, and calm rest
+SPECIES_HONEDGE	MOVE_POLTERGEIST	MOVE_KNOCK_OFF	MOVE_LEAF_BLADE	MOVE_AQUA_CUTTER	Ancient haunted blade eerie hilt strike, disarming parry, and honed spectral slashes
+SPECIES_SPRITZEE	MOVE_RECOVER	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	Scent-wafting fairy soothing aroma mend, incense spark, polite flutter-out, and floral puff
+SPECIES_SWIRLIX	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_MYSTICAL_FIRE	Sticky-sweet puff pastel lunar ray, sugar-rush rest, airy bounce-away, and caramelized spark
+SPECIES_INKAY	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_RECOVER	MOVE_AQUA_CUTTER	Luminescent reef squid dazzling escape, sudden ambush, deep-water mend, and jet-fin cut
+SPECIES_BINACLE	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_FIRST_IMPRESSION	MOVE_FLIP_TURN	Tide-shore seaweed eaters flung coastal stone, wet-sand mend, twin-hop ambush, and surf turn
+SPECIES_SKRELP	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CLEAR_SMOG	MOVE_MORTAL_SPIN	Drifting kelp mimic calm drift mend, seabed tremor, toxin mist, and venomous spin
+SPECIES_CLAUNCHER	MOVE_RECOVER	MOVE_VACUUM_WAVE	MOVE_FREEZE_DRY	MOVE_SCORCHING_SANDS	Boulder-shattering claw shrimp calm reef rest, snappy pressure wave, cold jet, and hot grit
+SPECIES_HELIOPTILE	MOVE_SCORCHING_SANDS	MOVE_WEATHER_BALL	MOVE_AURA_SPHERE	MOVE_RECOVER	Solar-frill runner heated desert sands, weather charge orb, static sphere, and sunny rest
+SPECIES_TYRUNT	MOVE_ACCELEROCK	MOVE_HEAD_SMASH	MOVE_SLACK_OFF	MOVE_SHORE_UP	Tantrum-throwing hatchling flung fossil shard, fearless smash, stubborn nap, and grit mend
+SPECIES_AMAURA	MOVE_RECOVER	MOVE_POWER_GEM	MOVE_MOONBLAST	MOVE_AURA_SPHERE	Gentle tundra sauropod aurora mend, crystal prism, cold moonbeam, and pure aurora sphere
+SPECIES_GOOMY	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CALM_MIND	MOVE_MORTAL_SPIN	Shady-damp dragon slug slime mend, damp earth tremor, tranquil focus, and sticky whirl
+SPECIES_SLIGGOO	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CALM_MIND	MOVE_SCALD	Moist-shelled gastropod slime reform, muddy earth tremor, calm poise, and warm spray
+SPECIES_PHANTUMP	MOVE_STRENGTH_SAP	MOVE_SHADOW_SNEAK	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Lost-woods stump child woodland sap drain, eerie shadow dart, echoing fade, and root swipe
+SPECIES_PUMPKABOO_AVERAGE	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_MOONBLAST	Glowing-pumpkin spirit autumn sap drain, lantern fade-out, vine disarm, and harvest moonbeam
+SPECIES_PUMPKABOO_SMALL	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_MOONBLAST	Nimble small pumpkin spirit autumn sap drain, darting fade, vine swipe, and harvest moonbeam
+SPECIES_PUMPKABOO_LARGE	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_MOONBLAST	Stout autumn pumpkin spirit woodland sap drain, eerie retreat, vine disarm, and moonbeam
+SPECIES_PUMPKABOO_SUPER	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_MOONBLAST	Oversized harvest gourd deep sap siphon, solemn lantern fade, vine swipe, and harvest moonbeam
+SPECIES_BERGMITE	MOVE_SLACK_OFF	MOVE_SHORE_UP	MOVE_KNOCK_OFF	MOVE_WIDE_GUARD	Glacial-air ice block frosty chill nap, ice-patch mend, shell bump, and broad frost shield
+SPECIES_NOIBAT	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_VACUUM_WAVE	Wrestler-dizzying sonic bat echoing cave retreat, sound sphere, eerie spark, and sonar pulse
+SPECIES_SLIGGOO_HISUI	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CALM_MIND	MOVE_WIDE_GUARD	Metallic-mucus gastropod quiet shell mend, iron-rich tremor, calm retreat, and broad shell guard
+SPECIES_ROWLET	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_POLLEN_PUFF	MOVE_AURA_SPHERE	Day-sunning night hunter quiet glide-out, noiseless ambush, leaf puff, and focused feather orb
+SPECIES_DARTRIX	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	MOVE_SACRED_SWORD	Knife-feathered owl composed retreat, silent dive ambush, sharp clash, and precision feather cut
+SPECIES_LITTEN	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	MOVE_SCORCHING_SANDS	MOVE_FIRST_IMPRESSION	Aloof grooming cat nimble swipe, sunny catnap, hot cinder kick, and sudden pounce
+SPECIES_TORRACAT	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	Ringing-bell fighter paw disarm, proud rest, fierce brawl, and blazing lunge
+SPECIES_POPPLIO	MOVE_RECOVER	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_WISH	Nose-balloon acrobat refreshing splash mend, frosty mist, playful bubble orb, and heartfelt wish
+SPECIES_BRIONNE	MOVE_RECOVER	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_WISH	Companion-cheering dancer serene rest, frosty spray, resonant orb, and uplifting song wish
+SPECIES_PIKIPEK	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_PIN_MISSILE	MOVE_ICICLE_SPEAR	Berry-ammo woodpecker sudden dive peck, quick fly-out, and rapid-fire seed barrages
+SPECIES_TRUMBEAK	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_PIN_MISSILE	MOVE_ICICLE_SPEAR	Trumpeting seed-flinger sudden tree drop, noisy exit, and rapid-fire multi-seed volleys
+SPECIES_YUNGOOS	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	Dusk-collapsing hunter sudden ambush bite, darting exit, disarming nip, and dusk nap
+SPECIES_GRUBBIN	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_PARABOLIC_CHARGE	MOVE_BODY_PRESS	Jaw-digging electric grub sudden nip, tug disarm, draining spark, and stout shell bump
+SPECIES_CHARJABUG	MOVE_BODY_PRESS	MOVE_RECOVER	MOVE_FIRST_IMPRESSION	MOVE_PARABOLIC_CHARGE	Digestive power-cell box armored shell press, self-charge mend, ambush bump, and draining arc
+SPECIES_CRABRAWLER	MOVE_AQUA_JET	MOVE_SLACK_OFF	MOVE_BULLET_PUNCH	MOVE_PARTING_SHOT	Palm-punching boxer coastal splash lunge, corner rest, crisp jab, and boxing footwork exit
+SPECIES_CUTIEFLY	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_RECOVER	Meadow-fluttering sprite breezy retreat, floral aura orb, warm sparkle, and nectar rest
+SPECIES_ROCKRUFF	MOVE_ACCELEROCK	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	Loyal rocky hound swift pebble lunge, playful retreat, disarming nip, and fierce scrap
+SPECIES_ROCKRUFF_OWN_TEMPO	MOVE_ACCELEROCK	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	Twilight-bound rocky pup swift pebble lunge, playful retreat, disarming nip, and fierce scrap
+SPECIES_MAREANIE	MOVE_FLIP_TURN	MOVE_MORTAL_SPIN	MOVE_CLEAR_SMOG	MOVE_BODY_PRESS	Reef-crawling crown star slow tide turn, venomous spin, toxic mist, and spiny press
+SPECIES_MUDBRAY	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_ACCELEROCK	MOVE_HEADLONG_RUSH	Mud-playing pack colt mudpack mend, pasture rest, kicked clod, and stubborn heavy charge
+SPECIES_DEWPIDER	MOVE_FLIP_TURN	MOVE_RECOVER	MOVE_FIRST_IMPRESSION	MOVE_AQUA_JET	Land-foraging bubble spider quick dive pivot, droplet mend, sudden pounce, and splash jet
+SPECIES_FOMANTIS	MOVE_SACRED_SWORD	MOVE_FIRST_IMPRESSION	MOVE_NIGHT_SLASH	MOVE_AQUA_CUTTER	Refreshing-scent bud mantis crisp petal cuts, sudden leap, and sleek scythe sweeps
+SPECIES_MORELULL	MOVE_CALM_MIND	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_EARTH_POWER	Glowing-cap twilight fungus tranquil focus, eerie spore glow, drifting retreat, and root pulse
+SPECIES_SALANDIT	MOVE_SCORCHING_SANDS	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	MOVE_MORTAL_SPIN	Gas-burning cunning bandit hot ash sands, sly smoke exit, sharp orb, and venomous whirl
+SPECIES_STUFFUL	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Pro-wrestler-toppling cub brisk paw jab, clumsy disarm, plush nap, and sudden flail
+SPECIES_BOUNSWEET	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	MOVE_KNOCK_OFF	Sweet-juice rolling berry fragrant sap drain, bouncy escape, sweet puff, and leafy tap
+SPECIES_STEENEE	MOVE_PARTING_SHOT	MOVE_MACH_PUNCH	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	Bird-deflecting dancing berry haughty exit, quick kick, lively lunge, and bold flourish
+SPECIES_WIMPOD	MOVE_FIRST_IMPRESSION	MOVE_FLIP_TURN	MOVE_KNOCK_OFF	MOVE_U_TURN	Shore-scavenging dasher frantic opening bump, panicked tide pivot, swipe, and quick scurry
+SPECIES_SANDYGAST	MOVE_PARTING_SHOT	MOVE_CLEAR_SMOG	MOVE_SCALD	MOVE_STRENGTH_SAP	Beach-mound spirit shifting-sand fade, murky beach mist, warm surf spray, and eerie sap
+SPECIES_JANGMO_O	MOVE_SLACK_OFF	MOVE_MACH_PUNCH	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	Echoing-scale trainee rocky rest, quick scaly jab, kicked scree, and brave first clash
+SPECIES_HAKAMO_O	MOVE_SLACK_OFF	MOVE_MACH_PUNCH	MOVE_ACCELEROCK	MOVE_PARTING_SHOT	Armor-shedding warrior mountain rest, swift strike, flung crag stone, and battle-cry pivot
+SPECIES_COSMOG	MOVE_COSMIC_POWER	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_PARTING_SHOT	Nebulous cosmic infant starry focus, faint starbeam, light mend, and drifting warp
+SPECIES_COSMOEM	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Energy-accumulating core stellar mend, dense gravity press, starlight ray, and warp exit
+SPECIES_POIPOLE	MOVE_AURA_SPHERE	MOVE_FLAMETHROWER	MOVE_PARTING_SHOT	MOVE_MORTAL_SPIN	Playful adhesive UB focused energy orb, warm plasma spray, cheeky zip-away, and toxic spin
+SPECIES_GROOKEY	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_MACH_PUNCH	Stick-tapping forest monkey cheerful rest, rhythmic exit, upbeat strike, and brisk rap
+SPECIES_THWACKEY	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_MACH_PUNCH	Peer-respected drummer rhythmic breather, tempo pivot, fierce clash, and rapid stick jab
+SPECIES_SCORBUNNY	MOVE_KNOCK_OFF	MOVE_MACH_PUNCH	MOVE_FIRST_IMPRESSION	MOVE_TRIPLE_AXEL	Hot-padded sprinter nimble swipe, quick volley, sudden dash, and spinning kick
+SPECIES_RABOOT	MOVE_KNOCK_OFF	MOVE_MACH_PUNCH	MOVE_TRIPLE_AXEL	MOVE_EXTREME_SPEED	Hands-in-pockets kicker nimble footwork disarm, quick strike, spinning kick, and sprint
+SPECIES_SOBBLE	MOVE_FLIP_TURN	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Water-hiding timid chameleon splash vanish pivot, cold tear mist, droplet orb, and shy exit
+SPECIES_DRIZZILE	MOVE_FLIP_TURN	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Clever trap-laying chameleon slick splash pivot, chilled spray, focused orb, and cool exit
+SPECIES_SKWOVET	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_HIGH_HORSEPOWER	Cheek-stuffing forager lazy tree nap, nut swipe, scurrying exit, and tumbling stomp
+SPECIES_ROOKIDEE	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	Brave tiny titmouse nimble disarm, sudden dive, swift retreat, and scrappy talon clash
+SPECIES_CORVISQUIRE	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_ACCELEROCK	Rock-flinging smart bird talon disarm, clever ambush, circling retreat, and dropped stone
+SPECIES_BLIPBUG	MOVE_POLLEN_PUFF	MOVE_PARTING_SHOT	MOVE_CALM_MIND	MOVE_AURA_SPHERE	Observant garden bug meadow puff, scurry exit, quiet study focus, and tiny pulse orb
+SPECIES_DOTTLER	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	MOVE_POLLEN_PUFF	MOVE_MOONBLAST	Psychic-sensing dome bug sonar exit, pulse orb, glowing pollen, and astral beam
+SPECIES_NICKIT	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	MOVE_VACUUM_WAVE	Silent food-raiding kit sly orb, nocturnal moonbeam, foxfire spark, and brisk dart
+SPECIES_GOSSIFLEUR	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	Singing petal sprout woodland sap drain, breezy drift-out, bright moonbeam, and warm glow
+SPECIES_WOOLOO	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_HIGH_HORSEPOWER	MOVE_RAPID_SPIN	Cushion-fleeced roller pasture nap, rolling exit, lively hoof stomp, and woolly spin
+SPECIES_CHEWTLE	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_PSYCHIC_FANGS	MOVE_ACCELEROCK	Itchy-jawed snapper quick splash lunge, diving turn, eager chomp, and tossed river stone
+SPECIES_YAMPER	MOVE_PARTING_SHOT	MOVE_PSYCHIC_FANGS	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Popular Galar herder cheerful bark exit, herding nip, cozy nap, and eager bound
+SPECIES_ROLYCOLY	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_SCORCHING_SANDS	MOVE_SLACK_OFF	Single-wheel coal lump flung cinder, coal-dust mend, hot ash grit, and warm mine rest
+SPECIES_CARKOL	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_EARTH_POWER	Fuel-dropping coal wagon flung ember stone, ash mend, furnace rest, and mine tremor
+SPECIES_APPLIN	MOVE_LEECH_SEED	MOVE_RECOVER	MOVE_POLLEN_PUFF	MOVE_DRAGON_PULSE	Orchard-camouflaged wyrm apple seed leech, juicy mend, sweet orchard puff, and tiny breath
+SPECIES_SILICOBRA	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	Burrowing sand snake dune mend, cozy sand-coil nap, spat gravel, and coiled ambush
+SPECIES_ARROKUDA	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_AQUA_CUTTER	Straight-line darting fish sudden torpedo lunge, fin swipe, swift pass, and sharp bill cut
+SPECIES_TOXEL	MOVE_SLUDGE_BOMB	MOVE_VOLT_SWITCH	MOVE_PARTING_SHOT	MOVE_SLACK_OFF	Tingly-skin baby punk venomous glob, static zap pivot, fussy tantrum exit, and baby nap
+SPECIES_SIZZLIPEDE	MOVE_FIRST_IMPRESSION	MOVE_MORNING_SUN	MOVE_EARTH_POWER	MOVE_HIGH_HORSEPOWER	Radiator-bellied bug sudden sear ambush, sunlit recharge, warm tremor, and heated crawl
+SPECIES_CLOBBOPUS	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Tentacle-jabbing investigator tide lunge, splashy retreat, tidepool rest, and sudden bop
+SPECIES_SINISTEA_PHONY	MOVE_RECOVER	MOVE_SCALD	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Cold-tea ghost refill mend, steeped hot splash, ceramic spirit orb, and misty fade
+SPECIES_HATENNA	MOVE_RECOVER	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Quiet-aura witchlet serene mend, soft lunar ray, gentle aura sphere, and shy retreat
+SPECIES_HATTREM	MOVE_RECOVER	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Fiercely serene apprentice calm mend, bright moonbeam, focused orb, and crisp hush exit
+SPECIES_IMPIDIMP	MOVE_KNOCK_OFF	MOVE_ENCORE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	Mischief-feeding goblin sneaky swipe, teasing encore, eerie spark, and prank moonbeam
+SPECIES_MORGREM	MOVE_KNOCK_OFF	MOVE_ENCORE	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	Cunning lure goblin sly disarm, mocking encore, eerie moonbeam, and twilight spark
+SPECIES_MILCERY	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_CALM_MIND	Whipped-cream sprite bright lunar ray, warm bake spark, airy swirl-out, and sweet calm
+SPECIES_SNOM	MOVE_QUIVER_DANCE	MOVE_FREEZE_DRY	MOVE_POLLEN_PUFF	MOVE_RECOVER	Branch-hanging snow worm tiny shimmy, frosty chill, powdery snow puff, and calm frost mend
+SPECIES_CUFANT	MOVE_SLACK_OFF	MOVE_SHORE_UP	MOVE_KNOCK_OFF	MOVE_HEADLONG_RUSH	Earth-digging trunk worker sturdy rest, clay repair, trunk disarm, and heavy copper charge
+SPECIES_DREEPY	MOVE_PARTING_SHOT	MOVE_SHADOW_CLAW	MOVE_KNOCK_OFF	MOVE_AURA_SPHERE	Wandering prehistoric ghost swift vanish, tiny spectral claw, disarm, and pale orb
+SPECIES_DRAKLOAK	MOVE_PARTING_SHOT	MOVE_SHADOW_CLAW	MOVE_KNOCK_OFF	MOVE_AURA_SPHERE	Supersonic guardian phantom stealth vanish, spectral slash, swoop disarm, and spirit orb
+SPECIES_KUBFU	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	Tower-training young fighter brisk palm jab, martial disarm, bowing step-back, and lunge
+SPECIES_SPRIGATITO	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_TRIPLE_AXEL	Kneading fragrant cat playful disarm, sudden pounce, cheeky retreat, and nimble spin kick
+SPECIES_FLORAGATO	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_TRIPLE_AXEL	Vine-whipping showcat sly disarm, swift ambush, dramatic bow exit, and nimble kick spin
+SPECIES_FUECOCO	MOVE_MYSTICAL_FIRE	MOVE_SCORCHING_SANDS	MOVE_CALM_MIND	MOVE_PARTING_SHOT	Energy-leaking ember croc gentle hearth spark, warm sand, easygoing calm, and strolling exit
+SPECIES_CROCALOR	MOVE_MYSTICAL_FIRE	MOVE_SCORCHING_SANDS	MOVE_CALM_MIND	MOVE_PARTING_SHOT	Vitality-brimming song croc hearth flame, heated cinders, melodic focus, and closing-verse exit
+SPECIES_QUAXLY	MOVE_FLIP_TURN	MOVE_TRIPLE_AXEL	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	Gel-coiffed fast swimmer splash turn, lively kick practice, darting lunge, and tidy exit
+SPECIES_QUAXWELL	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_MACH_PUNCH	Footwork-drilling dancer sudden entrance, wing disarm, flourish exit, and brisk jab
+SPECIES_LECHONK	MOVE_SLACK_OFF	MOVE_HIGH_HORSEPOWER	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	Herb-scented gourmet piglet sunny mud nap, rooting stomp, truffle swipe, and trot-away
+SPECIES_TAROUNTULA	MOVE_PARTING_SHOT	MOVE_U_TURN	MOVE_MORTAL_SPIN	MOVE_GUNK_SHOT	Tough-silk weaver thread-drop exit, silk swing pivot, tangled yarn spin, and sticky glob
+SPECIES_NYMBLE	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_LOW_KICK	Folded-leg bush locust quick disarm, springing escape, bold kick clash, and low sweep
+SPECIES_PAWMI	MOVE_DRAIN_PUNCH	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	Cheek-rubbing spark mouse draining tap, scampering exit, eager pounce, and paw swipe
+SPECIES_PAWMO	MOVE_DRAIN_PUNCH	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_SLACK_OFF	First-leaping electric brawler draining shock punch, agile retreat, sudden lunge, and rest
+SPECIES_TANDEMAUS	MOVE_FAKE_OUT	MOVE_QUICK_ATTACK	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	Synced-incisor mouse duo coordinated opening tap, darting scamper, quick swipe, and tag-out
+SPECIES_FIDOUGH	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_BODY_PRESS	MOVE_KNOCK_OFF	Fermenting bakery pup warm proof nap, cheerful trot-out, bouncy dough press, and playful tug
+SPECIES_SMOLIV	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	MOVE_CALM_MIND	Sunlit bitter-oil budlet restorative dew, timid dart-out, olive pollen puff, and quiet poise
+SPECIES_DOLLIV	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	MOVE_CALM_MIND	Fresh-scented orchard helper soothing oil mend, gentle step-back, floral puff, and serenity
+SPECIES_NACLI	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_BODY_PRESS	Self-replenishing rock salt flung salt crystal, brine mend, still rest, and dense cube press
+SPECIES_NACLSTACK	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_WIDE_GUARD	Iron-piercing salt stack flung rock-salt shard, brine mend, sturdy rest, and broad salt guard
+SPECIES_CHARCADET	MOVE_AURA_SPHERE	MOVE_SACRED_SWORD	MOVE_SCORCHING_SANDS	MOVE_PARTING_SHOT	Bold charcoal squire focused flame orb, fledgling blade strike, glowing ash, and noble exit
+SPECIES_TADBULB	MOVE_RECOVER	MOVE_FLIP_TURN	MOVE_CALM_MIND	MOVE_SCALD	Danger-flashing marsh bulb cozy float mend, splashy turn, calm pulse, and warm swamp spray
+SPECIES_WATTREL	MOVE_HEAT_WAVE	MOVE_AURA_SPHERE	MOVE_FLIP_TURN	MOVE_PARTING_SHOT	Ocean-diving storm bird warm updraft, static sphere, wave-skim pivot, and breezy glide-out
+SPECIES_MASCHIFF	MOVE_PARTING_SHOT	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	Thick-fat scowling hound loyal growl exit, porch rest, fierce brawl, and bold lunge
+SPECIES_SHROODLE	MOVE_MORTAL_SPIN	MOVE_FIRST_IMPRESSION	MOVE_SLACK_OFF	MOVE_SUCKER_PUNCH	Acrid-marking tree mouse toxic paint spin, sudden ambush, branch nap, and cheeky dart
+SPECIES_BRAMBLIN	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_SHORE_UP	Drifting dried-grass soul gusty blow-away, bramble disarm, rolling ambush, and desert-dust mend
+SPECIES_TOEDSCOOL	MOVE_STRENGTH_SAP	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	MOVE_CLEAR_SMOG	Thin-legged woodland sprinter fungal sap drain, darting scamper, spore puff, and forest mist
+SPECIES_CAPSAKID	MOVE_EARTH_POWER	MOVE_MORNING_SUN	MOVE_SCORCHING_SANDS	MOVE_POLLEN_PUFF	Capsaicin-brewing sprout warm soil tremor, sunlit bask, pepper dust, and spicy pollen orb
+SPECIES_RELLOR	MOVE_SHORE_UP	MOVE_POLLEN_PUFF	MOVE_AURA_SPHERE	MOVE_CALM_MIND	Mudball-treasuring beetle desert-mud mend, rolled fluff, psychic orb, and quiet meditation
+SPECIES_FLITTLE	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_RECOVER	Psychic-frill runner bright aura orb, desert starbeam, darting glide-out, and quiet mend
+SPECIES_TINKATINK	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_BULLET_PUNCH	MOVE_FIRST_IMPRESSION	Iron-pounding tiny smith workshop rest, cheeky dash-out, iron tap, and eager hammer swing
+SPECIES_TINKATUFF	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_BULLET_PUNCH	MOVE_FIRST_IMPRESSION	Hammer-clashing scrapper sturdy rest, taunting skip-out, quick iron bop, and bold bash
+SPECIES_WIGLETT	MOVE_FLIP_TURN	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	MOVE_U_TURN	Sand-burrowing sea eel rapid burrow pivot, surprise pop-up, slick swipe, and darting duck
+SPECIES_FINIZEN	MOVE_AQUA_CUTTER	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Blowhole-ring swimmer crisp wave cut, playful sea rest, diving exit, and fin disarm
+SPECIES_VAROOM	MOVE_HIGH_HORSEPOWER	MOVE_RAPID_SPIN	MOVE_MORTAL_SPIN	MOVE_SLACK_OFF	Mineral-fueling single cylinder torque stomp, wheel spin clear, exhaust whirl, and idle rest
+SPECIES_GLIMMET	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CLEAR_SMOG	MOVE_AURA_SPHERE	Pollen-scattering toxic ore crystal mend, cavern tremor, toxic haze, and glowing orb
+SPECIES_GREAVARD	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_BODY_PRESS	Lonely grave-buried hound cozy nap, playful bound-out, bone tug, and weighty tackle
+SPECIES_CETODDLE	MOVE_SLACK_OFF	MOVE_HEADLONG_RUSH	MOVE_FLIP_TURN	MOVE_WIDE_GUARD	Wailmer-kin snow calf snowdrift nap, sliding tackle rush, icy slide pivot, and broad guard
+SPECIES_FRIGIBAX	MOVE_KNOCK_OFF	MOVE_ACCELEROCK	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Dorsal-fin chiller claw disarm, flung crag stone, icy den nap, and sudden frost lunge
+SPECIES_ARCTIBAX	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	MOVE_MACH_PUNCH	Air-freezing glacier dino heavy disarm, bold clash, snow-den rest, and brisk frost jab
+SPECIES_GIMMIGHOUL_CHEST	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_FLASH_CANNON	MOVE_PAY_DAY	Coin-hoarding chest spirit golden repair, gleaming sphere, metallic flash, and coin toss
+SPECIES_GIMMIGHOUL_ROAMING	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_PAY_DAY	Agile roaming coin ghost golden mend, spirit orb, swift dart-away, and coin scatter
+SPECIES_POLTCHAGEIST_COUNTERFEIT	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_CLEAR_SMOG	MOVE_EARTH_POWER	Matcha-swirling ghost serene tea orb, polite bow exit, steamy haze, and stoneware tremor
