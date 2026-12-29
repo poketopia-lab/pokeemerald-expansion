@@ -1193,7 +1193,11 @@ struct CustomMgbaBattleUiPacket
     /*0x16D*/ u8 passiveEligibleMask;                    /* bits 0..3 = battler 0..3 passive-eligible; bit 7 = valid */
     /*0x16E*/ u16 actingPassiveAbility;                  /* Acting player public passive (0 in LIVE / OFF) */
     /*0x170*/ u16 battlerPassiveAbilities[4];            /* [0..1] Player, [2..3] Opponent (public/redacted) */
-    /*0x178*/ u8 reserved[88];                           /* Explicit zero-filled padding to exact 464 B */
+    /*0x178*/ u16 timerTurnTenths;                       /* Remaining turn clock in tenths [0..600] */
+    /*0x17A*/ u16 timerTotalSeconds;                     /* Remaining match clock in seconds [0..900] */
+    /*0x17C*/ u8 timerFlags;                             /* CUSTOM_BTIMER_HUD_* bitmask */
+    /*0x17D*/ u8 timerReserved[3];                       /* Explicit padding to 0x180 */
+    /*0x180*/ u8 reserved[80];                           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiSlot) == 20, CustomMgbaBattleUiSlotAbiSize);
@@ -1202,6 +1206,10 @@ STATIC_ASSERT(sizeof(struct CustomMgbaBattlePopupSlot) == 8, CustomMgbaBattlePop
 STATIC_ASSERT(sizeof(struct CustomMgbaBattleUiPacket) == 464, CustomMgbaBattleUiPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, actingPassiveAbility) == 0x16E, CustomMgbaBattleUiActingPassiveOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, battlerPassiveAbilities) == 0x170, CustomMgbaBattleUiBattlerPassivesOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, timerTurnTenths) == 0x178, CustomMgbaBattleUiTimerTurnOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, timerTotalSeconds) == 0x17A, CustomMgbaBattleUiTimerTotalOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, timerFlags) == 0x17C, CustomMgbaBattleUiTimerFlagsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaBattleUiPacket, reserved) == 0x180, CustomMgbaBattleUiReservedOffset);
 
 /*
  * Sort modes for the Direct Scout catalog list (HPTA v1).
@@ -1644,7 +1652,11 @@ struct CustomMgbaPartyUiPacket
     /*0x15C*/ u8 balanceModeMask;                       /* CustomBalance_GetActiveModeMask() (bits 0..6) */
     /*0x15D*/ u8 partyPassiveUnlockedMask;              /* bits 0..5 = player slot unlocked; bit 7 = valid */
     /*0x15E*/ u16 partyPassiveAbilities[6];             /* Player party slots [0..5] effective/public passive */
-    /*0x16A*/ u8 reserved[102];                         /* 102 B padding -> exact 464 B */
+    /*0x16A*/ u16 timerTurnTenths;                      /* In-battle turn clock in tenths [0..600]; 0 in field */
+    /*0x16C*/ u16 timerTotalSeconds;                    /* In-battle match clock in seconds [0..900]; 0 in field */
+    /*0x16E*/ u8 timerFlags;                            /* CUSTOM_BTIMER_HUD_* bitmask; 0 in field */
+    /*0x16F*/ u8 timerReserved[3];                      /* Explicit padding to 0x172 */
+    /*0x172*/ u8 reserved[94];                          /* 94 B padding -> exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaPartySlot) == 20, CustomMgbaPartySlotAbiSize);
@@ -1655,6 +1667,10 @@ STATIC_ASSERT(offsetof(struct CustomMgbaPartyOppSlot, passiveAbility) == 0x0A, C
 STATIC_ASSERT(sizeof(struct CustomMgbaPartyUiPacket) == 464, CustomMgbaPartyUiPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, balanceModeMask) == 0x15C, CustomMgbaPartyBalanceMaskOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, partyPassiveAbilities) == 0x15E, CustomMgbaPartyPassivesOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, timerTurnTenths) == 0x16A, CustomMgbaPartyTimerTurnOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, timerTotalSeconds) == 0x16C, CustomMgbaPartyTimerTotalOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, timerFlags) == 0x16E, CustomMgbaPartyTimerFlagsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaPartyUiPacket, reserved) == 0x172, CustomMgbaPartyReservedOffset);
 
 /*
  * Copies a populated 464-byte HPT9 HD Party Screen packet into EWRAM,

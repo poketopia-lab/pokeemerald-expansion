@@ -23,6 +23,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_hud.h"
+#include "custom/battle_timer.h"
 #include "custom/battle_ui.h"
 #include "custom/colosseum.h"
 #include "custom/gimmick_select.h"
@@ -1338,6 +1339,8 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
     outPkt->isWild = isWild ? 1u : 0u;
     outPkt->bagEnabled = bagEnabled ? 1u : 0u;
     outPkt->turnNumber = (u16)gBattleResults.battleTurnCounter + 1u;
+    // Export live player battle timer snapshot; dirty-check covers the full 464 B packet.
+    CustomBattleTimer_GetHudSnapshot(&outPkt->timerTurnTenths, &outPkt->timerTotalSeconds, &outPkt->timerFlags);
 
     // Populate weather/terrain/rooms/gravity and per-side screens/hazards with fair-play masking.
     PopulateFieldAndSideSummary(outPkt);

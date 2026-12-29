@@ -1,11 +1,16 @@
 #include "global.h"
 #include "battle.h"
+#include "party_menu.h"
 #include "pokemon.h"
 #include "constants/battle.h"
 #include "constants/moves.h"
+#include "constants/party_menu.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/battle_timer.h"
+#include "custom/battle_ui.h"
+#include "custom/mgba_ext.h"
+#include "custom/party_ui.h"
 #include "custom/save_data.h"
 #include "test/test.h"
 
@@ -288,3 +293,89 @@ TEST("CustomBattleTimer: option OFF disables ticking and clears HUD_ENABLED")
 
     ResetTimerTestState();
 }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI && CUSTOM_PARTY_HD_UI
+TEST("CustomBattleTimer: HPT8 and HPT9 expose exact 464 B timer offsets and snapshot state")
+{
+    struct CustomMgbaBattleUiPacket buiPkt;
+    struct CustomMgbaPartyUiPacket partyPkt;
+    struct PartyMenu savedPartyMenu = gPartyMenu;
+    u32 i;
+
+    EXPECT_EQ(sizeof(struct CustomMgbaBattleUiPacket), 464u);
+    EXPECT_EQ(offsetof(struct CustomMgbaBattleUiPacket, timerTurnTenths), 0x178u);
+    EXPECT_EQ(offsetof(struct CustomMgbaBattleUiPacket, timerTotalSeconds), 0x17Au);
+    EXPECT_EQ(offsetof(struct CustomMgbaBattleUiPacket, timerFlags), 0x17Cu);
+    EXPECT_EQ(offsetof(struct CustomMgbaBattleUiPacket, timerReserved), 0x17Du);
+    EXPECT_EQ(offsetof(struct CustomMgbaBattleUiPacket, reserved), 0x180u);
+    EXPECT_EQ(sizeof(buiPkt.reserved), 80u);
+
+    EXPECT_EQ(sizeof(struct CustomMgbaPartyUiPacket), 464u);
+    EXPECT_EQ(offsetof(struct CustomMgbaPartyUiPacket, timerTurnTenths), 0x16Au);
+    EXPECT_EQ(offsetof(struct CustomMgbaPartyUiPacket, timerTotalSeconds), 0x16Cu);
+    EXPECT_EQ(offsetof(struct CustomMgbaPartyUiPacket, timerFlags), 0x16Eu);
+    EXPECT_EQ(offsetof(struct CustomMgbaPartyUiPacket, timerReserved), 0x16Fu);
+    EXPECT_EQ(offsetof(struct CustomMgbaPartyUiPacket, reserved), 0x172u);
+    EXPECT_EQ(sizeof(partyPkt.reserved), 94u);
+
+    ResetTimerTestState();
+    SetupDoublesBattleFixture(100u, 100u);
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    CustomBattleTimer_InitBattle(FALSE);
+    CustomBattleTimer_BeginTurnInput(1u);
+    for (i = 0; i < 60u; i++)
+        CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_ACTION, B_BATTLER_0);
+
+    // Active timer snapshot populates both HPT8 ACTION and HPT9 IN_BATTLE.
+    CustomBattleUi_BuildPacket(&buiPkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ(buiPkt.timerTurnTenths, 590u);
+    EXPECT_EQ(buiPkt.timerTotalSeconds, 899u);
+    EXPECT_EQ(buiPkt.timerFlags, (u8)(CUSTOM_BTIMER_HUD_ENABLED | CUSTOM_BTIMER_HUD_ACTIVE));
+
+    gPartyMenu.menuType = PARTY_MENU_TYPE_IN_BATTLE;
+    gPartyMenu.layout = PARTY_LAYOUT_DOUBLE;
+    CustomPartyUi_BuildPacket(&partyPkt, NULL);
+    EXPECT_EQ(partyPkt.mode, CUSTOM_MGBA_PARTY_MODE_IN_BATTLE);
+    EXPECT_EQ(partyPkt.timerTurnTenths, 590u);
+    EXPECT_EQ(partyPkt.timerTotalSeconds, 899u);
+    EXPECT_EQ(partyPkt.timerFlags, (u8)(CUSTOM_BTIMER_HUD_ENABLED | CUSTOM_BTIMER_HUD_ACTIVE));
+
+    // Field party menu never exposes battle timer fields (all zeroed).
+    gPartyMenu.menuType = PARTY_MENU_TYPE_FIELD;
+    gPartyMenu.layout = PARTY_LAYOUT_SINGLE;
+    CustomPartyUi_BuildPacket(&partyPkt, NULL);
+    EXPECT_EQ(partyPkt.mode, CUSTOM_MGBA_PARTY_MODE_FIELD);
+    EXPECT_EQ(partyPkt.timerTurnTenths, 0u);
+    EXPECT_EQ(partyPkt.timerTotalSeconds, 0u);
+    EXPECT_EQ(partyPkt.timerFlags, 0u);
+
+    // LIVE phase after PauseLivePhase keeps ENABLED set while clearing ACTIVE.
+    CustomBattleTimer_PauseLivePhase();
+    CustomBattleUi_BuildPacket(&buiPkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
+    EXPECT_EQ(buiPkt.timerTurnTenths, 590u);
+    EXPECT_EQ(buiPkt.timerTotalSeconds, 899u);
+    EXPECT_EQ(buiPkt.timerFlags, (u8)CUSTOM_BTIMER_HUD_ENABLED);
+
+    // Warning thresholds propagate to HPT8 flags.
+    CustomBattleTimer_SetRemainingTurnFramesForTest(900u);
+    CustomBattleTimer_SetRemainingTotalFramesForTest(7200u);
+    CustomBattleUi_BuildPacket(&buiPkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ(buiPkt.timerTurnTenths, 150u);
+    EXPECT_EQ(buiPkt.timerTotalSeconds, 120u);
+    EXPECT((buiPkt.timerFlags & CUSTOM_BTIMER_HUD_TURN_WARN) != 0u);
+    EXPECT((buiPkt.timerFlags & CUSTOM_BTIMER_HUD_TOTAL_WARN) != 0u);
+
+    // Timer option OFF clears timerFlags in both HPT8 and HPT9 IN_BATTLE.
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    CustomBattleTimer_InitBattle(FALSE);
+    CustomBattleUi_BuildPacket(&buiPkt, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+    EXPECT_EQ(buiPkt.timerFlags, 0u);
+    gPartyMenu.menuType = PARTY_MENU_TYPE_IN_BATTLE;
+    gPartyMenu.layout = PARTY_LAYOUT_DOUBLE;
+    CustomPartyUi_BuildPacket(&partyPkt, NULL);
+    EXPECT_EQ(partyPkt.timerFlags, 0u);
+
+    gPartyMenu = savedPartyMenu;
+    ResetTimerTestState();
+}
+#endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI && CUSTOM_PARTY_HD_UI
