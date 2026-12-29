@@ -5074,3 +5074,13 @@ BattleScript_CustomFastEaterJabocaRowap::
 	removeitem BS_SCRIPTING
 	tryfaintmon BS_EFFECT_BATTLER
 	return
+
+BattleScript_LegendPlateFormChange::
+	waitmessage 1
+	handleformchange BS_ATTACKER, 0, FALSE
+	playanimation BS_ATTACKER, B_ANIM_FORM_CHANGE
+	waitanimation
+	handleformchange BS_ATTACKER, 1
+	printstring STRINGID_PKMNCHANGEDTYPE
+	waitmessage B_WAIT_TIME_LONG
+	return

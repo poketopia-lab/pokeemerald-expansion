@@ -16131,6 +16131,26 @@ const struct ItemInfo gItemsInfo[] =
         .iconPic = gItemIcon_OmniRing,
         .iconPalette = gItemIconPalette_OmniRing,
     },
+
+    [ITEM_LEGEND_PLATE] =
+    {
+        .name = ITEM_NAME("Legend Plate"),
+        .price = 1000,
+        .holdEffect = HOLD_EFFECT_PLATE,
+        .holdEffectParam = 20,
+        .description = COMPOUND_STRING(
+            "A tablet imbued with\n"
+            "all creation. Shifts\n"
+            "Judgment's type."),
+        .pocket = POCKET_ITEMS,
+        .sortType = ITEM_TYPE_PLATE,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_CannotUse,
+        .secondaryId = TYPE_NONE,
+        .flingPower = 90,
+        .iconPic = gItemIcon_LegendPlate,
+        .iconPalette = gItemIconPalette_LegendPlate,
+    },
 };
 
 #undef ITEM_NAME

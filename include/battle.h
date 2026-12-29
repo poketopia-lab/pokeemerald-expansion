@@ -585,6 +585,9 @@ struct PartyState
     u32 freezeTurns:2;
     u32 padding:3;
     enum Item usedHeldItem;
+#if CUSTOM_LEGEND_PLATE
+    u32 judgmentImmuneTypeMask;
+#endif
 };
 
 struct EventStates

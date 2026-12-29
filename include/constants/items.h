@@ -1053,6 +1053,7 @@ enum __attribute__((packed)) Item
     ITEM_GLIMMORANITE = 873,
     ITEM_FIELD_KIT = 874,
     ITEM_OMNI_RING = 875,
+    ITEM_LEGEND_PLATE = 876,
 
     ITEMS_COUNT,
     ITEM_FIELD_ARROW = ITEMS_COUNT,

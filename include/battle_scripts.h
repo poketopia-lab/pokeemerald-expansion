@@ -654,5 +654,8 @@ extern const u8 BattleScript_CustomFastEaterConfuseOnly[];
 extern const u8 BattleScript_CustomFastEaterCustap[];
 extern const u8 BattleScript_CustomFastEaterJabocaRowap[];
 extern const u8 BattleScript_CustomFastEaterJabocaRowapRipen[];
+#if CUSTOM_LEGEND_PLATE
+extern const u8 BattleScript_LegendPlateFormChange[];
+#endif
 
 #endif // GUARD_BATTLE_SCRIPTS_H

@@ -138,4 +138,14 @@
 #undef B_FAINTING_KEEPS_FORM
 #define B_FAINTING_KEEPS_FORM GEN_CHAMPIONS
 
+/*
+ * Enable ITEM_LEGEND_PLATE and its Legends: Arceus Judgment mechanics
+ * (4-step type selection, in-battle Arceus form change, end-of-battle
+ * revert to Normal, 1.2x Plate boost, and per-battle remembrance of
+ * ability-based type immunities).
+ */
+#ifndef CUSTOM_LEGEND_PLATE
+#define CUSTOM_LEGEND_PLATE TRUE
+#endif
+
 #endif // GUARD_CUSTOM_BATTLE_OVERRIDES_H

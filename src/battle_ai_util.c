@@ -25,6 +25,9 @@
 #include "constants/moves.h"
 #include "constants/items.h"
 #include "custom/abilities.h"
+#if CUSTOM_LEGEND_PLATE
+#include "custom/legend_plate.h"
+#endif
 
 static u32 GetAIEffectGroup(enum BattleMoveEffects effect);
 static u32 GetAIEffectGroupFromMove(enum BattlerId battler, enum Move move);
@@ -1249,6 +1252,10 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
      && CustomBalance_IsMovesActiveFast())
         CustomBalance_TrySetUnownHiddenPowerType(battlerAtk, battlerDef, ctx.abilities[battlerDef], ctx.holdEffects[battlerDef], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerDef));
 #endif
+#if CUSTOM_LEGEND_PLATE
+    if (__builtin_expect(move == MOVE_JUDGMENT, 0))
+        CustomLegendPlate_TrySetJudgmentType(battlerAtk, battlerDef, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], FALSE);
+#endif
 
     ctx.moveType = GetBattleMoveType(move);
     ctx.isCrit = ShouldCalcCritDamage(&ctx);
@@ -1272,6 +1279,9 @@ struct SimulatedDamage AI_CalcDamage(struct AiCalcValues *aiCalc, enum BattlerId
         }
 #endif
         ProteanTryChangeType(battlerAtk, proteanAb, move, ctx.moveType);
+#if CUSTOM_LEGEND_PLATE
+        CustomLegendPlate_AiTryApplyMoveType(battlerAtk, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], move, ctx.moveType);
+#endif
 
         s32 fixedDamage = DoFixedDamageMoveCalc(&ctx);
         if (fixedDamage != INT32_MAX)
@@ -1691,6 +1701,10 @@ uq4_12_t AI_GetMoveEffectiveness(enum Move move, enum BattlerId battlerAtk, enum
      && CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON)
      && CustomBalance_IsMovesActiveFast())
         CustomBalance_TrySetUnownHiddenPowerType(battlerAtk, battlerDef, ctx.abilities[battlerDef], ctx.holdEffects[battlerDef], CustomPassive_AiCalcBattlerQueryMode(&ctx, battlerDef));
+#endif
+#if CUSTOM_LEGEND_PLATE
+    if (__builtin_expect(move == MOVE_JUDGMENT, 0))
+        CustomLegendPlate_TrySetJudgmentType(battlerAtk, battlerDef, ctx.abilities[battlerAtk], ctx.holdEffects[battlerAtk], FALSE);
 #endif
     ctx.moveType = GetBattleMoveType(move);
     typeEffectiveness = CalcTypeEffectivenessMultiplier(&ctx);
