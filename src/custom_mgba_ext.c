@@ -49,6 +49,9 @@ union CustomMgbaModalTransferBuf
 
 static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
 static EWRAM_DATA u32 sSeqModal = 0;
+/* Independent 464 B HPTL buffer so async battle AI RPCs never collide with modal/HUD packets. */
+static EWRAM_DATA struct CustomMgbaAiBattlePacket sCustomMgbaAiBattleBuf = {0};
+static EWRAM_DATA u32 sSeqAiBattle = 0;
 static EWRAM_DATA struct CustomMgbaDiagRecord sLastDiagEvent = {0};
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
@@ -1187,6 +1190,83 @@ const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void)
 {
     // Returns cached 464-byte HPTK packet in shared modal EWRAM buffer.
     return &sCustomMgbaModalBuf.pokedex;
+}
+
+/*
+ * Returns the dedicated static EWRAM HPTL transfer buffer.
+ * Postconditions: Pointer never aliases sCustomMgbaModalBuf or HUD/message buffers.
+ */
+struct CustomMgbaAiBattlePacket *CustomMgbaExt_GetAiBattleBuf(void)
+{
+    return &sCustomMgbaAiBattleBuf;
+}
+
+/*
+ * Sends a 464-byte HPTL battle AI RPC through the mGBA extension doorbell.
+ * Uses sentinel outStatus = 0xFF before ringing CTRL so even an async
+ * POKE_AIB_STATUS_PENDING (0) reply is unambiguously recognized as handled.
+ */
+bool32 CustomMgbaExt_SendAiBattleRpc(struct CustomMgbaAiBattlePacket *pkt)
+{
+    u32 nextSeq;
+    u8 status;
+    bool32 handled;
+
+    // Ignore NULL packets cleanly without touching EWRAM or I/O.
+    if (pkt == NULL)
+        return FALSE;
+
+    // Copy caller-owned packet into EWRAM transfer buffer when not already in place.
+    if (pkt != &sCustomMgbaAiBattleBuf)
+        sCustomMgbaAiBattleBuf = *pkt;
+
+    // Stamp monotonic HPTL header invariants and clear stale output fields.
+    nextSeq = ++sSeqAiBattle;
+    sCustomMgbaAiBattleBuf.magic = CUSTOM_MGBA_AI_BATTLE_MAGIC;
+    sCustomMgbaAiBattleBuf.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaAiBattleBuf.commandId = CUSTOM_MGBA_CMD_AI_BATTLE_V1;
+    sCustomMgbaAiBattleBuf.sequence = nextSeq;
+    sCustomMgbaAiBattleBuf.outStatus = 0xFFu;
+    memset(sCustomMgbaAiBattleBuf.outDecisions, 0,
+           sizeof(struct CustomMgbaAiBattlePacket) - offsetof(struct CustomMgbaAiBattlePacket, outDecisions));
+
+    // Skip doorbell on stock mGBA / real GBA and normalize status to PENDING.
+    if (!CustomMgbaExt_Probe())
+    {
+        sCustomMgbaAiBattleBuf.outStatus = CUSTOM_MGBA_AIB_STATUS_PENDING;
+        if (pkt != &sCustomMgbaAiBattleBuf)
+            *pkt = sCustomMgbaAiBattleBuf;
+        return FALSE;
+    }
+
+    // Compiler barrier ensures header/payload writes precede CTRL and prevents caching outStatus.
+    __asm__ volatile("" ::: "memory");
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaAiBattleBuf;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_AI_BATTLE_V1;
+    __asm__ volatile("" ::: "memory");
+
+    status = *(volatile const u8 *)&sCustomMgbaAiBattleBuf.outStatus;
+    handled = (status != 0xFFu);
+    if (!handled)
+        sCustomMgbaAiBattleBuf.outStatus = CUSTOM_MGBA_AIB_STATUS_PENDING;
+
+    if (pkt != &sCustomMgbaAiBattleBuf)
+        *pkt = sCustomMgbaAiBattleBuf;
+
+    return handled;
+}
+
+/*
+ * Returns TRUE only when a Poketopia-extended mGBA host is attached and
+ * advertises CUSTOM_MGBA_EXT_CAP_HEADLESS_SYNC on REG_CUSTOM_MGBA_EXT_CAPS.
+ */
+bool32 CustomMgbaExt_IsHeadlessSyncMode(void)
+{
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    return ((*REG_CUSTOM_MGBA_EXT_CAPS & CUSTOM_MGBA_EXT_CAP_HEADLESS_SYNC) != 0u);
 }
 
 #endif // CUSTOM_MGBA_EXT

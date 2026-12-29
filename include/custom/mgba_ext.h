@@ -20,6 +20,9 @@ struct Pokemon;
 #define REG_CUSTOM_MGBA_EXT_MODE    ((vu16 *)0x04FFF80A)
 #define REG_CUSTOM_MGBA_EXT_DIAG0   ((vu16 *)0x04FFF80C)
 #define REG_CUSTOM_MGBA_EXT_DIAG1   ((vu16 *)0x04FFF80E)
+/* Read-only host capability bitmask sharing 0x04FFF80E with write-only DIAG1. */
+#define REG_CUSTOM_MGBA_EXT_CAPS    ((vu16 *)0x04FFF80E)
+#define CUSTOM_MGBA_EXT_CAP_HEADLESS_SYNC (1u << 0)
 
 #define CUSTOM_MGBA_EXT_PROBE_MAGIC       0x5054u /* 'P','T' written by ROM */
 #define CUSTOM_MGBA_EXT_ACK_MAGIC         0x4844u /* 'H','D' returned by modified mGBA */
@@ -43,6 +46,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_SUMMARY_MAGIC     0x49545048u /* "HPTI" */
 #define CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC 0x4A545048u /* "HPTJ" */
 #define CUSTOM_MGBA_EXT_POKEDEX_MAGIC     0x4B545048u /* "HPTK" */
+#define CUSTOM_MGBA_AI_BATTLE_MAGIC       0x4C545048u /* "HPTL" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -67,6 +71,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_PARTY_PICKER_V1   0x0013u
 #define CUSTOM_MGBA_CMD_DIAG_EVENT_V1     0x0014u
 #define CUSTOM_MGBA_CMD_POKEDEX_V1        0x0015u
+#define CUSTOM_MGBA_CMD_AI_BATTLE_V1      0x0016u
 
 /*
  * Structured diagnostic event IDs emitted via REG_CUSTOM_MGBA_EXT_DIAG0/DIAG1
@@ -3260,6 +3265,249 @@ void CustomMgbaExt_PublishPokedex(const struct CustomMgbaPokedexPacket *pkt);
  * Returns a read-only pointer to the most recently published HPTK buffer.
  */
 const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void);
+
+/* HPTL (0x0016) bidirectional host Battle AI RPC opcodes, modes, and statuses. */
+#define CUSTOM_MGBA_AIB_OP_INIT             0u
+#define CUSTOM_MGBA_AIB_OP_SYNC_SELF        1u
+#define CUSTOM_MGBA_AIB_OP_OBSERVE_EVENTS   2u
+#define CUSTOM_MGBA_AIB_OP_THINK_START      3u
+#define CUSTOM_MGBA_AIB_OP_THINK_POLL       4u
+
+#define CUSTOM_MGBA_AIB_REQ_ASYNC           0u
+#define CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING   1u
+
+#define CUSTOM_MGBA_AIB_STATUS_PENDING      0u
+#define CUSTOM_MGBA_AIB_STATUS_OK           1u
+#define CUSTOM_MGBA_AIB_STATUS_TIMEOUT_BEST 2u
+#define CUSTOM_MGBA_AIB_STATUS_ERR_INVALID  3u
+#define CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB    4u
+
+#define CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS (1u << 0)
+
+/*
+ * 44-byte full-knowledge snapshot of one AI-controlled party member (HPTL).
+ * Mirrored byte-for-byte by mGBA struct PoketopiaAiBattleSelfMon.
+ */
+struct CustomMgbaAiBattleSelfMon
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 item;
+    /*0x04*/ u16 ability;
+    /*0x06*/ u16 passiveAbility;
+    /*0x08*/ u16 moves[4];
+    /*0x10*/ u32 status1;
+    /*0x14*/ u16 curHp;
+    /*0x16*/ u16 maxHp;
+    /*0x18*/ u16 stats[5];
+    /*0x22*/ u8 pp[4];
+    /*0x26*/ u8 level;
+    /*0x27*/ u8 teraType;
+    /*0x28*/ u8 nature;
+    /*0x29*/ u8 gimmickFlags;
+    /*0x2A*/ u8 evPreset;
+    /*0x2B*/ u8 pad;
+};
+
+/*
+ * 16-byte public battle event pushed to the host belief tracker (HPTL).
+ * Mirrored byte-for-byte by mGBA struct PoketopiaAiBattleEvent.
+ */
+struct CustomMgbaAiBattleEvent
+{
+    /*0x00*/ u32 eventSeq;
+    /*0x04*/ u8 eventType;
+    /*0x05*/ u8 battler;
+    /*0x06*/ u8 partySlot;
+    /*0x07*/ u8 flags;
+    /*0x08*/ u16 arg0;
+    /*0x0A*/ u16 arg1;
+    /*0x0C*/ u16 arg2;
+    /*0x0E*/ u16 arg3;
+};
+
+/*
+ * 48-byte per-battler state snapshot for HPTL THINK requests.
+ * Hidden opponent attributes must be zeroed in *_or_0 fields by the caller.
+ */
+struct CustomMgbaAiBattleActiveSlot
+{
+    /*0x00*/ u16 species;
+    /*0x02*/ u16 ability_or_0;
+    /*0x04*/ u16 item_or_0;
+    /*0x06*/ u16 passive_or_0;
+    /*0x08*/ u16 curHp;
+    /*0x0A*/ u16 maxHp;
+    /*0x0C*/ u16 substituteHp;
+    /*0x0E*/ u16 choicedMove_or_0;
+    /*0x10*/ u32 status1;
+    /*0x14*/ u32 status2;
+    /*0x18*/ u32 status3;
+    /*0x1C*/ s8 statStages[7];
+    /*0x23*/ u8 partySlot;
+    /*0x24*/ u8 hpPct;
+    /*0x25*/ u8 activeGimmick;
+    /*0x26*/ u8 teraType;
+    /*0x27*/ u8 protectStreak;
+    /*0x28*/ u8 tauntTurns;
+    /*0x29*/ u8 encoreTurns;
+    /*0x2A*/ u8 disableTurns;
+    /*0x2B*/ u8 hpScaled;
+    /*0x2C*/ u8 transformedFlag;
+    /*0x2D*/ u8 typeOverride[2];
+    /*0x2F*/ u8 pad;
+};
+
+/*
+ * 8-byte host-computed action choice for one acting slot (HPTL).
+ */
+struct CustomMgbaAiBattleDecision
+{
+    /*0x00*/ u8 actionType;
+    /*0x01*/ u8 moveSlot;
+    /*0x02*/ u8 targetBattler;
+    /*0x03*/ u8 switchPartySlot;
+    /*0x04*/ u8 gimmickFlags;
+    /*0x05*/ u8 reasonCode;
+    /*0x06*/ u8 confidence;
+    /*0x07*/ u8 pad;
+};
+
+/*
+ * 464-byte HPTL (0x0016) bidirectional battle AI RPC packet mirrored
+ * symmetrically by mGBA include/mgba/internal/gba/poketopia_ext.h.
+ * Uses an independent static EWRAM buffer so modal UI packets never collide.
+ */
+struct CustomMgbaAiBattlePacket
+{
+    /*0x000*/ u32 magic;     /* CUSTOM_MGBA_AI_BATTLE_MAGIC ("HPTL") */
+    /*0x004*/ u16 version;   /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 commandId; /* CUSTOM_MGBA_CMD_AI_BATTLE_V1 (0x0016) */
+    /*0x008*/ u32 sequence;  /* Monotonic RPC counter stamped by SendAiBattleRpc */
+    /*0x00C*/ u8 opCode;     /* CUSTOM_MGBA_AIB_OP_* */
+    /*0x00D*/ u8 reqMode;    /* CUSTOM_MGBA_AIB_REQ_ASYNC or SYNC_BLOCKING */
+    /*0x00E*/ u8 outStatus;  /* Host write-back: CUSTOM_MGBA_AIB_STATUS_* */
+    /*0x00F*/ u8 hdrFlags;   /* Reserved header flags (0) */
+
+    /*0x010*/ union
+    {
+        struct
+        {
+            u32 battleSeed;
+            u8 format;
+            u8 selfCount;
+            u8 oppCount;
+            u8 actingSide;
+            u8 balanceModeMask;
+            u8 allowedGimmickMask;
+            u8 difficultyTier;
+            u8 initFlags;
+            u16 trainerId;
+            u16 poolId;
+            u16 oppSpecies[6];
+            u8 oppLevel[6];
+            u8 oppType1[6];
+            u8 oppType2[6];
+            u8 oppRevealPolicy[6];
+            u16 oppPublicPassive[6];
+            u8 oppTrainerClass;
+            u8 padInit[335];
+        } init;
+
+        struct
+        {
+            u8 slotOffset;
+            u8 monCount;
+            u8 padSelf[2];
+            struct CustomMgbaAiBattleSelfMon mons[6];
+            u8 padSelfTail[132];
+        } syncSelf;
+
+        struct
+        {
+            u8 eventCount;
+            u8 padObs[3];
+            struct CustomMgbaAiBattleEvent events[24];
+            u8 padObsTail[12];
+        } observe;
+
+        struct
+        {
+            u16 turnNumber;
+            u16 timeBudgetMs;
+            u8 promptType;
+            u8 activeMask;
+            u8 slotOrderNeeded;
+            u8 weather;
+            u8 weatherTurns;
+            u8 terrain;
+            u8 terrainTurns;
+            u8 trickRoomTurns;
+            u8 gravityTurns;
+            u8 sideScreens[2][4];
+            u8 sideHazards[2];
+            u8 padFld;
+            struct CustomMgbaAiBattleActiveSlot active[4];
+            u8 oppPartyFaintedMask;
+            u8 oppPartySeenMask;
+            u8 oppGimmickUsedMask;
+            u8 selfGimmickUsedMask;
+            u8 selfPartyAliveMask;
+            u8 selfSwitchForbiddenMask;
+            u16 forcedSwitchSlotMask;
+            u8 padThink[176];
+        } think;
+
+        u8 raw[400];
+    } payload;
+
+    /*0x1A0*/ struct CustomMgbaAiBattleDecision outDecisions[2];
+    /*0x1B0*/ s32 outBestScore;
+    /*0x1B4*/ u32 outNodesEvaluated;
+    /*0x1B8*/ u16 outElapsedMs;
+    /*0x1BA*/ u8 outSearchDepth;
+    /*0x1BB*/ u8 outFallbackUsed;
+    /*0x1BC*/ u8 outResultReserved[20];
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaAiBattleSelfMon) == 44, CustomMgbaAiBattleSelfMonAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiBattleEvent) == 16, CustomMgbaAiBattleEventAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiBattleActiveSlot) == 48, CustomMgbaAiBattleActiveSlotAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiBattleDecision) == 8, CustomMgbaAiBattleDecisionAbiSize);
+STATIC_ASSERT(sizeof(((struct CustomMgbaAiBattlePacket *)0)->payload) == 400, CustomMgbaAiBattlePayloadAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaAiBattlePacket) == 464, CustomMgbaAiBattlePacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiBattlePacket, payload) == 0x010, CustomMgbaAiBattlePayloadOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiBattlePacket, outDecisions) == 0x1A0, CustomMgbaAiBattleResultOffset);
+
+/*
+ * Returns the dedicated 464-byte EWRAM buffer reserved for HPTL battle AI RPCs.
+ * Disjoint from sCustomMgbaModalBuf and all persistent HUD/message buffers.
+ */
+struct CustomMgbaAiBattlePacket *CustomMgbaExt_GetAiBattleBuf(void);
+
+/*
+ * Submits an HPTL battle AI RPC synchronously to the mGBA host doorbell.
+ * If pkt != CustomMgbaExt_GetAiBattleBuf(), copies pkt in before ringing and
+ * copies the updated packet back into *pkt afterwards.
+ *
+ * Params:
+ *   pkt - Request packet (no-op returning FALSE if NULL).
+ * Returns:
+ *   TRUE when a Poketopia-extended mGBA host responded and updated outStatus;
+ *   FALSE on stock mGBA, real hardware, or when the host did not handle 0x0016.
+ * Postconditions:
+ *   On FALSE, outStatus is normalized to CUSTOM_MGBA_AIB_STATUS_PENDING.
+ */
+bool32 CustomMgbaExt_SendAiBattleRpc(struct CustomMgbaAiBattlePacket *pkt);
+
+/*
+ * Queries whether the attached mGBA host advertises headless synchronous AI mode
+ * (POKETOPIA_HEADLESS_SYNC=1 or GBAPoketopiaExtSetHeadlessSyncMode(ext, true)).
+ *
+ * Returns:
+ *   TRUE only when CustomMgbaExt_Probe() succeeds and CUSTOM_MGBA_EXT_CAP_HEADLESS_SYNC
+ *   is set in REG_CUSTOM_MGBA_EXT_CAPS; FALSE on stock mGBA or real hardware.
+ */
+bool32 CustomMgbaExt_IsHeadlessSyncMode(void);
 
 #endif // CUSTOM_MGBA_EXT
 
