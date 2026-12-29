@@ -68,6 +68,8 @@ SPECIES_ALTARIA	ABILITY_CUSTOM_TEMPEST_VEIL	Grants airborne Ground immunity and 
 SPECIES_BASTIODON	ABILITY_CUSTOM_IRON_WILL	Blocks flinch and Intimidate while boosting Steel STAB on armored fortress wall
 SPECIES_BELLOSSOM	ABILITY_CUSTOM_SOLAR_BLOOM	Powers up Grass and Fire moves with 1/16 Sun recovery complementing Chlorophyll
 SPECIES_SWALOT	ABILITY_CUSTOM_VENOM_CLOAK	Absorbs Poison moves for 1/4 HP recovery and blocks poison on bulky stomach wall
+SPECIES_HUNTAIL	ABILITY_INTIMIDATE	Deep-sea ominous ambush predator glaring from the abyss to intimidate foes
+SPECIES_GOREBYSS	ABILITY_REGENERATOR	South-sea fluid-siphoning swimmer whose vivid pink vitality recovers on pivot
 # --- B tier (cost 15..18) ---
 SPECIES_MEGANIUM	ABILITY_FILTER	Softens super-effective hits on bulky Grass cleric starter
 SPECIES_VENUSAUR	ABILITY_HEATPROOF	Mitigates Fire weakness cleanly on bulky Grass/Poison Kanto starter

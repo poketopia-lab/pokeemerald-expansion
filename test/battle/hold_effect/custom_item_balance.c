@@ -302,4 +302,118 @@ SINGLE_BATTLE_TEST("CustomBalanceItem Berserk Gene softens permanent confusion t
     }
 }
 
+SINGLE_BATTLE_TEST("CustomBalanceItem Deep Sea Tooth boosts Huntail physical moves by 1.3x only when ON", s16 damage)
+{
+    bool32 balanceOn;
+    PARAMETRIZE { balanceOn = FALSE; }
+    PARAMETRIZE { balanceOn = TRUE; }
+
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_SCRATCH) == DAMAGE_CATEGORY_PHYSICAL);
+        ItemBalanceTest_SetItemsEnabled(balanceOn);
+        PLAYER(SPECIES_HUNTAIL) { Ability(ABILITY_SWIFT_SWIM); Attack(100); Item(ITEM_DEEP_SEA_TOOTH); Moves(MOVE_SCRATCH); }
+        OPPONENT(SPECIES_WOBBUFFET) { Defense(200); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SCRATCH); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        ItemBalanceTest_Cleanup();
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.3), results[1].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalanceItem Deep Sea Tooth keeps Clamperl 2x SpA and ignores Huntail special or non-holders", s16 damage)
+{
+    enum Species species;
+    enum Item item;
+    enum Move move;
+
+    PARAMETRIZE { species = SPECIES_CLAMPERL; item = ITEM_NONE;           move = MOVE_WATER_GUN; }
+    PARAMETRIZE { species = SPECIES_CLAMPERL; item = ITEM_DEEP_SEA_TOOTH; move = MOVE_WATER_GUN; }
+    PARAMETRIZE { species = SPECIES_HUNTAIL;  item = ITEM_NONE;           move = MOVE_WATER_GUN; }
+    PARAMETRIZE { species = SPECIES_HUNTAIL;  item = ITEM_DEEP_SEA_TOOTH; move = MOVE_WATER_GUN; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_NONE;           move = MOVE_SCRATCH; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_DEEP_SEA_TOOTH; move = MOVE_SCRATCH; }
+
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_WATER_GUN) == DAMAGE_CATEGORY_SPECIAL);
+        ASSUME(GetMoveCategory(MOVE_SCRATCH) == DAMAGE_CATEGORY_PHYSICAL);
+        ItemBalanceTest_SetItemsEnabled(TRUE);
+        PLAYER(species) { Attack(100); SpAttack(100); Item(item); Moves(move); }
+        OPPONENT(SPECIES_WOBBUFFET) { Defense(200); SpDefense(200); }
+    } WHEN {
+        TURN { MOVE(player, move); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        ItemBalanceTest_Cleanup();
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(2.0), results[1].damage);
+        EXPECT_EQ(results[2].damage, results[3].damage);
+        EXPECT_EQ(results[4].damage, results[5].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalanceItem Deep Sea Scale boosts Gorebyss Sp. Def by 1.5x only when ON", s16 damage)
+{
+    bool32 balanceOn;
+    PARAMETRIZE { balanceOn = FALSE; }
+    PARAMETRIZE { balanceOn = TRUE; }
+
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_DRAGON_PULSE) == DAMAGE_CATEGORY_SPECIAL);
+        ASSUME(GetMoveEffect(MOVE_DRAGON_PULSE) == EFFECT_HIT);
+        ItemBalanceTest_SetItemsEnabled(balanceOn);
+        PLAYER(SPECIES_WOBBUFFET) { SpAttack(200); Moves(MOVE_DRAGON_PULSE); }
+        OPPONENT(SPECIES_GOREBYSS) { Ability(ABILITY_SWIFT_SWIM); SpDefense(100); Item(ITEM_DEEP_SEA_SCALE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_DRAGON_PULSE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_DRAGON_PULSE, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        ItemBalanceTest_Cleanup();
+        EXPECT_MUL_EQ(results[1].damage, Q_4_12(1.5), results[0].damage);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalanceItem Deep Sea Scale keeps Clamperl 2x SpD and ignores physical, Psyshock, or non-holders", s16 damage)
+{
+    enum Species species;
+    enum Item item;
+    enum Move move;
+
+    PARAMETRIZE { species = SPECIES_CLAMPERL; item = ITEM_NONE;           move = MOVE_DRAGON_PULSE; }
+    PARAMETRIZE { species = SPECIES_CLAMPERL; item = ITEM_DEEP_SEA_SCALE; move = MOVE_DRAGON_PULSE; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_NONE;           move = MOVE_SCRATCH; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_DEEP_SEA_SCALE; move = MOVE_SCRATCH; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_NONE;           move = MOVE_PSYSHOCK; }
+    PARAMETRIZE { species = SPECIES_GOREBYSS; item = ITEM_DEEP_SEA_SCALE; move = MOVE_PSYSHOCK; }
+    PARAMETRIZE { species = SPECIES_HUNTAIL;  item = ITEM_NONE;           move = MOVE_DRAGON_PULSE; }
+    PARAMETRIZE { species = SPECIES_HUNTAIL;  item = ITEM_DEEP_SEA_SCALE; move = MOVE_DRAGON_PULSE; }
+
+    GIVEN {
+        ASSUME(GetMoveCategory(MOVE_DRAGON_PULSE) == DAMAGE_CATEGORY_SPECIAL);
+        ASSUME(GetMoveEffect(MOVE_DRAGON_PULSE) == EFFECT_HIT);
+        ASSUME(GetMoveCategory(MOVE_SCRATCH) == DAMAGE_CATEGORY_PHYSICAL);
+        ASSUME(GetMoveEffect(MOVE_PSYSHOCK) == EFFECT_PSYSHOCK);
+        ItemBalanceTest_SetItemsEnabled(TRUE);
+        PLAYER(SPECIES_WOBBUFFET) { Attack(100); SpAttack(200); Moves(move); }
+        OPPONENT(species) { Defense(200); SpDefense(100); Item(item); }
+    } WHEN {
+        TURN { MOVE(player, move); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        ItemBalanceTest_Cleanup();
+        EXPECT_EQ(results[2].damage, results[3].damage);
+        EXPECT_EQ(results[4].damage, results[5].damage);
+        EXPECT_EQ(results[6].damage, results[7].damage);
+        EXPECT_MUL_EQ(results[1].damage, Q_4_12(2.0), results[0].damage);
+    }
+}
+
 #endif // CUSTOM_BALANCE

@@ -2,6 +2,7 @@
 #define GUARD_CUSTOM_BALANCE_H
 
 #include "global.h"
+#include "fpmath.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/hold_effects.h"
@@ -781,5 +782,40 @@ s32 CustomBalance_GetVictoryStarCritStageBonus(const struct DamageContext *ctx);
  *   FALSE otherwise.
  */
 bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler);
+
+/*
+ * Returns the Balance Mode offensive stat multiplier for HOLD_EFFECT_DEEP_SEA_TOOTH
+ * when held by SPECIES_HUNTAIL using a physical move. Clamperl's vanilla 2.0x
+ * Sp. Atk boost is handled directly by the caller so vanilla behavior stays intact.
+ *
+ * Preconditions:
+ *   Caller has already matched HOLD_EFFECT_DEEP_SEA_TOOTH and excluded Clamperl.
+ * Params:
+ *   species - Active attacking battler species.
+ *   move    - Move being evaluated in CalcAttackStat.
+ * Returns:
+ *   UQ_4_12(1.0 + param/100) (1.3x with default param 30) when Balance Items
+ *   mode is active, species is SPECIES_HUNTAIL, move is physical, and item
+ *   override param > 0; UQ_4_12(1.0) otherwise.
+ */
+uq4_12_t CustomBalance_GetDeepSeaToothAtkModifier(enum Species species, enum Move move);
+
+/*
+ * Returns the Balance Mode defensive stat multiplier for HOLD_EFFECT_DEEP_SEA_SCALE
+ * when held by SPECIES_GOREBYSS defending against a Sp. Def-targeting move.
+ * Clamperl's vanilla 2.0x Sp. Def boost is handled directly by the caller.
+ *
+ * Preconditions:
+ *   Caller has already matched HOLD_EFFECT_DEEP_SEA_SCALE and excluded Clamperl.
+ * Params:
+ *   species     - Active defending battler species.
+ *   usesDefStat - TRUE when the move targets Defense (physical or Psyshock-like);
+ *                 FALSE when the move targets Sp. Def.
+ * Returns:
+ *   UQ_4_12(1.0 + param/100) (1.5x with default param 50) when Balance Items
+ *   mode is active, species is SPECIES_GOREBYSS, usesDefStat is FALSE, and item
+ *   override param > 0; UQ_4_12(1.0) otherwise.
+ */
+uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 usesDefStat);
 
 #endif // GUARD_CUSTOM_BALANCE_H

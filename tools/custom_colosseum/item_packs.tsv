@@ -28,6 +28,7 @@ CHOICE	ITEM_PUNCHING_GLOVE	Punching move boost and contact protection
 CHOICE	ITEM_LIGHT_BALL	Pikachu 2x Atk/SpA signature item
 CHOICE	ITEM_THICK_CLUB	Marowak 2x Atk signature item
 CHOICE	ITEM_LEEK	Farfetch'd/Sirfetch'd +2 crit signature item
+CHOICE	ITEM_DEEP_SEA_TOOTH	Clamperl 2x SpA / Huntail 1.3x Atk (Balance Mode) signature item
 DEFENSE	ITEM_LEFTOVERS	Core recovery item
 DEFENSE	ITEM_ASSAULT_VEST	Core special defense item
 DEFENSE	ITEM_ROCKY_HELMET	Contact punishment
@@ -46,6 +47,7 @@ DEFENSE	ITEM_PROTECTIVE_PADS	Negates contact recoil/effects
 DEFENSE	ITEM_SHED_SHELL	Guaranteed switch out of trapping
 DEFENSE	ITEM_BIG_ROOT	Boosts draining move recovery
 DEFENSE	ITEM_FLOAT_STONE	Halves holder weight (+10% Speed in Balance Mode)
+DEFENSE	ITEM_DEEP_SEA_SCALE	Clamperl 2x SpD / Gorebyss 1.5x SpD (Balance Mode) signature item
 BERRIES	ITEM_CHERI_BERRY	Status cure (paralysis)
 BERRIES	ITEM_CHESTO_BERRY	Status cure (sleep)
 BERRIES	ITEM_PECHA_BERRY	Status cure (poison)

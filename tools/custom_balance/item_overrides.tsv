@@ -36,3 +36,5 @@ ITEM_ADRENALINE_ORB		1	1 = +1 Spe and negates Intimidate Atk drop
 ITEM_BINDING_BAND		20	1/6 trap chip + 20% trapping move power boost
 ITEM_GRIP_CLAW		20	7-turn trap + 20% trapping move accuracy boost
 ITEM_BERSERK_GENE		1	1 = softens permanent confusion to standard 2-5 turn confusion
+ITEM_DEEP_SEA_TOOTH		30	Huntail +30% physical Attack in Balance Mode (Clamperl retains 2x Sp. Atk)
+ITEM_DEEP_SEA_SCALE		50	Gorebyss +50% Sp. Def in Balance Mode (Clamperl retains 2x Sp. Def)
