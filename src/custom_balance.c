@@ -1146,6 +1146,52 @@ bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler)
     return FALSE;
 }
 
+uq4_12_t CustomBalance_GetDeepSeaToothAtkModifier(enum Species species, enum Move move)
+{
+    u32 boostPercent;
+
+    // Fast path: preserve vanilla Clamperl-only behavior when Balance Items is OFF.
+    if (!CustomBalance_IsItemsActiveFast())
+        return UQ_4_12(1.0);
+
+    // Only Huntail using physical moves receives the Balance Mode tooth boost.
+    if (species != SPECIES_HUNTAIL || !IsBattleMovePhysical(move))
+        return UQ_4_12(1.0);
+
+    // Read TSV-configured percentage boost (default 30 -> 1.3x); 0 disables the boost.
+    boostPercent = CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_TOOTH, 0u);
+    if (boostPercent == 0u)
+        return UQ_4_12(1.0);
+    if (boostPercent > 100u)
+        boostPercent = 100u;
+
+    // Convert percentage into Q4.12 multiplier rounded to nearest (30 -> 5325 == UQ_4_12(1.3)).
+    return (uq4_12_t)(UQ_4_12(1.0) + ((4096u * boostPercent + 50u) / 100u));
+}
+
+uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 usesDefStat)
+{
+    u32 boostPercent;
+
+    // Fast path: preserve vanilla Clamperl-only behavior when Balance Items is OFF.
+    if (!CustomBalance_IsItemsActiveFast())
+        return UQ_4_12(1.0);
+
+    // Only Gorebyss taking Sp. Def-targeted moves receives the Balance Mode scale boost.
+    if (species != SPECIES_GOREBYSS || usesDefStat)
+        return UQ_4_12(1.0);
+
+    // Read TSV-configured percentage boost (default 50 -> 1.5x); 0 disables the boost.
+    boostPercent = CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_SCALE, 0u);
+    if (boostPercent == 0u)
+        return UQ_4_12(1.0);
+    if (boostPercent > 100u)
+        boostPercent = 100u;
+
+    // Convert percentage into Q4.12 multiplier rounded to nearest (50 -> 6144 == UQ_4_12(1.5)).
+    return (uq4_12_t)(UQ_4_12(1.0) + ((4096u * boostPercent + 50u) / 100u));
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -1393,6 +1439,20 @@ bool32 CustomBalance_HasVictoryStarAiCritBonus(enum BattlerId battler)
 {
     (void)battler;
     return FALSE;
+}
+
+uq4_12_t CustomBalance_GetDeepSeaToothAtkModifier(enum Species species, enum Move move)
+{
+    (void)species;
+    (void)move;
+    return UQ_4_12(1.0);
+}
+
+uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 usesDefStat)
+{
+    (void)species;
+    (void)usesDefStat;
+    return UQ_4_12(1.0);
 }
 
 #endif // CUSTOM_BALANCE

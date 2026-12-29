@@ -2017,3 +2017,73 @@ TEST("CustomBalance Victory Star tests leave Balance Abilities OFF")
     EXPECT_EQ(CustomBalance_IsAbilitiesActive(), FALSE);
     EXPECT_EQ(CustomBalance_GetVictoryStarAccuracyMultiplier(), 110u);
 }
+
+TEST("CustomBalance Glalie, Huntail, and Gorebyss bonus moves, items, and passives")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // Glalie gets Boomburst + Hyper Voice; Mega Glalie keeps Refrigerate + Skill Link unchanged.
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GLALIE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 2u);
+    EXPECT_EQ(movesOut[0], MOVE_BOOMBURST);
+    EXPECT_EQ(movesOut[1], MOVE_HYPER_VOICE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_GLALIE, MOVE_BOOMBURST), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_GLALIE, MOVE_HYPER_VOICE), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GLALIE, MOVE_BOOMBURST), TRUE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GLALIE_MEGA, 0), ABILITY_REFRIGERATE);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GLALIE_MEGA), ABILITY_SKILL_LINK);
+
+    // Huntail and Gorebyss ecologically aligned bonus moves and curated passives.
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_HUNTAIL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_PSYCHIC_FANGS);
+    EXPECT_EQ(movesOut[1], MOVE_JAW_LOCK);
+    EXPECT_EQ(movesOut[2], MOVE_POISON_FANG);
+    EXPECT_EQ(movesOut[3], MOVE_FLIP_TURN);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_HUNTAIL), ABILITY_INTIMIDATE);
+
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GOREBYSS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_MOONBLAST);
+    EXPECT_EQ(movesOut[1], MOVE_GIGA_DRAIN);
+    EXPECT_EQ(movesOut[2], MOVE_SPARKLING_ARIA);
+    EXPECT_EQ(movesOut[3], MOVE_FLIP_TURN);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GOREBYSS), ABILITY_REGENERATOR);
+
+    // Deep Sea item params stay 0 in vanilla and resolve to 30/50 when Balance Items is ON.
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_TOOTH, 0u), 0u);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_SCALE, 0u), 0u);
+    CustomBalance_SetItemsEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_TOOTH, 0u), 30u);
+    EXPECT_EQ(CustomBalance_GetItemHoldEffectParam(ITEM_DEEP_SEA_SCALE, 0u), 50u);
+
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GLALIE, MOVE_BOOMBURST), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_GLALIE, MOVE_HYPER_VOICE), FALSE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Mega Glalie converts bonus Boomburst and Hyper Voice via Refrigerate")
+{
+    enum Move move;
+    PARAMETRIZE { move = MOVE_BOOMBURST; }
+    PARAMETRIZE { move = MOVE_HYPER_VOICE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        PLAYER(SPECIES_GLALIE) { Item(ITEM_GLALITITE); Moves(move); }
+        OPPONENT(SPECIES_GARCHOMP) { Ability(ABILITY_SAND_VEIL); }
+    } WHEN {
+        TURN { MOVE(player, move, gimmick: GIMMICK_MEGA); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, player);
+        ANIMATION(ANIM_TYPE_MOVE, move, player);
+        MESSAGE("It's extremely effective!");
+    } THEN {
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+    }
+}

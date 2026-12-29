@@ -8102,6 +8102,14 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
     case HOLD_EFFECT_DEEP_SEA_TOOTH:
         if (gBattleMons[battlerAtk].species == SPECIES_CLAMPERL && IsBattleMoveSpecial(move))
             modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, UQ_4_12(2.0));
+#if CUSTOM_BALANCE
+        else
+        {
+            uq4_12_t customMod = CustomBalance_GetDeepSeaToothAtkModifier(gBattleMons[battlerAtk].species, move);
+            if (customMod != UQ_4_12(1.0))
+                modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, customMod);
+        }
+#endif
         break;
     case HOLD_EFFECT_LIGHT_BALL:
         if (atkBaseSpeciesId == SPECIES_PIKACHU && (GetConfig(B_LIGHT_BALL_ATTACK_BOOST) >= GEN_4 || IsBattleMoveSpecial(move)))
@@ -8310,6 +8318,14 @@ static inline u32 CalcDefenseStat(struct DamageContext *ctx)
     case HOLD_EFFECT_DEEP_SEA_SCALE:
         if (gBattleMons[battlerDef].species == SPECIES_CLAMPERL && !usesDefStat)
             modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, UQ_4_12(2.0));
+#if CUSTOM_BALANCE
+        else
+        {
+            uq4_12_t customMod = CustomBalance_GetDeepSeaScaleDefModifier(gBattleMons[battlerDef].species, usesDefStat);
+            if (customMod != UQ_4_12(1.0))
+                modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, customMod);
+        }
+#endif
         break;
     case HOLD_EFFECT_METAL_POWDER:
         if (gBattleMons[battlerDef].species == SPECIES_DITTO && usesDefStat && !(gBattleMons[battlerDef].volatiles.transformed))
