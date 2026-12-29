@@ -3895,6 +3895,8 @@ static void TriggerTimerForfeitImmediate(void)
     gBattlerAttacker = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
     gBattleOutcome = B_OUTCOME_RAN;
     gCurrentActionFuncId = B_ACTION_FINISHED;
+    if (gBattleResources != NULL && gBattleResources->battleScriptsStack != NULL)
+        gBattleResources->battleScriptsStack->size = 0;
     HandleEndTurn_RanFromBattle();
     if (gBattleOutcome != B_OUTCOME_FORFEITED)
     {
@@ -3907,7 +3909,11 @@ static void HandleTurnActionSelectionState(void)
 {
     s32 i;
 
-    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+    if (gMain.callback2 == BattleMainCB2
+     && !gPaletteFade.active
+     && gBattleControllerExecFlags == 0
+     && gBattleOutcome == 0
+     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
     {
         TriggerTimerForfeitImmediate();
         return;
@@ -4164,11 +4170,12 @@ static void HandleTurnActionSelectionState(void)
                         )
                     && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
                     if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
-                     || CustomBattleTimer_ConsumeTotalExpiredForfeit())
+                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
 #else
-                    if (CustomBattleTimer_ConsumeTotalExpiredForfeit())
+                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
 #endif
                     {
                         gBattleCommunication[battler]++;
@@ -4182,11 +4189,12 @@ static void HandleTurnActionSelectionState(void)
                 }
                 else if (CanPlayerForfeitNormalTrainerBattle() && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
                     if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
-                     || CustomBattleTimer_ConsumeTotalExpiredForfeit())
+                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
 #else
-                    if (CustomBattleTimer_ConsumeTotalExpiredForfeit())
+                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
 #endif
                     {
                         gBattleCommunication[battler]++;
@@ -5309,7 +5317,11 @@ static void CheckChangingTurnOrderEffects(void)
 static void RunTurnActionsFunctions(void)
 {
     CustomBattleTimer_PauseLivePhase();
-    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleControllerExecFlags == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+    if (gMain.callback2 == BattleMainCB2
+     && !gPaletteFade.active
+     && gBattleControllerExecFlags == 0
+     && gBattleOutcome == 0
+     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
     {
         TriggerTimerForfeitImmediate();
         return;

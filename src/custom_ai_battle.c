@@ -5372,13 +5372,13 @@ static bool32 IsLegalMoveDecision(enum BattlerId battler, const struct CustomMgb
 
     if (targetType == TARGET_SELECTED)
     {
-        if (target == battler || !CanTargetBattler(battler, target, move))
+        if (target >= gBattlersCount || target == battler || !CanTargetBattler(battler, target, move))
             return FALSE;
     }
     else if (targetType == TARGET_ALLY)
     {
         target = GetPartnerBattler(battler);
-        if (!CanTargetBattler(battler, target, move))
+        if (target >= gBattlersCount || !CanTargetBattler(battler, target, move))
             return FALSE;
     }
     else if (targetType == TARGET_USER_OR_ALLY)

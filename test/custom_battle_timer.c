@@ -1,7 +1,11 @@
 #include "global.h"
 #include "battle.h"
+#include "battle_controllers.h"
+#include "main.h"
+#include "palette.h"
 #include "party_menu.h"
 #include "pokemon.h"
+#include "task.h"
 #include "constants/battle.h"
 #include "constants/moves.h"
 #include "constants/party_menu.h"
@@ -379,3 +383,69 @@ TEST("CustomBattleTimer: HPT8 and HPT9 expose exact 464 B timer offsets and snap
     ResetTimerTestState();
 }
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI && CUSTOM_PARTY_HD_UI
+
+TEST("CustomBattleTimer: HandleBattleSwitchTimerInPartyMenu is no-op post-close and FreePartyPointers nulls pointers")
+{
+    struct PartyMenu savedPartyMenu = gPartyMenu;
+    MainCallback savedCallback2 = gMain.callback2;
+    u8 savedBattlerInMenuId = gBattlerInMenuId;
+    bool8 savedUseExitCallback = gPartyMenuUseExitCallback;
+    bool8 savedFadeActive = gPaletteFade.active;
+    u16 turnTenths = 0;
+    u16 totalSeconds = 0;
+    u8 flags = 0;
+
+    ResetTimerTestState();
+    SetupDoublesBattleFixture(100u, 100u);
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    CustomBattleTimer_InitBattle(FALSE);
+    CustomBattleTimer_BeginTurnInput(1u);
+    CustomBattleTimer_SetRemainingTotalFramesForTest(120u);
+    CustomBattleTimer_SetRemainingTurnFramesForTest(1u);
+
+    ResetTasks();
+    gPaletteFade.active = FALSE;
+    gPartyMenu.menuType = PARTY_MENU_TYPE_IN_BATTLE;
+    gPartyMenu.action = PARTY_ACTION_CANT_SWITCH;
+    gPartyMenu.slotId = 3u;
+    gPartyMenuUseExitCallback = TRUE;
+    gBattlerInMenuId = B_BATTLER_0;
+    // Simulate post-Task_ClosePartyMenuAndSetCB2 state in the same frame after callback2 switched away.
+    gMain.callback2 = CB2_SetUpReshowBattleScreenAfterMenu;
+
+    Test_HandleBattleSwitchTimerInPartyMenu();
+
+    EXPECT_EQ(Test_HasActiveClosePartyMenuTask(), FALSE);
+    EXPECT_EQ(gPartyMenu.slotId, 3u);
+    EXPECT_EQ(gPartyMenuUseExitCallback, TRUE);
+    CustomBattleTimer_GetHudSnapshot(&turnTenths, &totalSeconds, &flags);
+    EXPECT_EQ(turnTenths, 1u);
+
+    EXPECT_EQ(Test_FreePartyPointersClearsInternal(), TRUE);
+
+    ResetTasks();
+    gPaletteFade.active = savedFadeActive;
+    gMain.callback2 = savedCallback2;
+    gBattlerInMenuId = savedBattlerInMenuId;
+    gPartyMenuUseExitCallback = savedUseExitCallback;
+    gPartyMenu = savedPartyMenu;
+    ResetTimerTestState();
+}
+
+TEST("CustomBattleTimer: GetTimerExpiryMove uses active battle move over stale party move")
+{
+    u16 partyMove = MOVE_TACKLE;
+
+    ResetTimerTestState();
+    SetupDoublesBattleFixture(100u, 100u);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_PIKACHU, 50, 0x3001u, OTID_STRUCT_PLAYER_ID, 31);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1, &partyMove);
+    gBattlerPartyIndexes[B_BATTLER_0] = PARTY_SLOT_0;
+    // Simulate Transform / Mimic where active move differs from party mon's move slot.
+    gBattleMons[B_BATTLER_0].moves[0] = MOVE_FLAMETHROWER;
+
+    EXPECT_EQ(Test_GetTimerExpiryMove(B_BATTLER_0, 0u), MOVE_FLAMETHROWER);
+    EXPECT_EQ(Test_GetTimerExpiryMove(B_BATTLER_0, MAX_MON_MOVES), MOVE_NONE);
+
+    ResetTimerTestState();
+}

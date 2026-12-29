@@ -360,6 +360,19 @@ static bool32 HandleTimerExpiryMove(enum BattlerId battler, const struct ChooseM
     return TRUE;
 }
 
+/* Returns the active battle move slot (safe for Transform/Mimic) for timeout target resolution. */
+static enum Move GetTimerExpiryMove(enum BattlerId battler, u8 slot)
+{
+    return (slot < MAX_MON_MOVES) ? gBattleMons[battler].moves[slot] : MOVE_NONE;
+}
+
+#if TESTING
+enum Move Test_GetTimerExpiryMove(enum BattlerId battler, u8 slot)
+{
+    return GetTimerExpiryMove(battler, slot);
+}
+#endif
+
 static bool32 HandleTimerExpiryTarget(enum BattlerId battler, bool32 hideAll)
 {
     if (gPaletteFade.active)
@@ -394,7 +407,7 @@ static bool32 HandleTimerExpiryTarget(enum BattlerId battler, bool32 hideAll)
         enum BattlerId target = gMultiUsePlayerCursor;
         if (!hideAll)
         {
-            enum Move move = GetMonData(GetBattlerMon(battler), MON_DATA_MOVE1 + slot);
+            enum Move move = GetTimerExpiryMove(battler, slot);
             target = ResolveAutoTimeoutTarget(battler, move);
         }
         BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, slot | (target << 8));
