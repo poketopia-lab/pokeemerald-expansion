@@ -848,7 +848,7 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .nameUtf8 = "サカキ", .archetypeUtf8 = "ファクトリーリーダー・対応力特化", .gbaName = sLeaderName_Giovanni,
         .trainerClass = TRAINER_CLASS_BOSS_FRLG, .trainerPic = TRAINER_PIC_LEADER_GIOVANNI_FRLG, .isLeader = TRUE,
-        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED, .doublesCoreCount = 2,
         .members = {
             { SPECIES_LANDORUS_THERIAN, ITEM_CHOICE_SCARF, 0, NATURE_ADAMANT, TYPE_FLYING, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_EARTHQUAKE, MOVE_ROCK_SLIDE, MOVE_U_TURN, MOVE_EARTH_POWER } },
@@ -875,7 +875,7 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
     [CUSTOM_COLOSSEUM_STARVIEW] = {
         .nameUtf8 = "レッド", .archetypeUtf8 = "スタービューマスター・全ギミック頂点", .gbaName = sLeaderName_Red,
         .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_RED, .isLeader = TRUE,
-        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_HYPER_OFFENSE, .doublesCoreCount = 2,
         .members = {
             { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
@@ -958,7 +958,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
     [CUSTOM_COLOSSEUM_FACTORY] = {
         .nameUtf8 = "サカキ", .archetypeUtf8 = "ファクトリーマスター・変幻合体", .gbaName = sLeaderName_Giovanni,
         .trainerClass = TRAINER_CLASS_BOSS_FRLG, .trainerPic = TRAINER_PIC_LEADER_GIOVANNI_FRLG, .isLeader = TRUE,
-        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_SETUP_SWEEP, .doublesCoreCount = 2,
         .members = {
             { SPECIES_DONDOZO, ITEM_LEFTOVERS, 0, NATURE_ADAMANT, TYPE_GRASS, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 2, 0 }, { MOVE_WAVE_CRASH, MOVE_ORDER_UP, MOVE_EARTHQUAKE, MOVE_PROTECT } },
@@ -985,7 +985,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
     [CUSTOM_COLOSSEUM_STARVIEW] = {
         .nameUtf8 = "レッド", .archetypeUtf8 = "スタービュー真極・全ギミック制覇", .gbaName = sLeaderName_Red,
         .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_RED, .isLeader = TRUE,
-        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_VARIANT_POOL,
+        .rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED,
         .aiStyle = CUSTOM_COLOSSEUM_AI_SETUP_SWEEP, .doublesCoreCount = 2,
         .members = {
             { SPECIES_RAYQUAZA, ITEM_LIFE_ORB, 0, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_ASCENT, MOVE_EXTREME_SPEED, MOVE_V_CREATE, MOVE_PROTECT } },
@@ -3050,7 +3050,9 @@ static bool32 SelectGeneratedRosterPool(
     u16 *outPoolIdx,
     u16 *outComboMask)
 {
-    u8 poolGroup;
+    u8 baseTier;
+    u8 basePoolGroup;
+    u8 effectivePoolGroup;
     u8 roundBand;
     u8 trainerIndex;
     u16 specialIdxs[8];
@@ -3075,9 +3077,66 @@ static bool32 SelectGeneratedRosterPool(
      || (cauldron >= 4u && sRunState.battleIndex >= 3u && sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX))
         return FALSE;
 
-    poolGroup = GetPoolGroupForColosseum((enum CustomColosseumId)sRunState.colosseumId);
-    if (poolGroup >= COLOSSEUM_POOL_GROUP_COUNT)
+    // Factory Colosseum routes regular and leader pools dynamically by the chosen Rental's rule tier.
+    if (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
+     && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+    {
+        baseTier = GetTierForRental(sRunState.entryIndex);
+
+        if (baseTier == COLOSSEUM_TIER_UNRESTRICTED)
+            basePoolGroup = COLOSSEUM_POOL_GROUP_STARVIEW_ALL;
+        else if (baseTier == COLOSSEUM_TIER_GS)
+            basePoolGroup = COLOSSEUM_POOL_GROUP_CASTLE_GS;
+        else if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+            basePoolGroup = COLOSSEUM_POOL_GROUP_FACTORY_LEADER;
+        else
+            basePoolGroup = COLOSSEUM_POOL_GROUP_GATE_STD;
+    }
+    else
+    {
+        baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+        basePoolGroup = GetPoolGroupForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+    }
+    if (basePoolGroup >= COLOSSEUM_POOL_GROUP_COUNT)
         return FALSE;
+
+    // Mirror Fiend's Cauldron Lv.1..4 progressive tier rank-up onto Castle GS / Starview Unrestricted pools on R1..R6.
+    effectivePoolGroup = basePoolGroup;
+    if (sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX && cauldron > 0u)
+    {
+        u8 effectiveTier = baseTier;
+
+        if (cauldron == 1u)
+        {
+            if (sRunState.battleIndex >= 3u && effectiveTier < COLOSSEUM_TIER_GS)
+                effectiveTier = COLOSSEUM_TIER_GS;
+        }
+        else if (cauldron == 2u)
+        {
+            if (sRunState.battleIndex >= 1u && effectiveTier < COLOSSEUM_TIER_GS)
+                effectiveTier = COLOSSEUM_TIER_GS;
+            if (sRunState.battleIndex >= 4u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
+                effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+        }
+        else if (cauldron == 3u)
+        {
+            if (effectiveTier < COLOSSEUM_TIER_GS)
+                effectiveTier = COLOSSEUM_TIER_GS;
+            if (sRunState.battleIndex >= 2u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
+                effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+        }
+        else
+        {
+            effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
+        }
+
+        if (effectiveTier > baseTier)
+        {
+            effectivePoolGroup = (effectiveTier >= COLOSSEUM_TIER_UNRESTRICTED)
+                ? COLOSSEUM_POOL_GROUP_STARVIEW_ALL
+                : COLOSSEUM_POOL_GROUP_CASTLE_GS;
+        }
+    }
 
     // Map current round and rank into (roundBand, aligned trainerIndex).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
@@ -3108,14 +3167,14 @@ static bool32 SelectGeneratedRosterPool(
         trainerIndex = GetAlignedRegularTrainerIndex(sRunState.battleIndex);
     }
 
-    // Collect all eligible normal and mode-exclusive pools for this slot.
+    // Collect eligible mode-exclusive pools (checking native cup group too so PASSIVE&CAULDRON>=3 teams stay reachable)
+    // and normal pools from the Cauldron-escalated effectivePoolGroup.
     for (i = 0; i < CUSTOM_COLOSSEUM_GENERATED_POOL_COUNT; i++)
     {
         const struct CustomColosseumRosterPool *cand = &sGeneratedRosterPools[i];
         bool32 isSpecial;
 
-        if (cand->poolGroup != poolGroup
-         || cand->format != sRunState.format
+        if (cand->format != sRunState.format
          || cand->roundBand != roundBand
          || cand->trainerIndex != trainerIndex)
             continue;
@@ -3127,11 +3186,15 @@ static bool32 SelectGeneratedRosterPool(
                   || cand->unlockCond.minCauldron > 0u);
         if (isSpecial)
         {
+            if (cand->poolGroup != basePoolGroup && cand->poolGroup != effectivePoolGroup)
+                continue;
             if (specialCount < ARRAY_COUNT(specialIdxs))
                 specialIdxs[specialCount++] = (u16)i;
         }
         else
         {
+            if (cand->poolGroup != effectivePoolGroup)
+                continue;
             if (normalCount < ARRAY_COUNT(normalIdxs))
                 normalIdxs[normalCount++] = (u16)i;
         }

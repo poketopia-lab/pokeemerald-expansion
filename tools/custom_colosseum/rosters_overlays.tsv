@@ -125,3 +125,18 @@ reverse_d_mst_shun_1	6	10	BAL_ABILITY			1											Balance Mode Filter Regice
 reverse_d_mst_shun_1	6	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
 reverse_d_leader_std_sabrina	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
 reverse_d_leader_std_sabrina	3	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_PROTECT			Bonus Freeze-Dry+Recover Regice
+gate_s_early_misty_a	1	20	PASSIVE&PASSIVE_SLOT_ACTIVE		ITEM_MYSTIC_WATER									MOVE_WAVE_CRASH,MOVE_AQUA_JET,MOVE_FLIP_TURN,MOVE_CRUNCH			Passive Drizzle self-rain Red Basculin
+gate_s_early_yuki_a	0	10	BONUS											MOVE_FACADE,MOVE_CLOSE_COMBAT,MOVE_EXTREME_SPEED,MOVE_KNOCK_OFF			Bonus ExtremeSpeed+CC Raticate
+gate_s_early_yuki_b	0	10	BAL_STATS&BAL_ABILITY&BONUS			2								MOVE_KNOCK_OFF,MOVE_PARTING_SHOT,MOVE_SLACK_OFF,MOVE_CLOSE_COMBAT			Balance+Bonus Parting Shot/Slack Off Alolan Raticate
+sunset_s_early_misty_a	1	20	PASSIVE&PASSIVE_SLOT_ACTIVE		ITEM_MYSTIC_WATER									MOVE_WAVE_CRASH,MOVE_AQUA_JET,MOVE_FLIP_TURN,MOVE_CRUNCH			Passive Drizzle self-rain Red Basculin
+sunset_s_early_yuki_a	0	10	BONUS											MOVE_FACADE,MOVE_CLOSE_COMBAT,MOVE_EXTREME_SPEED,MOVE_KNOCK_OFF			Bonus ExtremeSpeed+CC Raticate
+sunset_s_early_yuki_b	0	10	BAL_STATS&BAL_ABILITY&BONUS			2								MOVE_KNOCK_OFF,MOVE_PARTING_SHOT,MOVE_SLACK_OFF,MOVE_CLOSE_COMBAT			Balance+Bonus Parting Shot/Slack Off Alolan Raticate
+reverse_s_early_misty_0	0	10	BAL_ABILITY			1											Balance Filter Regice
+reverse_s_early_misty_0	0	20	BONUS											MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_ICE_BEAM			Bonus Freeze-Dry+Recover Regice
+reverse_s_early_misty_2	0	10	BAL_ABILITY			1											Balance Filter Regice
+reverse_s_early_dante_0	1	10	BAL_ABILITY			1											Balance Filter Regice
+reverse_s_early_dante_2	0	10	BAL_ABILITY			1											Balance Snow Warning Articuno
+reverse_s_leader_std_sabrina	3	10	BAL_ABILITY			1											Balance Mode Filter Regice
+reverse_s_leader_std_sabrina	3	20	BONUS		ITEM_COVERT_CLOAK									MOVE_FREEZE_DRY,MOVE_RECOVER,MOVE_CALM_MIND,MOVE_ICE_BEAM			Bonus Freeze-Dry+Recover Regice
+starview_d_leader_mst_red	4	20	PASSIVE&PASSIVE_SLOT_ACTIVE											MOVE_HEAT_WAVE,MOVE_AIR_SLASH,MOVE_SCORCHING_SANDS,MOVE_PROTECT			Master Red all-6-passive G-Max Charizard coverage upgrade
+starview_s_leader_mst_red	4	20	PASSIVE&PASSIVE_SLOT_ACTIVE											MOVE_FLAMETHROWER,MOVE_AIR_SLASH,MOVE_SCORCHING_SANDS,MOVE_FOCUS_BLAST			Master Red all-6-passive G-Max Charizard Singles upgrade
