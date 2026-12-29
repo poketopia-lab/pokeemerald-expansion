@@ -1,4 +1,14 @@
 #include "global.h"
+#include "battle.h"
+#include "battle_gimmick.h"
+#include "malloc.h"
+#include "pokemon.h"
+#include "constants/abilities.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/pokemon.h"
+#include "constants/species.h"
+#include "custom/ai_battle.h"
 #include "custom/mgba_ext.h"
 #include "test/test.h"
 
@@ -120,6 +130,273 @@ TEST("CustomAiBattle: safe stock mGBA defaults for headless sync and RPC")
     EXPECT_EQ(local.commandId, CUSTOM_MGBA_CMD_AI_BATTLE_V1);
     EXPECT_EQ(local.sequence, seq1 + 1u);
     EXPECT_EQ(local.outStatus, CUSTOM_MGBA_AIB_STATUS_PENDING);
+}
+
+struct AiBattleTestFixture
+{
+    struct BattleStruct *savedBattleStruct;
+    struct BattleStruct *testBattleStruct;
+    struct Pokemon savedPlayerParty[PARTY_SIZE];
+    struct Pokemon savedOpponentParty[PARTY_SIZE];
+    struct BattlePokemon savedBattleMons[MAX_BATTLERS_COUNT];
+    u32 savedBattleTypeFlags;
+    u8 savedBattlersCount;
+    u8 savedPlayerCount;
+    u8 savedOpponentCount;
+    u8 savedPositions[MAX_BATTLERS_COUNT];
+    enum PartySlot savedPartyIndexes[MAX_BATTLERS_COUNT];
+    u16 savedTurnCounter;
+    u8 savedAbsentFlags;
+};
+
+static struct AiBattleTestFixture *SetupAiBattleFixture(void)
+{
+    struct AiBattleTestFixture *fx = AllocZeroed(sizeof(*fx));
+    u8 level = 50u;
+    u16 itemScarf = ITEM_CHOICE_SCARF;
+    u16 hp173 = 173u;
+    u16 maxHp200 = 200u;
+    u16 hp120 = 120u;
+    u16 maxHp150 = 150u;
+    u16 moveEq = MOVE_EARTHQUAKE;
+    u16 moveTb = MOVE_THUNDERBOLT;
+    u8 pp10 = 10u;
+    u8 abilityIdx0 = 0u;
+
+    fx->testBattleStruct = AllocZeroed(sizeof(*fx->testBattleStruct));
+    fx->savedBattleStruct = gBattleStruct;
+    fx->savedBattleTypeFlags = gBattleTypeFlags;
+    fx->savedBattlersCount = gBattlersCount;
+    fx->savedPlayerCount = gPartiesCount[B_TRAINER_PLAYER];
+    fx->savedOpponentCount = gPartiesCount[B_TRAINER_OPPONENT_A];
+    memcpy(fx->savedPlayerParty, gParties[B_TRAINER_PLAYER], sizeof(fx->savedPlayerParty));
+    memcpy(fx->savedOpponentParty, gParties[B_TRAINER_OPPONENT_A], sizeof(fx->savedOpponentParty));
+    memcpy(fx->savedBattleMons, gBattleMons, sizeof(fx->savedBattleMons));
+    memcpy(fx->savedPositions, gBattlerPositions, sizeof(fx->savedPositions));
+    memcpy(fx->savedPartyIndexes, gBattlerPartyIndexes, sizeof(fx->savedPartyIndexes));
+    fx->savedTurnCounter = gBattleResults.battleTurnCounter;
+    fx->savedAbsentFlags = gAbsentBattlerFlags;
+
+    gBattleStruct = fx->testBattleStruct;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    gBattlersCount = 2u;
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
+    gBattlerPartyIndexes[B_BATTLER_0] = 0u;
+    gBattlerPartyIndexes[B_BATTLER_1] = 0u;
+    gBattleResults.battleTurnCounter = 1u;
+    gAbsentBattlerFlags = 0u;
+
+    memset(gParties[B_TRAINER_PLAYER], 0, sizeof(fx->savedPlayerParty));
+    memset(gParties[B_TRAINER_OPPONENT_A], 0, sizeof(fx->savedOpponentParty));
+    memset(gBattleMons, 0, sizeof(fx->savedBattleMons));
+
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_GARCHOMP, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HELD_ITEM, &itemScarf);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1, &moveEq);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PP1, &pp10);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP, &hp173);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP, &maxHp200);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_ABILITY_NUM, &abilityIdx0);
+
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_ARCEUS_FIRE, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][2], SPECIES_SILVALLY_WATER, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gPartiesCount[B_TRAINER_PLAYER] = 3u;
+
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_PIKACHU, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HP, &hp120);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_MAX_HP, &maxHp150);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_MOVE2, &moveTb);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_PP2, &pp10);
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][1], SPECIES_CHARIZARD, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_HP, &hp120);
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_MAX_HP, &maxHp150);
+    gPartiesCount[B_TRAINER_OPPONENT_A] = 2u;
+
+    gBattleMons[B_BATTLER_0].species = SPECIES_GARCHOMP;
+    gBattleMons[B_BATTLER_0].level = level;
+    gBattleMons[B_BATTLER_0].ability = ABILITY_INTIMIDATE;
+    gBattleMons[B_BATTLER_0].item = ITEM_CHOICE_SCARF;
+    gBattleMons[B_BATTLER_0].moves[0] = MOVE_EARTHQUAKE;
+    gBattleMons[B_BATTLER_0].hp = 173u;
+    gBattleMons[B_BATTLER_0].maxHP = 200u;
+    gBattleMons[B_BATTLER_0].volatiles.substitute = 1u;
+    gBattleMons[B_BATTLER_0].volatiles.substituteHP = 50u;
+    gBattleStruct->choicedMove[B_BATTLER_0] = MOVE_EARTHQUAKE;
+
+    gBattleMons[B_BATTLER_1].species = SPECIES_PIKACHU;
+    gBattleMons[B_BATTLER_1].level = level;
+    gBattleMons[B_BATTLER_1].ability = ABILITY_STATIC;
+    gBattleMons[B_BATTLER_1].item = ITEM_LIGHT_BALL;
+    gBattleMons[B_BATTLER_1].moves[1] = MOVE_THUNDERBOLT;
+    gBattleMons[B_BATTLER_1].pp[1] = 10u;
+    gBattleMons[B_BATTLER_1].hp = 120u;
+    gBattleMons[B_BATTLER_1].maxHP = 150u;
+
+    CustomAiBattle_ResetHostBridgeForTest();
+    return fx;
+}
+
+static void TeardownAiBattleFixture(struct AiBattleTestFixture *fx)
+{
+    CustomAiBattle_ResetHostBridgeForTest();
+    gBattleStruct = fx->savedBattleStruct;
+    gBattleTypeFlags = fx->savedBattleTypeFlags;
+    gBattlersCount = fx->savedBattlersCount;
+    gPartiesCount[B_TRAINER_PLAYER] = fx->savedPlayerCount;
+    gPartiesCount[B_TRAINER_OPPONENT_A] = fx->savedOpponentCount;
+    memcpy(gParties[B_TRAINER_PLAYER], fx->savedPlayerParty, sizeof(fx->savedPlayerParty));
+    memcpy(gParties[B_TRAINER_OPPONENT_A], fx->savedOpponentParty, sizeof(fx->savedOpponentParty));
+    memcpy(gBattleMons, fx->savedBattleMons, sizeof(fx->savedBattleMons));
+    memcpy(gBattlerPositions, fx->savedPositions, sizeof(fx->savedPositions));
+    memcpy(gBattlerPartyIndexes, fx->savedPartyIndexes, sizeof(fx->savedPartyIndexes));
+    gBattleResults.battleTurnCounter = fx->savedTurnCounter;
+    gAbsentBattlerFlags = fx->savedAbsentFlags;
+    Free(fx->testBattleStruct);
+    Free(fx);
+}
+
+TEST("CustomAiBattle: non-peeking OP_INIT and OP_THINK_START redact player secrets and exact HP")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+    struct CustomMgbaAiBattlePacket thinkPkt;
+
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.opCode, CUSTOM_MGBA_AIB_OP_INIT);
+    EXPECT_EQ(initPkt.payload.init.oppCount, 3u);
+    EXPECT_EQ(initPkt.payload.init.selfCount, 2u);
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[0], SPECIES_GARCHOMP);
+    EXPECT_EQ(initPkt.payload.init.oppLevel[0], 50u);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[0], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppRevealPolicy[1], TYPE_DISPLAY_HIDDEN);
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[1], GetBaseSpecies(SPECIES_ARCEUS_FIRE));
+    EXPECT_EQ(initPkt.payload.init.oppType1[1], TYPE_NONE);
+    EXPECT_EQ(initPkt.payload.init.oppType2[1], TYPE_NONE);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[1], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppRevealPolicy[2], TYPE_DISPLAY_BASE_ONLY);
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[2], GetBaseSpecies(SPECIES_SILVALLY_WATER));
+    EXPECT_EQ(initPkt.payload.init.oppType1[2], TYPE_NORMAL);
+    EXPECT_EQ(initPkt.payload.init.oppType2[2], TYPE_NORMAL);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[2], 0u);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.opCode, CUSTOM_MGBA_AIB_OP_THINK_START);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].species, SPECIES_GARCHOMP);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].choicedMove_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].hpPct, 86u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].curHp, 86u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].maxHp, 100u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].hpScaled, 1u);
+    EXPECT_NE(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].curHp, 173u);
+    EXPECT_NE(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].maxHp, 200u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].substituteHp, 1u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].teraType, TYPE_NONE);
+
+    /* AI's own slot retains exact HP/ability/item. */
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].curHp, 120u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].maxHp, 150u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].hpScaled, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].ability_or_0, ABILITY_STATIC);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].item_or_0, ITEM_LIGHT_BALL);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: public reveals propagate to think packet and ITEM_LOST clears item")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_0, 0u, ABILITY_INTIMIDATE, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_0, 0u, ABILITY_TECHNICIAN, 1u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_REVEALED, B_BATTLER_0, 0u, ITEM_SITRUS_BERRY, 0u, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 3u);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, ABILITY_INTIMIDATE);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_TECHNICIAN);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, ITEM_SITRUS_BERRY);
+
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_LOST, B_BATTLER_0, 0u, 0u, 0u, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 4u);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, ABILITY_INTIMIDATE);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_TECHNICIAN);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, 0u);
+
+    CustomAiBattle_OnBattleStart();
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: Illusion hides real player species and party slot until ILLUSION_BREAK")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+    u8 level = 50u;
+
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_BULBASAUR, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gBattleMons[B_BATTLER_0].species = SPECIES_ZOROARK;
+    gBattleMons[B_BATTLER_0].ability = ABILITY_ILLUSION;
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_ON;
+    gBattleStruct->illusion[B_BATTLER_0].mon = &gParties[B_TRAINER_PLAYER][1];
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].species, SPECIES_BULBASAUR);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].partySlot, 1u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, 0u);
+
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ILLUSION_BREAK, B_BATTLER_0, 0u, SPECIES_ZOROARK, 0u, 0u);
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_OFF;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].species, SPECIES_ZOROARK);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].partySlot, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: 55s deadline expiry triggers legal move and switch fallbacks")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattleDecision dec;
+    u16 zeroHp = 0u;
+
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HP, &zeroHp);
+
+    CustomAiBattle_SetPollDeadlineExpiredForTest(TRUE);
+    memset(&dec, 0xAA, sizeof(dec));
+    EXPECT_EQ(CustomAiBattle_StepOpponentPoll(B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION, &dec), TRUE);
+    EXPECT_EQ(dec.actionType, 0u);
+    EXPECT_EQ(dec.moveSlot, 1u);
+
+    memset(&dec, 0xAA, sizeof(dec));
+    EXPECT_EQ(CustomAiBattle_BuildFallbackDecision(B_BATTLER_1, CUSTOM_AIB_PROMPT_FORCED_SWITCH, &dec), TRUE);
+    EXPECT_EQ(dec.actionType, 1u);
+    EXPECT_EQ(dec.switchPartySlot, 1u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: pending event ring buffer caps at 24 without overflow")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+
+    for (u32 i = 0; i < 30u; i++)
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_MOVE_USED, B_BATTLER_0, 0u, MOVE_TACKLE, 0u, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 24u);
+
+    TeardownAiBattleFixture(fx);
 }
 
 #endif // CUSTOM_MGBA_EXT

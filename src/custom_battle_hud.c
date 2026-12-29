@@ -21,6 +21,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/abilities.h"
+#include "custom/ai_battle.h"
 #include "custom/battle_hud.h"
 #if CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
@@ -1104,6 +1105,9 @@ void CustomBattleHud_RecordPublicMove(enum BattlerId battler, enum Move move)
 
     // Record on active slot and (when untransformed) persist on backing party slot.
     AppendUniqueMove(sPublicLedger.activeMoves[battler], move);
+#if CUSTOM_MGBA_EXT
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_MOVE_USED, battler, gBattlerPartyIndexes[battler], move, 0u, 0u);
+#endif
     if (!gBattleMons[battler].volatiles.transformed)
     {
         trainer = GetBattlerTrainer(battler);

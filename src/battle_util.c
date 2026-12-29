@@ -38,6 +38,9 @@
 #include "trainer_slide.h"
 #include "window.h"
 #include "battle_message.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/ai_battle.h"
+#endif
 #include "battle_ai_record.h"
 #include "battle_ai_util.h"
 #include "event_data.h"
@@ -4313,6 +4316,9 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
         case ABILITY_ILLUSION:
             if (gBattleStruct->illusion[battler].state == ILLUSION_ON && IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES))
             {
+#if CUSTOM_MGBA_EXT
+                CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ILLUSION_BREAK, battler, gBattlerPartyIndexes[battler], gBattleMons[battler].species, 0u, 0u);
+#endif
                 gBattleScripting.battler = battler;
                 BattleScriptCall(BattleScript_IllusionOff);
                 effect++;
@@ -10161,6 +10167,9 @@ bool32 TryClearIllusion(enum BattlerId battler, enum Ability ability)
     if (ability == ABILITY_ILLUSION && !IsBattlerTurnDamaged(battler, EXCLUDING_SUBSTITUTES))
         return FALSE;
 
+#if CUSTOM_MGBA_EXT
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ILLUSION_BREAK, battler, gBattlerPartyIndexes[battler], gBattleMons[battler].species, 0u, 0u);
+#endif
     gBattleScripting.battler = battler;
     BattleScriptCall(BattleScript_IllusionOff);
     return TRUE;
@@ -12454,6 +12463,9 @@ void RemoveRuinAbilityFlags(enum BattlerId battler)
 
 void CheckSetUnburden(enum BattlerId battler)
 {
+#if CUSTOM_MGBA_EXT
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_LOST, battler, gBattlerPartyIndexes[battler], 0u, 0u, 0u);
+#endif
     if (!(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
         && !gBattleMons[battler].volatiles.embargoTimer
         && IsAbilityAndRecord(battler, GetBattlerAbility(battler), ABILITY_UNBURDEN))
