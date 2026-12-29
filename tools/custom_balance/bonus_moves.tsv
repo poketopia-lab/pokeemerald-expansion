@@ -384,3 +384,73 @@ SPECIES_MEDICHAM	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_U_TURN	MOVE_KNOCK_OFF	Gr
 SPECIES_SILVALLY_NORMAL	MOVE_RECOVER	MOVE_EARTHQUAKE	MOVE_KNOCK_OFF	MOVE_CALM_MIND	Artificial RKS chimera keeps canonical 570 BST across all 18 Memory types with self-repair and versatile coverage
 SPECIES_SNORLAX	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_WIDE_GUARD	MOVE_FOLLOW_ME	Eat-and-sleep gentle giant signature Slack Off nap, hearty punch, child-shielding belly guard, and decoy
 SPECIES_TSAREENA	MOVE_CLOSE_COMBAT	MOVE_AXE_KICK	MOVE_MACH_PUNCH	MOVE_SWORDS_DANCE	Boisterous kicking monarch fierce leg barrage, high-impact axe kick, swift strike, and regal poise
+# Wave 7: All 69 remaining B- final/single-stage species (Polteageist x2 form group)
+SPECIES_INDEEDEE_M	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	Attentive male valet focused psychic spheres, polite valet bow pivot, and protective service decoy
+SPECIES_SCRAFTY	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_BODY_PRESS	MOVE_MACH_PUNCH	Territorial punk-lizard boss street ambush, lazy alley nap, tough shed-skin press, and quick jab
+SPECIES_FLAMIGO	MOVE_MACH_PUNCH	MOVE_FIRST_IMPRESSION	MOVE_HIGH_JUMP_KICK	MOVE_DEFOG	Synchronized flock striker swift martial jab, coordinated ambush, acrobatic kick, and wing sweep
+SPECIES_HOOPA_CONFINED	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_WILL_O_WISP	Mischievous hoop-warping djinn reliable aura/lunar spheres, portal-ring pivot, and eerie ring flame
+SPECIES_CLOYSTER	MOVE_BULLET_SEED	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_BODY_PRESS	Jet-propulsion bivalve rapid volley shells, swift water jet, oceanic retreat, and iron-shell press
+SPECIES_UMBREON	MOVE_PARTING_SHOT	MOVE_SLACK_OFF	MOVE_BODY_PRESS	MOVE_NIGHT_SHADE	Nocturnal glowing-ring fox shadowy retreat pivot, moonlit rest, sturdy press, and lurking shadow
+SPECIES_AERODACTYL	MOVE_BRAVE_BIRD	MOVE_HEAD_SMASH	MOVE_ACCELEROCK	MOVE_U_TURN	Prehistoric sky sovereign Rock Head dive/smash charges, priority fossil fang rock, and aerial pivot
+SPECIES_CYCLIZAR	MOVE_EXTREME_SPEED	MOVE_PARTING_SHOT	MOVE_HIGH_HORSEPOWER	MOVE_FIRE_BLAST	Warm-hearted racing mount 70-mph sprint, nimble mount pivot, galloping charge, and warm exhaust blast
+SPECIES_FERALIGATR	MOVE_WAVE_CRASH	MOVE_SUCKER_PUNCH	MOVE_CLOSE_COMBAT	MOVE_JAW_LOCK	Intimidating jawed predator full-speed tidal crash, ambush snap, fierce close brawl, and clamping jaws
+SPECIES_INTELEON	MOVE_NASTY_PLOT	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Secret-agent sniper lizard tactical Nasty Plot, precision aura/focus blasts, and covert spy exit
+SPECIES_NOIVERN	MOVE_NASTY_PLOT	MOVE_AURA_SPHERE	MOVE_ICY_WIND	MOVE_PARTING_SHOT	Moonless-night sonic hunter cunning focus, ultrasonic sphere, cold cave draft, and screeching exit
+SPECIES_YANMEGA	MOVE_HURRICANE	MOVE_EARTH_POWER	MOVE_FOCUS_BLAST	MOVE_HEAT_WAVE	Adult-carrying giant dragonfly beating-wing hurricane, sonic earth tremor, focused blast, and warm downdraft
+SPECIES_BARRASKEWDA	MOVE_WAVE_CRASH	MOVE_U_TURN	MOVE_KNOCK_OFF	MOVE_AQUA_CUTTER	Steel-spear jaw predator full-speed wave crash, darting pivot, disarming snap, and slicing fin cut
+SPECIES_CELEBI	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_TAILWIND	Time-crossing forest guardian bright lunar shimmer, forest wisp flame, time-hop pivot, and guiding breeze
+SPECIES_CETITAN	MOVE_SLACK_OFF	MOVE_WAVE_CRASH	MOVE_DRAIN_PUNCH	MOVE_IRON_HEAD	Snowy-mountain land whale cozy glacial rest, icy ocean crash, heavy flipper strike, and horned ram
+SPECIES_COPPERAJAH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_WIDE_GUARD	MOVE_ACCELEROCK	Hardworking copper elephant well-earned rest, heavy trunk smash, sturdy wide shield, and flung masonry
+SPECIES_CROBAT	MOVE_GUNK_SHOT	MOVE_PARTING_SHOT	MOVE_SLUDGE_WAVE	MOVE_SWORDS_DANCE	Silent four-winged night hunter heavy venom barrage, swooping taunt pivot, toxic wave, and sharp focus
+SPECIES_GARDEVOIR	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	MOVE_EARTH_POWER	MOVE_NASTY_PLOT	Devoted psychic protector graceful parting ward, life-giving Follow Me shield, psychic tremor, and sharp resolve
+SPECIES_GENGAR	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_RECOVER	MOVE_VACUUM_WAVE	Streetlight-shadow trickster eerie spirit flame, vanishing taunt pivot, ghostly reform, and quick wave
+SPECIES_LILLIGANT_HISUI	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_HIGH_JUMP_KICK	MOVE_KNOCK_OFF	Snow-peak martial dancer swift blossom jab, nimble step pivot, soaring kick, and flower-sleeve swipe
+SPECIES_MILOTIC	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_FREEZE_DRY	MOVE_WISH	Serene lake-dwelling beauty shimmering lunar wave, crystalline chill, and calming wish
+SPECIES_PAWMOT	MOVE_DRAIN_PUNCH	MOVE_ICE_SPINNER	MOVE_U_TURN	MOVE_EXTREME_SPEED	Defibrillator-palm brawler Iron Fist drain punch, agile spinning kick, quick dart pivot, and lightning rush
+SPECIES_REGIROCK	MOVE_SHORE_UP	MOVE_ACCELEROCK	MOVE_BULK_UP	MOVE_HEADLONG_RUSH	Boulder-mending ancient titan self-repairing Shore Up, priority rock splinter, titanic buildup, and heavy charge
+SPECIES_ROSERADE	MOVE_QUIVER_DANCE	MOVE_EARTH_POWER	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	Graceful thorn-whip dancer rhythmic Quiver Dance, root earth tremor, and focused floral spheres
+SPECIES_ROTOM_HEAT	MOVE_FLAMETHROWER	MOVE_HEAT_WAVE	MOVE_MORNING_SUN	MOVE_SCORCHING_SANDS	Convection-oven prankster steady oven flame, broiling heat wave, warm radiant rest, and toasted grit
+SPECIES_SHAYMIN_LAND	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	MOVE_POLLEN_PUFF	MOVE_CALM_MIND	Blooming gratitude hedgehog lunar meadow light, purifying hearth flame, floral pollen orb, and serene calm
+SPECIES_STEELIX	MOVE_SHORE_UP	MOVE_SLACK_OFF	MOVE_ACCELEROCK	MOVE_HEADLONG_RUSH	Deep-underground steel serpent mineral cave repair, subterranean rest, rock shard, and heavy bore charge
+SPECIES_TALONFLAME	MOVE_CLOSE_COMBAT	MOVE_KNOCK_OFF	MOVE_EARTHQUAKE	MOVE_PARTING_SHOT	Blazing-kick falcon fierce talon rush, swooping disarm, diving shockwave, and ember-flare pivot
+SPECIES_TAUROS_PALDEA_BLAZE	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_DRAIN_PUNCH	Blazing-horn fighting bull swift strike, disarming charge, intimidating snort pivot, and rugged drain
+SPECIES_WEAVILE	MOVE_CLOSE_COMBAT	MOVE_U_TURN	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	Coordinated tree-marking pack hunter swift close rush, agile snow pivot, ambush claw, and pack signal
+SPECIES_ZOROARK	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_VACUUM_WAVE	Illusion-weaving dark fox mystic focus spheres, deceptive parting trick, and swift phantom wave
+SPECIES_IRON_THORNS	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_SHORE_UP	Future armored kaiju keeps canonical 570 BST and Quark Drive with priority stone, disarm, clash, and repair
+SPECIES_KLEFKI	MOVE_PARTING_SHOT	MOVE_ENCORE	MOVE_HEAL_BELL	MOVE_MOONBLAST	Key-collecting house sprite jingling taunt pivot, playful encore, chiming key bell, and lunar gleam
+SPECIES_LUCARIO	MOVE_SACRED_SWORD	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_SUCKER_PUNCH	Aura-reading martial sage honorable aura blade, disarming palm, disciplined retreat, and aura-read counter
+SPECIES_POLITOED	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	Respected amphibian monarch nimble pond pivot, carefree swamp rest, royal decoy, and raindrop dew
+SPECIES_RHYPERIOR	MOVE_SHORE_UP	MOVE_ACCELEROCK	MOVE_HEAD_SMASH	MOVE_WIDE_GUARD	Rock-launching fortress rhino desert mineral mend, fired stone priority, reckless smash, and heavy guard
+SPECIES_TOGEKISS	MOVE_HEALING_WISH	MOVE_HURRICANE	MOVE_POLLEN_PUFF	MOVE_PARTING_SHOT	Blessing-bringing sky spirit selfless healing wish, blessed gale, sweet gift puff, and graceful farewell
+SPECIES_NINETALES	MOVE_MORNING_SUN	MOVE_MOONBLAST	MOVE_EARTH_POWER	MOVE_PARTING_SHOT	Enchanted mystic sun fox sunlit recovery, lunar foxfire, geothermal earth power, and bewitching retreat
+SPECIES_GRENINJA_BATTLE_BOND	MOVE_AURA_SPHERE	MOVE_AQUA_CUTTER	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Swift bond-linked water ninja focused water-aura sphere, pressurized water blade, shinobi decoy exit, and disarm
+SPECIES_POLTEAGEIST_PHONY	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_SCALD	MOVE_FOCUS_BLAST	Boiling-tea haunted pot steaming tea Scald, steeped spirit flame, and focused astral spheres
+SPECIES_SAMUROTT_HISUI	MOVE_LEAF_BLADE	MOVE_U_TURN	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	Ruthless Hisuian ronin Sharpness reed blade, swift ambush cut, fierce close clash, and shadow retreat
+SPECIES_SCOLIPEDE	MOVE_CLOSE_COMBAT	MOVE_KNOCK_OFF	MOVE_LEECH_LIFE	MOVE_HIGH_HORSEPOWER	Relentless venomous hunter charging close brawl, pincer disarm, and parasitic sap drain
+SPECIES_SERPERIOR	MOVE_EARTH_POWER	MOVE_AURA_SPHERE	MOVE_FLAMETHROWER	MOVE_DRACO_METEOR	Noble forest monarch Contrary draconic meteor, regal earth/aura spheres, and proud radiant glare
+SPECIES_VAPOREON	MOVE_FREEZE_DRY	MOVE_LIFE_DEW	MOVE_RECOVER	MOVE_CLEAR_SMOG	Water-controlling aquatic fox melting cell recovery, chilled dew mist, soothing sea spray, and purifying haze
+SPECIES_GOODRA	MOVE_RECOVER	MOVE_CALM_MIND	MOVE_EARTH_POWER	MOVE_DRAIN_PUNCH	Gentle mucus-coated dragon regenerative slime mend, tranquil poise, earth tremor, and hearty horn strike
+SPECIES_HYDRAPPLE	MOVE_CALM_MIND	MOVE_SCALD	MOVE_STRENGTH_SAP	MOVE_FLAMETHROWER	Syrup-brewing hydra dragon boiling syrup Scald, orchard sap drain, aligned focus, and spiced flame
+SPECIES_MIENSHAO	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	MOVE_BULLET_PUNCH	Lightning-fast whip-fur fighter instant priority strikes, feinting ambush, and graceful martial exit
+SPECIES_REVAVROOM	MOVE_FLARE_BLITZ	MOVE_WILD_CHARGE	MOVE_RAPID_SPIN	MOVE_U_TURN	Eight-cylinder poison engine turbo exhaust charge, ignition spark blitz, spinning wheels, and pit-stop pivot
+SPECIES_ROTOM_WASH	MOVE_SCALD	MOVE_FLIP_TURN	MOVE_ICE_BEAM	MOVE_CHILLING_WATER	Spin-cycle washing machine hot-wash Scald, rinse-cycle pivot, cold-rinse ice beam, and chilly splash
+SPECIES_SLOWBRO	MOVE_FLIP_TURN	MOVE_LIFE_DEW	MOVE_RECOVER	MOVE_CLEAR_SMOG	Relaxed coastal swimmer slow tide pivot, tranquil recovery, and Shellder mist
+SPECIES_ARCANINE	MOVE_EARTHQUAKE	MOVE_HIGH_HORSEPOWER	MOVE_BULK_UP	MOVE_PARTING_SHOT	Fleet-footed blazing legend roaring warning pivot, proud buildup, and thundering stride
+SPECIES_AZELF	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_FOCUS_BLAST	MOVE_VACUUM_WAVE	Unwavering willpower spirit pure focused spheres, lunar brilliance, and resolute kinetic wave
+SPECIES_BRAVIARY	MOVE_EXTREME_SPEED	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_MACH_PUNCH	Fearless sky guardian blistering dive sprint, talon disarm, rallying war-cry pivot, and swift strike
+SPECIES_CONKELDURR	MOVE_SLACK_OFF	MOVE_SUCKER_PUNCH	MOVE_METEOR_MASH	MOVE_HEADLONG_RUSH	Centrifugal-pillar master rugged rest, gritty ambush, steel-rebar smash, and concrete charge
+SPECIES_DRACOZOLT	MOVE_DRAGON_DANCE	MOVE_VOLT_SWITCH	MOVE_SCALE_SHOT	MOVE_FLARE_BLITZ	Unbeatable lower-body fossil draconic dance, static retreat, shooting scales, and reckless burst
+SPECIES_ENAMORUS_THERIAN	MOVE_ROOST	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_TRICK_ROOM	Storm-riding spring guardian cloud-perching Roost, wrathful gale, warm spring draft, and unhurried tempo
+SPECIES_ESPEON	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Precognitive loyal sun fox focused aura/lunar rays, solar wisp flame, and foresighted evasion pivot
+SPECIES_IRON_LEAVES	MOVE_U_TURN	MOVE_PSYCHO_CUT	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	Shining-blade future viridian keeps canonical 590 BST and Quark Drive with slicing psychic blade and pivot
+SPECIES_KROOKODILE	MOVE_PARTING_SHOT	MOVE_SUCKER_PUNCH	MOVE_JAW_LOCK	MOVE_ACCELEROCK	Relentless desert apex predator intimidating snarl pivot, sand ambush, car-crushing jaw lock, and kicked gravel
+SPECIES_MEOWSCARADA	MOVE_SWORDS_DANCE	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_ICE_SPINNER	Illusion-cape magician dramatic bow pivot, sharp sleight-of-hand setup, acrobatic rush, and stage spin
+SPECIES_OVERQWIL	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	MOVE_RECOVER	MOVE_WAVE_CRASH	Lancelike-spiked sea fiend savage disarm, dark ambush, toxin-fed recovery, and surging sea crash
+SPECIES_STARAPTOR	MOVE_HEAD_SMASH	MOVE_EXTREME_SPEED	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	Courageous giant-challenging raptor reckless fiery/cranial dive charges, blazing speed, and fierce ambush
+SPECIES_SUICUNE	MOVE_RECOVER	MOVE_FLIP_TURN	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	Pure-spring north-wind avatar purifying recovery, gliding river pivot, crisp north-wind freeze, and aura orb
+SPECIES_TAUROS_PALDEA_AQUA	MOVE_FLIP_TURN	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_DRAIN_PUNCH	Water-jet fighting bull surging dive pivot, disarming charge, intimidating snort, and rugged drain
+SPECIES_ARAQUANID	MOVE_FLIP_TURN	MOVE_RECOVER	MOVE_AQUA_JET	MOVE_FIRST_IMPRESSION	Bubble-domed diving spider aquatic retreat, moisture mend, rapid bubble jet, and ambush pounce
+SPECIES_CHANDELURE	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	MOVE_RECOVER	Spirit-consuming chandelier eerie flame orbs, hypnotic parting chill, and soul-fed ember mend
+SPECIES_FLOETTE_ETERNAL	MOVE_MYSTICAL_FIRE	MOVE_EARTH_POWER	MOVE_RECOVER	MOVE_AURA_SPHERE	Ancient eternal flower spirit ancient flame, fertile earth power, timeless recovery, and pure aura sphere
+SPECIES_GLASTRIER	MOVE_ICE_SHARD	MOVE_SLACK_OFF	MOVE_HEADLONG_RUSH	MOVE_DRAIN_PUNCH	Belligerent frost-hoof steed keeps canonical 580 BST and Chilling Neigh with priority frost, rest, and charge
+SPECIES_RAIKOU	MOVE_EARTH_POWER	MOVE_NASTY_PLOT	MOVE_HYPER_VOICE	MOVE_VACUUM_WAVE	Ground-shaking thunder beast seismic shockwave, sharp cunning, booming thunder roar, and lightning wave
