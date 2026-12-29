@@ -808,3 +808,40 @@ TEST("CustomSpeciesRank Colosseum and TeamPreview early-return rule results zero
     EXPECT_EQ(res.totalCostQuarter, 0u);
     EXPECT_EQ(res.offendingCostQuarter, 0u);
 }
+
+TEST("CustomSpeciesRank calibrated base ranks keep unproven synergies and pre-evolutions in check")
+{
+    // Final-stage calibration: Weather Rush + After You, bare Intimidate, mismatched Moxie/Competitive/Hustle,
+    // and Shiinotic Spore/Strength Sap support anchor.
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_STOUTLAND, TRUE, FALSE, 0), 12u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MABOSSTIFF, TRUE, FALSE, 0), 12u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_BOLTUND, TRUE, FALSE, 0), 10u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PYROAR, FALSE, FALSE, 0), 12u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TOGEKISS, TRUE, FALSE, 0), 15u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TOGEKISS, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHIINOTIC, FALSE, FALSE, 0), 8u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHIINOTIC, TRUE, FALSE, 0), 10u);
+
+    // Pre-evolution calibration: Clamperl stays below its evolutions; unplayed mid-stages stay <= 9 in Doubles;
+    // curated proven VGC pre-evolutions retain their anchors.
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CLAMPERL, FALSE, FALSE, 0), 9u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CLAMPERL, TRUE, FALSE, 0), 8u);
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CLAMPERL, TRUE, FALSE, 0),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOREBYSS, TRUE, FALSE, 0));
+    EXPECT_LT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CLAMPERL, TRUE, FALSE, 0),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HUNTAIL, TRUE, FALSE, 0));
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TOGETIC, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MORGREM, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_LAIRON, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_METANG, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_RABOOT, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_THWACKEY, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TORRACAT, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KADABRA, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHORITA, TRUE, FALSE, 0), 9u);
+    EXPECT_LE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TINKATUFF, TRUE, FALSE, 0), 9u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PORYGON2, TRUE, FALSE, 0), 20u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CLEFAIRY, TRUE, FALSE, 0), 18u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DUSCLOPS, TRUE, FALSE, 0), 18u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MURKROW, TRUE, FALSE, 0), 17u);
+}

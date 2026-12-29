@@ -1307,10 +1307,12 @@ def compute_relative_score(rec: SpeciesRecord, ability_ratings: dict[str, int]) 
         is_doubles=False,
     )
     if rec.can_evolve:
+        # Keep Eviolite credit conservative to reflect the held-item lock and Knock Off risk;
+        # proven competitive pre-evolutions (Porygon2, Dusclops, Clefairy, Murkrow) live in rank_overrides_base.tsv.
         evio = _calc_stat_core(
-            rec.base_hp, rec.base_atk, int(rec.base_def * 1.38), rec.base_spa,
-            int(rec.base_spd * 1.38), rec.base_spe, is_doubles=False,
-        ) - 10.0
+            rec.base_hp, rec.base_atk, int(rec.base_def * 1.24), rec.base_spa,
+            int(rec.base_spd * 1.24), rec.base_spe, is_doubles=False,
+        ) - 24.0
         core = max(raw - 16.0, evio)
     else:
         core = raw
@@ -1696,9 +1698,10 @@ def _compute_combat_physics(
     d50 = float(edf + 36)
     sd50 = float(espd + 36)
     if rec.can_evolve and ab not in ("ABILITY_GUTS", "ABILITY_TOXIC_BOOST", "ABILITY_QUICK_FEET"):
-        # Pre-evolutions cannot hold both Eviolite and Flame/Toxic Orb simultaneously.
-        d50 *= 1.48
-        sd50 *= 1.48
+        # Pre-evolutions cannot hold both Eviolite and Flame/Toxic Orb simultaneously, and Eviolite
+        # forfeits recovery/Focus Sash while remaining vulnerable to Knock Off; apply a conservative multiplier.
+        d50 *= 1.28
+        sd50 *= 1.28
     if ab == "ABILITY_FUR_COAT":
         d50 *= 1.85
     elif ab == "ABILITY_FLUFFY":
@@ -2457,6 +2460,9 @@ def _eval_4slot_builds(
             s3_fortress = max(0.0, s3_fortress - min(max(0.0, phys_s.off_excess_pts), 22.0))
 
     # S4: Dedicated Defensive Wall / Hazard Lead / Pivot Support (top 3 slots; staying-power gated).
+    # Single-use fragile hazard/phaze users ("set once and faint") are easily outclassed in 1v1 Singles;
+    # full hazard/phaze credit requires real bulk, Sturdy, or reliable recovery (or >=100 Spe for Sticky Web).
+    has_hazard_bulk = (phys_s.rel_dur >= 19500.0 or ab == "ABILITY_STURDY" or has_rec)
     s4_slots: list[float] = []
     if "MOVE_STRENGTH_SAP" in pool:
         s4_slots.append(22.0)
@@ -2465,15 +2471,15 @@ def _eval_4slot_builds(
     if "MOVE_CEASELESS_EDGE" in pool:
         s4_slots.append(22.0)
     elif "MOVE_STICKY_WEB" in pool:
-        s4_slots.append(16.0)
+        s4_slots.append(16.0 if (has_hazard_bulk or spe >= 100) else 9.0)
     if "MOVE_STEALTH_ROCK" in pool:
-        s4_slots.append(12.0)
+        s4_slots.append(12.0 if has_hazard_bulk else 7.0)
     if "MOVE_SALT_CURE" in pool:
         s4_slots.append(16.0)
     if "MOVE_LEECH_SEED" in pool and phys_s.rel_dur >= 24000.0:
         s4_slots.append(11.0)
     if "MOVE_SPIKES" in pool:
-        s4_slots.append(12.0)
+        s4_slots.append(12.0 if has_hazard_bulk else 7.0)
     if has_removal:
         s4_slots.append(12.0)
     if has_pivot:
@@ -2512,14 +2518,14 @@ def _eval_4slot_builds(
     elif (pool & {"MOVE_COUNTER", "MOVE_MIRROR_COAT"}) and hp >= 95 and has_rec:
         s4_slots.append(10.0)
     if has_phaze:
-        s4_slots.append(9.0)
+        s4_slots.append(9.0 if has_hazard_bulk else 4.0)
     if pool & {"MOVE_ENCORE", "MOVE_TAUNT"}:
         s4_slots.append(8.0)
     s4_slots.sort(reverse=True)
+    # Pre-evolutions must earn staying power via actual durability/abilities rather than an unconditional exemption.
     has_stay_power = (
         phys_s.rel_dur >= 20500.0
         or max(phys_s.phys_dur, phys_s.spec_dur) >= 26000.0
-        or rec.can_evolve
         or ab in (
             "ABILITY_STURDY", "ABILITY_REGENERATOR", "ABILITY_UNAWARE",
             "ABILITY_MAGIC_BOUNCE", "ABILITY_MAGIC_GUARD", "ABILITY_MULTISCALE",
@@ -2629,7 +2635,15 @@ def _eval_4slot_builds(
     elif has_pivot:
         d2_slots.append(9.0)
     if "MOVE_AFTER_YOU" in pool and bst >= 440:
-        d2_slots.append(16.0)
+        # After You only delivers reliable Doubles value when the user can actually act first
+        # (high base Speed, weather Speed doubler, Prankster) or invert Speed via Trick Room.
+        can_execute_after_you = (
+            spe >= 100
+            or ab in _WEATHER_RUSH_ABS
+            or ab == "ABILITY_PRANKSTER"
+            or "MOVE_TRICK_ROOM" in pool
+        )
+        d2_slots.append(16.0 if can_execute_after_you else 4.0)
     if "MOVE_WIDE_GUARD" in pool:
         d2_slots.append(15.0)
     if "MOVE_COACHING" in pool:
@@ -2659,9 +2673,9 @@ def _eval_4slot_builds(
         d2_slots.extend([11.0, 11.0])
     d2_slots.sort(reverse=True)
 
+    # Pre-evolutions must qualify on actual Doubles tools/bulk instead of getting an unconditional 1.0 scale.
     has_doubles_anchor = (
         bool(pool & {"MOVE_FOLLOW_ME", "MOVE_RAGE_POWDER", "MOVE_FAKE_OUT", "MOVE_SPORE", "MOVE_DARK_VOID", "MOVE_INSTRUCT", "MOVE_DECORATE"})
-        or rec.can_evolve
         or phys_d.rel_dur >= 21000.0
         or spe >= 110
         or ("TYPE_DARK" in rec.types and "TYPE_GHOST" in rec.types)
@@ -2723,6 +2737,12 @@ def _eval_4slot_builds(
 
     d_builds = sorted((d1_attacker, d2_support, d3_setup), reverse=True)
     m_d = min(92.0, d_builds[0] + min(12.0, 0.22 * max(0.0, d_builds[1] - 18.0)))
+    # Pre-evolutions inherit their final evolution's move pool without the stats to execute those sets;
+    # scale down build scores by body BST so unplayed NFE/LC mons do not match final-stage move scores.
+    if rec.can_evolve:
+        pre_scale = 0.65 if bst < 320 else (0.80 if bst < 400 else (0.90 if bst < 440 else 1.0))
+        m_s *= pre_scale
+        m_d *= pre_scale
     return m_s, m_d
 
 
@@ -3708,11 +3728,12 @@ def _compute_ability_move_synergy(
         has_fakeout_immunity = ("TYPE_GHOST" in rec.types)
         has_elite_steel_fairy = (set(rec.types) == {"TYPE_STEEL", "TYPE_FAIRY"})
         peak_off_pr = max(rec.base_atk, rec.base_spa)
-        if rec.can_evolve and bst < 390:
-            scale = 0.55
+        if rec.can_evolve:
+            # Proven pre-evo Prankster staples (e.g. Murkrow) are curated in rank_overrides_base.tsv;
+            # auto-scored pre-evolutions scale strictly by BST instead of getting a free 1.0 scale.
+            scale = 0.40 if bst < 400 else (0.55 if bst < 460 else 0.68)
         elif (
-            rec.can_evolve
-            or bst >= 500
+            bst >= 500
             or rec.base_spe >= 115
             or has_elite_steel_fairy
             or (has_prankster_immunity and has_fakeout_immunity)
@@ -3822,19 +3843,33 @@ def _compute_ability_move_synergy(
         return 0.0, 54.0
 
     # 8c) Turn-1 Weather/Terrain Speed-Doublers standing side-by-side with a setter in Doubles:
-    # After You (fast Eruption/TR nukes), fast Tailwind/Sleep/Rage Powder, or Fake Out/Spread pressure.
+    # Reserve top After You credit for proven fast Chlorophyll users (Lilligant + Torkoal sun cores);
+    # theoretical Sand Rush / Swift Swim / slow After You lines carry heavy 2-slot opportunity cost.
     if ab in _WEATHER_RUSH_ABS:
         pd = 0.0
         if "MOVE_AFTER_YOU" in pool:
-            pd += 38.0
+            pd += 34.0 if (ab == "ABILITY_CHLOROPHYLL" and rec.base_spe >= 85) else 6.0
         if rec.base_spe >= 80 and (pool & {"MOVE_TAILWIND", "MOVE_RAGE_POWDER", "MOVE_SLEEP_POWDER"}):
-            pd += 34.0
+            pd += 26.0 if ab == "ABILITY_CHLOROPHYLL" else 14.0
         elif max(rec.base_atk, rec.base_spa) >= 90 and (
             "MOVE_FAKE_OUT" in pool
             or (pool & {"MOVE_MUDDY_WATER", "MOVE_SURF", "MOVE_BLIZZARD", "MOVE_HEAT_WAVE", "MOVE_ROCK_SLIDE", "MOVE_EARTHQUAKE", "MOVE_RISING_VOLTAGE"})
         ):
-            pd += 14.0
-        return 0.0, min(pd, 52.0)
+            # Full spread-pressure credit requires Fake Out, STAB on the spread move, or >=115 raw offense;
+            # off-STAB coverage Rock Slide on a Mono-Normal body (e.g. Stoutland) does not sweep Doubles boards.
+            stab_spread = (
+                ("TYPE_WATER" in rec.types and bool(pool & {"MOVE_MUDDY_WATER", "MOVE_SURF"}))
+                or ("TYPE_ICE" in rec.types and "MOVE_BLIZZARD" in pool)
+                or ("TYPE_FIRE" in rec.types and "MOVE_HEAT_WAVE" in pool)
+                or ("TYPE_ROCK" in rec.types and "MOVE_ROCK_SLIDE" in pool)
+                or ("TYPE_GROUND" in rec.types and "MOVE_EARTHQUAKE" in pool)
+                or ("TYPE_ELECTRIC" in rec.types and "MOVE_RISING_VOLTAGE" in pool)
+            )
+            if "MOVE_FAKE_OUT" in pool or stab_spread or max(rec.base_atk, rec.base_spa) >= 115:
+                pd += 12.0
+            else:
+                pd += 4.0
+        return 0.0, min(pd, 50.0)
 
     # 8d) Anger Point guaranteed-crit partner combo (Frost Breath / Flower Trick / Wicked Blow -> +6 Atk spread).
     if ab == "ABILITY_ANGER_POINT" and rec.base_atk >= 105 and rec.base_spe >= 85:
@@ -3844,18 +3879,20 @@ def _compute_ability_move_synergy(
     # 8e) Partner-protection Lightning Rod / Storm Drain paired with Fake Out or Recover+Yawn disruption.
     if ab in ("ABILITY_LIGHTNING_ROD", "ABILITY_STORM_DRAIN"):
         if "MOVE_FAKE_OUT" in pool:
-            return 0.0, 32.0
+            return 0.0, (32.0 if bst >= 470 else 18.0)
         if "MOVE_RECOVER" in pool and ("MOVE_YAWN" in pool or "MOVE_CLEAR_SMOG" in pool or "MOVE_ICY_WIND" in pool):
             return 0.0, 30.0
 
     # 8f) Intimidate paired with real Doubles cycling/disruption tools (separates VGC pivots from bare ZU stat-sticks).
+    # Require true pivot/board-control moves for full credit; Snarl/Icy Wind alone do not justify a 1-slot pivot tax exemption.
     if ab == "ABILITY_INTIMIDATE":
         if pool & {
             "MOVE_FAKE_OUT", "MOVE_PARTING_SHOT", "MOVE_U_TURN", "MOVE_VOLT_SWITCH",
-            "MOVE_FLIP_TURN", "MOVE_SNARL", "MOVE_WILL_O_WISP", "MOVE_TAILWIND",
-            "MOVE_WIDE_GUARD", "MOVE_ICY_WIND",
+            "MOVE_FLIP_TURN", "MOVE_TAILWIND", "MOVE_WIDE_GUARD",
         }:
             return 0.0, 12.0
+        if "MOVE_WILL_O_WISP" in pool:
+            return 0.0, 4.0
 
     return 0.0, 0.0
 
@@ -4100,7 +4137,9 @@ def _eval_single_ability_base(
     def eval_core(is_dbl: bool) -> float:
         raw = _calc_stat_core(hp, atk, df, spa, spd, spe, is_dbl)
         if rec.can_evolve and ab not in ("ABILITY_GUTS", "ABILITY_TOXIC_BOOST", "ABILITY_QUICK_FEET"):
-            evio = _calc_stat_core(hp, atk, int(df * 1.38), spa, int(spd * 1.38), spe, is_dbl) - 10.0
+            # Conservative Eviolite baseline: item-slot lock + Knock Off vulnerability outweigh raw bulk
+            # for unplayed mid-stage evolutions; proven Eviolite staples are curated in rank_overrides_base.tsv.
+            evio = _calc_stat_core(hp, atk, int(df * 1.24), spa, int(spd * 1.24), spe, is_dbl) - 24.0
             return max(raw - 16.0, evio)
         return raw
 
@@ -4116,15 +4155,55 @@ def _eval_single_ability_base(
     ab_d = _compute_ability_score(ab_tup, ability_ratings, is_doubles=True)
     ab_mv_s, ab_mv_d = _compute_ability_move_synergy(ab, pool, rec)
 
-    # Fragile low-BST Prankster users without Dark/Ghost immunities, Steel/Fairy typing, or Eviolite
+    # Gate offense-bound abilities against the species' actual physical/special stats so mismatched
+    # traits (e.g. Hustle on special Togekiss/Togetic, Moxie on special Pyroar, Competitive on <=90 SpA)
+    # cannot beat or inflate the species' legitimate build.
+    if ab in (
+        "ABILITY_HUSTLE", "ABILITY_MOXIE", "ABILITY_DEFIANT", "ABILITY_STRONG_JAW",
+        "ABILITY_IRON_FIST", "ABILITY_SHARPNESS", "ABILITY_TOUGH_CLAWS",
+        "ABILITY_RECKLESS", "ABILITY_GORILLA_TACTICS",
+    ):
+        if spa >= atk + 20 and atk < 90:
+            ab_s *= 0.20
+            ab_d *= 0.20
+        elif atk < 75:
+            ab_s *= 0.55
+            ab_d *= 0.55
+    elif ab in (
+        "ABILITY_COMPETITIVE", "ABILITY_SOUL_HEART", "ABILITY_PUNK_ROCK",
+        "ABILITY_MEGA_LAUNCHER", "ABILITY_LIQUID_VOICE", "ABILITY_TRANSISTOR",
+    ):
+        if atk >= spa + 20 and spa < 90:
+            ab_s *= 0.20
+            ab_d *= 0.20
+        elif spa < 75:
+            ab_s *= 0.45
+            ab_d *= 0.45
+        elif spa <= 90:
+            ab_s *= 0.60
+            ab_d *= 0.60
+
+    # Low-BST pre-evolutions cannot convert flat top-tier support/trap ability bonuses (Shadow Tag,
+    # Prankster, Intimidate, Regenerator, etc.) at final-stage efficiency; scale down by body BST.
+    bst_ab = hp + atk + df + spa + spd + spe
+    if rec.can_evolve and bst_ab < 425 and ab_s > 0.0:
+        pre_ab_scale = 0.55 if bst_ab < 320 else (0.70 if bst_ab < 380 else 0.85)
+        ab_s *= pre_ab_scale
+        if ab_d > 0.0:
+            ab_d *= pre_ab_scale
+
+    # Fragile low-BST Prankster users without Dark/Ghost immunities or Steel/Fairy typing
     # still have a useful priority niche, but their low stat floor caps how dominant Prankster can be.
-    if ab == "ABILITY_PRANKSTER" and not rec.can_evolve:
+    if ab == "ABILITY_PRANKSTER":
         bst_pr = hp + atk + df + spa + spd + spe
         is_premium_prankster_body = (
-            bst_pr >= 500
-            or spe >= 115
-            or set(rec.types) == {"TYPE_STEEL", "TYPE_FAIRY"}
-            or ("TYPE_DARK" in rec.types and "TYPE_GHOST" in rec.types)
+            (not rec.can_evolve)
+            and (
+                bst_pr >= 500
+                or spe >= 115
+                or set(rec.types) == {"TYPE_STEEL", "TYPE_FAIRY"}
+                or ("TYPE_DARK" in rec.types and "TYPE_GHOST" in rec.types)
+            )
         )
         if not is_premium_prankster_body:
             pr_ab_scale = 0.82 if (bst_pr >= 475 and max(atk, spa) >= 90) else (0.78 if ("TYPE_DARK" in rec.types or bst_pr >= 460) else 0.74)
@@ -4154,6 +4233,22 @@ def _eval_single_ability_base(
     phys_d_pts = phys_dn.off_excess_pts + phys_dn.dur_excess_pts + phys_dn.speed_synergy_pts
     phys_si_delta = (phys_si.dur_excess_pts - phys_sn.dur_excess_pts) + (phys_si.speed_synergy_pts - phys_sn.speed_synergy_pts)
     phys_di_delta = (phys_di.dur_excess_pts - phys_dn.dur_excess_pts) + (phys_di.speed_synergy_pts - phys_dn.speed_synergy_pts)
+
+    # Intimidate users without real Doubles follow-up actions (pivoting, Fake Out, speed control,
+    # burn, redirection, or high offensive threat) get outclassed in the team slot by premier VGC pivots.
+    if (
+        ab == "ABILITY_INTIMIDATE"
+        and not rec.is_mega
+        and not rec.is_restricted_legendary
+        and (hp + atk + df + spa + spd + spe) <= 510
+        and phys_dn.off_index < 28000.0
+        and not bool(pool & {
+            "MOVE_FAKE_OUT", "MOVE_PARTING_SHOT", "MOVE_U_TURN", "MOVE_VOLT_SWITCH",
+            "MOVE_FLIP_TURN", "MOVE_TAILWIND", "MOVE_WIDE_GUARD", "MOVE_WILL_O_WISP",
+            "MOVE_FOLLOW_ME", "MOVE_RAGE_POWDER", "MOVE_TRICK_ROOM",
+        })
+    ):
+        ab_d *= 0.72
 
     # Outclassed / downside-heavy tax: distinguish species with a clear irreplaceable merit peak
     # (wallbreaker offense, speed/self-speed, elite recovery bulk, or distinct utility/partner combo)
@@ -4212,7 +4307,7 @@ def _eval_single_ability_base(
     weak_total_norm = sum(1 for a in ALL_TYPES if normal_type_mult(a, rec.types) >= 2.0)
 
     def _outclassed_tax(phys: CombatPhysics, ab_mv_pts: float, mv_pts: float, is_dbl: bool) -> float:
-        if rec.can_evolve or rec.is_mega or rec.is_restricted_legendary:
+        if rec.is_mega or rec.is_restricted_legendary:
             return 0.0
         if ab in ("ABILITY_SLOW_START", "ABILITY_TRUANT", "ABILITY_DEFEATIST"):
             return 0.0
@@ -5858,8 +5953,8 @@ def generate_ranks(
             elif ndt_lbl == "RU" and t_lbl == "Illegal":
                 # National Dex has no tiers below RU, so ND=RU aggregates RU/NU/PU/ZU Dexited species.
                 # Classic Megas in ND=RU still compete in Mega-heavy NatDex OU (-16), while regular
-                # Dexited species anchor near the PU median (-32) so filler drops cleanly.
-                sd_s = -16.0 if rec.is_mega else -32.0
+                # Dexited species have mean stats matching SV ZU and anchor at -34 so filler drops cleanly.
+                sd_s = -16.0 if rec.is_mega else -34.0
             elif rec.is_mega and t_lbl == "Illegal" and ndt_lbl is None and not rec.is_restricted_legendary:
                 # Legends Z-A Megas have no NatDex tier yet; do NOT blindly inherit their base form's
                 # OU/Uber tier (since Mega Evolution can lose key abilities/Speed/items). Anchor them
@@ -5884,7 +5979,13 @@ def generate_ranks(
             elif ndt_lbl in ("OU", "(OU)"):
                 sd_d = sd_d_raw = 20.0
             elif ndt_lbl == "RU" and t_lbl == "Illegal":
-                sd_d = sd_d_raw = -14.0 if rec.is_mega else -26.0
+                # Align regular Dexited ND=RU species closer to SV ZU (-34) while keeping sd_d_raw=-26
+                # for true 2v2 partner-combo engines (e.g. Defeatist Archeops) via has_doubles_partner_engine.
+                if rec.is_mega:
+                    sd_d = sd_d_raw = -14.0
+                else:
+                    sd_d = -34.0
+                    sd_d_raw = -26.0
             elif rec.is_mega and t_lbl == "Illegal" and ndt_lbl is None and not rec.is_restricted_legendary:
                 sd_d = sd_d_raw = -14.0
 
@@ -6406,7 +6507,21 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert get_res("SPECIES_REGICE").s_inv > get_res("SPECIES_REGICE").s_base
     assert get_res("SPECIES_CLEFAIRY").d_base >= 17
     assert get_res("SPECIES_MAROWAK_ALOLA").d_base >= 16
-    assert get_res("SPECIES_CLAMPERL").s_base >= 10
+    assert get_res("SPECIES_CLAMPERL").s_base == 9 and get_res("SPECIES_CLAMPERL").d_base == 8
+    assert get_res("SPECIES_CLAMPERL").d_base < get_res("SPECIES_GOREBYSS").d_base
+    assert get_res("SPECIES_CLAMPERL").d_base < get_res("SPECIES_HUNTAIL").d_base
+    assert get_res("SPECIES_SHIINOTIC").s_base == 8 and get_res("SPECIES_SHIINOTIC").d_base == 10
+    assert get_res("SPECIES_STOUTLAND").d_base <= 12
+    assert get_res("SPECIES_MABOSSTIFF").d_base <= 12
+    assert get_res("SPECIES_BOLTUND").d_base <= 10
+    assert get_res("SPECIES_PYROAR").s_base <= 12
+    assert get_res("SPECIES_TOGETIC").d_base <= 9
+    for pre_sym in (
+        "SPECIES_MORGREM", "SPECIES_LAIRON", "SPECIES_METANG", "SPECIES_RABOOT",
+        "SPECIES_THWACKEY", "SPECIES_TORRACAT", "SPECIES_KADABRA",
+        "SPECIES_GOTHORITA", "SPECIES_TINKATUFF",
+    ):
+        assert get_res(pre_sym).d_base <= 9, f"{pre_sym} inflated at D={get_res(pre_sym).d_base}"
     assert get_res("SPECIES_WOBBUFFET").s_base > get_res("SPECIES_WOBBUFFET").d_base
     # Verify held-item lock opportunity cost: item-free base forms can outrank item-locked forms.
     assert get_res("SPECIES_PALKIA").s_base >= get_res("SPECIES_PALKIA_ORIGIN").s_base
@@ -6545,7 +6660,9 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     # Verify Electric/Flying Dynamax generalizes beyond Kilowattrel to Zapdos, Thundurus, and Oricorio-Pom-Pom.
     assert ctx_cost("SPECIES_KILOWATTREL", True, False, NORM_GIMMICK_DYNAMAX) >= 19
     assert ctx_cost("SPECIES_ORICORIO_POM_POM", False, False, NORM_GIMMICK_DYNAMAX) >= 18
-    assert ctx_cost("SPECIES_TOGEKISS", True, False, NORM_GIMMICK_DYNAMAX) >= 20
+    # Togekiss legitimately selects Serene Grace (no Hustle mismatch on 50 Atk / 120 SpA) for 15 base + 4 Dmax = 19.
+    assert get_res("SPECIES_TOGEKISS").d_base == 15
+    assert ctx_cost("SPECIES_TOGEKISS", True, False, NORM_GIMMICK_DYNAMAX) >= 19
 
     # Verify ability battle-form linking and demerit abilities operate automatically.
     assert get_res("SPECIES_MINIOR_METEOR_RED").cost_quarter >= 14
@@ -6628,7 +6745,9 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert ctx_cost("SPECIES_XURKITREE", False, False, NORM_GIMMICK_Z) == 23
     assert ctx_cost("SPECIES_PORYGON_Z", False, False, NORM_GIMMICK_Z) == 21
     assert ctx_cost("SPECIES_KOMMO_O", False, False, NORM_GIMMICK_Z) == 23
-    assert ctx_cost("SPECIES_EEVEE", False, False, NORM_GIMMICK_Z) == 12
+    # Eevee base drops from E+ (6) to E- (4) under conservative pre-evo Eviolite scaling; Extreme Evoboost (+6) lifts it to 10.
+    assert get_res("SPECIES_EEVEE").s_base == 4 and get_res("SPECIES_EEVEE").g_z == 6
+    assert ctx_cost("SPECIES_EEVEE", False, False, NORM_GIMMICK_Z) == 10
     assert ctx_cost("SPECIES_VICTINI", False, False, NORM_GIMMICK_Z) == 20
     assert ctx_cost("SPECIES_MANAPHY", False, False, NORM_GIMMICK_Z) == 20
     assert ctx_cost("SPECIES_KYUREM_BLACK", False, False, NORM_GIMMICK_Z) == 33
