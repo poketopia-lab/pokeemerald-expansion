@@ -1423,6 +1423,12 @@ void CustomBattleUi_BuildPacket(struct CustomMgbaBattleUiPacket *outPkt, enum Ba
                 PopulateBattlerSlot(outPkt, slot, b);
 #if CUSTOM_PASSIVE_ABILITY
                 outPkt->battlerPassiveAbilities[slot] = (u16)CustomPassive_GetPublicBattlerPassive(b);
+                if (CustomPassive_IsEnabled())
+                {
+                    outPkt->passiveEligibleMask |= CUSTOM_MGBA_PASSIVE_ELIG_VALID;
+                    if (CustomPassive_IsBattlerPassiveEligible(b))
+                        outPkt->passiveEligibleMask |= (u8)(1u << slot);
+                }
 #endif
                 presentMask |= (u8)(1u << slot);
             }

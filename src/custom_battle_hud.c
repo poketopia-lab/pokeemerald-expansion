@@ -1273,6 +1273,12 @@ void CustomBattleHud_BuildPacket(struct CustomMgbaBattleHudPacket *outPkt)
             PopulateBattlerView(outPkt, slot, battler);
 #if CUSTOM_PASSIVE_ABILITY
             outPkt->battlerPassiveAbilities[slot] = (u16)CustomPassive_GetPublicBattlerPassive(battler);
+            if (CustomPassive_IsEnabled())
+            {
+                outPkt->passiveEligibleMask |= CUSTOM_MGBA_PASSIVE_ELIG_VALID;
+                if (CustomPassive_IsBattlerPassiveEligible(battler))
+                    outPkt->passiveEligibleMask |= (u8)(1u << slot);
+            }
 #endif
         }
     }

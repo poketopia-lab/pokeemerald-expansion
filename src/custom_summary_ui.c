@@ -437,7 +437,20 @@ void CustomSummaryUi_BuildPacket(struct CustomMgbaSummaryPacket *outPkt)
 #endif
 #if CUSTOM_PASSIVE_ABILITY
     if (!(flags & CUSTOM_MGBA_SUMMARY_FLAG_IS_EGG))
+    {
         outPkt->passiveAbility = (u16)CustomPassive_GetEffectiveSpeciesPassive(species, (enum Ability)outPkt->abilityId);
+        if (outPkt->passiveAbility != ABILITY_NONE)
+        {
+            u8 pflags = CUSTOM_MGBA_PASSIVE_FLAG_HAS_EXP_META;
+            if (CustomPassive_IsAllUnlockedMode())
+                pflags |= CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED | CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+            else if (CustomPassive_IsSpeciesUnlocked(species))
+                pflags |= CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+            outPkt->passiveFlags = pflags;
+            outPkt->passiveExp = CustomPassive_GetSpeciesExp(species);
+            outPkt->passiveExpReq = CustomPassive_GetRequiredExp(species);
+        }
+    }
 #endif
 
     outPkt->stats[0] = (u16)GetMonData(&mon, MON_DATA_MAX_HP);

@@ -64,6 +64,7 @@ struct CustomColosseumUiState
     u8 ownEntrySource;       /* Remembered Party/BT source across Factory switches */
     u8 ownEntryIndex;        /* Remembered BT index [0..5] across Factory switches */
     u8 rentalEntryIndex;     /* Remembered Factory Rental index [0..7] */
+    bool8 autoSwitchedToFactoryRental; /* TRUE when Factory auto-forced Rental over own Party/BT */
     u8 cauldronLevel;        /* Fiend's Cauldron level [0..4] */
     u8 setupCursor;          /* 0..4 */
     u8 shopCursor;           /* 0..8 */

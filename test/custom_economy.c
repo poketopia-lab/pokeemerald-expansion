@@ -11,13 +11,13 @@ static void ResetEconomyTestEnv(void)
     SetMoney(&gSaveBlock1Ptr->money, 0);
 }
 
-TEST("CustomEconomy price table exposes provisional Money and BP costs and preserves SaveBlock3 v6 size")
+TEST("CustomEconomy price table exposes provisional Money and BP costs and preserves SaveBlock3 v7 size")
 {
     const struct CustomEconomyPrices *prices = CustomEconomy_GetPrices();
 
-    EXPECT_EQ(sizeof(struct CustomSaveData), 528);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1300);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
 
     EXPECT(prices != NULL);
     EXPECT_EQ(prices->gachaCostByTier[0], 3000u);

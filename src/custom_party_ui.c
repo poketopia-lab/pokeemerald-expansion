@@ -822,14 +822,18 @@ static enum Ability ResolvePlayerPartyPassive(u8 slotIdx,
         {
             enum BattlerId battler = GetBattlerAtPosition(pos);
 
-            // Use live passive only while battler is alive on field; fainted/absent falls back below.
+            // Use live passive while battler is alive and unlocked on field; locked active mons still expose species passive for EXP display.
             if (battler < gBattlersCount
              && battler < MAX_BATTLERS_COUNT
              && GetBattlerSide(battler) == B_SIDE_PLAYER
              && !(gAbsentBattlerFlags & (1u << battler))
              && gBattleMons[battler].species != SPECIES_NONE
              && gBattleMons[battler].hp > 0)
-                return CustomPassive_GetPublicBattlerPassive(battler);
+            {
+                enum Ability live = CustomPassive_GetPublicBattlerPassive(battler);
+                if (live != ABILITY_NONE || CustomPassive_IsSpeciesUnlocked(sp))
+                    return live;
+            }
         }
     }
 
@@ -1063,6 +1067,13 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
 #if CUSTOM_PASSIVE_ABILITY
         outPkt->partyPassiveAbilities[i] = (u16)ResolvePlayerPartyPassive(
             (u8)i, &gParties[B_TRAINER_PLAYER][i], isBattle, isDoubles, leftActive, rightActive);
+        if (CustomPassive_IsEnabled())
+        {
+            enum Species slotSp = (enum Species)GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG);
+            outPkt->partyPassiveUnlockedMask |= CUSTOM_MGBA_PASSIVE_ELIG_VALID;
+            if (slotSp != SPECIES_NONE && slotSp != SPECIES_EGG && CustomPassive_IsSpeciesUnlocked(slotSp))
+                outPkt->partyPassiveUnlockedMask |= (u8)(1u << i);
+        }
 #endif
     }
 
@@ -1081,6 +1092,21 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
         PopulateFocusDetail(&outPkt->focus, &gParties[B_TRAINER_PLAYER][cursorSlot], isBattle, isDoubles);
 #if CUSTOM_PASSIVE_ABILITY
         outPkt->focus.passiveAbility = outPkt->partyPassiveAbilities[cursorSlot];
+        if (outPkt->focus.passiveAbility != ABILITY_NONE)
+        {
+            enum Species fSp = (enum Species)GetMonData(&gParties[B_TRAINER_PLAYER][cursorSlot], MON_DATA_SPECIES_OR_EGG);
+            if (fSp != SPECIES_NONE && fSp != SPECIES_EGG)
+            {
+                u8 pflags = CUSTOM_MGBA_PASSIVE_FLAG_HAS_EXP_META;
+                if (CustomPassive_IsAllUnlockedMode())
+                    pflags |= CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED | CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+                else if (CustomPassive_IsSpeciesUnlocked(fSp))
+                    pflags |= CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+                outPkt->focus.passiveFlags = pflags;
+                outPkt->focus.passiveExp = CustomPassive_GetSpeciesExp(fSp);
+                outPkt->focus.passiveExpReq = CustomPassive_GetRequiredExp(fSp);
+            }
+        }
 #endif
     }
 

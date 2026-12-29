@@ -1424,6 +1424,17 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     outPkt->ability = (u16)GetMonAbility(&mon);
 #if CUSTOM_PASSIVE_ABILITY
     outPkt->passiveAbility = (u16)CustomPassive_GetEffectiveSpeciesPassive(species, (enum Ability)outPkt->ability);
+    if (outPkt->passiveAbility != ABILITY_NONE)
+    {
+        u8 pflags = CUSTOM_MGBA_PASSIVE_FLAG_HAS_EXP_META;
+        if (CustomPassive_IsAllUnlockedMode())
+            pflags |= CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED | CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+        else if (CustomPassive_IsSpeciesUnlocked(species))
+            pflags |= CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+        outPkt->passiveFlags = pflags;
+        outPkt->passiveExp = CustomPassive_GetSpeciesExp(species);
+        outPkt->passiveExpReq = CustomPassive_GetRequiredExp(species);
+    }
 #endif
     outPkt->abilitySlot = (u8)GetMonData(&mon, MON_DATA_ABILITY_NUM);
     for (i = 0; i < NUM_ABILITY_SLOTS; i++)

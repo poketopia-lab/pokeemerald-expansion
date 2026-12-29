@@ -3,12 +3,14 @@
 #include "battle_controllers.h"
 #include "battle_util.h"
 #include "item.h"
+#include "pokemon.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/hold_effects.h"
 #include "constants/species.h"
 #include "custom/passive.h"
 #include "custom/save_data.h"
+#include "custom/species_rank.h"
 
 #if CUSTOM_PASSIVE_ABILITY
 
@@ -42,6 +44,26 @@ STATIC_ASSERT(sizeof(struct CustomPassiveBattleState) + sizeof(struct CustomPass
 
 static EWRAM_DATA struct CustomPassiveBattleState sPassiveBattle = {0};
 EWRAM_DATA struct CustomPassiveAiState gCustomPassiveAi = {0};
+/*
+ * Battle-scoped opponent party-slot eligibility mask kept outside sPassiveBattle
+ * so CustomPassive_ResetBattleState() inside battle_main.c does not wipe the
+ * mask staged by CustomColosseum_BeginBattleContext() right before battle start.
+ */
+static EWRAM_DATA u8 sBattleOppPassiveMask = 0u;
+static EWRAM_DATA bool8 sBattleOppPassiveMaskEnforced = FALSE;
+
+static const u8 sMacroTierRequiredExp[CUSTOM_SPECIES_MACRO_COUNT] =
+{
+    [CUSTOM_SPECIES_MACRO_F]  = 4u,
+    [CUSTOM_SPECIES_MACRO_E]  = 8u,
+    [CUSTOM_SPECIES_MACRO_D]  = 12u,
+    [CUSTOM_SPECIES_MACRO_C]  = 16u,
+    [CUSTOM_SPECIES_MACRO_B]  = 22u,
+    [CUSTOM_SPECIES_MACRO_A]  = 30u,
+    [CUSTOM_SPECIES_MACRO_S]  = 40u,
+    [CUSTOM_SPECIES_MACRO_SS] = 50u,
+    [CUSTOM_SPECIES_MACRO_EX] = 60u,
+};
 
 #if TESTING
 static EWRAM_DATA u16 sTestBattleStartPassiveOverride[MAX_BATTLERS_COUNT] = {0};
@@ -185,6 +207,467 @@ void CustomPassive_SetEnabled(bool32 enabled)
     }
 }
 
+bool32 CustomPassive_IsAllUnlockedMode(void)
+{
+    // Fail closed when SaveBlock3 pointer or custom header is invalid.
+    if (gSaveBlock3Ptr == NULL || !CustomSave_IsValid())
+        return FALSE;
+
+    // Both explicit PASSIVE ALL UNLOCKED (bit 32) and Colosseum SANDBOX UNLOCK (bit 11) grant full unlock.
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED)
+        || CustomSave_GetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+}
+
+void CustomPassive_SetAllUnlockedMode(bool32 enabled)
+{
+    // Guard against uninitialized SaveBlock3 pointer.
+    if (gSaveBlock3Ptr == NULL)
+        return;
+
+    // Ensure a valid CustomSaveData header exists before mutating bit 32.
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Mutate only bit 32 so SANDBOX UNLOCK (bit 11) and stored EXP remain intact.
+    if (enabled)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED);
+}
+
+u8 CustomPassive_GetRequiredExp(enum Species species)
+{
+    u8 costQuarter;
+    enum CustomSpeciesMacroTier macroTier;
+
+    // Reject invalid sentinel/egg species or species without a rank cost.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return 0;
+
+    costQuarter = CustomSpeciesRank_GetCostQuarter(species);
+    if (costQuarter == 0)
+        return 0;
+
+    // Map anchor rank macro tier to its fixed unlock EXP requirement.
+    macroTier = CustomSpeciesRank_GetMacroTierFromCost(costQuarter);
+    if ((u32)macroTier >= CUSTOM_SPECIES_MACRO_COUNT)
+        return 0;
+
+    return sMacroTierRequiredExp[macroTier];
+}
+
+u8 CustomPassive_GetSpeciesExp(enum Species species)
+{
+    u16 dex;
+    u32 bitOffset;
+    u32 byteIdx;
+    u32 shift;
+    u16 raw;
+    const u8 *buf;
+
+    // Fail closed on invalid SaveBlock3 state or out-of-range species.
+    if (gSaveBlock3Ptr == NULL || !CustomSave_IsValid())
+        return 0;
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return 0;
+
+    // Resolve National Dex slot [1..CUSTOM_PASSIVE_DEX_COUNT] shared across forms.
+    dex = gSpeciesInfo[species].natDexNum;
+    if (dex == 0u || dex > CUSTOM_PASSIVE_DEX_COUNT)
+        return 0;
+
+    // Unpack 6-bit EXP spanning at most 2 adjacent bytes (trailing pad guarantees byteIdx + 1 in bounds).
+    bitOffset = (u32)(dex - 1u) * CUSTOM_PASSIVE_EXP_BITS;
+    byteIdx = bitOffset >> 3;
+    shift = bitOffset & 7u;
+    buf = gSaveBlock3Ptr->custom.passiveUnlock.packedExp;
+    raw = (u16)buf[byteIdx] | ((u16)buf[byteIdx + 1u] << 8);
+    return (u8)((raw >> shift) & CUSTOM_PASSIVE_EXP_MAX);
+}
+
+void CustomPassive_SetSpeciesExp(enum Species species, u8 exp)
+{
+    u16 dex;
+    u32 bitOffset;
+    u32 byteIdx;
+    u32 shift;
+    u16 mask;
+    u16 raw;
+    u8 *buf;
+
+    // Guard invalid SaveBlock3 pointer or out-of-range species.
+    if (gSaveBlock3Ptr == NULL || species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Resolve National Dex slot [1..CUSTOM_PASSIVE_DEX_COUNT].
+    dex = gSpeciesInfo[species].natDexNum;
+    if (dex == 0u || dex > CUSTOM_PASSIVE_DEX_COUNT)
+        return;
+
+    // Saturate EXP to 6-bit ceiling before packing into the 2-byte window.
+    if (exp > CUSTOM_PASSIVE_EXP_MAX)
+        exp = CUSTOM_PASSIVE_EXP_MAX;
+
+    bitOffset = (u32)(dex - 1u) * CUSTOM_PASSIVE_EXP_BITS;
+    byteIdx = bitOffset >> 3;
+    shift = bitOffset & 7u;
+    mask = (u16)(CUSTOM_PASSIVE_EXP_MAX << shift);
+    buf = gSaveBlock3Ptr->custom.passiveUnlock.packedExp;
+    raw = (u16)buf[byteIdx] | ((u16)buf[byteIdx + 1u] << 8);
+    raw = (u16)((raw & (u16)~mask) | (((u16)exp << shift) & mask));
+    buf[byteIdx] = (u8)(raw & 0xFFu);
+    buf[byteIdx + 1u] = (u8)(raw >> 8);
+}
+
+bool32 CustomPassive_IsSpeciesUnlocked(enum Species species)
+{
+    u8 req;
+
+    // Invalid species or species with no ROM passive are never unlocked.
+    if (CustomPassive_GetSpeciesPassive(species) == ABILITY_NONE)
+        return FALSE;
+
+    // Option Menu all-unlocked boost or Sandbox Unlock immediately unlocks all valid species.
+    if (CustomPassive_IsAllUnlockedMode())
+        return TRUE;
+
+    // Otherwise compare stored National Dex EXP against the species' macro-tier requirement.
+    req = CustomPassive_GetRequiredExp(species);
+    if (req == 0)
+        return FALSE;
+
+    return CustomPassive_GetSpeciesExp(species) >= req;
+}
+
+bool32 CustomPassive_AddSpeciesExp(enum Species species,
+                                   u8 delta,
+                                   u8 *outPrevExp,
+                                   u8 *outNewExp,
+                                   bool32 *outJustUnlocked)
+{
+    u8 prev;
+    u8 next;
+    u8 req;
+    u16 sum;
+
+    if (outPrevExp != NULL)
+        *outPrevExp = 0;
+    if (outNewExp != NULL)
+        *outNewExp = 0;
+    if (outJustUnlocked != NULL)
+        *outJustUnlocked = FALSE;
+
+    // Guard uninitialized save or invalid/unmapped species.
+    if (gSaveBlock3Ptr == NULL || species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return FALSE;
+    if (gSpeciesInfo[species].natDexNum == 0u || gSpeciesInfo[species].natDexNum > CUSTOM_PASSIVE_DEX_COUNT)
+        return FALSE;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Saturate at 6-bit maximum and detect first threshold crossing.
+    prev = CustomPassive_GetSpeciesExp(species);
+    sum = (u16)prev + (u16)delta;
+    next = (sum > CUSTOM_PASSIVE_EXP_MAX) ? (u8)CUSTOM_PASSIVE_EXP_MAX : (u8)sum;
+    if (next != prev)
+        CustomPassive_SetSpeciesExp(species, next);
+
+    req = CustomPassive_GetRequiredExp(species);
+    if (outPrevExp != NULL)
+        *outPrevExp = prev;
+    if (outNewExp != NULL)
+        *outNewExp = next;
+    if (outJustUnlocked != NULL)
+        *outJustUnlocked = (req > 0 && prev < req && next >= req) ? TRUE : FALSE;
+
+    return TRUE;
+}
+
+enum Ability CustomPassive_GetPlayerEffectiveSpeciesPassive(enum Species species, enum Ability normalAbility)
+{
+    // Gate player-side passive on both bit 29 (enabled) and species unlock state.
+    if (!CustomPassive_IsSpeciesUnlocked(species))
+        return ABILITY_NONE;
+
+    return CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
+}
+
+u16 CustomPassive_CalcPartyEffCostX5(const struct Pokemon *party, u8 partyCount)
+{
+    u32 sumQ = 0;
+    u32 maxQ = 0;
+    u32 valid = 0;
+    u8 i;
+
+    // Reject NULL or empty party slices cleanly.
+    if (party == NULL || partyCount == 0)
+        return 0;
+    if (partyCount > PARTY_SIZE)
+        partyCount = PARTY_SIZE;
+
+    // Accumulate anchor quarter-point costs across valid priced non-egg members.
+    for (i = 0; i < partyCount; i++)
+    {
+        struct Pokemon monCopy = party[i];
+        enum Species sp = (enum Species)GetMonData(&monCopy, MON_DATA_SPECIES_OR_EGG);
+        u8 q;
+
+        if (sp == SPECIES_NONE || sp == SPECIES_EGG || (u32)sp >= NUM_SPECIES)
+            continue;
+        q = CustomSpeciesRank_GetCostQuarter(sp);
+        if (q == 0)
+            continue;
+        sumQ += q;
+        if (q > maxQ)
+            maxQ = q;
+        valid++;
+    }
+
+    if (valid == 0)
+        return 0;
+
+    // Exact 5x scaled integer formula for (0.8 * avg + 0.2 * max): (sumQ * 4) / valid + maxQ.
+    return (u16)((sumQ * 4u) / valid + maxQ);
+}
+
+u8 CustomPassive_CalcExpGain(u16 myEffX5, u16 oppEffX5, u8 cauldronMultQ)
+{
+    s32 diffX5;
+    u32 raw;
+
+    // Guard zero multiplier (caller must pass 4=1.0x .. 10=2.5x).
+    if (cauldronMultQ == 0)
+        return 0;
+
+    // Fallback to neutral base EXP when either side lacks valid rank costs.
+    if (myEffX5 == 0 || oppEffX5 == 0)
+    {
+        raw = 2u;
+    }
+    else
+    {
+        diffX5 = (s32)oppEffX5 - (s32)myEffX5;
+        if (diffX5 <= -60)
+            raw = 0u; /* >= 3.0 cost weaker opponent: block low-tier farming */
+        else if (diffX5 <= -20)
+            raw = 1u;
+        else if (diffX5 <= 19)
+            raw = 2u;
+        else if (diffX5 <= 39)
+            raw = 3u;
+        else if (diffX5 <= 79)
+            raw = 4u;
+        else
+            raw = 6u; /* >= 4.0 cost stronger opponent */
+    }
+
+    return (u8)((raw * cauldronMultQ) / 4u);
+}
+
+static u8 BuildThresholdMask(const u8 costs[PARTY_SIZE], u8 count, u32 thresholdX5, u8 cheapestSlot)
+{
+    u8 mask = 0u;
+    u8 i;
+
+    for (i = 0; i < count; i++)
+    {
+        if (costs[i] > 0 && ((u32)costs[i] * 5u) <= thresholdX5)
+            mask |= (u8)(1u << i);
+    }
+
+    // Guarantee at least the cheapest valid slot activates when threshold yields 0 hits.
+    if (mask == 0u && cheapestSlot < count)
+        mask = (u8)(1u << cheapestSlot);
+
+    return mask;
+}
+
+u8 CustomPassive_ComputeOppEligibleMask(const struct Pokemon *oppParty,
+                                        u8 oppCount,
+                                        u8 cauldronLevel,
+                                        bool32 isLeader,
+                                        bool32 isMaster,
+                                        bool32 isStarview)
+{
+    u8 costs[PARTY_SIZE] = {0};
+    u8 validMask = 0u;
+    u8 cheapestSlot = PARTY_SIZE;
+    u8 cheapestCost = 0xFFu;
+    u32 sumQ = 0;
+    u32 maxQ = 0;
+    u32 valid = 0;
+    u32 oppEffX5;
+    u8 cauldronMask = 0u;
+    u8 leaderMask = 0u;
+    u8 i;
+
+    // Master precondition: PASSIVE ABILITY (bit 29) OFF disables all enemy passives, including Starview Master.
+    if (!CustomPassive_IsEnabled() || oppParty == NULL || oppCount == 0)
+        return 0u;
+    if (oppCount > PARTY_SIZE)
+        oppCount = PARTY_SIZE;
+
+    // Collect valid priced slots and locate the cheapest slot for min-1 floor guarantees.
+    for (i = 0; i < oppCount; i++)
+    {
+        struct Pokemon monCopy = oppParty[i];
+        enum Species sp = (enum Species)GetMonData(&monCopy, MON_DATA_SPECIES_OR_EGG);
+        u8 q;
+
+        if (sp == SPECIES_NONE || sp == SPECIES_EGG || (u32)sp >= NUM_SPECIES)
+            continue;
+        q = CustomSpeciesRank_GetCostQuarter(sp);
+        if (q == 0)
+            continue;
+
+        costs[i] = q;
+        validMask |= (u8)(1u << i);
+        sumQ += q;
+        if (q > maxQ)
+            maxQ = q;
+        if (q < cheapestCost)
+        {
+            cheapestCost = q;
+            cheapestSlot = i;
+        }
+        valid++;
+    }
+
+    if (valid == 0)
+        return 0u;
+
+    // Starview Master Leader (all Cauldron Lv.0..4) and Cauldron Lv.4 always activate all valid slots.
+    if ((isStarview && isMaster && isLeader) || cauldronLevel >= 4u)
+        return validMask;
+
+    oppEffX5 = (sumQ * 4u) / valid + maxQ;
+
+    // Compute Cauldron-tier eligibility mask (Lv.0=none, Lv.1=-1.0, Lv.2=0.0, Lv.3=+1.0).
+    if (cauldronLevel == 1u)
+    {
+        u32 thresh = (oppEffX5 >= 20u) ? (oppEffX5 - 20u) : 0u;
+        cauldronMask = BuildThresholdMask(costs, oppCount, thresh, cheapestSlot);
+    }
+    else if (cauldronLevel == 2u)
+    {
+        cauldronMask = BuildThresholdMask(costs, oppCount, oppEffX5, cheapestSlot);
+    }
+    else if (cauldronLevel == 3u)
+    {
+        cauldronMask = BuildThresholdMask(costs, oppCount, oppEffX5 + 20u, cheapestSlot);
+    }
+
+    // Compute Leader floor mask (Standard Leader: 1 cheapest slot; Master Leader: <= oppEffX5).
+    if (isLeader)
+    {
+        if (isMaster)
+            leaderMask = BuildThresholdMask(costs, oppCount, oppEffX5, cheapestSlot);
+        else if (cheapestSlot < oppCount)
+            leaderMask = (u8)(1u << cheapestSlot);
+    }
+
+    // Monotonic union ensures raising Cauldron never lowers a Leader's passive coverage.
+    return (u8)((cauldronMask | leaderMask) & validMask);
+}
+
+u8 CustomPassive_ComputePlayerEligibleMask(const struct Pokemon *party, u8 count)
+{
+    u8 mask = 0u;
+    u8 i;
+
+    // Fast-exit when bit 29 is OFF or roster is empty.
+    if (!CustomPassive_IsEnabled() || party == NULL || count == 0)
+        return 0u;
+    if (count > PARTY_SIZE)
+        count = PARTY_SIZE;
+
+    // Flag each player slot whose passive is unlocked and distinct from its normal ability.
+    for (i = 0; i < count; i++)
+    {
+        struct Pokemon monCopy = party[i];
+        enum Species sp = (enum Species)GetMonData(&monCopy, MON_DATA_SPECIES_OR_EGG);
+        enum Ability normalAb;
+
+        if (sp == SPECIES_NONE || sp == SPECIES_EGG || (u32)sp >= NUM_SPECIES)
+            continue;
+        normalAb = GetMonAbility(&monCopy);
+        if (CustomPassive_GetPlayerEffectiveSpeciesPassive(sp, normalAb) != ABILITY_NONE)
+            mask |= (u8)(1u << i);
+    }
+
+    return mask;
+}
+
+void CustomPassive_SetBattleOppEligibleMask(u8 mask, bool32 enforced)
+{
+    // Store remapped gEnemyParty[] eligibility mask outside sPassiveBattle.
+    sBattleOppPassiveMask = (u8)(mask & 0x3Fu);
+    sBattleOppPassiveMaskEnforced = enforced ? TRUE : FALSE;
+}
+
+void CustomPassive_ClearBattleOppEligibleMask(void)
+{
+    sBattleOppPassiveMask = 0u;
+    sBattleOppPassiveMaskEnforced = FALSE;
+}
+
+u8 CustomPassive_GetBattleOppEligibleMask(void)
+{
+    return sBattleOppPassiveMask;
+}
+
+bool32 CustomPassive_IsBattleOppMaskEnforced(void)
+{
+    return sBattleOppPassiveMaskEnforced;
+}
+
+bool32 CustomPassive_IsOppPartySlotEligible(u8 partySlot)
+{
+    // Reject disabled toggle or out-of-range party slot.
+    if (!CustomPassive_IsEnabled() || partySlot >= PARTY_SIZE)
+        return FALSE;
+
+    // In Colosseum battles, strictly honor the Cauldron/Leader remapped eligibility mask.
+    if (sBattleOppPassiveMaskEnforced)
+        return (sBattleOppPassiveMask & (1u << partySlot)) != 0u;
+
+    // Outside Colosseum, opponent passives follow the global all-unlocked boost mode.
+    return CustomPassive_IsAllUnlockedMode();
+}
+
+static bool32 IsBattlerAllowedForPassive(enum BattlerId battler, enum Species species)
+{
+    // Player side always checks per-species unlock (EXP or all-unlocked boost), even for rentals.
+    if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+        return CustomPassive_IsSpeciesUnlocked(species);
+
+    // Opponent side checks the active battle's Colosseum mask (or all-unlocked outside Colosseum).
+    return CustomPassive_IsOppPartySlotEligible(gBattlerPartyIndexes[battler]);
+}
+
+bool32 CustomPassive_IsBattlerPassiveEligible(enum BattlerId battler)
+{
+    enum Species sp;
+
+    // Fail closed when toggle is OFF, battler is out of range, or slot has no active species.
+    if (!CustomPassive_IsEnabled() || (u32)battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    sp = gBattleMons[battler].species;
+    if (sp == SPECIES_NONE || (u32)sp >= NUM_SPECIES)
+        return FALSE;
+
+    // Active test override or regular side-specific eligibility both count as eligible (excluding exact duplicates).
+    if (sPassiveBattle.activePassive[battler] != ABILITY_NONE)
+        return sPassiveBattle.activePassive[battler] != (u16)gBattleMons[battler].ability;
+
+    return IsBattlerAllowedForPassive(battler, sp)
+        && CustomPassive_GetEffectiveSpeciesPassive(sp, gBattleMons[battler].ability) != ABILITY_NONE;
+}
+
 enum Ability CustomPassive_GetSpeciesPassive(enum Species species)
 {
     // Reject sentinel and out-of-range species IDs (including SPECIES_EGG == NUM_SPECIES).
@@ -209,6 +692,31 @@ enum Ability CustomPassive_GetEffectiveSpeciesPassive(enum Species species, enum
         return ABILITY_NONE;
 
     return passive;
+}
+
+enum Ability CustomPassive_GetPartySlotPassive(enum BattlerId sideBattler,
+                                               u8 partyIndex,
+                                               enum Species species,
+                                               enum Ability normalAbility)
+{
+    // Guard disabled toggle, out-of-range battler, or out-of-range party index.
+    if (!CustomPassive_IsEnabled()
+     || (u32)sideBattler >= MAX_BATTLERS_COUNT
+     || partyIndex >= PARTY_SIZE)
+        return ABILITY_NONE;
+
+    // Enforce side-specific eligibility (player per-species unlock vs opponent Cauldron mask).
+    if (GetBattlerSide(sideBattler) == B_SIDE_PLAYER)
+    {
+        if (!CustomPassive_IsSpeciesUnlocked(species))
+            return ABILITY_NONE;
+    }
+    else if (!CustomPassive_IsOppPartySlotEligible(partyIndex))
+    {
+        return ABILITY_NONE;
+    }
+
+    return CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
 }
 
 void CustomPassive_ResetBattleState(void)
@@ -246,6 +754,12 @@ void CustomPassive_SyncBattler(enum BattlerId battler, enum Species species)
         return;
     }
 #endif
+    // Gate active passive by player unlock status or Colosseum opponent Cauldron/Leader mask.
+    if (!IsBattlerAllowedForPassive(battler, species))
+    {
+        sPassiveBattle.activePassive[battler] = (u16)ABILITY_NONE;
+        return;
+    }
     sPassiveBattle.activePassive[battler] = (u16)CustomPassive_GetSpeciesPassive(species);
 }
 
@@ -578,6 +1092,10 @@ enum Ability CustomPassive_AiResolveSimulatedPassive(enum BattlerId battler,
     if (!CUSTOM_PASSIVE_IS_MAYBE_ON() || (u32)battler >= MAX_BATTLERS_COUNT)
         return ABILITY_NONE;
 
+    // Player-side simulated switch-ins require per-species unlock.
+    if (GetBattlerSide(battler) == B_SIDE_PLAYER && !CustomPassive_IsSpeciesUnlocked(species))
+        return ABILITY_NONE;
+
     // Resolve candidate species passive with duplicate suppression against normalAbility.
     passive = CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);
     if (passive == ABILITY_NONE || (u32)passive >= ABILITIES_COUNT)
@@ -737,6 +1255,17 @@ enum Ability CustomPassive_GetPublicOppPartyPassive(enum BattleTrainer trainer,
      || (u32)trainer >= MAX_BATTLE_TRAINERS
      || partySlot >= PARTY_SIZE)
         return ABILITY_NONE;
+
+    // Honor side-specific eligibility: opponent slots follow Cauldron/Leader mask; player slots follow species unlock.
+    if (trainer == B_TRAINER_OPPONENT_A || trainer == B_TRAINER_OPPONENT_B)
+    {
+        if (!CustomPassive_IsOppPartySlotEligible(partySlot))
+            return ABILITY_NONE;
+    }
+    else if (!CustomPassive_IsSpeciesUnlocked(species))
+    {
+        return ABILITY_NONE;
+    }
 
     // Disclose only when the resolved species passive matches the exact previously observed ID.
     effective = CustomPassive_GetEffectiveSpeciesPassive(species, normalAbility);

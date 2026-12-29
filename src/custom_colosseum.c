@@ -27,6 +27,7 @@
 #include "custom/quest.h"
 #endif
 #include "custom/owned_items.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "data/custom/generated_item_packs.h"
@@ -2261,6 +2262,26 @@ u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId)
     return CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
 }
 
+/*
+ * Checks whether a Rental Team's restricted policy satisfies a cup's policy.
+ * Enum values are NOT monotonically ordered (UNLIMITED=0, NONE=1, MAX_2=2, NO_MYTHICAL=3).
+ */
+static bool32 RentalPolicyFitsCup(u8 rentalPolicy, u8 cupPolicy)
+{
+    switch (cupPolicy)
+    {
+    case CUSTOM_RESTRICTED_UNLIMITED:
+        return TRUE;
+    case CUSTOM_RESTRICTED_NO_MYTHICAL:
+        return rentalPolicy != CUSTOM_RESTRICTED_UNLIMITED;
+    case CUSTOM_RESTRICTED_MAX_2:
+        return rentalPolicy == CUSTOM_RESTRICTED_NONE || rentalPolicy == CUSTOM_RESTRICTED_MAX_2;
+    case CUSTOM_RESTRICTED_NONE:
+    default:
+        return rentalPolicy == CUSTOM_RESTRICTED_NONE;
+    }
+}
+
 bool32 CustomColosseum_IsRentalEligibleForCup(u8 rentalId, enum CustomColosseumId colosseumId)
 {
     const struct CustomColosseumCupDef *cup;
@@ -2271,9 +2292,12 @@ bool32 CustomColosseum_IsRentalEligibleForCup(u8 rentalId, enum CustomColosseumI
 
     cup = &sCupDefs[colosseumId];
 
-    // Strict facility separation: Rental Teams are exclusive to Factory Colosseum,
-    // where all 8 rentals are playable and opponents dynamically match the rental's tier.
-    return cup->rentalOnly ? TRUE : FALSE;
+    // Factory Colosseum dynamically matches opponent tier to any unlocked rental.
+    if (cup->rentalOnly)
+        return TRUE;
+
+    // All other 7 cups allow any rental whose restricted/mythical policy fits the cup's rules.
+    return RentalPolicyFitsCup(sRentalDefs[rentalId].restrictedPolicy, cup->restrictedPolicy);
 }
 
 u16 CustomColosseum_GetBp(void)
@@ -2545,11 +2569,9 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     if (!CustomColosseum_IsRankUnlocked(colosseumId, rank))
         return CUSTOM_COLOSSEUM_ERR_LOCKED_RANK;
 
-    // Enforce strict separation: Factory requires Rental; all other 7 cups require own Pokemon.
+    // Factory Colosseum remains Rental-only; all other 7 cups allow own Pokemon OR rule-fitting Rentals.
     if (cup->rentalOnly && entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         return CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED;
-    if (!cup->rentalOnly && entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-        return CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED;
 
     // Build exact entry rules for (colosseumId, format).
     CustomColosseum_BuildBattleRules(colosseumId, format, &rules);
@@ -2570,18 +2592,28 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
             return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
         break;
     case CUSTOM_COLOSSEUM_ENTRY_RENTAL:
+    {
+        u8 rentalGimmickMask;
+
         if (entryIndex >= CUSTOM_COLOSSEUM_RENTAL_COUNT)
             return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
         if (!CustomColosseum_IsRentalUnlocked(entryIndex))
             return CUSTOM_COLOSSEUM_ERR_LOCKED_RENTAL;
-        rules.restrictedPolicy = sRentalDefs[entryIndex].restrictedPolicy;
+        if (!CustomColosseum_IsRentalEligibleForCup(entryIndex, colosseumId))
+            return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+        if (cup->rentalOnly)
+            rules.restrictedPolicy = sRentalDefs[entryIndex].restrictedPolicy;
+        rentalGimmickMask = cup->rentalOnly
+            ? CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex)
+            : cup->allowedGimmickMask;
         candidateCount = CustomColosseum_BuildRentalTeam(
             entryIndex,
-            CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex),
+            rentalGimmickMask,
             candidateParty);
         if (!CustomBattleRules_ValidateParty(candidateParty, candidateCount, &rules, outRuleResult))
             return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
         break;
+    }
     default:
         return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
     }
@@ -2594,6 +2626,7 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
 
     // Initialize clean 7-battle run state in EWRAM and prepare Battle 1/7.
     FlagClear(B_FLAG_INVERSE_BATTLE);
+    CustomPassive_ClearBattleOppEligibleMask();
     memset(&sRunState, 0, sizeof(sRunState));
     sRunState.runActive = TRUE;
     sRunState.colosseumId = (u8)colosseumId;
@@ -2607,6 +2640,7 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         ? CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS
         : 0u;
     sRunState.playerRosterCount = candidateCount;
+    sRunState.neonOwnedMask = 0x3Fu;
     sRunState.activeGimmickMask = (cup->rentalOnly && entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         ? CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex)
         : cup->allowedGimmickMask;
@@ -2754,6 +2788,30 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
     for (i = 0; i < PARTY_SIZE; i++)
         CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &activeOpp->members[i], sRunState.activeGimmickMask);
+
+    // Compute 6-mon opponent passive eligibility mask from Cauldron Lv.0..4 and Leader/Starview Master rules.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+    {
+        bool32 isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || activeOpp->isLeader;
+        bool32 isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+            || (activeOpp->isLeader && sRunState.cauldronLevel >= 3u);
+        bool32 isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
+                               && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
+                               && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+
+        sRunState.oppPassiveEligibleMask = CustomPassive_ComputeOppEligibleMask(
+            sRunState.currentOpponentRoster,
+            PARTY_SIZE,
+            sRunState.cauldronLevel,
+            isLeader,
+            isMaster,
+            isStarviewFinal);
+    }
+    else
+    {
+        sRunState.oppPassiveEligibleMask = 0u;
+    }
+    sRunState.battleOppPassiveMask = sRunState.oppPassiveEligibleMask;
 
     // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
     memset(&sRunState.activeTrainer, 0, sizeof(sRunState.activeTrainer));
@@ -2913,14 +2971,127 @@ u8 CustomColosseum_BuildOpponentBattleSlice(struct Pokemon *outSlice, u8 maxOutC
             count = maxOutCount;
         for (i = 0; i < count; i++)
             outSlice[i] = sRunState.currentOpponentRoster[i];
+        sRunState.battleOppPassiveMask = 0u;
         return count;
     }
 
     count = CustomColosseum_SelectOpponentIndices(selected, maxOutCount);
+    sRunState.battleOppPassiveMask = 0u;
     for (i = 0; i < count; i++)
+    {
         outSlice[i] = sRunState.currentOpponentRoster[selected[i]];
+        // Remap 6-mon roster passive eligibility onto the packed battle slice index [0..count-1].
+        if ((sRunState.oppPassiveEligibleMask & (1u << selected[i])) != 0u)
+            sRunState.battleOppPassiveMask |= (u8)(1u << i);
+    }
 
     return count;
+}
+
+/*
+ * Awards per-species passive unlock EXP to the player's selected battle slots
+ * after a regular Colosseum win and publishes non-blocking HPTF unlock toasts.
+ * Factory, Rental entries, and Neon-traded opponent mons are strictly excluded.
+ */
+static void AwardPassiveExpForColosseumWin(const struct CustomColosseumCupDef *cup, u8 multQ)
+{
+    u16 myEffX5;
+    u16 oppEffX5;
+    u8 expGain;
+    u16 seenDex[PARTY_SIZE];
+    u8 seenCount = 0u;
+    u16 unlockedSpecies[PARTY_SIZE];
+    u16 unlockedAbility[PARTY_SIZE];
+    u8 unlockedCount = 0u;
+    u8 i;
+
+    sRunState.lastBattlePassiveExpGained = 0u;
+    sRunState.lastBattlePassiveUnlockedCount = 0u;
+
+    // Require Passive Ability ON, per-species unlock mode (not all-unlocked), and own-party entry.
+    if (!CustomPassive_IsEnabled()
+     || CustomPassive_IsAllUnlockedMode()
+     || cup == NULL
+     || cup->rentalOnly
+     || sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+        return;
+
+    myEffX5 = CustomPassive_CalcPartyEffCostX5(sRunState.playerRoster, sRunState.playerRosterCount);
+    oppEffX5 = CustomPassive_CalcPartyEffCostX5(sRunState.currentOpponentRoster, PARTY_SIZE);
+    expGain = CustomPassive_CalcExpGain(myEffX5, oppEffX5, multQ);
+    sRunState.lastBattlePassiveExpGained = expGain;
+    if (expGain == 0u)
+        return;
+
+    // Award EXP ONLY to the 3..4 slots selected for this battle, skipping Neon-traded foes.
+    for (i = 0; i < sRunState.lastSelectedCount && i < PARTY_SIZE; i++)
+    {
+        u8 slot = sRunState.lastSelectedSlots[i];
+        struct Pokemon monCopy;
+        enum Species sp;
+        u16 dex;
+        bool32 alreadySeen = FALSE;
+        bool32 justUnlocked = FALSE;
+        u8 j;
+
+        if (slot >= sRunState.playerRosterCount || slot >= PARTY_SIZE)
+            continue;
+        if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE
+         && (sRunState.neonOwnedMask & (1u << slot)) == 0u)
+            continue;
+
+        monCopy = sRunState.playerRoster[slot];
+        sp = (enum Species)GetMonData(&monCopy, MON_DATA_SPECIES_OR_EGG);
+        if (sp == SPECIES_NONE || sp == SPECIES_EGG || (u32)sp >= NUM_SPECIES)
+            continue;
+
+        dex = gSpeciesInfo[sp].natDexNum;
+        if (dex == 0u || dex > CUSTOM_PASSIVE_DEX_COUNT)
+            continue;
+
+        // Avoid double-granting the same National Dex slot in a single battle.
+        for (j = 0; j < seenCount; j++)
+        {
+            if (seenDex[j] == dex)
+            {
+                alreadySeen = TRUE;
+                break;
+            }
+        }
+        if (alreadySeen)
+            continue;
+        seenDex[seenCount++] = dex;
+
+        if (CustomPassive_AddSpeciesExp(sp, expGain, NULL, NULL, &justUnlocked) && justUnlocked)
+        {
+            enum Ability passive = CustomPassive_GetSpeciesPassive(sp);
+            if (passive != ABILITY_NONE && unlockedCount < PARTY_SIZE)
+            {
+                unlockedSpecies[unlockedCount] = (u16)sp;
+                unlockedAbility[unlockedCount] = (u16)passive;
+                unlockedCount++;
+            }
+        }
+    }
+
+    sRunState.lastBattlePassiveUnlockedCount = unlockedCount;
+
+#if CUSTOM_MGBA_EXT
+    if (unlockedCount > 0u)
+    {
+        struct CustomMgbaQuestToastPacket toast;
+        memset(&toast, 0, sizeof(toast));
+        toast.count = unlockedCount;
+        for (i = 0; i < unlockedCount && i < CUSTOM_MGBA_QUEST_TOAST_MAX; i++)
+        {
+            toast.questIds[i] = CUSTOM_QUEST_ID_NONE;
+            toast.categories[i] = CUSTOM_MGBA_TOAST_CAT_PASSIVE_UNLOCK;
+            toast.rewardBp[i] = unlockedSpecies[i];
+            toast.rewardMoneyHundred[i] = unlockedAbility[i];
+        }
+        CustomMgbaExt_PublishQuestToast(&toast);
+    }
+#endif
 }
 
 enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
@@ -2936,9 +3107,10 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     u32 awardedMoney = 0;
     u8 multQ;
 
-    // Always deactivate live battle hooks and inverse flag before updating run progression.
+    // Always deactivate live battle hooks, inverse flag, and opponent passive mask before updating run progression.
     sRunState.battleContextActive = FALSE;
     FlagClear(B_FLAG_INVERSE_BATTLE);
+    CustomPassive_ClearBattleOppEligibleMask();
 
     // Guard calls when no challenge run is active.
     if (!sRunState.runActive)
@@ -2996,6 +3168,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 #endif
 
         sRunState.battlesWonInRun++;
+        AwardPassiveExpForColosseumWin(cup, multQ);
         baseBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
         baseMoney = isMaster ? cup->moneyPerWinMaster : cup->moneyPerWinStandard;
 
@@ -3185,6 +3358,7 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
 
     sRunState.battleContextActive = FALSE;
     FlagClear(B_FLAG_INVERSE_BATTLE);
+    CustomPassive_ClearBattleOppEligibleMask();
 
     if (!sRunState.runActive)
         return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
@@ -3227,8 +3401,9 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
 
 void CustomColosseum_AbortRun(void)
 {
-    // Clear live battle context, inverse flag, and active run flags cleanly.
+    // Clear live battle context, inverse flag, opponent passive mask, and active run flags cleanly.
     FlagClear(B_FLAG_INVERSE_BATTLE);
+    CustomPassive_ClearBattleOppEligibleMask();
     memset(&sRunState, 0, sizeof(sRunState));
     CustomAiTeamSelect_ResetBattlePlan();
 }
@@ -3245,6 +3420,8 @@ void CustomColosseum_BeginBattleContext(void)
         return;
 
     sRunState.battleContextActive = TRUE;
+    // Stage remapped gEnemyParty[] passive eligibility mask (survives battle_main's ResetBattleState).
+    CustomPassive_SetBattleOppEligibleMask(sRunState.battleOppPassiveMask, TRUE);
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
      && sRunState.colosseumId == CUSTOM_COLOSSEUM_REVERSE)
         FlagSet(B_FLAG_INVERSE_BATTLE);
@@ -3256,6 +3433,7 @@ void CustomColosseum_EndBattleContext(void)
 {
     sRunState.battleContextActive = FALSE;
     FlagClear(B_FLAG_INVERSE_BATTLE);
+    CustomPassive_ClearBattleOppEligibleMask();
 }
 
 bool32 CustomColosseum_IsBattleActive(void)
@@ -3634,6 +3812,8 @@ enum CustomColosseumResult CustomColosseum_ExecuteNeonTrade(u8 oppSlot, u8 selfS
     }
 
     sRunState.playerRoster[selfSlot] = incoming;
+    // Opponent-traded Pokemon in Neon Colosseum are no longer player-owned for passive EXP.
+    sRunState.neonOwnedMask &= (u8)~(1u << selfSlot);
     sRunState.neonTradeDoneThisRound = TRUE;
     sRunState.neonTradeAvailable = FALSE;
     sRunState.lastTradeClearedDupItem = willClearDupItem ? TRUE : FALSE;

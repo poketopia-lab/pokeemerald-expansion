@@ -6,7 +6,11 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/balance.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "custom/mgba_ext.h"
+#include "custom/passive.h"
 
 #if CUSTOM_MGBA_EXT
 
@@ -15,6 +19,7 @@ static EWRAM_DATA struct CustomMgbaBattleHudPacket sCustomMgbaBattleHudPacket = 
 static EWRAM_DATA struct CustomMgbaBattleLivePacket sCustomMgbaBattleLivePacket = {0};
 static EWRAM_DATA struct CustomMgbaBattleUiPacket sCustomMgbaBattleUiPacket = {0};
 static EWRAM_DATA struct CustomMgbaQuestToastPacket sCustomMgbaQuestToastPacket = {0};
+static EWRAM_DATA u16 sCustomMgbaAutoToastSeq = 0u;
 static EWRAM_DATA struct CustomMgbaBattleMsgPacket sCustomMgbaBattleMsgPacket = {0};
 
 /*
@@ -292,18 +297,49 @@ void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerPar
     sCustomMgbaExtPacket.pickCount = pickCount;
     CopyUtf8Bounded(sCustomMgbaExtPacket.titleUtf8, resolvedTitle, sizeof(sCustomMgbaExtPacket.titleUtf8));
 
-    for (i = 0; i < PARTY_SIZE; i++)
     {
-        u8 order = (playerSelectionOrder != NULL) ? playerSelectionOrder[i] : 0;
-        if (playerParty != NULL && i < playerCount)
-            CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.playerParty[i], &playerParty[i], FALSE, order);
-        else
-            memset(&sCustomMgbaExtPacket.playerParty[i], 0, sizeof(sCustomMgbaExtPacket.playerParty[i]));
+        u8 playerPassiveMask = CustomPassive_ComputePlayerEligibleMask(playerParty, playerCount);
+        u8 oppPassiveMask = 0u;
 
-        if (opponentParty != NULL && i < opponentCount)
-            CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.opponentParty[i], &opponentParty[i], TRUE, 0);
-        else
-            memset(&sCustomMgbaExtPacket.opponentParty[i], 0, sizeof(sCustomMgbaExtPacket.opponentParty[i]));
+        if (CustomPassive_IsEnabled())
+        {
+#if CUSTOM_COLOSSEUM
+            const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+            if (run != NULL && run->runActive)
+                oppPassiveMask = run->oppPassiveEligibleMask;
+            else
+#endif
+            if (CustomPassive_IsAllUnlockedMode())
+                oppPassiveMask = 0x3Fu;
+        }
+
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            u8 order = (playerSelectionOrder != NULL) ? (u8)(playerSelectionOrder[i] & CUSTOM_MGBA_PREVIEW_ORDER_MASK) : 0u;
+            if (playerParty != NULL && i < playerCount)
+            {
+                CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.playerParty[i], &playerParty[i], FALSE, order);
+                if ((playerPassiveMask & (1u << i)) != 0u)
+                    sCustomMgbaExtPacket.playerParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
+            }
+            else
+            {
+                memset(&sCustomMgbaExtPacket.playerParty[i], 0, sizeof(sCustomMgbaExtPacket.playerParty[i]));
+            }
+
+            if (opponentParty != NULL && i < opponentCount)
+            {
+                CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.opponentParty[i], &opponentParty[i], TRUE, 0);
+                // Stamp ONLY the per-mon PAS badge bit AFTER opponent redaction (exact passive ID remains hidden).
+                if (sCustomMgbaExtPacket.opponentParty[i].species != SPECIES_NONE
+                 && (oppPassiveMask & (1u << i)) != 0u)
+                    sCustomMgbaExtPacket.opponentParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
+            }
+            else
+            {
+                memset(&sCustomMgbaExtPacket.opponentParty[i], 0, sizeof(sCustomMgbaExtPacket.opponentParty[i]));
+            }
+        }
     }
 
     CommitPacketToIo(CUSTOM_MGBA_CMD_TEAM_PREVIEW_V4);
@@ -936,6 +972,14 @@ void CustomMgbaExt_PublishQuestToast(const struct CustomMgbaQuestToastPacket *pk
 
     // Copy 64-byte HPTF toast batch and stamp header invariants (non-modal overlay).
     sCustomMgbaQuestToastPacket = *pkt;
+    if (sCustomMgbaQuestToastPacket.batchSeq == 0u)
+    {
+        // Auto-allocate high-bit batchSeq so passive unlock toasts never collide with quest batchSeq 1..N.
+        sCustomMgbaAutoToastSeq++;
+        if (sCustomMgbaAutoToastSeq == 0u)
+            sCustomMgbaAutoToastSeq = 1u;
+        sCustomMgbaQuestToastPacket.batchSeq = (u16)(0x8000u | (sCustomMgbaAutoToastSeq & 0x7FFFu));
+    }
     sCustomMgbaQuestToastPacket.magic = CUSTOM_MGBA_EXT_QUEST_TOAST_MAGIC;
     sCustomMgbaQuestToastPacket.version = CUSTOM_MGBA_EXT_ABI_VERSION;
     sCustomMgbaQuestToastPacket.screenId = CUSTOM_MGBA_CMD_QUEST_TOAST_V1;

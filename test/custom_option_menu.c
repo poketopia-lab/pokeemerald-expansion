@@ -40,9 +40,9 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
 
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
-    EXPECT_EQ(CUSTOM_OPT_COUNT, 30);
+    EXPECT_EQ(CUSTOM_OPT_COUNT, 31);
     EXPECT_EQ(gameCount, 6);    /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 25); /* 24 Poketopia QoL/rule/economy/assist/Champions/4-way balance/bonus/passive options + SAVE & EXIT */
+    EXPECT_EQ(customCount, 26); /* 25 Poketopia QoL/rule/economy/assist/Champions/4-way balance/bonus/passive/all-unlocked options + SAVE & EXIT */
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -338,8 +338,8 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     const struct CustomOptionEntry *entry;
 
     ResetOptionTestState();
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 528);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1300);
 
     /* Confirm the 3 rows sit in CUSTOM category ahead of SAVE & EXIT */
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 4);
@@ -512,8 +512,21 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     EXPECT_EQ(pkt.entryIds[28], CUSTOM_OPT_PASSIVE_ABILITY);
     EXPECT_EQ(pkt.choices[28], 1u);
     EXPECT_EQ(pkt.choiceCounts[28], 2u);
+    EXPECT_EQ(pkt.entryIds[29], CUSTOM_OPT_PASSIVE_ALL_UNLOCKED);
+    EXPECT_EQ(pkt.choices[29], 1u);
+    EXPECT_EQ(pkt.choiceCounts[29], 2u);
     EXPECT_EQ(pkt.entryIds[CUSTOM_OPT_COUNT - 1], CUSTOM_OPT_CLOSE);
     EXPECT_EQ(pkt.choiceCounts[CUSTOM_OPT_COUNT - 1], 0u);
+
+    /* Toggling CUSTOM_OPT_PASSIVE_ALL_UNLOCKED in draft commits bit 32 cleanly. */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ALL_UNLOCKED, 0u);
+    EXPECT_EQ(draft.passiveAllUnlocked, TRUE);
+    CustomOptionMenu_CommitDraft(&draft);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED), TRUE);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_PASSIVE_ALL_UNLOCKED, 1u);
+    EXPECT_EQ(draft.passiveAllUnlocked, FALSE);
+    CustomOptionMenu_CommitDraft(&draft);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED), FALSE);
 
     /* GAME tab filters down to 6 entries and clamps out-of-range cursor/scroll cleanly. */
     CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_GAME, 99, 50, &draft, FALSE);

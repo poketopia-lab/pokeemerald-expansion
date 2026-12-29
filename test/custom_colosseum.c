@@ -361,16 +361,21 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
         CalculatePlayerPartyCount();
     }
 
-    /* Factory Colosseum rejects non-rental entries; all other 7 cups reject rental entries */
+    /* Factory Colosseum remains rental-only; non-Factory cups accept rule-fitting rentals and reject over-tier rentals */
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, &ruleResult),
         CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED);
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 4, &ruleResult),
+        CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION); /* GS rental #5 rejected on Standard-rule Gate */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, &ruleResult),
-        CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED);
+        CUSTOM_COLOSSEUM_OK); /* Standard rental #1 accepted on Gate */
+    CustomColosseum_AbortRun();
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, &ruleResult),
-        CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED);
+        CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_AbortRun();
 
     /* Gate Colosseum accepts Party entry, normalizes run copy to Lv50, keeps hand Lv75 */
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
@@ -1554,7 +1559,7 @@ TEST("CustomColosseum enforces strict cup entry split and Factory dynamic rental
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
 
-    /* All 7 non-Factory cups reject Rental entries with ERR_OWN_PARTY_REQUIRED. */
+    /* Factory stays rental-only; all 7 non-Factory cups accept rule-fitting Rentals and reject over-tier Rentals. */
     for (cup = 0; cup < CUSTOM_COLOSSEUM_COUNT; cup++)
     {
         if (cup == CUSTOM_COLOSSEUM_FACTORY)
@@ -1568,10 +1573,25 @@ TEST("CustomColosseum enforces strict cup entry split and Factory dynamic rental
         }
         else
         {
+            const struct CustomColosseumCupDef *def = CustomColosseum_GetCupDef((enum CustomColosseumId)cup);
+            /* Standard Rental #1 (restrictedPolicy=NONE) is eligible across every non-Factory cup. */
+            EXPECT_EQ(CustomColosseum_IsRentalEligibleForCup(0, (enum CustomColosseumId)cup), TRUE);
             EXPECT_EQ(CustomColosseum_StartRun((enum CustomColosseumId)cup, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
                 CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL),
-                CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED);
-            EXPECT_EQ(CustomColosseum_IsRentalEligibleForCup(0, (enum CustomColosseumId)cup), FALSE);
+                CUSTOM_COLOSSEUM_OK);
+            CustomColosseum_AbortRun();
+            /* GS Rental #5 (index 4, MAX_2) is eligible only on MAX_2 / UNLIMITED cups (Castle / Starview). */
+            if (def->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+            {
+                EXPECT_EQ(CustomColosseum_IsRentalEligibleForCup(4, (enum CustomColosseumId)cup), FALSE);
+                EXPECT_EQ(CustomColosseum_StartRun((enum CustomColosseumId)cup, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+                    CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 4, NULL),
+                    CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION);
+            }
+            else
+            {
+                EXPECT_EQ(CustomColosseum_IsRentalEligibleForCup(4, (enum CustomColosseumId)cup), TRUE);
+            }
         }
     }
 
@@ -2034,3 +2054,111 @@ TEST("CustomColosseum varies regular and exception-boss rosters across retries a
 
     ResetColosseumTestEnv();
 }
+
+#if CUSTOM_PASSIVE_ABILITY
+TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Rentals/Factory/Neon-traded, and enforces opponent Cauldron masks")
+{
+    static const u8 sPick012[3] = { 0, 1, 2 };
+    u32 i;
+    enum Species sp0, sp1, sp2, sp3;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    // Keep Sandbox OFF while testing individual EXP unlocking, unlock Starview directly via clear flags.
+    CustomColosseum_SetSandboxUnlocked(FALSE);
+    CustomPassive_SetEnabled(TRUE);
+
+    // Seed 6 distinct low/mid species in player party (slots 0..2 will be selected, slots 3..5 benched).
+    {
+        static const enum Species sTeam[PARTY_SIZE] = {
+            SPECIES_MAGIKARP, SPECIES_BUTTERFREE, SPECIES_PIKACHU,
+            SPECIES_RAICHU, SPECIES_CHARIZARD, SPECIES_GARCHOMP
+        };
+        for (i = 0; i < PARTY_SIZE; i++)
+            MakeTestMon(&gParties[B_TRAINER_PLAYER][i], sTeam[i], ITEM_NONE, 50);
+        CalculatePlayerPartyCount();
+    }
+    sp0 = SPECIES_MAGIKARP;
+    sp1 = SPECIES_BUTTERFREE;
+    sp2 = SPECIES_PIKACHU;
+    sp3 = SPECIES_RAICHU;
+
+    // 1. Gate Colosseum with own Party + Cauldron Lv.2: only selected slots 0..2 gain EXP; benched slots 3..5 gain 0.
+    {
+        struct Pokemon oppSlice[PARTY_SIZE];
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        // Cauldron Lv.2 opponent mask must be non-zero on Battle 1.
+        EXPECT_NE(CustomColosseum_GetRunState()->oppPassiveEligibleMask, 0u);
+        CustomColosseum_RecordSelectedSlots(sPick012, 3);
+        EXPECT_EQ(CustomColosseum_BuildOpponentBattleSlice(oppSlice, 3), 3u);
+        CustomColosseum_BeginBattleContext();
+        EXPECT_EQ(CustomPassive_IsBattleOppMaskEnforced(), TRUE);
+        EXPECT_NE(CustomPassive_GetBattleOppEligibleMask(), 0u);
+        CustomColosseum_EndBattleContext();
+    }
+
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomPassive_IsBattleOppMaskEnforced(), FALSE);
+    EXPECT_GT(CustomColosseum_GetRunState()->lastBattlePassiveExpGained, 0u);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(sp0), CustomColosseum_GetRunState()->lastBattlePassiveExpGained);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(sp1), CustomColosseum_GetRunState()->lastBattlePassiveExpGained);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(sp2), CustomColosseum_GetRunState()->lastBattlePassiveExpGained);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(sp3), 0u); /* Benched slot 3 never receives EXP */
+
+    // Magikarp (tier F, req=4) unlocks immediately under low-cost vs Gate Cauldron Lv.2 gain -> HPTF toast fired.
+    if (CustomPassive_IsSpeciesUnlocked(sp0))
+    {
+        EXPECT_GE(CustomColosseum_GetRunState()->lastBattlePassiveUnlockedCount, 1u);
+#if CUSTOM_MGBA_EXT
+        EXPECT_EQ(CustomMgbaExt_GetLastQuestToastPacket()->categories[0], CUSTOM_MGBA_TOAST_CAT_PASSIVE_UNLOCK);
+        EXPECT_EQ(CustomMgbaExt_GetLastQuestToastPacket()->rewardBp[0], (u16)sp0);
+#endif
+    }
+    CustomColosseum_AbortRun();
+
+    // 2. Gate Colosseum with Rental #1: succeeds, awards 0 passive EXP even on win.
+    {
+        u8 expBefore = CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        CustomColosseum_RecordSelectedSlots(sPick012, 3);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_GetRunState()->lastBattlePassiveExpGained, 0u);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species), expBefore);
+        CustomColosseum_AbortRun();
+    }
+
+    // 3. Factory Colosseum: awards 0 passive EXP even on win.
+    {
+        u8 expBefore = CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        CustomColosseum_RecordSelectedSlots(sPick012, 3);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_GetRunState()->lastBattlePassiveExpGained, 0u);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species), expBefore);
+        CustomColosseum_AbortRun();
+    }
+
+    // 4. Starview Master Leader at Cauldron Lv.0: ALL 6 opponent slots passive-eligible!
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags |= CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW;
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_STARVIEW].doublesClearRank = 1u;
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_GetRunState()->oppPassiveEligibleMask, 0u);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_GetRunState()->oppPassiveEligibleMask, 0x3Fu);
+    CustomColosseum_AbortRun();
+
+    ResetColosseumTestEnv();
+}
+#endif
