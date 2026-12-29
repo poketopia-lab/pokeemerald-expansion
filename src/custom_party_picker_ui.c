@@ -904,8 +904,8 @@ void CustomPartyPickerUi_BuildPacket(struct CustomMgbaPartyPickerPacket *outPkt)
         dst->gimmickFlags = ComputeMonGimmickFlags(&focusedMons[m], gimmickMask);
         dst->abilityId = (u16)GetMonAbility(&focusedMons[m]);
 #if CUSTOM_SPECIES_RANK
-        costQ = CustomSpeciesRank_GetCostQuarterForContext(
-            sp,
+        costQ = CustomSpeciesRank_GetMonCostQuarterForContext(
+            &focusedMons[m],
             (sPickerState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES) ? TRUE : FALSE,
             (cup != NULL && cup->specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE) ? TRUE : FALSE,
             gimmickMask);

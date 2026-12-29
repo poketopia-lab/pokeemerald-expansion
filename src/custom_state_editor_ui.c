@@ -19,9 +19,11 @@
 #endif
 #include "custom/economy.h"
 #include "custom/editor_session.h"
+#include "custom/list_scroll_repeat.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
@@ -156,6 +158,8 @@ struct CustomStateEditorUiState
     bool8 launchedFromHome;
     bool8 editingMoves;
     bool8 embeddedInMoves;
+    bool8 viewingPokedex;
+    bool8 exitToHome;
     bool8 sessionClosed;
     bool8 itemPickerActive;
     u8 itemCategory; /* enum CustomMgbaItemCategory */
@@ -173,6 +177,7 @@ struct CustomStateEditorUiState
     u16 itemCursor;
     u16 itemScrollOffset;
     u16 prevVkeys;
+    struct CustomListScrollRepeat itemScrollRepeat;
     u8 statusUtf8[48];
 };
 
@@ -394,6 +399,7 @@ static void RebuildStatusItemCandidates(enum Item currentHeld)
     sUiState.itemScrollOffset = (selectedIdx >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
         ? (u16)(selectedIdx - (selectedIdx % CUSTOM_MGBA_EDITOR_ITEM_VISIBLE))
         : 0u;
+    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
 }
 
 /*
@@ -454,6 +460,7 @@ static void TryOpenStatusItemPicker(struct Pokemon *mon)
     }
 
     sUiState.itemPickerActive = TRUE;
+    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
     PlaySE(SE_SELECT);
 }
@@ -510,75 +517,114 @@ static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
     if (sUiState.itemCount == 0)
         return TRUE;
 
-    // 2-column grid cursor movement and L/R +/-10 page jumps (identical to HPT2).
-    if (newKeys & DPAD_UP)
+    // 2-column grid 3-stage accelerated hold-to-scroll (D-Pad) and L/R +/-10 page repeat.
+    // Fresh taps wrap at list ends; continuous holds stop cleanly at the boundary.
     {
-        if (sUiState.itemCursor >= 2)
-            sUiState.itemCursor -= 2;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_DOWN)
-    {
-        if (sUiState.itemCursor + 2 < sUiState.itemCount)
-            sUiState.itemCursor += 2;
-        else
-            sUiState.itemCursor = 0;
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_LEFT)
-    {
-        if (sUiState.itemCursor > 0)
-            sUiState.itemCursor--;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_RIGHT)
-    {
-        sUiState.itemCursor = (u16)((sUiState.itemCursor + 1u) % sUiState.itemCount);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & L_BUTTON)
-    {
-        if (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-            sUiState.itemCursor -= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sUiState.itemCursor = 0;
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & R_BUTTON)
-    {
-        if (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
-            sUiState.itemCursor += CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
+        bool32 isRepeat = FALSE;
+        u16 scrollKey = CustomListScrollRepeat_Step(
+            &sUiState.itemScrollRepeat,
+            newKeys,
+            gMain.heldKeys,
+            DPAD_UP | DPAD_DOWN | DPAD_LEFT | DPAD_RIGHT,
+            L_BUTTON | R_BUTTON,
+            &isRepeat);
+
+        if (scrollKey == DPAD_UP)
+        {
+            if (sUiState.itemCursor >= 2)
+                sUiState.itemCursor -= 2;
+            else if (!isRepeat)
+                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_DOWN)
+        {
+            if (sUiState.itemCursor + 2u < sUiState.itemCount)
+                sUiState.itemCursor += 2;
+            else if (!isRepeat)
+                sUiState.itemCursor = 0;
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_LEFT)
+        {
+            if (sUiState.itemCursor > 0)
+                sUiState.itemCursor--;
+            else if (!isRepeat)
+                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_RIGHT)
+        {
+            if (sUiState.itemCursor + 1u < sUiState.itemCount)
+                sUiState.itemCursor++;
+            else if (!isRepeat)
+                sUiState.itemCursor = 0;
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == L_BUTTON)
+        {
+            u16 nextCursor = (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                ? (u16)(sUiState.itemCursor - CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                : 0u;
+            if (nextCursor == sUiState.itemCursor && isRepeat)
+                return TRUE;
+
+            sUiState.itemCursor = nextCursor;
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == R_BUTTON)
+        {
+            u16 nextCursor = (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
+                ? (u16)(sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                : (u16)(sUiState.itemCount - 1u);
+            if (nextCursor == sUiState.itemCursor && isRepeat)
+                return TRUE;
+
+            sUiState.itemCursor = nextCursor;
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
     }
 
     // A applies the selected held item (or removes it on index 0) via CustomOwnedItems API.
@@ -1312,6 +1358,11 @@ bool32 CustomStateEditorUi_DidCloseSession(void)
     return sUiState.sessionClosed != FALSE;
 }
 
+bool32 CustomStateEditorUi_DidRequestHome(void)
+{
+    return sUiState.exitToHome != FALSE;
+}
+
 void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys)
 {
     // Seed previous virtual-key mask so buttons held at launch do not edge-fire.
@@ -1702,6 +1753,30 @@ static bool32 RequestStateBillingOrAction(enum CustomStateBillingAction action)
     return ExecutePendingStateBillingAction();
 }
 
+#if CUSTOM_POKEDEX_HD_UI
+static __attribute__((noinline)) void TryOpenPokedexFromStateEditor(u16 vkeys)
+{
+    struct Pokemon mon;
+
+    if (LoadActiveMon(&mon))
+    {
+        enum Species sp = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_TRAINING_JUMP,
+                                         sp,
+                                         CustomEditorSession_IsDirty(),
+                                         TRUE,
+                                         vkeys))
+        {
+            sUiState.viewingPokedex = TRUE;
+            sUiState.exitToHome = FALSE;
+            PlaySE(SE_SELECT);
+            return;
+        }
+    }
+    PlaySE(SE_BOO);
+}
+#endif
+
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
@@ -1710,6 +1785,31 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Guard inactive state cleanly.
     if (!sUiState.active)
         return FALSE;
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Route all input to embedded HPTK Pokedex (TRAINING_JUMP) until B back or confirmed START->Home.
+    if (sUiState.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sUiState.viewingPokedex = FALSE;
+            sUiState.prevVkeys = vkeys;
+            if (CustomPokedexUi_DidRequestHome())
+            {
+                CustomEditorSession_End();
+                sUiState.sessionClosed = TRUE;
+                sUiState.exitToHome = TRUE;
+                sUiState.active = FALSE;
+                if (!sUiState.embeddedInMoves)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+            // Normal B exit: return directly to this Pokemon's HPT3 screen with draft intact.
+            CustomStateEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_MOVE_EDITOR
     // Route all input to embedded HPT4 Move Editor until the player flips back ([ZL]) or finishes session (B).
@@ -1726,6 +1826,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             {
                 sUiState.editingMoves = FALSE;
                 sUiState.sessionClosed = TRUE;
+                sUiState.exitToHome = CustomMoveEditorUi_DidRequestHome() ? TRUE : FALSE;
                 sUiState.active = FALSE;
                 if (!sUiState.embeddedInMoves)
                     CustomMgbaExt_HideOverlay();
@@ -1777,6 +1878,15 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         CustomStateEditorUi_Publish();
         return TRUE;
     }
+
+#if CUSTOM_POKEDEX_HD_UI
+    // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft; presets stay on [X].
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexFromStateEditor(vkeys);
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_MOVE_EDITOR
     // Virtual [ZR] flips seamlessly to/from HPT4 without prompting, carrying unsaved edits in the shared session.
@@ -1975,7 +2085,11 @@ static void Task_CustomStateEditorUi(u8 taskId)
     }
 
     // Allow smooth D-Pad key repeat for dialing EVs/IVs/Level/Friendship while keeping action buttons edge-only.
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle instead of vanilla 5-frame speed.
+    if (CustomPokedexUi_IsOpen())
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomStateEditorUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sUiState.launchedFromScript;
@@ -2096,6 +2210,32 @@ bool32 CustomStateEditorUi_StartFromHome(void)
     return TRUE;
 }
 
+bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    u8 taskId;
+    bool32 initialized;
+
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    initialized = (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+        ? CustomStateEditorUi_InitForParty(sourceSlot)
+        : CustomStateEditorUi_InitForBox(sourceBoxId, sourceSlot);
+    if (!initialized)
+        return FALSE;
+
+    sUiState.launchedFromScript = FALSE;
+    sUiState.launchedFromHome = TRUE;
+    CustomStateEditorUi_Publish();
+
+    taskId = CreateTask(Task_CustomStateEditorUi, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
 #else
 
 bool32 CustomStateEditorUi_InitForParty(u8 partySlot) { (void)partySlot; return FALSE; }
@@ -2108,8 +2248,11 @@ void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded) { (void)embedded; }
 bool32 CustomStateEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomStateEditorUi_IsEditingMoves(void) { return FALSE; }
 bool32 CustomStateEditorUi_IsItemPickerActive(void) { return FALSE; }
+bool32 CustomStateEditorUi_DidCloseSession(void) { return FALSE; }
+bool32 CustomStateEditorUi_DidRequestHome(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 bool32 CustomStateEditorUi_StartFromHome(void) { return FALSE; }
+bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot) { (void)sourceKind; (void)sourceBoxId; (void)sourceSlot; return FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

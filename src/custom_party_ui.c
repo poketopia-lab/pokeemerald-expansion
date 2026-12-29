@@ -22,6 +22,7 @@
 #include "custom/battle_hud.h"
 #include "custom/colosseum.h"
 #include "custom/party_ui.h"
+#include "custom/pokedex_ui.h"
 #include "custom/team_preview.h"
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
@@ -1159,7 +1160,15 @@ void CustomPartyUi_SyncPartyMenu(const struct CustomPartyUiMenuSnapshot *snap)
         return;
     }
 
-    // Yield host overlay cleanly whenever HPT5 Field HUD is temporarily opened over battle party.
+    // Yield host overlay cleanly whenever HPTK Pokedex or HPT5 Field HUD is temporarily opened over battle party.
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+    {
+        sPartyUi.overlayOwned = FALSE;
+        sPartyUi.hasLastPacket = FALSE;
+        return;
+    }
+#endif
 #if CUSTOM_BATTLE_HUD
     if (CustomBattleHud_IsOpen())
     {
@@ -1204,14 +1213,106 @@ void CustomPartyUi_NotifyYieldedToSubOverlay(void)
     sPartyUi.hasLastPacket = FALSE;
 }
 
+bool32 CustomPartyUi_OpenBattlePokedex(u16 rawVkeys, u8 focusSlot)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    struct CustomPokedexBattleEntry entries[CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES];
+    u8 count = 0;
+    u8 initialIdx = 0;
+    u32 i;
+    bool32 isDoubles = IsDoubleBattle();
+
+    EnsureBattleTrackerInitialized();
+
+    // 1. Player party non-egg Pokemon (form switching allowed for own party).
+    for (i = 0; i < gPartiesCount[B_TRAINER_PLAYER] && i < PARTY_SIZE && count < CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+        u16 sp;
+
+        if (!GetMonData(mon, MON_DATA_SANITY_HAS_SPECIES) || GetMonData(mon, MON_DATA_IS_EGG))
+            continue;
+        sp = (u16)GetMonData(mon, MON_DATA_SPECIES);
+        if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+            continue;
+        if (focusSlot != 0xFFu && i == focusSlot)
+            initialIdx = count;
+        entries[count].species = sp;
+        entries[count].isOpponent = FALSE;
+        entries[count].allowForms = TRUE;
+        count++;
+    }
+
+    // 2. Public opponent tracker entries only (never hidden Illusion species, never UNSEEN_BLIND,
+    //    and allowForms = FALSE so unrevealed Mega/G-Max/battle forms are never spoiled).
+    for (i = 0; i < sPartyUi.oppCount && i < PARTY_SIZE && count < CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES; i++)
+    {
+        const struct CustomPartyOppTrackEntry *e = &sPartyUi.oppEntries[i];
+        bool32 activeLeft = (sPartyUi.activeOpp[0].trackerSlot == i);
+        bool32 activeRight = (isDoubles && sPartyUi.activeOpp[1].trackerSlot == i);
+        u16 pubSpecies = SPECIES_NONE;
+
+        if (!e->valid)
+            continue;
+
+        if (activeLeft || activeRight)
+        {
+            const struct CustomPartyOppActiveView *act = activeLeft ? &sPartyUi.activeOpp[0] : &sPartyUi.activeOpp[1];
+            pubSpecies = act->visualSpecies;
+        }
+        else if (e->revealed)
+        {
+            pubSpecies = e->observedSpecies;
+        }
+        else if (sPartyUi.oppTrackerMode == CUSTOM_MGBA_PARTY_OPP_PREVIEW_6)
+        {
+            pubSpecies = e->previewSpecies;
+        }
+
+        if (pubSpecies == SPECIES_NONE || pubSpecies >= NUM_SPECIES)
+            continue;
+
+        entries[count].species = pubSpecies;
+        entries[count].isOpponent = TRUE;
+        entries[count].allowForms = FALSE;
+        count++;
+    }
+
+    if (count > 0 && CustomPokedexUi_OpenBattleRestricted(entries, count, initialIdx, rawVkeys))
+    {
+        sPartyUi.overlayOwned = FALSE;
+        sPartyUi.hasLastPacket = FALSE;
+        sPartyUi.prevVkeys = rawVkeys;
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+#else
+    (void)rawVkeys;
+    (void)focusSlot;
+#endif
+    return FALSE;
+}
+
 bool32 CustomPartyUi_TryStepBattleHudSubOverlay(u16 rawVkeys)
 {
-#if CUSTOM_BATTLE_HUD
     u16 newVkeys;
 
     if (!CustomPartyUi_IsSupportedPartyMenu() || gPartyMenu.menuType != PARTY_MENU_TYPE_IN_BATTLE)
         return FALSE;
 
+#if CUSTOM_POKEDEX_HD_UI
+    // While HPTK BATTLE_RESTRICTED Pokedex is open, route all input to HPTK and force HPT9 redraw on close.
+    if (CustomPokedexUi_IsOpen())
+    {
+        CustomPokedexUi_StepLiveFrame(gMain.newKeys, gMain.heldKeys, rawVkeys);
+        sPartyUi.prevVkeys = rawVkeys;
+        if (!CustomPokedexUi_IsOpen())
+            sPartyUi.hasLastPacket = FALSE;
+        return TRUE;
+    }
+#endif
+
+#if CUSTOM_BATTLE_HUD
     // While HPT5 Field HUD is open, route all input to HPT5 and force HPT9 redraw upon close.
     if (CustomBattleHud_IsOpen())
     {
@@ -1221,8 +1322,23 @@ bool32 CustomPartyUi_TryStepBattleHudSubOverlay(u16 rawVkeys)
             sPartyUi.hasLastPacket = FALSE;
         return TRUE;
     }
+#endif
 
     newVkeys = (u16)(rawVkeys & (u16)(~sPartyUi.prevVkeys));
+
+#if CUSTOM_POKEDEX_HD_UI
+    // [START] / [ZR] (or [G]/[R3] fallback) opens BATTLE_RESTRICTED Pokedex from HPT9.
+    if ((newVkeys & (CUSTOM_MGBA_VKEY_ZR | CUSTOM_MGBA_VKEY_POKEDEX)) || (gMain.newKeys & START_BUTTON))
+    {
+        u8 focusSlot = (gPartyMenu.slotId >= 0 && gPartyMenu.slotId < PARTY_SIZE)
+            ? (u8)gPartyMenu.slotId
+            : 0xFFu;
+        if (CustomPartyUi_OpenBattlePokedex(rawVkeys, focusSlot))
+            return TRUE;
+    }
+#endif
+
+#if CUSTOM_BATTLE_HUD
     if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
         enum BattlerId acting = (gBattlerInMenuId < gBattlersCount)
@@ -1235,8 +1351,6 @@ bool32 CustomPartyUi_TryStepBattleHudSubOverlay(u16 rawVkeys)
         CustomBattleHud_Open(acting, rawVkeys);
         return TRUE;
     }
-#else
-    (void)rawVkeys;
 #endif
     return FALSE;
 }

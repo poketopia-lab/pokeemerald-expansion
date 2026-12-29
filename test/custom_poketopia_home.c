@@ -226,6 +226,37 @@ TEST("CustomHome dashboard navigation, shortcuts, modals, and empty-party guards
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
     EXPECT_EQ(st->statusCode, CUSTOM_HOME_STATUS_ERR);
 
+    /* PREP -> Training opens inline 2x3 right-pane picker focusing slot 0 (Raichu), navigates grid, and confirms target. */
+    {
+        struct CustomMgbaHomePacket pkt;
+
+        ResetHomeTestEnv();
+        CustomHome_InitNewGameData();
+        CustomHome_Init();
+        CustomHome_StepInput(DPAD_RIGHT, 0);
+        CustomHome_StepInput(A_BUTTON, 0);      /* Enter PREP */
+        CustomHome_StepInput(DPAD_DOWN, 0);     /* Focus Training */
+        EXPECT_EQ(st->subCursor, CUSTOM_HOME_PREP_TRAINING);
+        CustomHome_StepInput(A_BUTTON, 0);      /* Enter inline 2x3 right-pane picker */
+        EXPECT_EQ(st->trainingPickActive, TRUE);
+        EXPECT_EQ(st->trainingPickCursor, 0u);
+        EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_NONE);
+        CustomHome_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.trainingPickActive, 1u);
+        EXPECT_EQ(pkt.trainingPickCursor, 0u);
+        CustomHome_StepInput(DPAD_RIGHT, 0);    /* Slot 0 -> Slot 1 */
+        EXPECT_EQ(st->trainingPickCursor, 1u);
+        CustomHome_StepInput(DPAD_DOWN, 0);     /* Slot 1 -> Slot 3 */
+        EXPECT_EQ(st->trainingPickCursor, 3u);
+        CustomHome_StepInput(A_BUTTON, 0);      /* Confirm Party slot 3 */
+        EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_TRAINING);
+        EXPECT_EQ(st->trainingTargetKind, CUSTOM_MGBA_STATUS_SOURCE_PARTY);
+        EXPECT_EQ(st->trainingTargetSlot, 3u);
+        CustomHome_StepInput(B_BUTTON, 0);      /* Cancel back to PREP menu */
+        EXPECT_EQ(st->trainingPickActive, FALSE);
+        EXPECT_EQ(st->pageMode, CUSTOM_HOME_PAGE_PREP);
+    }
+
     ResetHomeTestEnv();
 }
 

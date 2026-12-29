@@ -813,6 +813,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: avoids Hyper Voice against revealed pas
         CustomSave_InitDefaults();
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_SOUNDPROOF);
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
         PLAYER(SPECIES_STARMIE) { Ability(ABILITY_NATURAL_CURE); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); Speed(100); Moves(MOVE_HYPER_VOICE, MOVE_SWIFT); }

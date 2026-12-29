@@ -477,6 +477,202 @@ bool32 CustomMoveEditor_CanSpeciesLearnMoveVanilla(enum Species species, enum Mo
     return sMoveSourceScratch[move] != 0;
 }
 
+u16 CustomMoveEditor_CollectSpeciesCandidates(enum Species species,
+                                              u8 sourceFilterMask,
+                                              struct CustomMoveCandidate *outCandidates,
+                                              u16 maxCandidates)
+{
+    u16 totalCount = 0;
+    u32 move;
+
+    /* Guard: reject sentinel or out-of-range species IDs before table scans. */
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return 0;
+
+    if (sourceFilterMask == 0)
+        sourceFilterMask = CUSTOM_MOVE_SRC_ALL;
+
+    /* Populate shared scratch with all learnset layers including active bonus moves. */
+    PopulateSpeciesMoveScratch(species, TRUE);
+
+    /* Collect matching candidates in deterministic ascending move-ID order. */
+    for (move = 1; move < MOVES_COUNT; move++)
+    {
+        u8 srcMask = sMoveSourceScratch[move];
+        if ((srcMask & sourceFilterMask) == 0)
+            continue;
+
+        if (outCandidates != NULL && totalCount < maxCandidates)
+        {
+            outCandidates[totalCount].move = (u16)move;
+            outCandidates[totalCount].sourceMask = srcMask;
+            outCandidates[totalCount].knownSlot = CUSTOM_MOVE_SLOT_NONE;
+        }
+        totalCount++;
+    }
+
+    /* Return full matching count even when truncated to maxCandidates. */
+    return totalCount;
+}
+
+u16 CustomMoveEditor_CollectSpeciesCandidatesWindow(enum Species species,
+                                                    u8 sourceFilterMask,
+                                                    bool32 bonusFirst,
+                                                    u16 windowStart,
+                                                    struct CustomMoveCandidate *outWindow,
+                                                    u16 windowCap,
+                                                    u16 *outWindowCount)
+{
+    u16 typeCounts[NUMBER_OF_MON_TYPES];
+    u16 totalCount = 0;
+    u16 written = 0;
+    u16 minMove = MOVES_COUNT;
+    u16 maxMove = 0;
+    u32 move, t;
+
+    if (outWindowCount != NULL)
+        *outWindowCount = 0;
+
+    /* Guard: reject sentinel or out-of-range species IDs before table scans. */
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return 0;
+
+    if (sourceFilterMask == 0)
+        sourceFilterMask = CUSTOM_MOVE_SRC_ALL;
+
+    PopulateSpeciesMoveScratch(species, TRUE);
+
+    if (bonusFirst)
+    {
+        /* Legacy two-pass ID order (bonus first) when explicitly requested. */
+        u32 pass;
+        for (pass = 0; pass < 2u; pass++)
+        {
+            for (move = 1; move < MOVES_COUNT; move++)
+            {
+                u8 srcMask = sMoveSourceScratch[move];
+                bool32 isBonus;
+
+                if ((srcMask & sourceFilterMask) == 0)
+                    continue;
+                isBonus = ((srcMask & CUSTOM_MOVE_SRC_BONUS) != 0u);
+                if ((pass == 0u && !isBonus) || (pass == 1u && isBonus))
+                    continue;
+                if (outWindow != NULL && totalCount >= windowStart && written < windowCap)
+                {
+                    outWindow[written].move = (u16)move;
+                    outWindow[written].sourceMask = srcMask;
+                    outWindow[written].knownSlot = CUSTOM_MOVE_SLOT_NONE;
+                    written++;
+                }
+                totalCount++;
+            }
+        }
+        if (outWindowCount != NULL)
+            *outWindowCount = written;
+        return totalCount;
+    }
+
+    /*
+     * HPT4-identical Type sort (type asc -> effective power desc -> move ID asc)
+     * with O(1) stack and 0 B extra EWRAM/heap: count moves per type once, skip
+     * non-overlapping type buckets, and select only the moves overlapping [windowStart, windowStart + windowCap).
+     */
+    memset(typeCounts, 0, sizeof(typeCounts));
+    for (move = 1; move < MOVES_COUNT; move++)
+    {
+        enum Type mType;
+
+        if ((sMoveSourceScratch[move] & sourceFilterMask) == 0)
+            continue;
+        mType = GetMoveType((enum Move)move);
+        if ((u32)mType < NUMBER_OF_MON_TYPES)
+            typeCounts[mType]++;
+        if (move < minMove)
+            minMove = (u16)move;
+        if (move > maxMove)
+            maxMove = (u16)move;
+        totalCount++;
+    }
+
+    if (outWindow == NULL || windowCap == 0 || totalCount == 0 || windowStart >= totalCount)
+        return totalCount;
+
+    {
+        u16 runningOffset = 0;
+        u16 windowEnd = (u16)(windowStart + windowCap);
+
+        for (t = 0; t < NUMBER_OF_MON_TYPES && written < windowCap; t++)
+        {
+            u16 cnt = typeCounts[t];
+            u16 typeEnd;
+            u16 needCount;
+            u32 prevPow = 0xFFFFu;
+            u16 prevMove = 0u;
+            u16 idx;
+
+            if (cnt == 0)
+                continue;
+            typeEnd = (u16)(runningOffset + cnt);
+            if (typeEnd <= windowStart)
+            {
+                runningOffset = typeEnd;
+                continue;
+            }
+            if (runningOffset >= windowEnd)
+                break;
+
+            needCount = (typeEnd < windowEnd) ? cnt : (u16)(windowEnd - runningOffset);
+            for (idx = 0; idx < needCount && written < windowCap; idx++)
+            {
+                bool32 bestFound = FALSE;
+                u32 bestPow = 0;
+                u16 bestMove = 0;
+
+                for (move = minMove; move <= maxMove; move++)
+                {
+                    u32 pow;
+
+                    if ((sMoveSourceScratch[move] & sourceFilterMask) == 0)
+                        continue;
+                    if ((u32)GetMoveType((enum Move)move) != t)
+                        continue;
+
+                    pow = GetMovePower((enum Move)move);
+                    if (pow > prevPow || (pow == prevPow && move <= prevMove))
+                        continue;
+
+                    if (!bestFound || pow > bestPow || (pow == bestPow && move < bestMove))
+                    {
+                        bestFound = TRUE;
+                        bestPow = pow;
+                        bestMove = (u16)move;
+                    }
+                }
+
+                if (!bestFound)
+                    break;
+
+                prevPow = bestPow;
+                prevMove = bestMove;
+                if ((u16)(runningOffset + idx) >= windowStart)
+                {
+                    outWindow[written].move = bestMove;
+                    outWindow[written].sourceMask = sMoveSourceScratch[bestMove];
+                    outWindow[written].knownSlot = CUSTOM_MOVE_SLOT_NONE;
+                    written++;
+                }
+            }
+            runningOffset = typeEnd;
+        }
+    }
+
+    if (outWindowCount != NULL)
+        *outWindowCount = written;
+
+    return totalCount;
+}
+
 u16 CustomMoveEditor_CollectBoxCandidates(struct BoxPokemon *boxMon,
                                           u8 sourceFilterMask,
                                           struct CustomMoveCandidate *outCandidates,

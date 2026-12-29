@@ -330,6 +330,17 @@ static void HandleInputChooseAction(enum BattlerId battler)
      && JOY_NEW(B_BATTLE_INFO_BUTTON)
      && !(B_BATTLE_INFO_BUTTON == L_BUTTON && gSaveBlock2Ptr->optionsButtonMode == OPTIONS_BUTTON_MODE_L_EQUALS_A))
     {
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD // [MINE] Open HD HPT5 Battler Detail (Page 1) instead of vanilla 240x160 BattleInfo
+        if (CustomMgbaExt_Probe())
+        {
+            if (!gPaletteFade.active && !gBattleStruct->ackBallUseBtn)
+            {
+                PlaySE(SE_SELECT);
+                CustomBattleHud_OpenOnPage(battler, CustomMgbaExt_ReadVirtualKeys(), CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL);
+            }
+            return;
+        }
+#endif
         PlaySE(SE_SELECT);
         TryHideLastUsedBallAndBattleInfoMenu();
         BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 0x10, RGB_BLACK);
@@ -431,7 +442,7 @@ static void HandleInputChooseAction(enum BattlerId battler)
     {
         SwapHpBarsWithHpText();
     }
-    else if (DEBUG_BATTLE_MENU == TRUE && JOY_NEW(SELECT_BUTTON))
+    else if (DEBUG_BATTLE_MENU == TRUE && JOY_HELD(L_BUTTON) && JOY_NEW(SELECT_BUTTON)) // [MINE] Move debug battle menu to [L+SELECT] so [SELECT] triggers HPT8 Surrender
     {
         BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_DEBUG, 0);
         BtlController_Complete(battler);
@@ -1015,8 +1026,7 @@ void HandleInputChooseMove(enum BattlerId battler)
         }
     }
 #if CUSTOM_GIMMICK_SELECT
-    else if (!gBattleStruct->descriptionSubmenu
-          && ((B_MOVE_REARRANGEMENT_IN_BATTLE >= GEN_4 && JOY_NEW(SELECT_BUTTON)) || JOY_NEW(R_BUTTON)))
+    else if (!gBattleStruct->descriptionSubmenu && JOY_NEW(R_BUTTON)) // [MINE] Cycle gimmick candidates on [R] only so [SELECT] triggers HPT8 Surrender
     {
         bool32 needsReload = FALSE;
         if (CustomGimmickSelect_Cycle(battler, moveInfo->moves, 1, &needsReload))

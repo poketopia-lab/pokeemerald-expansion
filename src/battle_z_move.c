@@ -254,6 +254,26 @@ enum Move GetSignatureZMove(enum Move move, enum Species species, enum Item item
     return MOVE_NONE;
 }
 
+// [MINE] Read-only lookup for Poketopia HPTK Pokedex signature Z-Move display.
+enum Move GetSignatureZMoveForSpeciesMove(enum Species species, enum Move move, enum Item *outItem)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sSignatureZMoves); ++i)
+    {
+        if (sSignatureZMoves[i].species == species && sSignatureZMoves[i].move == move)
+        {
+            if (outItem != NULL)
+                *outItem = sSignatureZMoves[i].item;
+            return sSignatureZMoves[i].zmove;
+        }
+    }
+
+    if (outItem != NULL)
+        *outItem = ITEM_NONE;
+    return MOVE_NONE;
+}
+
 enum Move GetTypeBasedZMove(enum Move move)
 {
     enum Type moveType = GetMoveType(move);

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "event_data.h"
+#include "main.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "constants/items.h"
@@ -132,9 +133,9 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     smeargle = &gParties[B_TRAINER_PLAYER][1];
     EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
 
-    /* START toggles slot 0 PP Max (0 -> 3 -> 0) in working draft */
+    /* DPAD_LEFT toggles slot 0 PP Max (0 -> 3 -> 0) in working draft (START opens HPTK Pokedex) */
     CustomEconomy_AddBp(50);
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.slots[0].ppBonus, 3);
     EXPECT_EQ(pkt.slots[0].pp, pkt.slots[0].maxPp);
@@ -143,7 +144,7 @@ TEST("CustomMoveEditorUi Slots pane supports PP Max, Max All PP, swap, forget, a
     EXPECT_NE(pkt.statusUtf8[0], 0);
     EXPECT_EQ(CustomMoveEditor_GetSlotPpBonus(incin, 0), 0); /* Backing mon untouched until commit */
 
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.slots[0].ppBonus, 0);
     EXPECT_EQ(pkt.pendingBpCost, 0);
@@ -353,7 +354,8 @@ TEST("CustomMoveEditorUi round-trips seamlessly through HPT2 -> ZL -> HPT3 -> ZR
     EXPECT_EQ(CustomStateEditorUi_IsEditingMoves(), FALSE);
     CustomStateEditorUi_BuildPacket(&statusPkt);
     origNature = statusPkt.nature;
-    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE);     /* Tab 1 */
     EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE);     /* Tab 2 (Nature) */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE);   /* Nature (+3 BP = 6 BP) */
@@ -641,8 +643,10 @@ TEST("CustomMoveEditorUi and CustomStateEditorUi switch bidirectionally via ZL/Z
         EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* HPT2 -> HPT4 */
         EXPECT_EQ(CustomTeamEditor_IsEditingMoves(), TRUE);
         EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* HPT4 -> HPT3 */
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
         EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), TRUE);
-        EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);        /* Apply AS preset in HPT3 (3 BP) */
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);  /* Apply AS preset in HPT3 (3 BP) */
+        EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
         EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE); /* Modal-free flip HPT3 -> HPT4 */
         EXPECT_EQ(CustomEconomy_GetBp(), 20);                                /* Still unbilled until B commit */
         EXPECT_EQ(CustomMoveEditorUi_IsEditingStatus(), FALSE);
@@ -774,13 +778,15 @@ TEST("CustomMoveEditorUi [X] opens Champions move detail modal in Slots and Cand
     EXPECT_EQ(pkt.detailOpen, 1);
     EXPECT_EQ(pkt.candidateCursor, 1);
 
-    /* START toggles detail closed and open in Candidates pane; A teaches directly and closes modal */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    /* [X] toggles detail closed and open in Candidates pane; A teaches directly and closes modal */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.detailOpen, 0);
     EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
 
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.detailOpen, 1);
     expectedCandidate = (enum Move)pkt.visibleCandidates[pkt.candidateCursor - pkt.candidateScroll].move;
@@ -835,7 +841,7 @@ TEST("CustomMoveEditorUi bills diff BP only on commit, treats reorder/forget/rev
     EXPECT_NE(newMove, MOVE_NONE);
     EXPECT_EQ(CustomMoveEditorUi_StepInput(A_BUTTON, 0), TRUE);     /* Teach */
     EXPECT_EQ(CustomMoveEditorUi_ComputePendingBpCost(), 2);
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE); /* PP Max slot 0 (+1 BP) */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);    /* PP Max slot 0 (+1 BP) */
     EXPECT_EQ(CustomMoveEditorUi_ComputePendingBpCost(), 3);
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE1), MOVE_FAKE_OUT);    /* Backing mon untouched */
 
@@ -853,7 +859,7 @@ TEST("CustomMoveEditorUi bills diff BP only on commit, treats reorder/forget/rev
     EXPECT_EQ(GetMonData(incin, MON_DATA_MOVE1), MOVE_FAKE_OUT);
 
     /* 4. Toggle PP Max off -> cost drops back from 3 BP to 2 BP (now affordable!) */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
     EXPECT_EQ(CustomMoveEditorUi_ComputePendingBpCost(), 2);
 
     /* 5. Press B -> RIGHT (Discard) -> A: restores snapshot, 0 BP deducted, exits cleanly */
@@ -908,7 +914,8 @@ TEST("HPT3 and HPT4 share one draft session for combined commit, shortfall prese
     /* 1. Start in HPT3 with 8 BP: edit EVs (3 BP) + Nature (3 BP) = 6 BP */
     CustomEconomy_AddBp(8);
     EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 1 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 2 (Nature row 0) */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);   /* Nature (+3 BP = 6 BP) */
@@ -921,7 +928,7 @@ TEST("HPT3 and HPT4 share one draft session for combined commit, shortfall prese
     newMove = (enum Move)movePkt.visibleCandidates[1].move;
     EXPECT_NE(newMove, MOVE_NONE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);     /* Teach (+2 BP) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE); /* PP Max (+1 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_LEFT, 0), TRUE);    /* PP Max (+1 BP) */
     CustomMoveEditorUi_BuildPacket(&movePkt);
     EXPECT_EQ(movePkt.pendingBpCost, 9);
     EXPECT_EQ(movePkt.statePendingBp, 6);
@@ -1169,8 +1176,8 @@ TEST("CustomMoveEditorUi HPT4 enforces Champions fixed PP, hides ppBonus, and di
     EXPECT_EQ(pkt.slots[3].ppBonus, 0);
     EXPECT_EQ(pkt.pendingBpCost, 0);
 
-    /* START and SELECT in Slots pane stay open (TRUE) and do not modify ppBonus or bill BP. */
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    /* DPAD_LEFT and SELECT in Slots pane stay open (TRUE) and do not modify ppBonus or bill BP. */
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.slots[0].ppBonus, 0);
     EXPECT_EQ(pkt.pendingBpCost, 0);
@@ -1192,7 +1199,7 @@ TEST("CustomMoveEditorUi HPT4 enforces Champions fixed PP, hides ppBonus, and di
     EXPECT_EQ(pkt.slots[3].maxPp, 16);
     EXPECT_EQ(pkt.slots[3].ppBonus, 3);
 
-    EXPECT_EQ(CustomMoveEditorUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
     CustomMoveEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.slots[0].ppBonus, 3);
     EXPECT_EQ(pkt.pendingBpCost, 1);
@@ -1201,5 +1208,42 @@ TEST("CustomMoveEditorUi HPT4 enforces Champions fixed PP, hides ppBonus, and di
     CustomBalance_SetChampionsModeEnabled(TRUE);
 }
 #endif // CUSTOM_BALANCE
+
+TEST("CustomMoveEditorUi accelerated hold-to-scroll advances candidate cursor smoothly and clamps at list ends")
+{
+    struct CustomMgbaMoveEditorPacket pkt;
+    u16 savedHeld = gMain.heldKeys;
+    u32 frame;
+
+    ResetMoveUiTestState();
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+
+    /* Entering Candidates while DPAD_RIGHT is still held must suppress accidental +10 jump. */
+    gMain.heldKeys = DPAD_RIGHT;
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+
+    /* Release DPAD_RIGHT, then hold DPAD_DOWN for 45 frames -> accelerates well past 5 rows. */
+    gMain.heldKeys = 0;
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    gMain.heldKeys = DPAD_DOWN;
+    for (frame = 0; frame < 45u; frame++)
+        EXPECT_EQ(CustomMoveEditorUi_StepInput(frame == 0 ? DPAD_DOWN : 0u, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_GT(pkt.candidateCursor, 8u);
+
+    /* Continuing to hold DPAD_DOWN clamps cleanly at candidateTotal - 1 without wrapping. */
+    for (frame = 0; frame < 300u; frame++)
+        EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidateCursor, (u16)(pkt.candidateTotal - 1u));
+
+    gMain.heldKeys = savedHeld;
+}
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR

@@ -15,10 +15,12 @@
 #include "constants/species.h"
 #include "custom/economy.h"
 #include "custom/editor_session.h"
+#include "custom/list_scroll_repeat.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -129,6 +131,8 @@ struct CustomMoveEditorUiState
     bool8 launchedFromScript;
     bool8 embeddedInStatus;
     bool8 editingStatus;
+    bool8 viewingPokedex;
+    bool8 exitToHome;
     bool8 sessionClosed;
     u8 sourceKind;        /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;       /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
@@ -152,6 +156,7 @@ struct CustomMoveEditorUiState
     u16 candidateCursor;  /* Absolute index in [0, candidateCount) */
     u16 candidateScroll;  /* First visible index in candidate list */
     u16 prevVkeys;
+    struct CustomListScrollRepeat scrollRepeat;
     u8 statusUtf8[48];
 };
 
@@ -540,6 +545,7 @@ static void RebuildCandidateCache(bool32 resetCursor)
         ResetCandidateCursorDefault();
     else
         NormalizeCandidateScroll();
+    CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
 }
 
 static bool32 HasOtherEditableTarget(void)
@@ -842,6 +848,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
             sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
             sMoveUiState.detailOpen = 1;
             sMoveUiState.detailPage = 0;
+            CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
             PlaySE(SE_SELECT);
         }
@@ -854,8 +861,8 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // START toggles PP Max (0 <-> 3) on focused slot only when Champions fixed PP is OFF.
-    if (newKeys & START_BUTTON)
+    // DPAD_LEFT toggles PP Max (0 <-> 3) on focused slot only when Champions fixed PP is OFF (START opens HPTK Pokedex).
+    if (newKeys & DPAD_LEFT)
     {
 #if CUSTOM_BALANCE
         if (CustomBalance_IsChampionsModeActive())
@@ -942,6 +949,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
                     // Focus the first legal candidate so a second [A] replaces instead of forgetting.
                     sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_CANDIDATES;
                     ResetCandidateCursorDefault();
+                    CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
                     if (sMoveUiState.candidateCount > 1u
                      && sMoveCandidates[sMoveUiState.candidateCursor].move == MOVE_NONE)
                     {
@@ -965,6 +973,7 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         }
         sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_CANDIDATES;
         ResetCandidateCursorDefault();
+        CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
         SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
         PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
@@ -1066,6 +1075,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
     {
         sMoveUiState.detailOpen = 0;
         sMoveUiState.detailPage = 0;
+        CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
         PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
@@ -1081,12 +1091,11 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
     }
 
     // Up / Down cycle live across valid non-empty moves (skipping empty slots and row-0 Forget).
-    if (newKeys & (DPAD_UP | DPAD_DOWN))
+    if (!inCandidates)
     {
-        s32 step = (newKeys & DPAD_UP) ? -1 : 1;
-
-        if (!inCandidates)
+        if (newKeys & (DPAD_UP | DPAD_DOWN))
         {
+            s32 step = (newKeys & DPAD_UP) ? -1 : 1;
             struct Pokemon mon;
             u8 i;
 
@@ -1106,27 +1115,91 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
                     }
                 }
             }
+            return TRUE;
         }
-        else if (sMoveUiState.candidateCount > 1)
+    }
+    else if (sMoveUiState.candidateCount > 1)
+    {
+        bool32 isRepeat = FALSE;
+        u16 scrollKey = CustomListScrollRepeat_Step(
+            &sMoveUiState.scrollRepeat,
+            newKeys,
+            gMain.heldKeys,
+            DPAD_UP | DPAD_DOWN,
+            0,
+            &isRepeat);
+
+        if (scrollKey != 0)
         {
             u16 total = sMoveUiState.candidateCount;
-            u16 i;
+            u16 cur = sMoveUiState.candidateCursor;
+            u16 target = cur;
+            bool32 found = FALSE;
 
-            for (i = 1; i < total; i++)
+            if (scrollKey == DPAD_UP)
             {
-                u16 nextIdx = (u16)((sMoveUiState.candidateCursor + total + (step < 0 ? (total - i) : i)) % total);
-                if (sMoveCandidates[nextIdx].move != MOVE_NONE)
+                s32 idx;
+                for (idx = (s32)cur - 1; idx >= 0; idx--)
                 {
-                    sMoveUiState.candidateCursor = nextIdx;
-                    sMoveUiState.detailPage = 0;
-                    NormalizeCandidateScroll();
-                    PlaySE(SE_SELECT);
-                    CustomMoveEditorUi_Publish();
-                    break;
+                    if (sMoveCandidates[idx].move != MOVE_NONE)
+                    {
+                        target = (u16)idx;
+                        found = TRUE;
+                        break;
+                    }
+                }
+                // Wrap on fresh tap only; stop cleanly at top valid move while holding.
+                if (!found && !isRepeat)
+                {
+                    for (idx = (s32)total - 1; idx > (s32)cur; idx--)
+                    {
+                        if (sMoveCandidates[idx].move != MOVE_NONE)
+                        {
+                            target = (u16)idx;
+                            found = TRUE;
+                            break;
+                        }
+                    }
                 }
             }
+            else if (scrollKey == DPAD_DOWN)
+            {
+                u16 idx;
+                for (idx = (u16)(cur + 1u); idx < total; idx++)
+                {
+                    if (sMoveCandidates[idx].move != MOVE_NONE)
+                    {
+                        target = idx;
+                        found = TRUE;
+                        break;
+                    }
+                }
+                // Wrap on fresh tap only; stop cleanly at bottom valid move while holding.
+                if (!found && !isRepeat)
+                {
+                    for (idx = 0; idx < cur; idx++)
+                    {
+                        if (sMoveCandidates[idx].move != MOVE_NONE)
+                        {
+                            target = idx;
+                            found = TRUE;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (found)
+            {
+                sMoveUiState.candidateCursor = target;
+                sMoveUiState.detailPage = 0;
+                NormalizeCandidateScroll();
+                if (CustomListScrollRepeat_ShouldPlaySe(&sMoveUiState.scrollRepeat, isRepeat))
+                    PlaySE(SE_SELECT);
+                CustomMoveEditorUi_Publish();
+            }
+            return TRUE;
         }
-        return TRUE;
     }
 
     // In Candidates detail, A confirms learning the inspected move and closes the modal.
@@ -1134,6 +1207,7 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
     {
         sMoveUiState.detailOpen = 0;
         sMoveUiState.detailPage = 0;
+        CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
         return HandleExecuteFocusedCandidate();
     }
 
@@ -1143,10 +1217,14 @@ static bool32 HandleDetailOverlayInput(u16 newKeys, u16 newlyPressedVkeys)
 
 static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
 {
+    bool32 isRepeat = FALSE;
+    u16 scrollKey;
+
     // B returns cleanly to the Slots pane without closing HPT4.
     if (newKeys & B_BUTTON)
     {
         sMoveUiState.pane = CUSTOM_MGBA_MOVE_PANE_SLOTS;
+        CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
         SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
         PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
@@ -1193,6 +1271,7 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         {
             sMoveUiState.detailOpen = 1;
             sMoveUiState.detailPage = 0;
+            CustomListScrollRepeat_Reset(&sMoveUiState.scrollRepeat, gMain.heldKeys);
             SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
             PlaySE(SE_SELECT);
         }
@@ -1230,50 +1309,77 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Up / Down navigate candidate list by 1 with wrap-around.
-    if (newKeys & DPAD_UP)
-    {
-        sMoveUiState.candidateCursor = (sMoveUiState.candidateCursor == 0)
-            ? (u16)(sMoveUiState.candidateCount - 1u)
-            : (u16)(sMoveUiState.candidateCursor - 1u);
-        NormalizeCandidateScroll();
-        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_DOWN)
-    {
-        sMoveUiState.candidateCursor = (u16)((sMoveUiState.candidateCursor + 1u) % sMoveUiState.candidateCount);
-        NormalizeCandidateScroll();
-        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
+    // 3-stage accelerated hold-to-scroll for Up/Down (+/-1) and 2-stage repeat for Left/Right (+/-10).
+    // Fresh taps wrap at list ends; continuous holds clamp cleanly at top/bottom.
+    scrollKey = CustomListScrollRepeat_Step(
+        &sMoveUiState.scrollRepeat,
+        newKeys,
+        gMain.heldKeys,
+        DPAD_UP | DPAD_DOWN,
+        DPAD_LEFT | DPAD_RIGHT,
+        &isRepeat);
 
-    // Left / Right perform fast page jumps (+/- 10 rows) for Mew and Smeargle pools.
-    if (newKeys & DPAD_LEFT)
+    if (scrollKey == DPAD_UP)
     {
-        if (sMoveUiState.candidateCursor >= CUSTOM_MGBA_MOVE_VISIBLE)
-            sMoveUiState.candidateCursor -= CUSTOM_MGBA_MOVE_VISIBLE;
+        if (sMoveUiState.candidateCursor > 0)
+            sMoveUiState.candidateCursor--;
+        else if (!isRepeat)
+            sMoveUiState.candidateCursor = (u16)(sMoveUiState.candidateCount - 1u);
         else
-            sMoveUiState.candidateCursor = 0;
+            return TRUE;
+
         NormalizeCandidateScroll();
         SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
+        if (CustomListScrollRepeat_ShouldPlaySe(&sMoveUiState.scrollRepeat, isRepeat))
+            PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
-    if (newKeys & DPAD_RIGHT)
+    if (scrollKey == DPAD_DOWN)
     {
-        if (sMoveUiState.candidateCursor + CUSTOM_MGBA_MOVE_VISIBLE < sMoveUiState.candidateCount)
-            sMoveUiState.candidateCursor += CUSTOM_MGBA_MOVE_VISIBLE;
+        if (sMoveUiState.candidateCursor + 1u < sMoveUiState.candidateCount)
+            sMoveUiState.candidateCursor++;
+        else if (!isRepeat)
+            sMoveUiState.candidateCursor = 0;
         else
-            sMoveUiState.candidateCursor = (u16)(sMoveUiState.candidateCount - 1u);
+            return TRUE;
+
         NormalizeCandidateScroll();
         SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
+        if (CustomListScrollRepeat_ShouldPlaySe(&sMoveUiState.scrollRepeat, isRepeat))
+            PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+    if (scrollKey == DPAD_LEFT)
+    {
+        u16 nextCursor = (sMoveUiState.candidateCursor >= CUSTOM_MGBA_MOVE_VISIBLE)
+            ? (u16)(sMoveUiState.candidateCursor - CUSTOM_MGBA_MOVE_VISIBLE)
+            : 0u;
+        if (nextCursor == sMoveUiState.candidateCursor && isRepeat)
+            return TRUE;
+
+        sMoveUiState.candidateCursor = nextCursor;
+        NormalizeCandidateScroll();
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
+        if (CustomListScrollRepeat_ShouldPlaySe(&sMoveUiState.scrollRepeat, isRepeat))
+            PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+        return TRUE;
+    }
+    if (scrollKey == DPAD_RIGHT)
+    {
+        u16 nextCursor = (sMoveUiState.candidateCursor + CUSTOM_MGBA_MOVE_VISIBLE < sMoveUiState.candidateCount)
+            ? (u16)(sMoveUiState.candidateCursor + CUSTOM_MGBA_MOVE_VISIBLE)
+            : (u16)(sMoveUiState.candidateCount - 1u);
+        if (nextCursor == sMoveUiState.candidateCursor && isRepeat)
+            return TRUE;
+
+        sMoveUiState.candidateCursor = nextCursor;
+        NormalizeCandidateScroll();
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, NULL);
+        if (CustomListScrollRepeat_ShouldPlaySe(&sMoveUiState.scrollRepeat, isRepeat))
+            PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
@@ -1500,6 +1606,11 @@ bool32 CustomMoveEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u
 bool32 CustomMoveEditorUi_DidCloseSession(void)
 {
     return sMoveUiState.sessionClosed != FALSE;
+}
+
+bool32 CustomMoveEditorUi_DidRequestHome(void)
+{
+    return sMoveUiState.exitToHome != FALSE;
 }
 
 void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys)
@@ -1852,6 +1963,30 @@ static bool32 RequestMoveBillingOrAction(enum CustomMoveBillingAction action)
     return ExecutePendingMoveBillingAction();
 }
 
+#if CUSTOM_POKEDEX_HD_UI
+static __attribute__((noinline)) void TryOpenPokedexFromMoveEditor(u16 vkeys)
+{
+    struct Pokemon mon;
+
+    if (LoadActiveMon(&mon))
+    {
+        enum Species sp = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_TRAINING_JUMP,
+                                         sp,
+                                         CustomEditorSession_IsDirty(),
+                                         TRUE,
+                                         vkeys))
+        {
+            sMoveUiState.viewingPokedex = TRUE;
+            sMoveUiState.exitToHome = FALSE;
+            PlaySE(SE_SELECT);
+            return;
+        }
+    }
+    PlaySE(SE_BOO);
+}
+#endif
+
 bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
@@ -1859,6 +1994,31 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Guard inactive state cleanly.
     if (!sMoveUiState.active)
         return FALSE;
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Route all input to embedded HPTK Pokedex (TRAINING_JUMP) until B back or confirmed START->Home.
+    if (sMoveUiState.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sMoveUiState.viewingPokedex = FALSE;
+            sMoveUiState.prevVkeys = vkeys;
+            if (CustomPokedexUi_DidRequestHome())
+            {
+                CustomEditorSession_End();
+                sMoveUiState.sessionClosed = TRUE;
+                sMoveUiState.exitToHome = TRUE;
+                sMoveUiState.active = FALSE;
+                if (!sMoveUiState.embeddedInStatus)
+                    CustomMgbaExt_HideOverlay();
+                return FALSE;
+            }
+            // Normal B exit: return directly to this Pokemon's HPT4 screen with draft intact.
+            CustomMoveEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_STATE_EDITOR
     // Forward all input to embedded HPT3 Status Editor until player flips back ([ZR]) or finishes session (B).
@@ -1875,6 +2035,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             {
                 sMoveUiState.editingStatus = FALSE;
                 sMoveUiState.sessionClosed = TRUE;
+                sMoveUiState.exitToHome = CustomStateEditorUi_DidRequestHome() ? TRUE : FALSE;
                 sMoveUiState.active = FALSE;
                 if (!sMoveUiState.embeddedInStatus)
                     CustomMgbaExt_HideOverlay();
@@ -1916,6 +2077,15 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
     // Champions Move Detail modal intercepts navigation/dismiss input cleanly above both panes.
     if (sMoveUiState.detailOpen)
         return HandleDetailOverlayInput(newKeys, newlyPressedVkeys);
+
+#if CUSTOM_POKEDEX_HD_UI
+    // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft.
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexFromMoveEditor(vkeys);
+        return TRUE;
+    }
+#endif
 
 #if CUSTOM_STATE_EDITOR
     // Virtual [ZL] flips seamlessly to/from HPT3 without prompting, carrying unsaved edits in the shared session.
@@ -2049,7 +2219,11 @@ static void Task_CustomMoveEditorUi(u8 taskId)
     }
 
     // Enable smooth D-Pad repeat for scrolling long move lists while keeping action buttons edge-only.
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle.
+    if (CustomPokedexUi_IsOpen())
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomMoveEditorUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromScript = sMoveUiState.launchedFromScript;
@@ -2139,6 +2313,8 @@ void CustomMoveEditorUi_Publish(void) {}
 void CustomMoveEditorUi_SetEmbeddedInStatus(bool32 embedded) { (void)embedded; }
 bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot) { (void)outSourceKind; (void)outBoxId; (void)outSlot; return FALSE; }
 bool32 CustomMoveEditorUi_IsEditingStatus(void) { return FALSE; }
+bool32 CustomMoveEditorUi_DidCloseSession(void) { return FALSE; }
+bool32 CustomMoveEditorUi_DidRequestHome(void) { return FALSE; }
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 

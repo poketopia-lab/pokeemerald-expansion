@@ -142,6 +142,18 @@ bool32 CustomPartyUi_TryStepBattleHudSubOverlay(u16 rawVkeys);
 void CustomPartyUi_LatchVkeys(u16 rawVkeys);
 
 /*
+ * Opens HPTK BATTLE_RESTRICTED Pokedex directly from battle (HPT8 [ZR] or HPT9 [START]/[ZR])
+ * populated strictly with the player's party and publicly revealed/previewed opponent tracker entries.
+ *
+ * Params:
+ *   rawVkeys   - Current raw virtual key bitmask latched into HPTK.
+ *   focusSlot  - Preferred player party slot index to highlight initially (0..5, or 0xFF for active lead).
+ * Returns:
+ *   TRUE when HPTK opened successfully; FALSE otherwise.
+ */
+bool32 CustomPartyUi_OpenBattlePokedex(u16 rawVkeys, u8 focusSlot);
+
+/*
  * Consumes rising-edge virtual shortcut keys ([X] Summary, [Y] Reorder) on HPT9.
  *
  * Params:

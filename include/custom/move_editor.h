@@ -188,6 +188,49 @@ u16 CustomMoveEditor_CollectCandidates(struct Pokemon *mon,
                                        struct CustomMoveCandidate *outCandidates,
                                        u16 maxCandidates);
 
+/*
+ * Collects all learnable move candidates for a static species ID matching
+ * `sourceFilterMask` in deterministic ascending move-ID order (knownSlot is
+ * always CUSTOM_MOVE_SLOT_NONE). Used by HPTK Poketopia Pokedex UI.
+ *
+ * Params:
+ *   species          - Species ID (SPECIES_NONE / >= NUM_SPECIES returns 0).
+ *   sourceFilterMask - Bitmask of CUSTOM_MOVE_SRC_* (0 treated as CUSTOM_MOVE_SRC_ALL).
+ *   outCandidates    - Optional destination array (NULL allowed for count-only query).
+ *   maxCandidates    - Capacity of outCandidates in entries.
+ * Returns:
+ *   Total number of matching learnable candidates.
+ */
+u16 CustomMoveEditor_CollectSpeciesCandidates(enum Species species,
+                                              u8 sourceFilterMask,
+                                              struct CustomMoveCandidate *outCandidates,
+                                              u16 maxCandidates);
+
+/*
+ * Windowed zero-EWRAM variant of CustomMoveEditor_CollectSpeciesCandidates():
+ * returns the total matching candidate count and copies only the visible slice
+ * [windowStart .. windowStart + windowCap) into `outWindow`. When `bonusFirst`
+ * is TRUE, moves carrying CUSTOM_MOVE_SRC_BONUS are ordered before regular moves.
+ *
+ * Params:
+ *   species          - Species ID (invalid returns 0).
+ *   sourceFilterMask - Bitmask of CUSTOM_MOVE_SRC_* (0 treated as CUSTOM_MOVE_SRC_ALL).
+ *   bonusFirst       - TRUE to list BONUS moves first (used by HPTK ALL filter).
+ *   windowStart      - Starting index into the ordered result list.
+ *   outWindow        - Optional destination slice buffer (may be NULL).
+ *   windowCap        - Capacity of outWindow in entries.
+ *   outWindowCount   - Optional pointer receiving number of entries written to outWindow.
+ * Returns:
+ *   Total number of matching learnable candidates.
+ */
+u16 CustomMoveEditor_CollectSpeciesCandidatesWindow(enum Species species,
+                                                    u8 sourceFilterMask,
+                                                    bool32 bonusFirst,
+                                                    u16 windowStart,
+                                                    struct CustomMoveCandidate *outWindow,
+                                                    u16 windowCap,
+                                                    u16 *outWindowCount);
+
 /* -------------------------------------------------------------------------
  * Slot Inspection Helpers (Party & BoxPokemon)
  * ------------------------------------------------------------------------- */

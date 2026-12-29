@@ -19,6 +19,7 @@ bool32 IsViableZMove(enum BattlerId battler, enum Move move);
 bool32 TryChangeZTrigger(enum BattlerId battler, enum MoveSlot moveIndex);
 enum Move GetTypeBasedZMove(enum Move move);
 enum Move GetSignatureZMove(enum Move move, enum Species species, enum Item item);
+enum Move GetSignatureZMoveForSpeciesMove(enum Species species, enum Move move, enum Item *outItem);
 bool32 MoveSelectionDisplayZMove(enum Move zmove, enum BattlerId battler);
 void SetZEffect(const u8 *nextInstr);
 void AssignUsableZMoves(enum BattlerId battler, enum Move *moves);

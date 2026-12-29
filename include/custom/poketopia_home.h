@@ -48,6 +48,7 @@ enum CustomHomePendingAction
     CUSTOM_HOME_ACTION_ENTER_FIELD,
     CUSTOM_HOME_ACTION_OPENING_EXHIBITION,
     CUSTOM_HOME_ACTION_QUESTS,
+    CUSTOM_HOME_ACTION_POKEDEX,
 };
 
 /*
@@ -66,6 +67,11 @@ struct CustomHomeState
     u8 modalKind;      /* enum CustomMgbaHomeModal (0..3) */
     u8 modalCursor;    /* 0 or 1 */
     u8 previewSource;  /* 0 = Party, 1..6 = Battle Team 1..6 */
+    bool8 trainingPickActive; /* TRUE when selecting a Pokemon on PREP right-pane 2x3 grid */
+    u8 trainingPickCursor;    /* Focused slot [0..5] inside the 2x3 preview grid */
+    u8 trainingTargetKind;    /* enum CustomMgbaStatusSourceKind resolved on [A] confirm, or 0xFF auto */
+    u8 trainingTargetBoxId;   /* Box index when trainingTargetKind == BOX, else 0xFF */
+    u8 trainingTargetSlot;    /* Party [0..5] or Box [0..29] target slot */
     u8 statusCode;     /* enum CustomMgbaHomeStatusCode */
     u8 pendingAction;  /* enum CustomHomePendingAction */
     u8 animHintFlags;  /* One-shot visual feedback bits for HPTC host */

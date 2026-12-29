@@ -466,7 +466,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine on-KO 2-pass MOVE_END_FOES_FAINTED trigg
 {
     u32 mode;
 
-    PARAMETRIZE { mode = 0; } // Passive Moxie only (curated SPECIES_URSARING)
+    PARAMETRIZE { mode = 0; } // Passive Moxie only
     PARAMETRIZE { mode = 1; } // Passive Beast Boost only
     PARAMETRIZE { mode = 2; } // Normal Moxie + Passive Beast Boost (both passes trigger on one KO!)
 
@@ -476,6 +476,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine on-KO 2-pass MOVE_END_FOES_FAINTED trigg
         CustomPassive_SetEnabled(TRUE);
         if (mode == 0)
         {
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_MOXIE);
             PLAYER(SPECIES_URSARING) { Ability(ABILITY_GUTS); Attack(150); Speed(100); }
         }
         else if (mode == 1)

@@ -238,6 +238,37 @@ static enum Move GetTypeBasedMaxMove(enum BattlerId battler, enum Type type)
     return gTypesInfo[type].maxMove;
 }
 
+// [MINE] Read-only G-Max move lookups for Poketopia HPTK Pokedex display.
+enum Move GetSpeciesGMaxMoveForType(enum Species species, enum Type moveType)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sGMaxMoveTable); i++)
+    {
+        if (sGMaxMoveTable[i].species == species && sGMaxMoveTable[i].moveType == moveType)
+            return sGMaxMoveTable[i].gmaxMove;
+    }
+    return MOVE_NONE;
+}
+
+enum Move GetSpeciesPrimaryGMaxMove(enum Species species, enum Type *outMoveType)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sGMaxMoveTable); i++)
+    {
+        if (sGMaxMoveTable[i].species == species)
+        {
+            if (outMoveType != NULL)
+                *outMoveType = sGMaxMoveTable[i].moveType;
+            return sGMaxMoveTable[i].gmaxMove;
+        }
+    }
+    if (outMoveType != NULL)
+        *outMoveType = TYPE_NONE;
+    return MOVE_NONE;
+}
+
 // Returns the appropriate Max Move or G-Max Move for a battler to use.
 enum Move GetMaxMove(enum BattlerId battler, enum Move baseMove)
 {

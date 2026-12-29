@@ -124,10 +124,10 @@ SPECIES_GREAT_TUSK	ABILITY_ROCK_HEAD	Avoids recoil on Headlong Rush and Head Sma
 SPECIES_IRON_HANDS	ABILITY_INNER_FOCUS	Restrained flinch and Intimidate guard for top-A Paradox brawler
 SPECIES_AMOONGUSS	ABILITY_SWEET_VEIL	Protects ally from opposing Spore while keeping Regenerator intact
 SPECIES_URSALUNA	ABILITY_OVERCOAT	Blocks sand and powder wear on bulky Guts Trick Room bear
-SPECIES_URSALUNA_BLOODMOON	ABILITY_INSOMNIA	Restrained sleep immunity for top-A normal/ground special wallbreaker
 SPECIES_ARCHALUDON	ABILITY_SOUNDPROOF	Bridge-resonance immunity complementing Stamina without amplifying offense
 SPECIES_CINDERACE	ABILITY_QUICK_FEET	Modest status-resilience speed insurance for fast Libero striker
 # --- S tier (cost 23..26, strictly aiRating <= 3) ---
+SPECIES_URSALUNA_BLOODMOON	ABILITY_INNER_FOCUS	Restrained flinch immunity fitting composed S-tier blood-moon special tank
 SPECIES_FLUTTER_MANE	ABILITY_FOREWARN	Restrained ghostly premonition utility preventing S-tier Paradox creep
 SPECIES_IRON_BUNDLE	ABILITY_ICE_BODY	Minor snow-recovery flavor keeping S-tier Ice/Water Paradox restrained
 SPECIES_RAGING_BOLT	ABILITY_OBLIVIOUS	Restrained Taunt and Intimidate resistance for bulky Electric/Dragon Paradox

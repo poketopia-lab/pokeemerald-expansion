@@ -41,6 +41,12 @@ bool32 CustomBattleHud_IsOpen(void);
 void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys);
 
 /*
+ * Opens the HPT5 in-battle HUD directly on a requested page (`FIELD` or `DETAIL`)
+ * focused on actingBattler (used by the Action Select [L] shortcut).
+ */
+void CustomBattleHud_OpenOnPage(enum BattlerId actingBattler, u16 rawVkeys, u8 page);
+
+/*
  * Advances the HPT5 HUD state machine for one frame of directional / shoulder /
  * dismiss input. Intended for both live gameplay and deterministic unit tests.
  *

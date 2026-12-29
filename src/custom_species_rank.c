@@ -1,5 +1,8 @@
 #include "global.h"
 #include "battle_gimmick.h"
+#include "constants/form_change_types.h"
+#include "constants/items.h"
+#include "constants/moves.h"
 #include "custom/species_rank.h"
 #include "pokemon.h"
 
@@ -89,16 +92,130 @@ static enum Species ReadMonSpeciesConstSafe(const struct Pokemon *mon)
 }
 
 /*
+ * Resolves held Mega Stone / Primal Orb / Ultranecrozium Z / Dragon Ascent /
+ * Rusted Sword & Shield transformations for live party cost evaluation without
+ * mutating const Pokemon storage.
+ */
+enum Species CustomSpeciesRank_ResolveMonCostSpecies(const struct Pokemon *mon, u8 allowedGimmickMask)
+{
+    struct BoxPokemon boxCopy;
+    enum Species species;
+    enum Item heldItem;
+    enum Move moves[MAX_MON_MOVES];
+    const struct FormChange *changes;
+    u32 i;
+    u32 m;
+
+    if (mon == NULL)
+        return SPECIES_NONE;
+
+    boxCopy = mon->box;
+    if (!GetBoxMonData(&boxCopy, MON_DATA_SANITY_HAS_SPECIES)
+     || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_EGG)
+     || GetBoxMonData(&boxCopy, MON_DATA_SANITY_IS_BAD_EGG))
+        return SPECIES_NONE;
+
+    species = (enum Species)GetBoxMonData(&boxCopy, MON_DATA_SPECIES);
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return SPECIES_NONE;
+
+    heldItem = (enum Item)GetBoxMonData(&boxCopy, MON_DATA_HELD_ITEM);
+    for (m = 0; m < MAX_MON_MOVES; m++)
+        moves[m] = (enum Move)GetBoxMonData(&boxCopy, MON_DATA_MOVE1 + m);
+
+    changes = GetSpeciesFormChanges(species);
+    if (changes == NULL)
+        return species;
+
+    for (i = 0; changes[i].method != FORM_CHANGE_TERMINATOR; i++)
+    {
+        switch (changes[i].method)
+        {
+        case FORM_CHANGE_BATTLE_MEGA_EVOLUTION_ITEM:
+        case FORM_CHANGE_BATTLE_PRIMAL_REVERSION:
+            if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_MEGA) != 0u
+             && heldItem != ITEM_NONE
+             && changes[i].param1 == (u16)heldItem
+             && changes[i].targetSpecies < NUM_SPECIES)
+                return changes[i].targetSpecies;
+            break;
+        case FORM_CHANGE_BATTLE_MEGA_EVOLUTION_MOVE:
+            if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_MEGA) != 0u
+             && changes[i].targetSpecies < NUM_SPECIES)
+            {
+                for (m = 0; m < MAX_MON_MOVES; m++)
+                {
+                    if (moves[m] != MOVE_NONE && changes[i].param1 == (u16)moves[m])
+                        return changes[i].targetSpecies;
+                }
+            }
+            break;
+        case FORM_CHANGE_BATTLE_ULTRA_BURST:
+            if ((allowedGimmickMask & (CUSTOM_SPECIES_RANK_GIMMICK_ULTRA | CUSTOM_SPECIES_RANK_GIMMICK_Z)) != 0u
+             && heldItem != ITEM_NONE
+             && changes[i].param1 == (u16)heldItem
+             && changes[i].targetSpecies < NUM_SPECIES)
+                return changes[i].targetSpecies;
+            break;
+        case FORM_CHANGE_BEGIN_BATTLE:
+            if (heldItem != ITEM_NONE
+             && changes[i].param1 == (u16)heldItem
+             && changes[i].targetSpecies < NUM_SPECIES)
+                return changes[i].targetSpecies;
+            break;
+        default:
+            break;
+        }
+    }
+
+    // 2-hop Mega resolution (e.g. Zygarde 50%/10% Power Construct -> Complete -> Mega Zygarde with Zygardite).
+    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_MEGA) != 0u && heldItem != ITEM_NONE)
+    {
+        for (i = 0; changes[i].method != FORM_CHANGE_TERMINATOR; i++)
+        {
+            if (changes[i].method == FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END
+             && changes[i].targetSpecies != species
+             && changes[i].targetSpecies < NUM_SPECIES)
+            {
+                const struct FormChange *hop = GetSpeciesFormChanges(changes[i].targetSpecies);
+                u32 j;
+                if (hop == NULL)
+                    continue;
+                for (j = 0; hop[j].method != FORM_CHANGE_TERMINATOR; j++)
+                {
+                    if (hop[j].method == FORM_CHANGE_BATTLE_MEGA_EVOLUTION_ITEM
+                     && hop[j].param1 == (u16)heldItem
+                     && hop[j].targetSpecies < NUM_SPECIES)
+                        return hop[j].targetSpecies;
+                }
+            }
+        }
+    }
+
+    return species;
+}
+
+u8 CustomSpeciesRank_GetMonCostQuarterForContext(const struct Pokemon *mon, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    enum Species effSpecies = CustomSpeciesRank_ResolveMonCostSpecies(mon, allowedGimmickMask);
+
+    if (effSpecies == SPECIES_NONE)
+        return 0;
+
+    return CustomSpeciesRank_GetCostQuarterForContext(effSpecies, isDoubles, isInverse, allowedGimmickMask);
+}
+
+/*
  * Normalizes an upstream enum Gimmick bitmask into the 4-bit table mask
- * (MEGA|ULTRA -> bit 0, Z -> bit 1, DYNAMAX -> bit 2, TERA -> bit 3).
+ * (MEGA -> bit 0, Z|ULTRA -> bit 1, DYNAMAX -> bit 2, TERA -> bit 3).
  */
 static u8 NormalizeGimmickMask(u8 allowedGimmickMask)
 {
     u8 norm = 0;
 
-    if ((allowedGimmickMask & (CUSTOM_SPECIES_RANK_GIMMICK_MEGA | CUSTOM_SPECIES_RANK_GIMMICK_ULTRA)) != 0u)
+    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_MEGA) != 0u)
         norm |= CUSTOM_SPECIES_RANK_NORM_MEGA;
-    if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_Z) != 0u)
+    if ((allowedGimmickMask & (CUSTOM_SPECIES_RANK_GIMMICK_Z | CUSTOM_SPECIES_RANK_GIMMICK_ULTRA)) != 0u)
         norm |= CUSTOM_SPECIES_RANK_NORM_Z;
     if ((allowedGimmickMask & CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX) != 0u)
         norm |= CUSTOM_SPECIES_RANK_NORM_DYNAMAX;
@@ -175,7 +292,6 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
     u8 baseCost;
     s32 best;
     u8 normMask;
-    u8 strongCount = 0;
     u8 gIdx;
     u8 ovrCost = 0;
 
@@ -200,16 +316,10 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
             s32 bonus = (s32)sCustomSpeciesGimmickBonus[baseIdx][gIdx][species];
             s32 cand = (s32)baseCost + bonus;
 
-            if (bonus >= 4)
-                strongCount++;
             if (cand > best)
                 best = cand;
         }
     }
-
-    // Grant +1 set-ambiguity bump when 2+ enabled gimmicks each contribute >= 4 quarters.
-    if (strongCount >= 2u && best < CUSTOM_SPECIES_COST_MAX)
-        best++;
 
     // Apply explicit rule-context exception override when present.
     if (TryFindRuleOverride(species, isDoubles, isInverse, normMask, &ovrCost))
@@ -370,14 +480,7 @@ u16 CustomSpeciesRank_CalcPartyCostQuarterForContext(const struct Pokemon *party
         return 0;
 
     for (i = 0; i < count; i++)
-    {
-        enum Species species = ReadMonSpeciesConstSafe(&party[i]);
-
-        if (species == SPECIES_NONE)
-            continue;
-
-        total = (u16)(total + CustomSpeciesRank_GetCostQuarterForContext(species, isDoubles, isInverse, allowedGimmickMask));
-    }
+        total = (u16)(total + CustomSpeciesRank_GetMonCostQuarterForContext(&party[i], isDoubles, isInverse, allowedGimmickMask));
 
     return total;
 }
@@ -507,6 +610,22 @@ bool32 CustomSpeciesRank_IsScoutEligible(enum Species species)
 {
     (void)species;
     return FALSE;
+}
+
+enum Species CustomSpeciesRank_ResolveMonCostSpecies(const struct Pokemon *mon, u8 allowedGimmickMask)
+{
+    (void)mon;
+    (void)allowedGimmickMask;
+    return SPECIES_NONE;
+}
+
+u8 CustomSpeciesRank_GetMonCostQuarterForContext(const struct Pokemon *mon, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask)
+{
+    (void)mon;
+    (void)isDoubles;
+    (void)isInverse;
+    (void)allowedGimmickMask;
+    return 0;
 }
 
 u16 CustomSpeciesRank_CalcPartyCostQuarter(const struct Pokemon *party, u8 count)

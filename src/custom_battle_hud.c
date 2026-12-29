@@ -31,12 +31,17 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 #endif
+#if CUSTOM_POKEDEX_HD_UI && CUSTOM_PARTY_HD_UI
+#include "custom/party_ui.h"
+#include "custom/pokedex_ui.h"
+#endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 
 struct CustomBattleHudState
 {
     bool8 isOpen;
+    bool8 returnToFieldOnB;
     u8 focusSlot;
     u8 actingSlot;
     u8 activePage;
@@ -1039,6 +1044,25 @@ static u8 MoveFocusWithinSideOrFlip(u8 curSlot)
     return MoveFocusAcrossSides(curSlot);
 }
 
+/*
+ * Steps focus along the horizontal 4-slot quick bar on HPT5 Page 0 (`FIELD`),
+ * wrapping cleanly across present battlers in left-to-right order [0, 1, 2, 3].
+ */
+static u8 MoveFocusHorizontalLinear(u8 curSlot, bool32 forward)
+{
+    u32 step;
+
+    for (step = 1u; step <= 4u; step++)
+    {
+        u8 cand = forward
+            ? (u8)((curSlot + step) & 3u)
+            : (u8)((curSlot + 4u - step) & 3u);
+        if (IsSlotPresentNow(cand))
+            return cand;
+    }
+    return curSlot;
+}
+
 void CustomBattleHud_Reset(void)
 {
     bool32 wasOpen = sBattleHud.isOpen;
@@ -1132,6 +1156,7 @@ void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys)
 
     // Activate HUD focused on the acting battler (falling back to first present slot).
     sBattleHud.isOpen = TRUE;
+    sBattleHud.returnToFieldOnB = FALSE;
     sBattleHud.actingSlot = actingSlot;
     sBattleHud.focusSlot = (actingSlot < 4u && IsSlotPresentNow(actingSlot))
         ? actingSlot
@@ -1140,6 +1165,14 @@ void CustomBattleHud_Open(enum BattlerId actingBattler, u16 rawVkeys)
 
     // Publish initial live battle snapshot to mGBA host.
     CustomBattleHud_Publish();
+}
+
+void CustomBattleHud_OpenOnPage(enum BattlerId actingBattler, u16 rawVkeys, u8 page)
+{
+    // Pin requested page before opening directly (e.g. Action Select [L] -> Battler Detail).
+    if (page < CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT)
+        sBattleHud.activePage = page;
+    CustomBattleHud_Open(actingBattler, rawVkeys);
 }
 
 /*
@@ -1431,25 +1464,67 @@ bool32 CustomBattleHud_StepInput(u16 newKeys, u16 vkeys)
     if (!sBattleHud.isOpen)
         return FALSE;
 
-    // Dismiss on B button or [ZL] toggle and restore battle screen.
-    if ((newKeys & B_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_ZL))
+    // Dismiss immediately on [ZL] toggle from either page.
+    if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
         sBattleHud.isOpen = FALSE;
+        sBattleHud.returnToFieldOnB = FALSE;
         CustomMgbaExt_HideOverlay();
         return FALSE;
     }
 
-    // [L]/[R] switch overlay page (Field State <-> Battler Detail); D-Pad moves battler focus.
+    // [B] returns to Page 0 when drilled down via [A] from Page 0; otherwise closes HPT5.
+    if (newKeys & B_BUTTON)
+    {
+        if (sBattleHud.activePage == CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL && sBattleHud.returnToFieldOnB)
+        {
+            sBattleHud.activePage = CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD;
+            sBattleHud.returnToFieldOnB = FALSE;
+            CustomBattleHud_Publish();
+            return TRUE;
+        }
+        sBattleHud.isOpen = FALSE;
+        sBattleHud.returnToFieldOnB = FALSE;
+        CustomMgbaExt_HideOverlay();
+        return FALSE;
+    }
+
+    // [L]/[R] switch overlay page; on Page 0, [A] drills into Page 1 on the focused battler.
     nextFocus = sBattleHud.focusSlot;
     nextPage = sBattleHud.activePage;
     if (newKeys & L_BUTTON)
+    {
         nextPage = (u8)((nextPage + CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT - 1u) % CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT);
+        sBattleHud.returnToFieldOnB = FALSE;
+    }
     else if (newKeys & R_BUTTON)
+    {
         nextPage = (u8)((nextPage + 1u) % CUSTOM_MGBA_BATTLE_HUD_PAGE_COUNT);
-    else if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
-        nextFocus = MoveFocusAcrossSides(sBattleHud.focusSlot);
-    else if (newKeys & (DPAD_UP | DPAD_DOWN))
-        nextFocus = MoveFocusWithinSideOrFlip(sBattleHud.focusSlot);
+        sBattleHud.returnToFieldOnB = FALSE;
+    }
+    else if ((newKeys & A_BUTTON) && sBattleHud.activePage == CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD)
+    {
+        nextPage = CUSTOM_MGBA_BATTLE_HUD_PAGE_DETAIL;
+        sBattleHud.returnToFieldOnB = TRUE;
+    }
+    else if (sBattleHud.activePage == CUSTOM_MGBA_BATTLE_HUD_PAGE_FIELD)
+    {
+        // Page 0 displays active battlers in a horizontal 4-slot strip [0, 1, 2, 3].
+        if (newKeys & DPAD_RIGHT)
+            nextFocus = MoveFocusHorizontalLinear(sBattleHud.focusSlot, TRUE);
+        else if (newKeys & DPAD_LEFT)
+            nextFocus = MoveFocusHorizontalLinear(sBattleHud.focusSlot, FALSE);
+        else if (newKeys & (DPAD_UP | DPAD_DOWN))
+            nextFocus = MoveFocusWithinSideOrFlip(sBattleHud.focusSlot);
+    }
+    else
+    {
+        // Page 1 displays battlers in a 2x2 grid (Left: Player 0/1, Right: Opponent 3/2).
+        if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
+            nextFocus = MoveFocusAcrossSides(sBattleHud.focusSlot);
+        else if (newKeys & (DPAD_UP | DPAD_DOWN))
+            nextFocus = MoveFocusWithinSideOrFlip(sBattleHud.focusSlot);
+    }
 
     if (nextFocus != sBattleHud.focusSlot || nextPage != sBattleHud.activePage)
     {
@@ -1477,7 +1552,26 @@ bool32 CustomBattleHud_TryHandleBattleInput(enum BattlerId battler)
 
     rawVkeys = CustomMgbaExt_ReadVirtualKeys();
 
-    // When closed, listen only for a clean rising-edge [ZL] outside popups/fades.
+#if CUSTOM_POKEDEX_HD_UI && CUSTOM_PARTY_HD_UI
+    // When BATTLE_RESTRICTED HPTK Pokedex is open directly from battle ([ZR]), consume all inputs until closed.
+    if (CustomPokedexUi_IsOpen())
+    {
+        if (gPaletteFade.active || !IsBattlerAlive(battler))
+        {
+            CustomPokedexUi_CloseImmediate();
+            CustomMgbaExt_HideOverlay();
+            sBattleHud.prevVkeys = rawVkeys;
+            return FALSE;
+        }
+        CustomPokedexUi_StepLiveFrame(gMain.newKeys, gMain.heldKeys, rawVkeys);
+        sBattleHud.prevVkeys = rawVkeys;
+        if (!CustomPokedexUi_IsOpen())
+            CustomMgbaExt_HideOverlay();
+        return TRUE;
+    }
+#endif
+
+    // When closed, listen for rising-edge [ZL] (Field HUD) or [ZR] (Direct Battle Pokedex).
     if (!sBattleHud.isOpen)
     {
         u16 newVkeys = (u16)(rawVkeys & ~sBattleHud.prevVkeys);
@@ -1496,6 +1590,21 @@ bool32 CustomBattleHud_TryHandleBattleInput(enum BattlerId battler)
             PlaySE(SE_SELECT);
             return TRUE;
         }
+#if CUSTOM_POKEDEX_HD_UI && CUSTOM_PARTY_HD_UI
+        if ((newVkeys & (CUSTOM_MGBA_VKEY_ZR | CUSTOM_MGBA_VKEY_POKEDEX))
+         && !gPaletteFade.active
+         && !gBattleStruct->ackBallUseBtn
+         && !gBattleStruct->descriptionSubmenu
+#if CUSTOM_BATTLE_HD_UI
+         && !CustomBattleUi_IsSurrenderDialogOpen()
+#endif
+         )
+        {
+            u8 focusSlot = (battler < MAX_BATTLERS_COUNT) ? gBattlerPartyIndexes[battler] : 0xFFu;
+            if (CustomPartyUi_OpenBattlePokedex(rawVkeys, focusSlot))
+                return TRUE;
+        }
+#endif
         return FALSE;
     }
 
