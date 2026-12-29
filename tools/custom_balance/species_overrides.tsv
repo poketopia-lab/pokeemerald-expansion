@@ -241,3 +241,59 @@ SPECIES_MUK	115	112	90	65	105	48			ABILITY_CORROSION	ABILITY_STICKY_HOLD	ABILITY
 SPECIES_SPIRITOMB	75	98	113	98	113	35			ABILITY_PRESSURE	ABILITY_INTIMIDATE	ABILITY_INFILTRATOR	Wave 5A 108-spirit keystone malice (Intimidate) and survivable HP floor
 SPECIES_LYCANROC_MIDNIGHT	95	122	85	55	85	90			ABILITY_SHARPNESS	ABILITY_VITAL_SPIRIT	ABILITY_NO_GUARD	Wave 5A rocky-mane slashing berserker wolf (Sharpness replaces Keen Eye; No Guard kept)
 SPECIES_ARBOLIVA	92	69	98	130	115	36						Wave 5A boulder-smashing rich-oil olive tree bulky Seed Sower/Harvest anchor
+# Wave 5B: Remaining non-Mega C- final evolutions (Gen 1-5, 30 species)
+SPECIES_POLIWRATH	95	105	100	70	95	75			ABILITY_WATER_ABSORB	ABILITY_IRON_FIST	ABILITY_SWIFT_SWIM	Wave 5B tireless Pacific-crossing muscle swimmer (Iron Fist replaces Damp)
+SPECIES_MACHAMP	95	135	88	65	90	62			ABILITY_GUTS	ABILITY_NO_GUARD	ABILITY_IRON_FIST	Wave 5B four-armed relentless puncher (Iron Fist replaces Steadfast)
+SPECIES_RAPIDASH	75	112	75	80	83	115			ABILITY_RECKLESS	ABILITY_FLASH_FIRE	ABILITY_FLAME_BODY	Wave 5B 150-mph blazing charger (Reckless replaces Run Away)
+SPECIES_KINGLER	65	135	120	50	65	85			ABILITY_TOUGH_CLAWS	ABILITY_SHELL_ARMOR	ABILITY_SHEER_FORCE	Wave 5B oversized heavy-claw crab (Tough Claws replaces Hyper Cutter)
+SPECIES_ELECTRODE	70	50	75	105	85	150			ABILITY_SOUNDPROOF	ABILITY_ELECTRIC_SURGE	ABILITY_AFTERMATH	Wave 5B power-plant blackout surge orb (Electric Surge replaces Static)
+SPECIES_EXEGGUTOR	100	90	88	130	82	55			ABILITY_CHLOROPHYLL	ABILITY_PSYCHIC_SURGE	ABILITY_HARVEST	Wave 5B sunlit psychic palm colony (Psychic Surge in Slot 1)
+SPECIES_TAUROS	80	112	98	40	75	118						Wave 5B relentlessly rampaging tree-felling bull speed and power lift
+SPECIES_FLAREON	75	130	65	90	110	75			ABILITY_FLASH_FIRE	ABILITY_FUR_COAT	ABILITY_GUTS	Wave 5B heat-venting fluffy-furred fire fox (Fur Coat replaces duplicate Flash Fire)
+SPECIES_LUDICOLO	85	70	80	108	105	77			ABILITY_SWIFT_SWIM	ABILITY_RAIN_DISH	ABILITY_DANCER	Wave 5B festive rhythm-dancing kappa (Dancer replaces Own Tempo)
+SPECIES_CLAYDOL	75	70	110	85	125	75			ABILITY_LEVITATE	ABILITY_MAGIC_BOUNCE	ABILITY_NONE	Wave 5B hovering telekinetic ancient clay idol (Magic Bounce in Slot 1)
+SPECIES_RAMPARDOS	102	165	70	65	60	73			ABILITY_MOLD_BREAKER	ABILITY_ROCK_HEAD	ABILITY_SHEER_FORCE	Wave 5B hardened headbutting dinosaur skull (Rock Head in Slot 1; iconic 165 Atk kept)
+SPECIES_FLOATZEL	90	115	65	85	60	120			ABILITY_SWIFT_SWIM	ABILITY_REGENERATOR	ABILITY_WATER_VEIL	Wave 5B drowning-rescue flotation otter (Regenerator in Slot 1)
+SPECIES_MISMAGIUS	70	60	70	115	115	110	TYPE_GHOST	TYPE_FAIRY	ABILITY_LEVITATE	ABILITY_MAGIC_BOUNCE	ABILITY_NONE	Wave 5B incantation-chanting phantom witch gains Fairy STAB and Magic Bounce
+SPECIES_DRAPION	80	105	115	60	82	98			ABILITY_BATTLE_ARMOR	ABILITY_SNIPER	ABILITY_TOUGH_CLAWS	Wave 5B car-scrapping armored claw scorpion (Tough Claws replaces Keen Eye)
+SPECIES_TOXICROAK	88	116	75	91	75	95			ABILITY_TOUGH_CLAWS	ABILITY_DRY_SKIN	ABILITY_POISON_TOUCH	Wave 5B lunging poison-claw martial frog (Tough Claws replaces Anticipation)
+SPECIES_LICKILICKY	115	95	98	82	98	52			ABILITY_UNAWARE	ABILITY_OBLIVIOUS	ABILITY_CLOUD_NINE	Wave 5B drool-soaked easygoing glutton (Unaware replaces Own Tempo)
+SPECIES_GLACEON	75	60	110	130	95	75			ABILITY_SNOW_CLOAK	ABILITY_SNOW_WARNING	ABILITY_ICE_BODY	Wave 5B atmosphere-freezing diamond-dust fox (Snow Warning replaces duplicate Snow Cloak)
+SPECIES_PROBOPASS	70	55	145	85	150	40			ABILITY_STURDY	ABILITY_MAGNET_PULL	ABILITY_LEVITATE	Wave 5B hovering magnetic three-unit compass (Levitate replaces Sand Force)
+SPECIES_DUSKNOIR	70	110	130	60	130	45			ABILITY_PRESSURE	ABILITY_IRON_FIST	ABILITY_FRISK	Wave 5B spirit-guiding heavy-handed reaper (HP 45->70 surpasses Dusclops; Iron Fist in Slot 1)
+SPECIES_SAMUROTT	95	110	88	105	72	75	TYPE_WATER	TYPE_FIGHTING	ABILITY_TORRENT	ABILITY_SHARPNESS	ABILITY_SHELL_ARMOR	Wave 5B seamitar-wielding noble samurai gains Fighting STAB and Sharpness (distinct from Hisuian)
+SPECIES_UNFEZANT	85	120	85	65	65	108			ABILITY_SNIPER	ABILITY_SUPER_LUCK	ABILITY_GALE_WINGS	Wave 5B swift high-flying proud pheasant (Sniper/Gale Wings replace Big Pecks/Rivalry)
+SPECIES_ZEBSTRIKA	80	110	68	90	68	122						Wave 5B thunder-hoofed lightning zebra offense and speed surge
+SPECIES_SEISMITOAD	110	100	82	92	82	74						Wave 5B vibrating-fist swamp toad balanced bulk and mixed pressure
+SPECIES_THROH	125	112	95	30	95	53			ABILITY_GUTS	ABILITY_STAMINA	ABILITY_MOLD_BREAKER	Wave 5B belt-tightening judo grappler (Stamina replaces Inner Focus; 510 BST paired with Sawk)
+SPECIES_SAWK	85	130	80	30	80	105			ABILITY_STURDY	ABILITY_IRON_FIST	ABILITY_MOLD_BREAKER	Wave 5B boulder-punching mountain karateka (Iron Fist replaces Inner Focus; 510 BST paired with Throh)
+SPECIES_GALVANTULA	75	77	68	112	70	118			ABILITY_COMPOUND_EYES	ABILITY_TINTED_LENS	ABILITY_SWARM	Wave 5B electrified-silk ambush spider (Tinted Lens replaces Unnerve)
+SPECIES_BEARTIC	100	132	88	70	88	62	TYPE_ICE	TYPE_WATER	ABILITY_TOUGH_CLAWS	ABILITY_SLUSH_RUSH	ABILITY_SWIFT_SWIM	Wave 5B northern-sea swimming ice-claw polar bear gains Water STAB and Tough Claws
+SPECIES_CRYOGONAL	80	50	65	108	135	107			ABILITY_LEVITATE	ABILITY_SNOW_WARNING	ABILITY_NONE	Wave 5B snow-cloud-born hexagonal ice crystal (Snow Warning in Slot 1)
+SPECIES_DRUDDIGON	87	125	100	60	100	58						Wave 5B sunlight-warming cave gargoyle dragon sturdy bulk and power lift
+SPECIES_BOUFFALANT	100	120	100	40	100	65						Wave 5B train-derailing cushioned-headbutt bison bulk and power lift
+# Wave 5C: Remaining non-Mega C- final evolutions (Gen 6-9, 23 species / 24 rows + Alcremie x63 & Minior x7+x7)
+SPECIES_GOGOAT	123	108	72	90	84	68			ABILITY_SAP_SIPPER	ABILITY_GRASSY_SURGE	ABILITY_GRASS_PELT	Wave 5C empathetic mountain-riding goat (Grassy Surge in Slot 1 fuels Grass Pelt/Grassy Glide)
+SPECIES_SLURPUFF	92	95	92	95	88	78			ABILITY_SWEET_VEIL	ABILITY_RIPEN	ABILITY_UNBURDEN	Wave 5C keen-nosed pastry-chef helper (Ripen in Slot 1 pairs with Berry confections)
+SPECIES_CLAWITZER	82	73	92	128	92	73						Wave 5C 60-knot nozzle-propelled water-cannon shrimp speed and bulk lift
+SPECIES_HELIOLISK	72	55	65	120	98	120			ABILITY_DRY_SKIN	ABILITY_SAND_RUSH	ABILITY_SOLAR_POWER	Wave 5C skyscraper-powering desert lizard (Sand Rush replaces Sand Veil for 3-weather versatility)
+SPECIES_AURORUS	123	70	85	112	97	58						Wave 5C diamond-crystal ice-wall sauropod special power and defense lift
+SPECIES_TOUCANNON	90	125	85	85	85	70			ABILITY_FLASH_FIRE	ABILITY_SKILL_LINK	ABILITY_SHEER_FORCE	Wave 5C internal-gas igniting cannon beak (Flash Fire replaces Keen Eye; Skill Link/Sheer Force kept)
+SPECIES_LYCANROC_MIDDAY	82	122	75	55	75	121			ABILITY_TECHNICIAN	ABILITY_SAND_RUSH	ABILITY_STEADFAST	Wave 5C calm precision rock-mane sprinter (Technician replaces Keen Eye; Sand Rush kept)
+SPECIES_SALAZZLE	75	64	70	122	72	124			ABILITY_CORROSION	ABILITY_MERCILESS	ABILITY_OBLIVIOUS	Wave 5C pheromone-toxin reverse-harem queen (Merciless in Slot 1 pairs with Corrosion/Toxic)
+SPECIES_PASSIMIAN	105	125	95	40	75	95			ABILITY_RECEIVER	ABILITY_RIPEN	ABILITY_DEFIANT	Wave 5C berry-wielding team-captain lemur (Ripen in Slot 1; Receiver/Defiant kept)
+SPECIES_ORBEETLE	75	45	110	98	122	90			ABILITY_PSYCHIC_SURGE	ABILITY_FRISK	ABILITY_TELEPATHY	Wave 5C giant-brained immense-psychic ladybug (Psychic Surge replaces Swarm)
+SPECIES_DUBWOOL	88	92	110	60	98	92			ABILITY_FLUFFY	ABILITY_STAMINA	ABILITY_BULLETPROOF	Wave 5C springy trampoline-wool sheep (Stamina replaces Steadfast; Fluffy/Bulletproof kept)
+SPECIES_COALOSSAL	115	90	122	92	93	30						Wave 5C 2700-F mine-protecting coal colossus balanced offense and bulk lift
+SPECIES_SANDACONDA	82	115	128	65	78	72			ABILITY_SAND_SPIT	ABILITY_SHED_SKIN	ABILITY_SAND_RUSH	Wave 5C 220-lb sand-spraying desert serpent (Sand Rush replaces Sand Veil)
+SPECIES_CENTISKORCH	105	120	75	85	92	68			ABILITY_FLASH_FIRE	ABILITY_TOUGH_CLAWS	ABILITY_FLAME_BODY	Wave 5C 1500-F body-lashing centipede (Tough Claws replaces White Smoke)
+SPECIES_CURSOLA	78	85	75	145	130	30			ABILITY_WEAK_ARMOR	ABILITY_REGENERATOR	ABILITY_PERISH_BODY	Wave 5C ectoplasm-shielded ghostly coral (Regenerator from Corsola lineage; physical bulk lift)
+SPECIES_ALCREMIE_STRAWBERRY_VANILLA_CREAM	85	60	85	115	126	64			ABILITY_SWEET_VEIL	ABILITY_FRIEND_GUARD	ABILITY_AROMA_VEIL	Wave 5C sweet cream-gifting fairy confection (Friend Guard in Slot 1; propagated across 63 trims)
+SPECIES_FROSMOTH	80	65	72	130	95	83			ABILITY_SHIELD_DUST	ABILITY_SNOW_WARNING	ABILITY_ICE_SCALES	Wave 5C -290-F snow-shedding frost moth (Snow Warning in Slot 1; Ice Scales kept)
+SPECIES_RAICHU_ALOLA	70	85	62	112	92	119			ABILITY_SURGE_SURFER	ABILITY_LEVITATE	ABILITY_NONE	Wave 5C psychokinetic tail-surfing electric mouse (Levitate in Slot 1 matches floating tail-ride)
+SPECIES_RAPIDASH_GALAR	75	112	75	80	85	113			ABILITY_SHARPNESS	ABILITY_PASTEL_VEIL	ABILITY_ANTICIPATION	Wave 5C metal-piercing Psycho Cut unicorn horn (Sharpness replaces Run Away)
+SPECIES_ROTOM_FAN	60	65	107	112	107	94			ABILITY_AERILATE	ABILITY_WIND_POWER	ABILITY_NONE	Wave 5C wind-pranking electric fan replaces redundant Levitate with Aerilate/Wind Power
+SPECIES_MINIOR_METEOR_RED	70	65	115	65	115	60						Wave 5C ozone-layer armored meteor shell bulk lift (70 HP synced with Core; 7 color forms)
+SPECIES_MINIOR_CORE_RED	70	110	65	110	65	125						Wave 5C exposed nanoparticle meteor core offense/speed lift (70 HP synced with Meteor; 7 color forms)
+SPECIES_DACHSBUN	82	95	120	50	90	98						Wave 5C wheat-growing village bakery watchdog sturdy HP/defense lift
+SPECIES_ORTHWORM	85	102	145	60	78	65			ABILITY_EARTH_EATER	ABILITY_NONE	ABILITY_IRON_FIST	Wave 5C tendril-punching iron earthworm (Iron Fist replaces Sand Veil; survivable SpD)

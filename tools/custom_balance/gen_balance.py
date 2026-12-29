@@ -70,17 +70,20 @@ EXPECTED_UNOWN_FORM_COUNT = 28
 
 # Cosmetic and battle-only form groups that mirror a base row in species_overrides.tsv
 # (and optionally bonus_moves.tsv for cosmetic forms).
-FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool], ...] = (
-    # (base_symbol, C table name in form_species_tables.h, expected_count, propagate_bonus_moves)
-    (UNOWN_BASE_SYMBOL, "sUnownFormSpeciesIdTable", EXPECTED_UNOWN_FORM_COUNT, True),
-    ("SPECIES_MOTHIM_PLANT", "sMothimFormSpeciesIdTable", 3, True),
-    ("SPECIES_VIVILLON_ICY_SNOW", "sVivillonFormSpeciesIdTable", 20, True),
-    ("SPECIES_MORPEKO_FULL_BELLY", "sMorpekoFormSpeciesIdTable", 2, False),
-    ("SPECIES_CRAMORANT", "sCramorantFormSpeciesIdTable", 3, False),
-    ("SPECIES_ORICORIO_BAILE", "sOricorioFormSpeciesIdTable", 4, True),
-    ("SPECIES_SQUAWKABILLY_GREEN", "sSquawkabillyFormSpeciesIdTable", 4, True),
-    ("SPECIES_SAWSBUCK_SPRING", "sSawsbuckFormSpeciesIdTable", 4, True),
-    ("SPECIES_FURFROU_NATURAL", "sFurfrouFormSpeciesIdTable", 10, True),
+FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str], ...] = (
+    # (base_symbol, C table name in form_species_tables.h, expected_count, propagate_bonus_moves, include_prefix, exclude_suffix)
+    (UNOWN_BASE_SYMBOL, "sUnownFormSpeciesIdTable", EXPECTED_UNOWN_FORM_COUNT, True, "", ""),
+    ("SPECIES_MOTHIM_PLANT", "sMothimFormSpeciesIdTable", 3, True, "", ""),
+    ("SPECIES_VIVILLON_ICY_SNOW", "sVivillonFormSpeciesIdTable", 20, True, "", ""),
+    ("SPECIES_MORPEKO_FULL_BELLY", "sMorpekoFormSpeciesIdTable", 2, False, "", ""),
+    ("SPECIES_CRAMORANT", "sCramorantFormSpeciesIdTable", 3, False, "", ""),
+    ("SPECIES_ORICORIO_BAILE", "sOricorioFormSpeciesIdTable", 4, True, "", ""),
+    ("SPECIES_SQUAWKABILLY_GREEN", "sSquawkabillyFormSpeciesIdTable", 4, True, "", ""),
+    ("SPECIES_SAWSBUCK_SPRING", "sSawsbuckFormSpeciesIdTable", 4, True, "", ""),
+    ("SPECIES_FURFROU_NATURAL", "sFurfrouFormSpeciesIdTable", 10, True, "", ""),
+    ("SPECIES_ALCREMIE_STRAWBERRY_VANILLA_CREAM", "sAlcremieFormSpeciesIdTable", 63, True, "SPECIES_ALCREMIE_", "_GMAX"),
+    ("SPECIES_MINIOR_METEOR_RED", "sMiniorFormSpeciesIdTable", 7, True, "SPECIES_MINIOR_METEOR_", ""),
+    ("SPECIES_MINIOR_CORE_RED", "sMiniorFormSpeciesIdTable", 7, True, "SPECIES_MINIOR_CORE_", ""),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.
@@ -322,6 +325,8 @@ def _parse_form_group(
     expected_count: int,
     base_symbol: str,
     species_ids: dict[str, int],
+    include_prefix: str = "",
+    exclude_suffix: str = "",
 ) -> tuple[str, ...]:
     """Extract ordered SPECIES_* symbols from a single form_species_tables.h array.
 
@@ -331,6 +336,8 @@ def _parse_form_group(
       expected_count: Expected number of unique species entries in the table.
       base_symbol: Required first symbol of the group.
       species_ids: Validated SPECIES_* -> numeric ID lookup.
+      include_prefix: Optional symbol prefix filter (e.g. SPECIES_MINIOR_CORE_).
+      exclude_suffix: Optional symbol suffix exclusion (e.g. _GMAX).
     Returns:
       Ordered tuple of unique SPECIES_* symbols starting with base_symbol.
     Preconditions:
@@ -349,6 +356,10 @@ def _parse_form_group(
     for sym in re.findall(r"\b(SPECIES_[A-Z0-9_]+)\b", m.group(1)):
         if sym not in species_ids:
             raise ValueError(f"Unknown form symbol in {table_name}: {sym}")
+        if include_prefix and not sym.startswith(include_prefix):
+            continue
+        if exclude_suffix and sym.endswith(exclude_suffix):
+            continue
         if sym not in forms:
             forms.append(sym)
 
@@ -383,8 +394,16 @@ def _parse_form_groups(
     table_text = table_path.read_text(encoding="utf-8")
     species_groups: dict[str, tuple[str, ...]] = {}
     bonus_groups: dict[str, tuple[str, ...]] = {}
-    for base_sym, table_name, expected_count, prop_bonus in FORM_GROUP_SPECS:
-        forms = _parse_form_group(table_text, table_name, expected_count, base_sym, species_ids)
+    for base_sym, table_name, expected_count, prop_bonus, inc_pre, exc_suf in FORM_GROUP_SPECS:
+        forms = _parse_form_group(
+            table_text,
+            table_name,
+            expected_count,
+            base_sym,
+            species_ids,
+            include_prefix=inc_pre,
+            exclude_suffix=exc_suf,
+        )
         species_groups[base_sym] = forms
         if prop_bonus:
             bonus_groups[base_sym] = forms
