@@ -170,6 +170,14 @@ bool32 CustomEditorSession_IsActive(void)
     return sEditorSession.active != FALSE;
 }
 
+enum Species CustomEditorSession_GetDraftSpecies(void)
+{
+    if (!sEditorSession.active)
+        return SPECIES_NONE;
+
+    return (enum Species)GetMonData(&sEditorSession.draft, MON_DATA_SPECIES);
+}
+
 bool32 CustomEditorSession_LoadDraft(struct Pokemon *outMon)
 {
     if (outMon == NULL || !sEditorSession.active)
@@ -316,6 +324,13 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
     if (GetMonGender(&sEditorSession.draft) != GetMonGender(&sEditorSession.snapshot))
     {
         stateRaw += prices->stateCosmeticBp;
+        stateDirty = TRUE;
+    }
+
+    // Free cosmetic species/form swap (e.g. Ash Cap Pikachu 8-hat switch): mark dirty at 0 BP.
+    if (GetMonData(&sEditorSession.draft, MON_DATA_SPECIES)
+     != GetMonData(&sEditorSession.snapshot, MON_DATA_SPECIES))
+    {
         stateDirty = TRUE;
     }
 

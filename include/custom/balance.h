@@ -893,4 +893,31 @@ uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 u
 const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species species,
                                                              const struct FormChange *vanillaFormChanges);
 
+/*
+ * Reports whether `species` is eligible for the Light Ball 2.0x offensive boost.
+ *
+ * Partner Pikachu (SPECIES_PIKACHU_STARTER) is always excluded to match Let's Go
+ * balance. Cap Pikachu (SPECIES_PIKACHU_ORIGINAL..SPECIES_PIKACHU_WORLD) is
+ * excluded whenever Balance Items mode is active, while keeping vanilla Light
+ * Ball behavior when Balance Items is OFF (preserving upstream light_ball tests).
+ *
+ * Params:
+ *   species - Active (or pre-Gigantamax original) Pikachu-line species ID.
+ * Returns:
+ *   TRUE when Light Ball's 2.0x boost should apply; FALSE when excluded.
+ */
+bool32 CustomBalance_AllowsLightBall(enum Species species);
+
+/*
+ * Out-of-line battler-aware wrapper around CustomBalance_AllowsLightBall()
+ * that resolves pre-Gigantamax changedSpecies when Pikachu is currently
+ * Gigantamaxed, keeping CalcAttackStat's stack frame unchanged.
+ *
+ * Params:
+ *   battler - Active attacking battler slot.
+ * Returns:
+ *   TRUE when Light Ball's 2.0x boost applies to `battler`; FALSE otherwise.
+ */
+bool32 CustomBalance_AllowsLightBallForBattler(enum BattlerId battler);
+
 #endif // GUARD_CUSTOM_BALANCE_H

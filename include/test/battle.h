@@ -559,7 +559,11 @@
 
 // NOTE: If the stack is too small the test runner will probably crash
 // or loop.
+#if CUSTOM_PASSIVE_ABILITY
+#define BATTLE_TEST_STACK_SIZE 1536
+#else
 #define BATTLE_TEST_STACK_SIZE 1024
+#endif
 #define MAX_TURNS 16
 #define MAX_QUEUED_EVENTS 30
 #define MAX_EXPECTED_ACTIONS 10

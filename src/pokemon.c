@@ -6440,7 +6440,7 @@ bool32 TryFormChange(struct Pokemon *mon, enum FormChanges method, enum BattleTr
     struct PartyState *battlePartyState = GetBattlerPartyStateByPokemon(mon, trainer);
     // If the battle ends, and there's not a specified species to change back to,
     // use the species at the start of the battle.
-    if (targetSpecies == SPECIES_NONE
+    if ((targetSpecies == SPECIES_NONE || gSpeciesInfo[currentSpecies].isGigantamax)
         && battlePartyState != NULL && battlePartyState->changedSpecies != SPECIES_NONE
         // This is added to prevent FORM_CHANGE_END_BATTLE_ENVIRONMENT from omitting move changes
         // at the end of the battle, as it was being counting as a successful form change.

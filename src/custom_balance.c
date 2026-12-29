@@ -1232,6 +1232,44 @@ const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species specie
     return vanillaFormChanges;
 }
 
+bool32 CustomBalance_AllowsLightBall(enum Species species)
+{
+    // Partner Pikachu never receives the Light Ball multiplier.
+    if (species == SPECIES_PIKACHU_STARTER)
+        return FALSE;
+
+    // Cap Pikachu forms are excluded from Light Ball when Balance Items is ON.
+    if (CustomBalance_IsItemsActiveFast()
+     && species >= SPECIES_PIKACHU_ORIGINAL
+     && species <= SPECIES_PIKACHU_WORLD)
+        return FALSE;
+
+    // Regular Pikachu (and G-Max Pikachu from regular Pikachu) keeps Light Ball.
+    return TRUE;
+}
+
+bool32 CustomBalance_AllowsLightBallForBattler(enum BattlerId battler)
+{
+    enum Species lightBallSpecies;
+    struct PartyState *atkPartyState;
+
+    // Guard out-of-range battler indices defensively.
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return TRUE;
+
+    // Resolve original species if currently Gigantamaxed so Partner/Cap forms stay excluded.
+    lightBallSpecies = gBattleMons[battler].species;
+    atkPartyState = GetBattlerPartyState(battler);
+    if (lightBallSpecies == SPECIES_PIKACHU_GMAX
+     && atkPartyState != NULL
+     && atkPartyState->changedSpecies != SPECIES_NONE)
+    {
+        lightBallSpecies = atkPartyState->changedSpecies;
+    }
+
+    return CustomBalance_AllowsLightBall(lightBallSpecies);
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -1512,6 +1550,18 @@ const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species specie
 {
     (void)species;
     return vanillaFormChanges;
+}
+
+bool32 CustomBalance_AllowsLightBall(enum Species species)
+{
+    return (species != SPECIES_PIKACHU_STARTER);
+}
+
+bool32 CustomBalance_AllowsLightBallForBattler(enum BattlerId battler)
+{
+    if ((u32)battler >= MAX_BATTLERS_COUNT)
+        return TRUE;
+    return (gBattleMons[battler].species != SPECIES_PIKACHU_STARTER);
 }
 
 #endif // CUSTOM_BALANCE

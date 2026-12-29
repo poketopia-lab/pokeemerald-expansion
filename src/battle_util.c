@@ -8032,6 +8032,11 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
             if (IsBattleMoveSpecial(move))
                 modifier = CustomPassive_SafeUq412Multiply(modifier, CustomAbilities_GetMysticChorusModifier(battlerAtk));
             break;
+        case ABILITY_CUSTOM_LAST_SPARK:
+            modifier = CustomPassive_SafeUq412MultiplyHalfDown(
+                modifier,
+                CustomAbilities_GetPinchAttackerModifier(curAb, moveType, gBattleMons[battlerAtk].hp, gBattleMons[battlerAtk].maxHP));
+            break;
 #endif
         default:
             break;
@@ -8139,7 +8144,12 @@ static inline u32 CalcAttackStat(struct DamageContext *ctx)
 #endif
         break;
     case HOLD_EFFECT_LIGHT_BALL:
-        if (atkBaseSpeciesId == SPECIES_PIKACHU && (GetConfig(B_LIGHT_BALL_ATTACK_BOOST) >= GEN_4 || IsBattleMoveSpecial(move)))
+        if (atkBaseSpeciesId == SPECIES_PIKACHU
+         && (GetConfig(B_LIGHT_BALL_ATTACK_BOOST) >= GEN_4 || IsBattleMoveSpecial(move))
+#if CUSTOM_BALANCE
+         && CustomBalance_AllowsLightBallForBattler(battlerAtk)
+#endif
+        )
             modifier = CustomPassive_SafeUq412MultiplyHalfDown(modifier, UQ_4_12(2.0));
         break;
     case HOLD_EFFECT_CHOICE_BAND:
@@ -9282,14 +9292,23 @@ s32 GetAdjustedDamage(struct DamageContext *ctx, s32 damage)
         enduredHit = TRUE;
     }
     else if (GetConfig(B_STURDY) >= GEN_5
-          && CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_STURDY)
+          && (CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_STURDY)
+          #if CUSTOM_ABILITIES
+           || CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_CUSTOM_LAST_SPARK)
+          #endif
+          )
           && IsBattlerAtMaxHp(ctx->battlerDef))
     {
         enduredHit = TRUE;
         if (ctx->updateFlags)
         {
-            RecordAbilityBattle(ctx->battlerDef, ABILITY_STURDY);
-            gLastUsedAbility = ABILITY_STURDY;
+            enum Ability sturdyAb = ABILITY_STURDY;
+#if CUSTOM_ABILITIES
+            if (!CustomPassive_HasCalcAbility(ctx, ctx->battlerDef, ABILITY_STURDY))
+                sturdyAb = ABILITY_CUSTOM_LAST_SPARK;
+#endif
+            RecordAbilityBattle(ctx->battlerDef, sturdyAb);
+            gLastUsedAbility = sturdyAb;
             AddBattlerMoveResultFlag(ctx->battlerDef, MOVE_RESULT_STURDIED);
         }
     }
@@ -10037,7 +10056,7 @@ bool32 TryBattleFormChange(enum BattlerId battler, enum FormChanges method, enum
     struct PartyState *battlePartyState = GetBattlerPartyState(battler);
     // If the battle ends, and there's not a specified species to change back to,
     // use the species at the start of the battle.
-    if (targetSpecies == SPECIES_NONE
+    if ((targetSpecies == SPECIES_NONE || gSpeciesInfo[currentSpecies].isGigantamax)
         && battlePartyState != NULL && battlePartyState->changedSpecies != SPECIES_NONE
         // This is added to prevent FORM_CHANGE_END_BATTLE_ENVIRONMENT from omitting move changes
         // at the end of the battle, as it was being counting as a successful form change.
@@ -12219,7 +12238,11 @@ bool32 DoesOHKOMoveMissTarget(struct BattleCalcValues *cv)
         return TRUE;
     }
 
-    if (CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_STURDY))
+    if (CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_STURDY)
+    #if CUSTOM_ABILITIES
+     || CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_CUSTOM_LAST_SPARK)
+    #endif
+    )
     {
         AddBattlerMoveResultFlag(cv->battlerDef, MOVE_RESULT_ONE_HIT_KO_STURDY);
         return TRUE;

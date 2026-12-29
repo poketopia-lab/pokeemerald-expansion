@@ -96,6 +96,15 @@ void CustomEditorSession_End(void);
 bool32 CustomEditorSession_IsActive(void);
 
 /*
+ * Returns the current working draft's species directly from EWRAM without
+ * copying a full struct Pokemon onto the caller's stack.
+ *
+ * Returns:
+ *   Working draft species when active; SPECIES_NONE when inactive.
+ */
+enum Species CustomEditorSession_GetDraftSpecies(void);
+
+/*
  * Copies the current live working draft into `outMon` and recalculates its
  * derived battle stats.
  *

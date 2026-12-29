@@ -419,3 +419,28 @@ TEST("CustomMoveEditor gates CUSTOM_MOVE_SRC_BONUS by BONUS MOVES and keeps vani
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomMoveEditor exposes all Partner and Cosplay moves on Partner Pikachu and Partner Eevee")
+{
+    static const u16 sPikaPartnerMoves[] = {
+        MOVE_ZIPPY_ZAP, MOVE_SPLISHY_SPLASH, MOVE_FLOATY_FALL, MOVE_PIKA_PAPOW,
+        MOVE_METEOR_MASH, MOVE_ICICLE_CRASH, MOVE_DRAINING_KISS, MOVE_ELECTRIC_TERRAIN, MOVE_FLYING_PRESS,
+        MOVE_VOLT_TACKLE,
+    };
+    static const u16 sEeveePartnerMoves[] = {
+        MOVE_BOUNCY_BUBBLE, MOVE_BUZZY_BUZZ, MOVE_SIZZLY_SLIDE, MOVE_GLITZY_GLOW,
+        MOVE_BADDY_BAD, MOVE_SAPPY_SEED, MOVE_FREEZY_FROST, MOVE_SPARKLY_SWIRL, MOVE_VEEVEE_VOLLEY,
+        MOVE_LAST_RESORT,
+    };
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sPikaPartnerMoves); i++)
+        EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_PIKACHU_STARTER, sPikaPartnerMoves[i]), TRUE);
+
+    for (i = 0; i < ARRAY_COUNT(sEeveePartnerMoves); i++)
+        EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_EEVEE_STARTER, sEeveePartnerMoves[i]), TRUE);
+
+    // Regular Pikachu should not gain Partner Pikachu's signature moves.
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_PIKACHU, MOVE_ZIPPY_ZAP), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_EEVEE, MOVE_BOUNCY_BUBBLE), FALSE);
+}

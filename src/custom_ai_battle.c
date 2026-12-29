@@ -1308,7 +1308,7 @@ static void EvaluateLoadedDoublesPosition(
     outEval->canSurviveEntry = TRUE;
 
     sashOrSturdy = (outEval->entryHp == maxHp
-        && (AI_HasAbility(battler, ABILITY_STURDY)
+        && (CustomAbilities_AiHasSturdy(battler, gAiLogicData->abilities[battler])
          || (holdEffect == HOLD_EFFECT_FOCUS_SASH
              && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
              && !AI_HasAbility(battler, ABILITY_KLUTZ))));
@@ -1498,7 +1498,7 @@ static void EvaluateLoadedDoublesPosition(
                 continue;
 
             foeSash = (gBattleMons[foe].hp == gBattleMons[foe].maxHP
-                && (AI_HasAbility(foe, ABILITY_STURDY)
+                && (CustomAbilities_AiHasSturdy(foe, gAiLogicData->abilities[foe])
                  || gAiLogicData->holdEffects[foe] == HOLD_EFFECT_FOCUS_SASH));
 
             if (foeFastKoBySelf[foe] && !foeSash)
@@ -1890,7 +1890,7 @@ static bool32 ShouldStayInForDoublesUtilityOrProtect(
     bool32 partnerThreatensKo = FALSE;
     enum HoldEffect holdEffect = gAiLogicData->holdEffects[battler];
     bool32 sashOrSturdy = (gBattleMons[battler].hp == gBattleMons[battler].maxHP
-        && (AI_HasAbility(battler, ABILITY_STURDY)
+        && (CustomAbilities_AiHasSturdy(battler, gAiLogicData->abilities[battler])
          || (holdEffect == HOLD_EFFECT_FOCUS_SASH
              && !(gFieldStatuses & STATUS_FIELD_MAGIC_ROOM)
              && !AI_HasAbility(battler, ABILITY_KLUTZ))));

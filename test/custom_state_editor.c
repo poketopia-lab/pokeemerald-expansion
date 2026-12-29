@@ -586,3 +586,38 @@ TEST("CustomStateEditor rejects NULL, empty, Egg, and Bad Egg targets cleanly")
     EXPECT_EQ(CustomStateEditor_SetGender(&eggMon, MON_FEMALE), CUSTOM_STATE_EDIT_ERR_INVALID_MON);
     EXPECT_EQ(CustomStateEditor_GetEvTotal(&eggMon), 0);
 }
+
+TEST("CustomStateEditor cycles all 8 Ash Cap Pikachu forms and locks non-Cap species")
+{
+    struct Pokemon capMon;
+    struct Pokemon regularPika;
+    u16 moveBefore;
+    u8 friendshipBefore;
+    u16 itemBefore = ITEM_PIKASHUNIUM_Z;
+
+    CustomSave_InitDefaults();
+    MakeCleanMon(&capMon, SPECIES_PIKACHU_ORIGINAL, 50, 31, NATURE_TIMID);
+    SetMonData(&capMon, MON_DATA_HELD_ITEM, &itemBefore);
+    moveBefore = (u16)GetMonData(&capMon, MON_DATA_MOVE1);
+    friendshipBefore = (u8)GetMonData(&capMon, MON_DATA_FRIENDSHIP);
+
+    EXPECT_EQ(CustomStateEditor_CanEditCapForm(SPECIES_PIKACHU_ORIGINAL), TRUE);
+    EXPECT_EQ(CustomStateEditor_CanEditCapForm(SPECIES_PIKACHU_WORLD), TRUE);
+    EXPECT_EQ(CustomStateEditor_CanEditCapForm(SPECIES_PIKACHU), FALSE);
+    EXPECT_EQ(CustomStateEditor_CanEditCapForm(SPECIES_PIKACHU_STARTER), FALSE);
+
+    // Wrap backward from Original -> World and forward from World -> Original.
+    EXPECT_EQ(CustomStateEditor_GetNextCapForm(SPECIES_PIKACHU_ORIGINAL, -1), SPECIES_PIKACHU_WORLD);
+    EXPECT_EQ(CustomStateEditor_GetNextCapForm(SPECIES_PIKACHU_WORLD, 1), SPECIES_PIKACHU_ORIGINAL);
+
+    EXPECT_EQ(CustomStateEditor_SetCapForm(&capMon, SPECIES_PIKACHU_WORLD), CUSTOM_STATE_EDIT_OK);
+    EXPECT_EQ(GetMonData(&capMon, MON_DATA_SPECIES), SPECIES_PIKACHU_WORLD);
+    EXPECT_EQ(GetMonData(&capMon, MON_DATA_HELD_ITEM), itemBefore);
+    EXPECT_EQ(GetMonData(&capMon, MON_DATA_MOVE1), moveBefore);
+    EXPECT_EQ(GetMonData(&capMon, MON_DATA_FRIENDSHIP), friendshipBefore);
+
+    // Reject invalid destination species and non-Cap targets.
+    EXPECT_EQ(CustomStateEditor_SetCapForm(&capMon, SPECIES_PIKACHU), CUSTOM_STATE_EDIT_ERR_INVALID_VALUE);
+    MakeCleanMon(&regularPika, SPECIES_PIKACHU_STARTER, 50, 31, NATURE_JOLLY);
+    EXPECT_EQ(CustomStateEditor_SetCapForm(&regularPika, SPECIES_PIKACHU_WORLD), CUSTOM_STATE_EDIT_ERR_LOCKED_BY_SPECIES);
+}

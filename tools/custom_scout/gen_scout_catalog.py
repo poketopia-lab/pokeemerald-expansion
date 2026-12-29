@@ -34,8 +34,8 @@ sys.path.insert(0, str(TOOLS_DIR / "custom_move_editor"))
 import gen_learnables as gl
 import gen_species_rank as gsr
 
-EXPECTED_CURATED_COUNT = 92
-EXPECTED_ELIGIBLE_COUNT = 675
+EXPECTED_CURATED_COUNT = 95
+EXPECTED_ELIGIBLE_COUNT = 678
 MAX_STAT_POINTS = 32
 MAX_TOTAL_POINTS = 66
 MAX_MOVES = 4

@@ -46,8 +46,9 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(ABILITY_CUSTOM_VENOM_CLOAK, 327);
     EXPECT_EQ(ABILITY_CUSTOM_MYSTIC_CHORUS, 328);
     EXPECT_EQ(ABILITY_CUSTOM_FAST_EATER, 329);
-    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 330);
-    EXPECT_EQ(ABILITIES_COUNT, 330);
+    EXPECT_EQ(ABILITY_CUSTOM_LAST_SPARK, 330);
+    EXPECT_EQ(ABILITIES_COUNT_CUSTOM, 331);
+    EXPECT_EQ(ABILITIES_COUNT, 331);
 
     // ABI stability guards.
     EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
@@ -64,6 +65,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].breakable, TRUE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].breakable, FALSE);
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_FAST_EATER].breakable, FALSE);
+    EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_LAST_SPARK].breakable, TRUE);
 
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_FROST_AURA].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_TEMPEST_VEIL].aiRating, 8);
@@ -75,6 +77,7 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_VENOM_CLOAK].aiRating, 7);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_MYSTIC_CHORUS].aiRating, 8);
     EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_FAST_EATER].aiRating, 7);
+    EXPECT_EQ(gAbilitiesInfo[ABILITY_CUSTOM_LAST_SPARK].aiRating, 8);
 
 #if CUSTOM_PASSIVE_ABILITY
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GLACEON), ABILITY_CUSTOM_FROST_AURA);
@@ -83,6 +86,8 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_KLINKLANG), ABILITY_CUSTOM_CHRONO_STEP);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_BASTIODON), ABILITY_CUSTOM_IRON_WILL);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_BELLOSSOM), ABILITY_CUSTOM_SOLAR_BLOOM);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_ORIGINAL), ABILITY_CUSTOM_LAST_SPARK);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_WORLD), ABILITY_CUSTOM_LAST_SPARK);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_DELPHOX), ABILITY_CUSTOM_ARCANE_LENS);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_SWALOT), ABILITY_CUSTOM_VENOM_CLOAK);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_UNOWN), ABILITY_POWER_SPOT);
@@ -1720,6 +1725,113 @@ SINGLE_BATTLE_TEST("CustomAbilities Fast Eater works in Passive slot and doubles
         CustomPassive_SetEnabled(FALSE);
     }
 }
+
+SINGLE_BATTLE_TEST("CustomAbilities Last Spark endures lethal hit at full HP and boosts Electric by 1.5x at <=1/3 HP", s16 damage)
+{
+    bool32 lowHp;
+    PARAMETRIZE { lowHp = FALSE; }
+    PARAMETRIZE { lowHp = TRUE; }
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_CUSTOM_LAST_SPARK);
+        PLAYER(SPECIES_PIKACHU_ORIGINAL) { Ability(ABILITY_STATIC); MaxHP(120); HP(lowHp ? 40 : 41); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(400); HP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_THUNDERBOLT); }
+    } SCENE {
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.5), results[1].damage);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Last Spark survives lethal hit at full HP and prevents OHKO moves in Passive slot")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_CUSTOM_LAST_SPARK);
+        PLAYER(SPECIES_PIKACHU_ORIGINAL) { Ability(ABILITY_STATIC); Level(50); }
+        OPPONENT(SPECIES_KYOGRE) { Level(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_SHEER_COLD); MOVE(player, MOVE_CELEBRATE); }
+        TURN { MOVE(opponent, MOVE_EARTHQUAKE); MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(player, ABILITY_CUSTOM_LAST_SPARK);
+        MESSAGE("It doesn't affect Pikachu…");
+        ABILITY_POPUP(player, ABILITY_CUSTOM_LAST_SPARK);
+        MESSAGE("Pikachu endured the hit!");
+    } THEN {
+        EXPECT_EQ(player->hp, 1);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Last Spark Sturdy survival is bypassed by Mold Breaker")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_CUSTOM_LAST_SPARK);
+        PLAYER(SPECIES_PIKACHU_ORIGINAL) { Ability(ABILITY_STATIC); Level(50); }
+        OPPONENT(SPECIES_EXCADRILL) { Ability(ABILITY_MOLD_BREAKER); Level(100); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_EARTHQUAKE); }
+    } SCENE {
+        NOT ABILITY_POPUP(player, ABILITY_CUSTOM_LAST_SPARK);
+        HP_BAR(player, hp: 0);
+    } THEN {
+        EXPECT_EQ(player->hp, 0);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
+        CustomPassive_SetEnabled(FALSE);
+    }
+}
 #endif
+
+SINGLE_BATTLE_TEST("CustomAbilities Partner Pikachu and Partner Eevee activate signature Z-Moves and Gigantamax reversion")
+{
+    enum Species sp;
+    enum Item item;
+    enum Move move;
+    enum Move zmove;
+    PARAMETRIZE { sp = SPECIES_PIKACHU_STARTER; item = ITEM_PIKANIUM_Z; move = MOVE_VOLT_TACKLE; zmove = MOVE_CATASTROPIKA; }
+    PARAMETRIZE { sp = SPECIES_EEVEE_STARTER;   item = ITEM_EEVIUM_Z;   move = MOVE_LAST_RESORT; zmove = MOVE_EXTREME_EVOBOOST; }
+    GIVEN {
+        PLAYER(sp) { Item(item); Moves(move, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(400); HP(400); }
+    } WHEN {
+        TURN { MOVE(player, move, gimmick: GIMMICK_Z_MOVE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, zmove, player);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomAbilities Partner and Cap Pikachu revert to their original species after Gigantamax")
+{
+    enum Species sp;
+    PARAMETRIZE { sp = SPECIES_PIKACHU_STARTER; }
+    PARAMETRIZE { sp = SPECIES_PIKACHU_WORLD; }
+    PARAMETRIZE { sp = SPECIES_EEVEE_STARTER; }
+    GIVEN {
+        PLAYER(sp) { GigantamaxFactor(TRUE); Moves(MOVE_TACKLE, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(500); HP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_TACKLE, gimmick: GIMMICK_DYNAMAX); }
+        TURN { MOVE(player, MOVE_TACKLE); }
+        TURN { MOVE(player, MOVE_TACKLE); }
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_DYNAMAX_GROWTH, player);
+    } THEN {
+        EXPECT_EQ(player->species, sp);
+    }
+}
 
 #endif // CUSTOM_ABILITIES

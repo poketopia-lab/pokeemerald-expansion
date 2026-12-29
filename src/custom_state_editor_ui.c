@@ -196,6 +196,8 @@ static u8 GetTabRowCount(u8 tab)
     case CUSTOM_MGBA_STATUS_TAB_TRAITS:
         return CUSTOM_STATUS_ROW_TRAITS_COUNT;
     case CUSTOM_MGBA_STATUS_TAB_GIMMICK:
+        if (sUiState.active && CustomStateEditor_CanEditCapForm(CustomEditorSession_GetDraftSpecies()))
+            return CUSTOM_STATUS_ROW_GIMMICK_CAP_COUNT;
         return CUSTOM_STATUS_ROW_GIMMICK_COUNT;
     default:
         return CUSTOM_STATUS_ROW_EV_COUNT;
@@ -1088,8 +1090,11 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
 
 static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPressedVkeys)
 {
-    u8 row = (sUiState.cursorRow < CUSTOM_STATUS_ROW_GIMMICK_COUNT) ? sUiState.cursorRow : 0u;
     enum Species species = GetMonData(mon, MON_DATA_SPECIES);
+    u8 rowCount = CustomStateEditor_CanEditCapForm(species)
+        ? CUSTOM_STATUS_ROW_GIMMICK_CAP_COUNT
+        : CUSTOM_STATUS_ROW_GIMMICK_COUNT;
+    u8 row = (sUiState.cursorRow < rowCount) ? sUiState.cursorRow : 0u;
     s8 delta = 0;
     enum CustomStateEditorResult res;
 
@@ -1236,6 +1241,41 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
             else
             {
                 SetStatusFeedback(res, sMsgFriendRange);
+                PlaySE(SE_BOO);
+            }
+        }
+        break;
+
+    case CUSTOM_STATUS_ROW_GIMMICK_CAP_FORM:
+        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        {
+            res = CustomStateEditor_SetCapForm(mon, SPECIES_PIKACHU_ORIGINAL);
+            if (res == CUSTOM_STATE_EDIT_OK)
+            {
+                CommitActiveMon(mon);
+                SetStatusFeedback(res, NULL);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusFeedback(res, NULL);
+                PlaySE(SE_BOO);
+            }
+            return;
+        }
+        if (delta != 0)
+        {
+            enum Species nextCap = CustomStateEditor_GetNextCapForm(species, delta);
+            res = CustomStateEditor_SetCapForm(mon, nextCap);
+            if (res == CUSTOM_STATE_EDIT_OK)
+            {
+                CommitActiveMon(mon);
+                SetStatusFeedback(res, NULL);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                SetStatusFeedback(res, NULL);
                 PlaySE(SE_BOO);
             }
         }
@@ -1532,7 +1572,7 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
     outPkt->evTotal = CustomStateEditor_GetEvTotal(&mon);
 }
 
-void CustomStateEditorUi_Publish(void)
+__attribute__((noinline)) void CustomStateEditorUi_Publish(void)
 {
     struct CustomMgbaStatusEditorPacket pkt;
 
@@ -1777,10 +1817,48 @@ static __attribute__((noinline)) void TryOpenPokedexFromStateEditor(u16 vkeys)
 }
 #endif
 
+static __attribute__((noinline)) bool32 TryOpenItemPickerFromStateEditor(void)
+{
+    struct Pokemon mon;
+
+    if (!LoadActiveMon(&mon))
+        return FALSE;
+    TryOpenStatusItemPicker(&mon);
+    CustomStateEditorUi_Publish();
+    return TRUE;
+}
+
+static __attribute__((noinline)) bool32 DispatchStateTabAction(u16 newKeys, u16 newlyPressedVkeys)
+{
+    struct Pokemon mon;
+
+    // Load working Pokemon copy and dispatch to the active tab handler.
+    if (!LoadActiveMon(&mon))
+        return FALSE;
+
+    switch (sUiState.activeTab)
+    {
+    case CUSTOM_MGBA_STATUS_TAB_EV:
+        HandleEvTabAction(&mon, newKeys, newlyPressedVkeys);
+        break;
+    case CUSTOM_MGBA_STATUS_TAB_IV_LV:
+        HandleIvLvTabAction(&mon, newKeys, newlyPressedVkeys);
+        break;
+    case CUSTOM_MGBA_STATUS_TAB_TRAITS:
+        HandleTraitsTabAction(&mon, newKeys, newlyPressedVkeys);
+        break;
+    case CUSTOM_MGBA_STATUS_TAB_GIMMICK:
+        HandleGimmickTabAction(&mon, newKeys, newlyPressedVkeys);
+        break;
+    }
+
+    CustomStateEditorUi_Publish();
+    return TRUE;
+}
+
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
-    struct Pokemon mon;
 
     // Guard inactive state cleanly.
     if (!sUiState.active)
@@ -1871,13 +1949,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 
     // Virtual [ZL] opens the Held Item Picker directly from any tab.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
-    {
-        if (!LoadActiveMon(&mon))
-            return FALSE;
-        TryOpenStatusItemPicker(&mon);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
+        return TryOpenItemPickerFromStateEditor();
 
 #if CUSTOM_POKEDEX_HD_UI
     // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft; presets stay on [X].
@@ -1966,30 +2038,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
      && (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) == 0)
         return TRUE;
 
-    // Load working Pokemon copy and dispatch to the active tab handler.
-    if (!LoadActiveMon(&mon))
-        return FALSE;
-
-    switch (sUiState.activeTab)
-    {
-    case CUSTOM_MGBA_STATUS_TAB_EV:
-        HandleEvTabAction(&mon, newKeys, newlyPressedVkeys);
-        break;
-    case CUSTOM_MGBA_STATUS_TAB_IV_LV:
-        HandleIvLvTabAction(&mon, newKeys, newlyPressedVkeys);
-        break;
-    case CUSTOM_MGBA_STATUS_TAB_TRAITS:
-        HandleTraitsTabAction(&mon, newKeys, newlyPressedVkeys);
-        break;
-    case CUSTOM_MGBA_STATUS_TAB_GIMMICK:
-        HandleGimmickTabAction(&mon, newKeys, newlyPressedVkeys);
-        break;
-    }
-
-    CustomStateEditorUi_Publish();
-
-    // Editor stays active until B is pressed.
-    return TRUE;
+    return DispatchStateTabAction(newKeys, newlyPressedVkeys);
 }
 
 static void SeedSandboxPartyIfEmpty(void)

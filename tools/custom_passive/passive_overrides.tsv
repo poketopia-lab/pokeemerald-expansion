@@ -50,6 +50,7 @@ SPECIES_JIRACHI	ABILITY_LEVITATE	Removes Ground weakness on Steel/Psychic mythic
 SPECIES_SHAYMIN_LAND	ABILITY_SERENE_GRACE	Empowers Seed Flare SpDef drops and coverage flinches on Land form
 SPECIES_VICTINI	ABILITY_MAGIC_GUARD	Removes Stealth Rock and recoil wear on V-create and Flare Blitz sets
 SPECIES_PIKACHU	ABILITY_ELECTRIC_SURGE	Boosts Light Ball Electric STAB and blocks sleep on iconic partner
+SPECIES_PIKACHU_ORIGINAL	ABILITY_CUSTOM_LAST_SPARK	Grants Sturdy survival and 1.5x pinch Electric burst inherited across all 8 Ash Cap Pikachu forms
 SPECIES_RAICHU	ABILITY_LEVITATE	Removes sole Ground weakness for fast Electric attacker
 SPECIES_SCEPTILE	ABILITY_ADAPTABILITY	Strengthens Grass and coverage STAB for fast Hoenn starter
 SPECIES_FLYGON	ABILITY_TINTED_LENS	Lets Dragon/Ground STAB punish resists without overlapping Levitate
