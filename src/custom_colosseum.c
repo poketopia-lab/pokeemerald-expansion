@@ -1041,32 +1041,38 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
 #include "data/custom/generated_colosseum_rosters.h"
 
 /* =========================================================================
- * BP Exchange Catalog (Item Packs, Phased Mega/Z Tiers, Rentals, Cup Passes)
+ * BP Exchange Catalog (Ranked Item Packs, Berries, Phased Mega/Z Tiers,
+ * Legendary Gear, Rentals, Cup Passes)
  *
- * Item lists are generated into data/custom/generated_item_packs.h from
- * tools/custom_colosseum/item_packs.tsv. Mega Stones (92) and Z-Crystals (35)
- * are ordered from high opportunity-cost / low-usage tiers first to top
- * tournament staples and legendaries last, gated by base cup clears.
+ * All 352 competitive held items are defined in tools/custom_item_rank/item_rank.tsv
+ * and generated into data/custom/generated_item_packs.h. Mega Stones (92) use
+ * max(BASE_S_NORMAL, BASE_D_NORMAL) from generated_species_rank.h plus curated
+ * hybrid overrides; staples (Focus Sash, Choice, Sitrus) and Legendary Gear
+ * (Red/Blue Orbs, Origin Orbs, Rusted Sword/Shield, Masks, Plates) are gated.
  * ========================================================================= */
 
 static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT] =
 {
-    { 0,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE,  COLOSSEUM_ITEM_PACK_CHOICE,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "こだわり・火力パック",    "ハチマキ/メガネ/スカーフ/命の珠/タスキを解放" },
-    { 1,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE, COLOSSEUM_ITEM_PACK_DEFENSE, CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "耐久・対策道具パック",    "残飯/チョッキ/ゴツメ/マント/チャーム等を解放" },
-    { 2,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES, COLOSSEUM_ITEM_PACK_BERRIES, CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "対戦きのみパック",        "戦闘効果のある対戦きのみ全47種をまとめて解放" },
-    { 3,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD,   COLOSSEUM_ITEM_PACK_FIELD,   CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "展開・特殊道具パック",    "エナジー/火炎玉/ハーブ/ダイス/シード等を解放" },
-    { 4,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1,  COLOSSEUM_ITEM_PACK_MEGA_1,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "メガ石①: 開拓・低採用",  "タブンネ/ヤミラミ/ドリュウズ/通常ガブ等19種" },
-    { 5,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2,  COLOSSEUM_ITEM_PACK_MEGA_2,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "メガ石②: 中堅・役割特化", "フシギバナ/ヤドラン/チルタリス/ZA中堅等24種" },
-    { 6,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 22, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3,  COLOSSEUM_ITEM_PACK_MEGA_3,  CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,     "メガ石③: 上位・X先行",   "リザX/クチート/ハッサム/カイリュー等26種" },
-    { 7,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4,  COLOSSEUM_ITEM_PACK_MEGA_4,  CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,     "メガ石④: 環境王者・Y後発","リザY/マンダ/バンギ/ゲンガー/フラエッテ等13種" },
-    { 8,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 40, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5,  COLOSSEUM_ITEM_PACK_MEGA_5,  CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3, "メガ石⑤・伝説専用",      "ミュウツーXY/ディアンシー/くちた剣盾/お面等16種" },
-    { 9,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1,     COLOSSEUM_ITEM_PACK_Z_1,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "Zクリスタル①: 開拓専用Z", "ガオガエンZ/カビゴンZ/ジュナイパーZ/カプZ等7種" },
-    { 10, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 20, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2,     COLOSSEUM_ITEM_PACK_Z_2,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,     "Zクリスタル②: 汎用＋中堅","汎用18タイプZ＋アシレーヌZ/ルガルガンZ等22種" },
-    { 11, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3,     COLOSSEUM_ITEM_PACK_Z_3,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,     "Zクリスタル③: 上位・禁伝","ミミッキュZ/ジャラランガZ/ネクロZ/マーシャドーZ等6種" },
-    { 12, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,     3,                           CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "レンタル: ハイパー攻め",  "サーフゴー＋カイリュー＋オーガポン構築を解放" },
-    { 13, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,     5,                           CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "レンタル: オールスター",  "全ギミック対応ファクトリー構築を解放" },
-    { 14, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,  CUSTOM_COLOSSEUM_CASTLE,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "キャッスル招待状",        "GSルール・キャッスルコロシアムを即時解放" },
-    { 15, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,CUSTOM_COLOSSEUM_STARVIEW,   CUSTOM_COLOSSEUM_SHOP_GATE_NONE,        "スタービュー招待状",      "全解禁・スタービューコロシアムを即時解放" },
+    { 0,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK,  8, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1,      COLOSSEUM_ITEM_PACK_ITEM_1,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "対戦道具①: 開拓・メモリ", "くっつきバリ/ヌケガラ/破壊遺伝子/メモリ/カセット等43種" },
+    { 1,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_2,      COLOSSEUM_ITEM_PACK_ITEM_2,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "対戦道具②: 中堅・タイプ", "力ハチ/物知り/レンズ/天候岩/シード/タイプ強化等50種" },
+    { 2,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_3,      COLOSSEUM_ITEM_PACK_ITEM_3,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "対戦道具③: 展開・対策",   "脱出/ハーブ/保険/ダイス/マント/チャーム/ジュエル等43種" },
+    { 3,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 26, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_4,      COLOSSEUM_ITEM_PACK_ITEM_4,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "対戦道具④: 環境最定番",   "タスキ/こだわり3種/珠/残飯/チョッキ/ゴツメ/エナジー等11種" },
+    { 4,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK,  6, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_1,     COLOSSEUM_ITEM_PACK_BERRY_1,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "きのみ①: 単一・特殊系",   "オレン/単一状態異常/ミクル/ナゾ/ジャポ/レンブ等14種" },
+    { 5,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_2,     COLOSSEUM_ITEM_PACK_BERRY_2,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "きのみ②: 半減・ピンチ系", "タイプ半減18種/チイラ〜ズア/イバン/アッキ/タラプ等26種" },
+    { 6,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_3,     COLOSSEUM_ITEM_PACK_BERRY_3,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "きのみ③: 主力回復・ラム", "オボンのみ/ラムのみ/フィラ系5種の定番きのみ7種" },
+    { 7,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1,      COLOSSEUM_ITEM_PACK_MEGA_1,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "メガ石①: 開拓・低ランク", "タブンネ/オニゴーリ/ドリュウズ/ヤミラミ/通常ガブ等18種" },
+    { 8,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2,      COLOSSEUM_ITEM_PACK_MEGA_2,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "メガ石②: 中堅ランク帯",   "デンリュウ/ヘルガー/チルタリス/ハガネール/ZA中堅等22種" },
+    { 9,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 22, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3,      COLOSSEUM_ITEM_PACK_MEGA_3,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "メガ石③: 上位・X先行",    "リザX/ハッサム/ギャラ/ミミロップ/サーナイト等24種" },
+    { 10, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4,      COLOSSEUM_ITEM_PACK_MEGA_4,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "メガ石④: 最上位・Y後発",  "リザY/マンダ/ゲンガー/ガルーラ/クチート/フラエッテ等18種" },
+    { 11, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 40, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5,      COLOSSEUM_ITEM_PACK_MEGA_5,      CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3,  "メガ石⑤: 伝説・幻メガ",   "ミュウツーXY/ジガルデ/マギアナ/ラティ/ディアンシー等10種" },
+    { 12, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1,         COLOSSEUM_ITEM_PACK_Z_1,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "Zクリスタル①: 開拓専用Z", "ガオガエンZ/カビゴンZ/ジュナイパーZ/カプZ等7種" },
+    { 13, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 20, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2,         COLOSSEUM_ITEM_PACK_Z_2,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "Zクリスタル②: 汎用＋中堅","汎用18タイプZ＋アシレーヌZ/ルガルガンZ等22種" },
+    { 14, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3,         COLOSSEUM_ITEM_PACK_Z_3,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "Zクリスタル③: 上位・禁伝","ミミッキュZ/ジャラランガZ/ネクロZ/マーシャドーZ等6種" },
+    { 15, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 45, CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR, COLOSSEUM_ITEM_PACK_LEGEND_GEAR, CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR, "伝説専用道具パック",       "べに・あいいろの玉/くちた剣盾/オリジン玉/お面/プレート31種" },
+    { 16, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,         3,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: ハイパー攻め",   "サーフゴー＋カイリュー＋オーガポン構築を解放" },
+    { 17, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,         5,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: オールスター",   "全ギミック対応ファクトリー構築を解放" },
+    { 18, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,      CUSTOM_COLOSSEUM_CASTLE,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "キャッスル招待状",         "GSルール・キャッスルコロシアムを即時解放" },
+    { 19, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,    CUSTOM_COLOSSEUM_STARVIEW,       CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "スタービュー招待状",       "全解禁・スタービューコロシアムを即時解放" },
 };
 
 /* =========================================================================
@@ -1856,6 +1862,31 @@ const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId)
         return NULL;
 
     return &sShopDefs[shopId];
+}
+
+enum CustomItemRankTier CustomColosseum_GetItemRankTier(enum Item item)
+{
+    // Return NONE for ITEM_NONE or out-of-range item IDs.
+    if (item == ITEM_NONE || item >= ITEMS_COUNT)
+        return CUSTOM_ITEM_RANK_NONE;
+
+    return (enum CustomItemRankTier)sCustomItemRankTier[item];
+}
+
+u8 CustomColosseum_GetItemPackId(enum Item item)
+{
+    u8 plusOne;
+
+    // Return sentinel for ITEM_NONE or out-of-range item IDs.
+    if (item == ITEM_NONE || item >= ITEMS_COUNT)
+        return CUSTOM_COLOSSEUM_ITEM_PACK_NONE;
+
+    // Unranked / excluded items store 0 in the plus-one lookup table.
+    plusOne = sCustomItemPackIndexPlusOne[item];
+    if (plusOne == 0u)
+        return CUSTOM_COLOSSEUM_ITEM_PACK_NONE;
+
+    return (u8)(plusOne - 1u);
 }
 
 const struct CustomColosseumOpponentDef *CustomColosseum_GetRegularOpponentDef(u8 tier, u8 index)
@@ -2726,6 +2757,9 @@ bool32 CustomColosseum_IsShopItemUnlocked(u8 shopId)
         return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
              || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0
              || CountClearedBaseCups() >= 3u);
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR:
+        return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
+             || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0);
     default:
         return FALSE;
     }

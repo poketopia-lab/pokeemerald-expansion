@@ -199,6 +199,8 @@ static const char *DescribeLockedShopGate(u8 shopId)
         return "基本コロシアムを2施設制覇すると解放されます";
     case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
         return "キャッスル制覇または基本3施設制覇で解放されます";
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR:
+        return "キャッスルコロシアムを制覇すると解放されます";
     default:
         return DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP, NULL);
     }

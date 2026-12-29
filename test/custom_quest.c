@@ -106,7 +106,7 @@ TEST("CustomQuest cascades completion-rate milestones and supports ClaimOne and 
     gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank = 1;
     gSaveBlock3Ptr->custom.colosseum.cups[1].singlesClearRank = 1;
     gSaveBlock3Ptr->custom.colosseum.cups[2].singlesClearRank = 1;
-    gSaveBlock3Ptr->custom.colosseum.unlockFlags |= CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE;
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags |= CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1;
     CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_SUPER_EFF_KOS, 1);
     CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_TERA_WINS, 1);
     CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_DEATHLESS_WINS, 1);

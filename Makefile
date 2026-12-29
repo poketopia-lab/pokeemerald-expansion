@@ -609,9 +609,9 @@ $(DATA_SRC_SUBDIR)/custom/generated_passive.h: $(CUSTOM_PASSIVE_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_passive/gen_passive.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_passive.h
 
-CUSTOM_ITEM_PACKS_GEN_DEPS := $(TOOLS_DIR)/custom_colosseum/gen_item_packs.py $(TOOLS_DIR)/custom_colosseum/item_packs.tsv $(DATA_SRC_SUBDIR)/items.h
+CUSTOM_ITEM_PACKS_GEN_DEPS := $(TOOLS_DIR)/custom_item_rank/gen_item_rank.py $(TOOLS_DIR)/custom_item_rank/item_rank.tsv $(DATA_SRC_SUBDIR)/items.h $(DATA_SRC_SUBDIR)/pokemon/form_change_tables.h $(DATA_SRC_SUBDIR)/custom/generated_species_rank.h
 $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h: $(CUSTOM_ITEM_PACKS_GEN_DEPS)
-	python3 $(TOOLS_DIR)/custom_colosseum/gen_item_packs.py --repo-root . --output $@
+	python3 $(TOOLS_DIR)/custom_item_rank/gen_item_rank.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_item_packs.h
 
