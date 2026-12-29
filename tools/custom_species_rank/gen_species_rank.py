@@ -18,12 +18,12 @@ Outputs:
   - src/data/custom/generated_species_rank.h (gitignored, built via Makefile):
       static const u8 sCustomSpeciesCostQuarter[NUM_SPECIES]      (default anchor = max(S_ALL, D_ALL))
       static const u8 sCustomSpeciesBaseMaxCost[NUM_SPECIES]      (base ceiling = max(S_BASE, D_BASE))
-      static const u8 sCustomSpeciesBaseCost[4][NUM_SPECIES]      (S_NORM, D_NORM, S_INV, D_INV)
-      static const u8 sCustomSpeciesGimmickBonus[4][NUM_SPECIES]  (MEGA, Z, DYNAMAX, TERA)
+      static const u8 sCustomSpeciesBaseCost[4][NUM_SPECIES]          (S_NORM, D_NORM, S_INV, D_INV)
+      static const s8 sCustomSpeciesGimmickBonus[4][4][NUM_SPECIES]   (4 base contexts x MEGA, Z, DYNAMAX, TERA)
       static const u8 sCustomSpeciesRankFlags[NUM_SPECIES]
       static const struct CustomSpeciesRuleOverride sCustomSpeciesRuleOverrides[...]
   - Optional host TSV (--out-tsv):
-      species_id<TAB>symbol<TAB>cost_quarter<TAB>tier<TAB>flags<TAB>s_base<TAB>d_base<TAB>s_inv<TAB>d_inv<TAB>g_mega<TAB>g_z<TAB>g_dmax<TAB>g_tera<TAB>base_max
+      species_id<TAB>symbol<TAB>cost_quarter<TAB>tier<TAB>flags<TAB>s_base<TAB>d_base<TAB>s_inv<TAB>d_inv<TAB>g_mega<TAB>g_z<TAB>g_dmax<TAB>g_tera<TAB>base_max<TAB>dg_mega<TAB>dg_z<TAB>dg_dmax<TAB>dg_tera<TAB>si_mega<TAB>si_z<TAB>si_dmax<TAB>si_tera<TAB>di_mega<TAB>di_z<TAB>di_dmax<TAB>di_tera
 """
 
 from __future__ import annotations
@@ -443,13 +443,36 @@ class SpeciesRankResult:
     d_base: int = 1
     s_inv: int = 1
     d_inv: int = 1
+    # Singles Normal (S_NORMAL) gimmick deltas — kept in cols 9..12 for backwards compatibility.
     g_mega: int = 0
     g_z: int = 0
     g_dmax: int = 0
     g_tera: int = 0
+    # Doubles Normal (D_NORMAL), Singles Inverse (S_INVERSE), and Doubles Inverse (D_INVERSE) deltas.
+    dg_mega: int = 0
+    dg_z: int = 0
+    dg_dmax: int = 0
+    dg_tera: int = 0
+    si_mega: int = 0
+    si_z: int = 0
+    si_dmax: int = 0
+    si_tera: int = 0
+    di_mega: int = 0
+    di_z: int = 0
+    di_dmax: int = 0
+    di_tera: int = 0
     base_max_cost: int = 1   # max(S_BASE, D_BASE) used for passive ability band scaling
     base_max_tier: str = "F"
     macro_tier: str = "F"
+
+    def gimmick_matrix(self) -> tuple[tuple[int, int, int, int], ...]:
+        """Return the 4x4 (context x gimmick) signed delta matrix matching ROM table order."""
+        return (
+            (self.g_mega, self.g_z, self.g_dmax, self.g_tera),
+            (self.dg_mega, self.dg_z, self.dg_dmax, self.dg_tera),
+            (self.si_mega, self.si_z, self.si_dmax, self.si_tera),
+            (self.di_mega, self.di_z, self.di_dmax, self.di_tera),
+        )
 
 
 def cost_to_tier(cost_quarter: int) -> str:
@@ -775,12 +798,33 @@ def load_gimmick_overrides(
     species_ids: dict[str, int],
     alias_map: dict[str, str],
     active_ids: set[int],
-) -> dict[int, tuple[int | None, int | None, int | None, int | None]]:
-    """Load and validate rank_overrides_gimmicks.tsv into sid -> (g_mega, g_z, g_dmax, g_tera)."""
+) -> dict[int, list[list[int | None]]]:
+    """Load and validate context-scoped rank_overrides_gimmicks.tsv into a 4x4 sparse override grid.
+
+    Each row specifies (species, format, inverse, g_mega, g_z, g_dmax, g_tera, reason) where
+    format is '*', 'S', or 'D' and inverse is '*', 'NORMAL', or 'INVERSE'. Matching rows apply
+    in ascending specificity (*/* -> S/* or */NORMAL -> S/NORMAL) so specific contexts refine
+    broader wildcard entries cleanly.
+
+    Args:
+      tsv_path: Path to tools/custom_species_rank/rank_overrides_gimmicks.tsv.
+      species_ids: Mapping of SPECIES_* symbol to numeric species ID.
+      alias_map: Flattened species alias map from constants/species.h.
+      active_ids: Set of active canonical species IDs.
+    Returns:
+      Mapping of canonical species ID to a 4x4 list [ctx_idx][g_idx] of optional int overrides.
+    Raises:
+      FileNotFoundError: If tsv_path does not exist.
+      ValueError: On malformed rows, invalid scope tokens, out-of-range deltas, or duplicate keys.
+    """
     if not tsv_path.is_file():
         raise FileNotFoundError(f"gimmick override TSV not found: {tsv_path}")
 
-    overrides: dict[int, tuple[int | None, int | None, int | None, int | None]] = {}
+    fmt_map = {"*": 0, "S": 1, "D": 2}
+    inv_map = {"*": 0, "NORMAL": 1, "INVERSE": 2}
+    staged: list[tuple[int, int, int, int, tuple[int | None, int | None, int | None, int | None]]] = []
+    seen_keys: set[tuple[int, int, int]] = set()
+
     for lineno, raw_line in enumerate(tsv_path.read_text(encoding="utf-8").splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -789,20 +833,51 @@ def load_gimmick_overrides(
         if parts[0].strip() == "species":
             continue
         ctx = f"{tsv_path}:{lineno}"
-        if len(parts) < 5:
-            raise ValueError(f"{ctx}: expected at least 5 tab-separated columns")
+        if len(parts) < 7:
+            raise ValueError(f"{ctx}: expected at least 7 tab-separated columns")
         sid = _resolve_species_id(parts[0].strip(), species_ids, alias_map, active_ids, ctx)
-        if sid in overrides:
-            raise ValueError(f"{ctx}: duplicate gimmick override for canonical ID {sid} ('{parts[0].strip()}')")
+
+        fmt_tok = parts[1].strip().upper()
+        if fmt_tok not in fmt_map:
+            raise ValueError(f"{ctx}: invalid format '{fmt_tok}' (expected S, D, or *)")
+        inv_tok = parts[2].strip().upper()
+        if inv_tok not in inv_map:
+            raise ValueError(f"{ctx}: invalid inverse '{inv_tok}' (expected NORMAL, INVERSE, or *)")
+
+        fmt_val = fmt_map[fmt_tok]
+        inv_val = inv_map[inv_tok]
+        key = (sid, fmt_val, inv_val)
+        if key in seen_keys:
+            raise ValueError(f"{ctx}: duplicate gimmick override for canonical ID {sid} scope ({fmt_tok}, {inv_tok})")
+        seen_keys.add(key)
+
         vals = (
-            _parse_opt_int(parts[1], -6, 24, ctx, "g_mega"),
-            _parse_opt_int(parts[2], -6, 24, ctx, "g_z"),
-            _parse_opt_int(parts[3], -6, 24, ctx, "g_dmax"),
-            _parse_opt_int(parts[4], -6, 24, ctx, "g_tera"),
+            _parse_opt_int(parts[3], -6, 24, ctx, "g_mega"),
+            _parse_opt_int(parts[4], -6, 24, ctx, "g_z"),
+            _parse_opt_int(parts[5], -6, 24, ctx, "g_dmax"),
+            _parse_opt_int(parts[6], -6, 24, ctx, "g_tera"),
         )
         if all(v is None for v in vals):
             raise ValueError(f"{ctx}: gimmick override row has all empty bonus columns")
-        overrides[sid] = vals
+
+        spec = (1 if fmt_val != 0 else 0) + (1 if inv_val != 0 else 0)
+        staged.append((spec, sid, fmt_val, inv_val, vals))
+
+    # Apply wildcard rows before specific rows so narrower scopes cleanly override broader ones.
+    staged.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
+    overrides: dict[int, list[list[int | None]]] = {}
+    for _, sid, fmt_val, inv_val, vals in staged:
+        grid = overrides.setdefault(sid, [[None, None, None, None] for _ in range(4)])
+        for ctx_idx in range(4):
+            ctx_fmt = 2 if (ctx_idx & 1) else 1
+            ctx_inv = 2 if (ctx_idx & 2) else 1
+            if fmt_val != 0 and fmt_val != ctx_fmt:
+                continue
+            if inv_val != 0 and inv_val != ctx_inv:
+                continue
+            for g_idx, val in enumerate(vals):
+                if val is not None:
+                    grid[ctx_idx][g_idx] = val
     return overrides
 
 
@@ -1030,25 +1105,45 @@ def _calc_stat_core(
     return eff_bst + peak_off_bonus + speed_bonus + bulk_bonus
 
 
+def _candidate_abilities(rec: SpeciesRecord) -> list[str]:
+    """Return deduplicated active candidate abilities for independent per-ability scoring.
+
+    Args:
+      rec: Extracted species record whose ROM ability slots are evaluated.
+    Returns:
+      Non-empty ordered list of unique ABILITY_* symbols, falling back to ['ABILITY_NONE'].
+    """
+    # Strip empty/ABILITY_NONE slots while preserving slot order so each real ability is scored once.
+    cands = list(dict.fromkeys(a for a in rec.abilities if a and a != "ABILITY_NONE"))
+    # Fallback sentinel ensures ability-less entries still run through the single-ability pipeline.
+    if not cands:
+        return ["ABILITY_NONE"]
+    # Always returns at least one ability symbol for max-over-abilities aggregation.
+    return cands
+
+
 def _compute_ability_score(
     abilities: tuple[str, ...],
     ability_ratings: dict[str, int],
     is_doubles: bool = False,
 ) -> float:
-    """Score a species' best practical ability under Singles or Doubles Champions rules."""
+    """Score a species' best single ability under Singles or Doubles Champions rules.
+
+    Each candidate ability is evaluated strictly on its own aiRating and trait bonus
+    without mixing one slot's aiRating with another slot's trait score.
+
+    Args:
+      abilities: Candidate ABILITY_* tuple (single-element when called per ability).
+      ability_ratings: Mapping of ABILITY_* symbol to ROM aiRating integer.
+      is_doubles: True to evaluate Doubles trait weights, False for Singles.
+    Returns:
+      Highest single-ability score across non-NONE candidates, or 0.0 if none exist.
+    """
+    # Empty or ABILITY_NONE-only tuples contribute zero ability score.
     non_none = [a for a in abilities if a and a != "ABILITY_NONE"]
     if not non_none:
         return 0.0
-    if all(a == "ABILITY_TRUANT" for a in non_none):
-        return -255.0 if not is_doubles else -195.0
-    if all(a == "ABILITY_SLOW_START" for a in non_none):
-        return -235.0 if not is_doubles else -180.0
-    if all(a in ("ABILITY_TRUANT", "ABILITY_SLOW_START") for a in non_none):
-        return -245.0 if not is_doubles else -185.0
-    if all(a == "ABILITY_DEFEATIST" for a in non_none):
-        return -95.0
 
-    best_r = max(ability_ratings.get(a, 0) for a in non_none)
     za_ab_bonus = {
         "ABILITY_MEGA_SOL": 32.0,
         "ABILITY_DRAGONIZE": 28.0,
@@ -1076,6 +1171,7 @@ def _compute_ability_score(
         "ABILITY_PROTOSYNTHESIS": 26.0, "ABILITY_QUARK_DRIVE": 26.0, "ABILITY_STAMINA": 28.0,
         "ABILITY_REGENERATOR": 26.0, "ABILITY_MULTISCALE": 28.0, "ABILITY_SHADOW_SHIELD": 32.0,
         "ABILITY_DISGUISE": 24.0, "ABILITY_SUPREME_OVERLORD": 26.0,
+        "ABILITY_PROTEAN": 16.0, "ABILITY_LIBERO": 16.0,
         "ABILITY_FLOWER_GIFT": 26.0, "ABILITY_NEUTRALIZING_GAS": 32.0,
     }
     singles_special = {
@@ -1100,14 +1196,42 @@ def _compute_ability_score(
         "ABILITY_MOODY": 10.0,
     }
     tbl = doubles_special if is_doubles else singles_special
-    best_trait = 0.0
-    for a in non_none:
-        best_trait = max(best_trait, tbl.get(a, 0.0), za_ab_bonus.get(a, 0.0))
-    return best_r * 2.2 + best_trait
+    protean_rating = ability_ratings.get("ABILITY_PROTEAN", 8)
+
+    # Evaluate each candidate ability in isolation so aiRating and trait never cross slots.
+    best_score = -9999.0
+    for ab in non_none:
+        if ab == "ABILITY_TRUANT":
+            score = -255.0 if not is_doubles else -195.0
+        elif ab == "ABILITY_SLOW_START":
+            score = -235.0 if not is_doubles else -180.0
+        elif ab == "ABILITY_DEFEATIST":
+            score = -95.0
+        else:
+            raw_r = ability_ratings.get(ab, 0)
+            # Upstream abilities.h leaves Libero and Friend Guard at aiRating=0; normalize them
+            # onto their functional equivalents so per-ability evaluation never under-rates them.
+            if ab == "ABILITY_LIBERO" and raw_r == 0:
+                raw_r = protean_rating
+            elif ab == "ABILITY_FRIEND_GUARD" and is_doubles and raw_r == 0:
+                raw_r = 7
+            trait = max(tbl.get(ab, 0.0), za_ab_bonus.get(ab, 0.0))
+            score = raw_r * 2.2 + trait
+        if score > best_score:
+            best_score = score
+    # Returns the single strongest ability's independent score.
+    return best_score
 
 
 def compute_relative_score(rec: SpeciesRecord, ability_ratings: dict[str, int]) -> float:
-    """Compute a pure stat+type+ability baseline score (retained for synthetic unit checks)."""
+    """Compute a pure stat+type+ability baseline score taking the best single ability.
+
+    Args:
+      rec: Species record to evaluate.
+      ability_ratings: Mapping of ABILITY_* symbol to ROM aiRating integer.
+    Returns:
+      Maximum single-ability relative score across rec's candidate abilities.
+    """
     raw = _calc_stat_core(
         rec.base_hp, rec.base_atk, rec.base_def, rec.base_spa, rec.base_spd, rec.base_spe,
         is_doubles=False,
@@ -1120,12 +1244,22 @@ def compute_relative_score(rec: SpeciesRecord, ability_ratings: dict[str, int]) 
         core = max(raw - 16.0, evio)
     else:
         core = raw
-    return (
-        core
-        + compute_defensive_type_score(rec.types, rec.abilities, inverse=False)
-        + compute_offensive_stab_score(rec.types, inverse=False)
-        + _compute_ability_score(rec.abilities, ability_ratings, is_doubles=False)
-    )
+    off_norm = compute_offensive_stab_score(rec.types, inverse=False)
+
+    # Evaluate each candidate ability independently and keep the highest-scoring slot.
+    best = -9999.0
+    for ab in _candidate_abilities(rec):
+        ab_tup = () if ab == "ABILITY_NONE" else (ab,)
+        cand = (
+            core
+            + compute_defensive_type_score(rec.types, ab_tup, inverse=False)
+            + off_norm
+            + _compute_ability_score(ab_tup, ability_ratings, is_doubles=False)
+        )
+        if cand > best:
+            best = cand
+    # Guaranteed finite score because _candidate_abilities is always non-empty.
+    return best
 
 
 def _match_showdown(sym: str, sd: dict[str, dict[str, str]]) -> dict[str, str] | None:
@@ -1253,7 +1387,7 @@ def _parse_z_move_effects(
         #include "constants/battle_z_move_effects.h"
         #include "data/moves_info.h"
         """,
-        extra_defs=str_defs,
+        extra_defs=str_defs + ["-DGUARD_CUSTOM_BALANCE_H", "-DGUARD_GLOBAL_H"],
     )
     by_effect: dict[str, set[str]] = {}
     for sym, block in extract_designated_entries(moves_pp, "MOVE_"):
@@ -1373,6 +1507,18 @@ def _compute_movepool_scores(
     }
     if pool & spread_nukes:
         d_pts += 8.0
+    flags["has_tera_spread_nuke"] = bool(pool & (spread_nukes | {"MOVE_DRAGON_ENERGY", "MOVE_SURF", "MOVE_SLUDGE_WAVE"}))
+    flags["has_hp_spread_nuke"] = bool(pool & {"MOVE_ERUPTION", "MOVE_WATER_SPOUT", "MOVE_DRAGON_ENERGY"})
+    flags["has_normal_z_nuke"] = ("TYPE_NORMAL" in rec.types) and bool(pool & {
+        "MOVE_GIGA_IMPACT", "MOVE_HYPER_BEAM", "MOVE_BLOOD_MOON", "MOVE_BOOMBURST",
+        "MOVE_DOUBLE_EDGE", "MOVE_EXTREME_SPEED", "MOVE_BODY_SLAM", "MOVE_FACADE",
+        "MOVE_LAST_RESORT", "MOVE_HYPER_VOICE", "MOVE_TRI_ATTACK", "MOVE_RETURN",
+        "MOVE_FRUSTRATION", "MOVE_EXPLOSION", "MOVE_SELF_DESTRUCT", "MOVE_MULTI_ATTACK",
+        "MOVE_TERA_STARSTORM", "MOVE_POPULATION_BOMB",
+    })
+    flags["has_ground_z_doubles"] = ("TYPE_GROUND" in rec.types) and bool(pool & {
+        "MOVE_EARTHQUAKE", "MOVE_PRECIPICE_BLADES", "MOVE_HEADLONG_RUSH", "MOVE_HIGH_HORSEPOWER",
+    })
 
     if pool & {"MOVE_FISHIOUS_REND", "MOVE_BOLT_BEAK"}:
         # 160 BP when moving first (still potent after Champions 85->80 trim).
@@ -1423,19 +1569,17 @@ def _compute_movepool_scores(
     )
     flags["has_z_parting_heal"] = bool(pool & z_replace_hp)
     flags["has_z_destiny_redirect"] = bool(pool & (z_follow_me & {"MOVE_DESTINY_BOND"}))
-    abs_set_m = set(rec.abilities)
-    has_matching_z_weather = (
-        ("MOVE_RAIN_DANCE" in pool and ("TYPE_WATER" in rec.types or "ABILITY_SWIFT_SWIM" in abs_set_m))
-        or ("MOVE_SUNNY_DAY" in pool and ("TYPE_FIRE" in rec.types or "ABILITY_CHLOROPHYLL" in abs_set_m or "ABILITY_SOLAR_POWER" in abs_set_m))
-    )
-    flags["has_z_weather_setup"] = bool(
-        has_matching_z_weather
-        and (pool & {"MOVE_TAIL_GLOW", "MOVE_QUIVER_DANCE", "MOVE_NASTY_PLOT"})
-    )
+    # Store pure move-only prerequisites; ability-dependent pairings (Swift Swim, Chlorophyll,
+    # Solar Power, Contrary) are resolved strictly per candidate ability in Step 6.
+    z_weather_setup_moves = {"MOVE_TAIL_GLOW", "MOVE_QUIVER_DANCE", "MOVE_NASTY_PLOT"}
+    flags["has_rain_dance_setup"] = ("MOVE_RAIN_DANCE" in pool) and bool(pool & z_weather_setup_moves)
+    flags["has_sunny_day_setup"] = ("MOVE_SUNNY_DAY" in pool) and bool(pool & z_weather_setup_moves)
     flags["has_top_setup"] = bool(pool & top_setup)
-    flags["has_contrary_nuke"] = bool(
-        "ABILITY_CONTRARY" in abs_set_m
-        and (pool & {"MOVE_LEAF_STORM", "MOVE_DRACO_METEOR", "MOVE_OVERHEAT", "MOVE_FLEUR_CANNON", "MOVE_SUPERPOWER", "MOVE_V_CREATE"})
+    flags["has_stat_drop_nuke"] = bool(
+        pool & {
+            "MOVE_LEAF_STORM", "MOVE_DRACO_METEOR", "MOVE_OVERHEAT",
+            "MOVE_FLEUR_CANNON", "MOVE_SUPERPOWER", "MOVE_V_CREATE",
+        }
     )
     flags["has_z_nature_power"] = ("MOVE_NATURE_POWER" in pool)
     flags["has_z_tailwind"] = ("MOVE_TAILWIND" in pool)
@@ -1485,8 +1629,60 @@ def _compute_movepool_scores(
     flags["has_z_nuke"] = bool(pool & high_impact_nukes)
     flags["has_z_multi_coverage"] = sum(1 for bucket in z_nuke_buckets if pool & bucket) >= 3
     flags["has_espeed_or_boomburst"] = bool(pool & {"MOVE_EXTREME_SPEED", "MOVE_BOOMBURST"})
+    flags["has_extreme_speed"] = ("MOVE_EXTREME_SPEED" in pool)
+    flags["has_boomburst"] = ("MOVE_BOOMBURST" in pool)
     flags["has_setup"] = bool(pool & (top_setup | good_setup))
+    flags["has_tera_setup"] = bool(
+        pool & (top_setup | good_setup | {"MOVE_CURSE", "MOVE_IRON_DEFENSE", "MOVE_STORED_POWER", "MOVE_POWER_TRIP"})
+    )
+    flags["has_stored_power"] = bool(pool & {"MOVE_STORED_POWER", "MOVE_POWER_TRIP"})
     flags["has_recovery"] = bool(pool & reliable_rec)
+    flags["has_fake_out"] = ("MOVE_FAKE_OUT" in pool)
+    flags["has_spore_or_sleep_powder"] = bool(pool & {"MOVE_SPORE", "MOVE_SLEEP_POWDER"})
+    flags["has_rage_powder"] = ("MOVE_RAGE_POWDER" in pool)
+    flags["has_tailwind"] = ("MOVE_TAILWIND" in pool)
+    flags["has_trick_room"] = ("MOVE_TRICK_ROOM" in pool)
+    flags["has_dual_screens"] = ("MOVE_REFLECT" in pool and "MOVE_LIGHT_SCREEN" in pool)
+    flags["has_burn_up"] = ("MOVE_BURN_UP" in pool)
+    flags["has_double_shock"] = ("MOVE_DOUBLE_SHOCK" in pool)
+    flags["has_rage_fist"] = ("MOVE_RAGE_FIST" in pool)
+    flags["has_draining_kiss"] = ("MOVE_DRAINING_KISS" in pool)
+    # High-impact non-priority, non-multi-hit BP < 60 moves boosted by the ROM BP-60 Tera floor.
+    flags["has_tera_bp60_strong"] = bool(pool & {
+        "MOVE_DRAINING_KISS", "MOVE_POWER_UP_PUNCH", "MOVE_TRAILBLAZE", "MOVE_FLAME_CHARGE",
+        "MOVE_RAPID_SPIN", "MOVE_MORTAL_SPIN", "MOVE_SALT_CURE", "MOVE_NUZZLE", "MOVE_ACID_SPRAY",
+    })
+    flags["has_tera_bp60_util"] = bool(pool & {
+        "MOVE_CLEAR_SMOG", "MOVE_ICY_WIND", "MOVE_ELECTROWEB", "MOVE_SNARL",
+        "MOVE_CHILLING_WATER", "MOVE_BULLDOZE", "MOVE_STRUGGLE_BUG", "MOVE_CHARGE_BEAM",
+    })
+    # True Tera-defining priority, multi-hit, spread, or signature nukes magnified by 2.0x STAB.
+    flags["has_tera_sig_nuke"] = bool(pool & {
+        "MOVE_SUCKER_PUNCH", "MOVE_SURGING_STRIKES", "MOVE_WICKED_BLOW", "MOVE_RAGE_FIST",
+        "MOVE_WATER_SPOUT", "MOVE_ERUPTION", "MOVE_ASTRAL_BARRAGE", "MOVE_GLACIAL_LANCE",
+        "MOVE_FISHIOUS_REND", "MOVE_BOLT_BEAK", "MOVE_BLOOD_MOON", "MOVE_ELECTRO_DRIFT",
+        "MOVE_COLLISION_COURSE", "MOVE_MAKE_IT_RAIN", "MOVE_THUNDERCLAP", "MOVE_GRASSY_GLIDE",
+        "MOVE_JET_PUNCH", "MOVE_BULLET_PUNCH", "MOVE_AQUA_JET", "MOVE_FIRST_IMPRESSION",
+        "MOVE_IVY_CUDGEL", "MOVE_POPULATION_BOMB", "MOVE_KOWTOW_CLEAVE", "MOVE_TORCH_SONG",
+        "MOVE_FLOWER_TRICK", "MOVE_LAST_RESPECTS",
+    })
+    flags["has_hyper_voice"] = ("MOVE_HYPER_VOICE" in pool)
+    # Shallow natural attacking coverage unlocked by Tera Blast (e.g. mono-Electric/Ghost/Grass/Fire-Bug).
+    tset = set(rec.types)
+    ice_cov = {"MOVE_ICE_BEAM", "MOVE_BLIZZARD", "MOVE_FREEZE_DRY", "MOVE_ICE_PUNCH", "MOVE_ICICLE_CRASH", "MOVE_TRIPLE_AXEL"}
+    ground_cov = {"MOVE_EARTHQUAKE", "MOVE_EARTH_POWER", "MOVE_HIGH_HORSEPOWER", "MOVE_SCORCHING_SANDS", "MOVE_HEADLONG_RUSH", "MOVE_STOMPING_TANTRUM"}
+    fight_fairy_cov = {"MOVE_FOCUS_BLAST", "MOVE_AURA_SPHERE", "MOVE_MOONBLAST", "MOVE_DAZZLING_GLEAM", "MOVE_CLOSE_COMBAT", "MOVE_SECRET_SWORD", "MOVE_ALLURING_VOICE"}
+    fire_rock_ground_cov = ground_cov | {
+        "MOVE_FLAMETHROWER", "MOVE_FIRE_BLAST", "MOVE_MYSTICAL_FIRE", "MOVE_HEAT_WAVE",
+        "MOVE_POWER_GEM", "MOVE_ROCK_SLIDE", "MOVE_STONE_EDGE", "MOVE_SCALD", "MOVE_SURF", "MOVE_HYDRO_PUMP",
+    }
+    flags["has_shallow_tera_blast_cov"] = (
+        (tset == {"TYPE_ELECTRIC"} and not bool(pool & (ice_cov | ground_cov | {"MOVE_AURA_SPHERE", "MOVE_FOCUS_BLAST", "MOVE_FLAMETHROWER", "MOVE_SCALD"})))
+        or (tset == {"TYPE_GHOST"} and not bool(pool & fight_fairy_cov))
+        or (tset == {"TYPE_GRASS"} and not bool(pool & fire_rock_ground_cov))
+        or (tset == {"TYPE_FIRE", "TYPE_BUG"} and not bool(pool & (ground_cov | {"MOVE_SCALD", "MOVE_HYDRO_PUMP", "MOVE_POWER_GEM"})))
+        or (tset == {"TYPE_ELECTRIC", "TYPE_FLYING"} and not bool(pool & (ice_cov | ground_cov | {"MOVE_HEAT_WAVE", "MOVE_FOCUS_BLAST"})))
+    )
     flags["has_phaze"] = bool(pool & {
         "MOVE_ROAR", "MOVE_WHIRLWIND", "MOVE_DRAGON_TAIL", "MOVE_CIRCLE_THROW",
     })
@@ -1494,6 +1690,9 @@ def _compute_movepool_scores(
         "MOVE_SEISMIC_TOSS", "MOVE_NIGHT_SHADE", "MOVE_SUPER_FANG", "MOVE_RUINATION",
         "MOVE_NATURES_MADNESS", "MOVE_COUNTER", "MOVE_MIRROR_COAT", "MOVE_METAL_BURST",
         "MOVE_DESTINY_BOND",
+    })
+    flags["has_tera_fixed_or_counter"] = bool(pool & {
+        "MOVE_SEISMIC_TOSS", "MOVE_NIGHT_SHADE", "MOVE_COUNTER", "MOVE_MIRROR_COAT", "MOVE_METAL_BURST",
     })
     flags["has_ruination"] = ("MOVE_RUINATION" in pool)
     flags["has_electric_stab_nuke"] = (
@@ -1552,14 +1751,14 @@ def parse_battle_form_tables(
     cpp: str, repo_root: pathlib.Path
 ) -> tuple[set[str], dict[str, set[str]]]:
     """Extract battle-only form targets and battle-form floor links from form_change_tables.h."""
-    battle_targets, floor_links, _, _, _ = _parse_form_change_tables_full(cpp, repo_root)
+    battle_targets, floor_links, _, _, _, _ = _parse_form_change_tables_full(cpp, repo_root)
     return battle_targets, floor_links
 
 
 def _parse_form_change_tables_full(
     cpp: str, repo_root: pathlib.Path
-) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]], set[str], dict[str, list[str]]]:
-    """Extract battle-only forms, Tera/switch-in floor links, Mega links, G-Max bases, and per-table battle targets."""
+) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]], set[str], dict[str, list[str]], dict[str, set[str]]]:
+    """Extract battle-only forms, Tera/switch-in floor links, Mega links, G-Max bases, per-table battle targets, and per-table Mega targets."""
     fct_pp = run_cpp(
         cpp,
         repo_root,
@@ -1583,6 +1782,7 @@ def _parse_form_change_tables_full(
     mega_links: dict[str, set[str]] = {}
     gmax_bases: set[str] = set()
     table_battle_targets: dict[str, list[str]] = {}
+    table_mega_targets: dict[str, set[str]] = {}
 
     hdr_pat = re.compile(r"\b(s[A-Za-z0-9_]+FormChangeTable)\s*\[\s*\]\s*=\s*\{")
     pos = 0
@@ -1634,13 +1834,15 @@ def _parse_form_change_tables_full(
                 gmax_bases.add(base)
         if non_gimmick_battle_targets:
             table_battle_targets[table_name] = non_gimmick_battle_targets
+        if table_megas:
+            table_mega_targets[table_name] = set(table_megas)
 
     filtered_floor_links = {
         target: bases
         for target, bases in battle_floor_links.items()
         if target not in end_battle_bases and bases
     }
-    return battle_targets - end_battle_bases, filtered_floor_links, mega_links, gmax_bases, table_battle_targets
+    return battle_targets - end_battle_bases, filtered_floor_links, mega_links, gmax_bases, table_battle_targets, table_mega_targets
 
 
 def _has_real_evolutions(block: str) -> bool:
@@ -1828,21 +2030,22 @@ def identify_excluded_and_cosmetic_bases(
 
 def resolve_context_cost(
     base4: tuple[int, int, int, int],
-    gimmick4: tuple[int, int, int, int],
+    gimmick_4x4: tuple[tuple[int, int, int, int], ...],
     rule_rows: list[RuleOverrideRow],
     is_doubles: bool,
     is_inverse: bool,
     norm_gimmick_mask: int,
 ) -> int:
-    """Resolve one rule-context cost using the exact algorithm mirrored in C."""
+    """Resolve one rule-context cost using the exact 4x4 algorithm mirrored in C."""
     base_idx = (2 if is_inverse else 0) + (1 if is_doubles else 0)
     base = base4[base_idx]
+    ctx_g = gimmick_4x4[base_idx]
     best = base if norm_gimmick_mask == 0 else -1000
     strong_count = 0
 
     for g_idx in range(4):
         if norm_gimmick_mask & (1 << g_idx):
-            bonus = gimmick4[g_idx]
+            bonus = ctx_g[g_idx]
             if bonus >= 4:
                 strong_count += 1
             cand = base + bonus
@@ -1873,13 +2076,13 @@ def render_header(
     results: list[SpeciesRankResult],
     rule_overrides: list[RuleOverrideRow],
 ) -> str:
-    """Render src/data/custom/generated_species_rank.h with multi-rule ROM tables."""
+    """Render src/data/custom/generated_species_rank.h with 4x4 context-separated ROM tables."""
     seen_ids: set[int] = set()
     seen_syms: set[str] = set()
     anchor_lines: list[str] = []
     base_max_lines: list[str] = []
     base_lines: list[list[str]] = [[], [], [], []]
-    gimmick_lines: list[list[str]] = [[], [], [], []]
+    gimmick_lines: list[list[list[str]]] = [[[], [], [], []] for _ in range(4)]
     flag_lines: list[str] = []
 
     for row in results:
@@ -1894,10 +2097,10 @@ def render_header(
         base_lines[1].append(f"    [{row.symbol}] = {row.d_base}u,")
         base_lines[2].append(f"    [{row.symbol}] = {row.s_inv}u,")
         base_lines[3].append(f"    [{row.symbol}] = {row.d_inv}u,")
-        gimmick_lines[0].append(f"    [{row.symbol}] = {row.g_mega},")
-        gimmick_lines[1].append(f"    [{row.symbol}] = {row.g_z},")
-        gimmick_lines[2].append(f"    [{row.symbol}] = {row.g_dmax},")
-        gimmick_lines[3].append(f"    [{row.symbol}] = {row.g_tera},")
+        g_mat = row.gimmick_matrix()
+        for ctx_idx in range(4):
+            for g_idx in range(4):
+                gimmick_lines[ctx_idx][g_idx].append(f"            [{row.symbol}] = {g_mat[ctx_idx][g_idx]},")
         flag_lines.append(f"    [{row.symbol}] = 0x{row.flags:02X}u,")
 
     rule_lines: list[str] = []
@@ -1909,10 +2112,32 @@ def render_header(
     if not rule_lines:
         rule_lines.append("    { SPECIES_NONE, 0u, 0u, 0u, 0u, 0u, 0u },")
 
+    ctx_macros = (
+        "CUSTOM_SPECIES_RANK_BASE_S_NORMAL",
+        "CUSTOM_SPECIES_RANK_BASE_D_NORMAL",
+        "CUSTOM_SPECIES_RANK_BASE_S_INVERSE",
+        "CUSTOM_SPECIES_RANK_BASE_D_INVERSE",
+    )
+    gidx_macros = (
+        "CUSTOM_SPECIES_RANK_GIDX_MEGA",
+        "CUSTOM_SPECIES_RANK_GIDX_Z",
+        "CUSTOM_SPECIES_RANK_GIDX_DYNAMAX",
+        "CUSTOM_SPECIES_RANK_GIDX_TERA",
+    )
+    gimmick_block_lines: list[str] = []
+    for ctx_idx, ctx_macro in enumerate(ctx_macros):
+        gimmick_block_lines.append(f"    [{ctx_macro}] = {{")
+        for g_idx, g_macro in enumerate(gidx_macros):
+            gimmick_block_lines.append(f"        [{g_macro}] = {{")
+            gimmick_block_lines.extend(gimmick_lines[ctx_idx][g_idx])
+            gimmick_block_lines.append("        },")
+        gimmick_block_lines.append("    },")
+
     lines = [
         "/* AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.",
         " * Generated by tools/custom_species_rank/gen_species_rank.py.",
         " * Multi-rule vanilla + Champions Mode (Phase 1/2) 16-tier species rank tables.",
+        " * 4 base contexts (S_NORMAL, D_NORMAL, S_INVERSE, D_INVERSE) x 4 gimmicks (MEGA, Z, DYNAMAX, TERA).",
         " *",
         " * Note: SPECIES_NONE (0) is zero-initialized (cost 0, flags 0).",
         " *       SPECIES_EGG equals NUM_SPECIES and is outside array bounds;",
@@ -1992,20 +2217,9 @@ def render_header(
         "    },",
         "};",
         "",
-        "static const s8 sCustomSpeciesGimmickBonus[CUSTOM_SPECIES_RANK_GIDX_COUNT][NUM_SPECIES] =",
+        "static const s8 sCustomSpeciesGimmickBonus[CUSTOM_SPECIES_RANK_BASE_COUNT][CUSTOM_SPECIES_RANK_GIDX_COUNT][NUM_SPECIES] =",
         "{",
-        "    [CUSTOM_SPECIES_RANK_GIDX_MEGA] = {",
-        *gimmick_lines[0],
-        "    },",
-        "    [CUSTOM_SPECIES_RANK_GIDX_Z] = {",
-        *gimmick_lines[1],
-        "    },",
-        "    [CUSTOM_SPECIES_RANK_GIDX_DYNAMAX] = {",
-        *gimmick_lines[2],
-        "    },",
-        "    [CUSTOM_SPECIES_RANK_GIDX_TERA] = {",
-        *gimmick_lines[3],
-        "    },",
+        *gimmick_block_lines,
         "};",
         "",
         "static const u8 sCustomSpeciesRankFlags[NUM_SPECIES] =",
@@ -2037,17 +2251,1294 @@ def write_atomic_if_changed(output_path: pathlib.Path, content: str) -> bool:
 
 
 def write_host_tsv(tsv_path: pathlib.Path, results: list[SpeciesRankResult]) -> None:
-    """Write the host-side species_rank.tsv with backwards-compatible columns 0..4 + rule columns."""
+    """Write the host-side species_rank.tsv with backwards-compatible columns 0..13 plus D/Inverse gimmick columns."""
     lines = [
-        "species_id\tsymbol\tcost_quarter\ttier\tflags\ts_base\td_base\ts_inv\td_inv\tg_mega\tg_z\tg_dmax\tg_tera\tbase_max"
+        "species_id\tsymbol\tcost_quarter\ttier\tflags\ts_base\td_base\ts_inv\td_inv"
+        "\tg_mega\tg_z\tg_dmax\tg_tera\tbase_max"
+        "\tdg_mega\tdg_z\tdg_dmax\tdg_tera"
+        "\tsi_mega\tsi_z\tsi_dmax\tsi_tera"
+        "\tdi_mega\tdi_z\tdi_dmax\tdi_tera"
     ]
     for row in results:
         lines.append(
             f"{row.species_id}\t{row.symbol}\t{row.cost_quarter}\t{row.tier}\t{row.flags}"
             f"\t{row.s_base}\t{row.d_base}\t{row.s_inv}\t{row.d_inv}"
             f"\t{row.g_mega}\t{row.g_z}\t{row.g_dmax}\t{row.g_tera}\t{row.base_max_cost}"
+            f"\t{row.dg_mega}\t{row.dg_z}\t{row.dg_dmax}\t{row.dg_tera}"
+            f"\t{row.si_mega}\t{row.si_z}\t{row.si_dmax}\t{row.si_tera}"
+            f"\t{row.di_mega}\t{row.di_z}\t{row.di_dmax}\t{row.di_tera}"
         )
     write_atomic_if_changed(tsv_path, "\n".join(lines) + "\n")
+
+
+def _compute_ability_move_synergy(
+    ab: str,
+    pool: set[str],
+    rec: SpeciesRecord,
+) -> tuple[float, float]:
+    """Evaluate movepool synergy that applies strictly when a species runs ability `ab`.
+
+    Args:
+      ab: Single candidate ABILITY_* symbol being evaluated.
+      pool: Legal MOVE_* symbol set for the species.
+      rec: Extracted species record providing base stats and evolution stage.
+    Returns:
+      Pair (singles_bonus, doubles_bonus) in raw score points; (0.0, 0.0) when `ab`
+      has no ability-specific movepool multiplier.
+    """
+    # Only Prankster currently turns status-move suites into +1 priority disruption.
+    if ab != "ABILITY_PRANKSTER":
+        return 0.0, 0.0
+
+    bst = rec.base_hp + rec.base_atk + rec.base_def + rec.base_spa + rec.base_spd + rec.base_spe
+    # Guard against inflating low-BST unevolved babies (e.g. Impidimp, Cottonee, Purrloin).
+    if bst < 340:
+        return 0.0, 0.0
+
+    # Score distinct high-impact +1 priority status categories present in the learnset.
+    ps = 0.0
+    pd = 0.0
+    if "MOVE_REFLECT" in pool and "MOVE_LIGHT_SCREEN" in pool:
+        ps += 14.0
+        pd += 18.0
+    if pool & {"MOVE_WILL_O_WISP", "MOVE_THUNDER_WAVE"}:
+        ps += 10.0
+        pd += 12.0
+    if pool & {"MOVE_ENCORE", "MOVE_TAUNT", "MOVE_DISABLE", "MOVE_QUASH"}:
+        ps += 8.0
+        pd += 14.0
+        if "MOVE_QUASH" in pool or ({"MOVE_ENCORE", "MOVE_DISABLE"} <= pool):
+            pd += 14.0
+    if "MOVE_SPIKES" in pool or "MOVE_PARTING_SHOT" in pool:
+        ps += 8.0
+        pd += 10.0
+
+    # Dampen mid-stage pre-evos below 390 BST while keeping mature Eviolite users (e.g. Murkrow).
+    scale = 0.55 if (rec.can_evolve and bst < 390) else 1.0
+    # Returns bounded raw score bonuses isolated to the Prankster ability slot.
+    return min(ps, 34.0) * scale, min(pd, 50.0) * scale
+
+
+def _effective_gimmick_offense(
+    rec: SpeciesRecord,
+    ab: str,
+    estats: tuple[int, int, int, int, int, int],
+) -> tuple[int, int, int, int]:
+    """Compute effective offensive stats for one candidate ability under gimmick rules.
+
+    Separates inherent ability multipliers (active under all gimmicks) from signature
+    held items (Light Ball, Thick Club, Deep Sea Tooth) that stay active under
+    item-free gimmicks (Dynamax / Tera) but are forfeited under Z-Moves.
+
+    Args:
+      rec: Extracted species record.
+      ab: Single candidate ABILITY_* symbol being evaluated.
+      estats: Un-multiplied combat-form (hp, atk, def, spa, spd, spe) tuple for `ab`.
+    Returns:
+      Tuple (ab_atk, ab_spa, item_free_atk, item_free_spa).
+    """
+    _, eatk, _, espa, _, _ = estats
+    # Apply inherent single-ability attack/special-attack multipliers.
+    ab_atk = eatk
+    ab_spa = espa
+    if ab in ("ABILITY_HUGE_POWER", "ABILITY_PURE_POWER"):
+        ab_atk = min(255, int(eatk * 2.0 + 20))
+    elif ab == "ABILITY_WATER_BUBBLE":
+        ab_atk = min(220, int(eatk * 1.45))
+        ab_spa = min(220, int(espa * 1.45))
+
+    # Layer signature held-item multipliers onto item-free gimmick offense only.
+    item_free_atk = ab_atk
+    item_free_spa = ab_spa
+    if rec.symbol.startswith("SPECIES_MAROWAK") or rec.symbol == "SPECIES_CUBONE":
+        item_free_atk = min(230, int(ab_atk * 1.85 + 15))
+    elif rec.symbol.startswith("SPECIES_PIKACHU"):
+        item_free_atk = min(200, int(ab_atk * 1.80 + 15))
+        item_free_spa = min(200, int(ab_spa * 1.80 + 15))
+    elif rec.symbol == "SPECIES_CLAMPERL":
+        item_free_spa = min(200, int(ab_spa * 1.85 + 15))
+
+    # Returns both item-consuming and item-free offensive peaks for this single ability.
+    return ab_atk, ab_spa, item_free_atk, item_free_spa
+
+
+def _eval_single_ability_base(
+    rec: SpeciesRecord,
+    ab: str,
+    target_rec: SpeciesRecord | None,
+    pool: set[str],
+    ability_ratings: dict[str, int],
+    m_s: float,
+    m_d: float,
+    sd_s: float,
+    sd_d: float,
+    ch_s: float,
+    ch_d: float,
+    off_norm: float,
+    off_inv: float,
+    inv_extra: float,
+) -> tuple[int, int, int, int, float, float, tuple[int, int, int, int, int, int]]:
+    """Evaluate one candidate ability independently across all four base rule axes.
+
+    Args:
+      rec: Species record being scored.
+      ab: Single candidate ABILITY_* symbol (or 'ABILITY_NONE').
+      target_rec: Highest-BST combat battle-form linked in form_change_tables.h, if any.
+      pool: Full legal MOVE_* set for ability-move synergy evaluation.
+      ability_ratings: Mapping of ABILITY_* symbol to ROM aiRating integer.
+      m_s: Ability-independent Singles movepool score.
+      m_d: Ability-independent Doubles movepool score.
+      sd_s: Bounded Showdown Singles signal.
+      sd_d: Bounded Showdown Doubles signal.
+      ch_s: Champions Mode Singles raw point adjustment.
+      ch_d: Champions Mode Doubles raw point adjustment.
+      off_norm: Normal-battle offensive STAB coverage score.
+      off_inv: Inverse-battle offensive STAB coverage score.
+      inv_extra: Extra Inverse Battle Normal-STAB priority/Boomburst bonus.
+    Returns:
+      Tuple (s_base, d_base, s_inv, d_inv, score_s, score_d, eff_combat_stats) for `ab`.
+    """
+    hp, atk, df, spa, spd, spe = (
+        rec.base_hp, rec.base_atk, rec.base_def, rec.base_spa, rec.base_spd, rec.base_spe
+    )
+    stat_tax = 0.0
+
+    # Resolve ability-driven combat-form transformations strictly when `ab` triggers them.
+    if target_rec is not None:
+        if ab == "ABILITY_ZERO_TO_HERO" and target_rec.base_atk > atk:
+            hp, atk, df, spa, spd, spe = (
+                target_rec.base_hp, target_rec.base_atk, target_rec.base_def,
+                target_rec.base_spa, target_rec.base_spd, target_rec.base_spe,
+            )
+            stat_tax -= 36.0
+        elif ab == "ABILITY_SCHOOLING" and target_rec.base_atk > atk:
+            hp, atk, df, spa, spd, spe = (
+                target_rec.base_hp, target_rec.base_atk, target_rec.base_def,
+                target_rec.base_spa, target_rec.base_spd, target_rec.base_spe,
+            )
+            stat_tax -= 75.0
+        elif ab == "ABILITY_STANCE_CHANGE":
+            atk = max(atk, target_rec.base_atk)
+            spa = max(spa, target_rec.base_spa)
+            df = max(df, target_rec.base_def)
+            spd = max(spd, target_rec.base_spd)
+            stat_tax -= 18.0
+        elif ab == "ABILITY_SHIELDS_DOWN":
+            atk = max(atk, target_rec.base_atk)
+            spa = max(spa, target_rec.base_spa)
+            spe = max(spe, target_rec.base_spe)
+            df = int(0.5 * (df + target_rec.base_def))
+            spd = int(0.5 * (spd + target_rec.base_spd))
+            stat_tax -= 22.0
+        elif ab == "ABILITY_POWER_CONSTRUCT" and target_rec.base_hp > hp:
+            hp = int(0.75 * target_rec.base_hp + 0.25 * hp)
+            atk = int(0.75 * target_rec.base_atk + 0.25 * atk)
+            df = int(0.75 * target_rec.base_def + 0.25 * df)
+            spa = int(0.75 * target_rec.base_spa + 0.25 * spa)
+            spd = int(0.75 * target_rec.base_spd + 0.25 * spd)
+            spe = max(spe, target_rec.base_spe)
+            stat_tax += 24.0
+        elif ab == "ABILITY_ICE_FACE" and target_rec.base_spe > spe:
+            spe = max(spe, int(0.75 * target_rec.base_spe + 0.25 * spe))
+            stat_tax += 14.0
+
+    # Snapshot un-multiplied combat-form stats for this ability's Step 6 gimmick checks.
+    eff_stats = (hp, atk, df, spa, spd, spe)
+
+    # Apply effective stat multipliers belonging exclusively to `ab`.
+    if ab in ("ABILITY_HUGE_POWER", "ABILITY_PURE_POWER"):
+        atk = min(255, int(atk * 2.0 + 25))
+    elif ab == "ABILITY_GORILLA_TACTICS":
+        atk = min(230, int(atk * 1.42))
+        stat_tax -= 10.0
+    elif ab == "ABILITY_HUSTLE" and rec.base_atk >= 75 and rec.base_atk >= rec.base_spa - 5:
+        # 1.5x Attack offset by 0.8x accuracy outside guaranteed-hit gimmicks.
+        atk = min(220, int(atk * 1.26))
+        stat_tax -= 8.0
+    if ab == "ABILITY_WATER_BUBBLE":
+        atk = min(210, int(atk * 1.45))
+        spa = min(210, int(spa * 1.45))
+        stat_tax += 20.0
+    if ab == "ABILITY_FUR_COAT":
+        df = min(255, int(df * 1.65))
+    if ab == "ABILITY_FLUFFY":
+        df = min(255, int(df * 1.42))
+    if ab == "ABILITY_AURA_GUARD":
+        df = min(255, int(df * 1.48))
+    if ab == "ABILITY_ICE_SCALES":
+        spd = min(255, int(spd * 1.65))
+
+    # Apply optimal signature held items (Thick Club, Light Ball, Deep Sea Tooth, Leek).
+    if rec.symbol in ("SPECIES_MAROWAK", "SPECIES_MAROWAK_ALOLA", "SPECIES_CUBONE"):
+        atk = min(230, int(atk * 1.9 + 18))
+        stat_tax -= 15.0
+    elif rec.symbol.startswith("SPECIES_PIKACHU"):
+        atk = min(200, int(atk * 1.85 + 15))
+        spa = min(200, int(spa * 1.85 + 15))
+        stat_tax -= 18.0
+    elif rec.symbol == "SPECIES_CLAMPERL":
+        spa = min(200, int(spa * 1.9 + 15))
+        stat_tax -= 18.0
+    elif rec.symbol in ("SPECIES_FARFETCHD", "SPECIES_FARFETCHD_GALAR", "SPECIES_SIRFETCHD"):
+        stat_tax += 10.0
+
+    # Held-item lock opportunity cost: forms locked to a Mega Stone / Primal Orb /
+    # Ultra Z-Crystal / Origin Orb / Memory / Drive cannot hold Choice/Life Orb/Boots/Sash/Vest.
+    # Mega Rayquaza is uniquely exempt because Dragon Ascent requires no held item.
+    if (rec.is_mega and rec.symbol != "SPECIES_RAYQUAZA_MEGA") or rec.is_primal or rec.is_ultra_burst:
+        stat_tax -= 32.0
+    elif (
+        (rec.nat_dex_symbol == "NATIONAL_DEX_SILVALLY" and rec.symbol != "SPECIES_SILVALLY_NORMAL")
+        or (rec.nat_dex_symbol == "NATIONAL_DEX_GENESECT" and rec.symbol != "SPECIES_GENESECT")
+        or rec.symbol in ("SPECIES_DIALGA_ORIGIN", "SPECIES_PALKIA_ORIGIN", "SPECIES_GIRATINA_ORIGIN")
+    ):
+        stat_tax -= 28.0
+
+    # Gen 9+ Snow +1.5x Defense synergy for Ice types (Snow Warning scoped strictly to `ab`).
+    snow_bonus = 0.0
+    if "TYPE_ICE" in rec.types:
+        snow_bonus = 18.0 if (ab == "ABILITY_SNOW_WARNING" or hp * df >= 6500) else 10.0
+
+    def eval_core(is_dbl: bool) -> float:
+        raw = _calc_stat_core(hp, atk, df, spa, spd, spe, is_dbl)
+        if rec.can_evolve:
+            evio = _calc_stat_core(hp, atk, int(df * 1.38), spa, int(spd * 1.38), spe, is_dbl) - 10.0
+            return max(raw - 16.0, evio)
+        return raw
+
+    core_s = eval_core(False) + stat_tax + snow_bonus
+    core_d = eval_core(True) + stat_tax + snow_bonus
+
+    # Score type immunities, ability traits, and ability-move synergy strictly for `ab`.
+    ab_tup = () if ab == "ABILITY_NONE" else (ab,)
+    def_norm = compute_defensive_type_score(rec.types, ab_tup, inverse=False)
+    def_inv = compute_defensive_type_score(rec.types, ab_tup, inverse=True)
+    ab_s = _compute_ability_score(ab_tup, ability_ratings, is_doubles=False)
+    ab_d = _compute_ability_score(ab_tup, ability_ratings, is_doubles=True)
+    ab_mv_s, ab_mv_d = _compute_ability_move_synergy(ab, pool, rec)
+
+    score_s = core_s + def_norm + off_norm + ab_s + m_s + ab_mv_s + sd_s + ch_s
+    score_d = core_d + def_norm * 0.9 + off_norm + ab_d + m_d + ab_mv_d + sd_d + ch_d
+
+    inv_delta_s = (def_inv - def_norm) * 0.85 + (off_inv - off_norm) * 1.15 + inv_extra
+    inv_delta_d = (def_inv - def_norm) * 0.78 + (off_inv - off_norm) * 1.10 + inv_extra
+
+    s_base = _map_bp(score_s, SCORE_BP_SINGLES)
+    d_base = _map_bp(score_d, SCORE_BP_DOUBLES)
+    s_inv = _map_bp(score_s + inv_delta_s, SCORE_BP_SINGLES)
+    d_inv = _map_bp(score_d + inv_delta_d, SCORE_BP_DOUBLES)
+
+    # Returns all four mapped base costs, continuous scores, and combat-form stats for `ab`.
+    return s_base, d_base, s_inv, d_inv, score_s, score_d, eff_stats
+
+
+_WP_SURVIVAL_ABS: frozenset[str] = frozenset({
+    "ABILITY_MULTISCALE", "ABILITY_SHADOW_SHIELD", "ABILITY_SOLID_ROCK",
+    "ABILITY_FILTER", "ABILITY_PRISM_ARMOR",
+})
+_WP_TRIGGER_ABS: frozenset[str] = frozenset({
+    "ABILITY_WATER_COMPACTION", "ABILITY_STAMINA", "ABILITY_WEAK_ARMOR",
+    "ABILITY_BERSERK", "ABILITY_THERMAL_EXCHANGE", "ABILITY_ANGER_SHELL",
+    "ABILITY_RATTLED",
+})
+_STAT_PROTECT_ABS: frozenset[str] = frozenset({
+    "ABILITY_CLEAR_BODY", "ABILITY_FULL_METAL_BODY", "ABILITY_WHITE_SMOKE",
+    "ABILITY_MIRROR_ARMOR",
+})
+_DMAX_SUPPORT_EXEMPT_ABS: frozenset[str] = frozenset({
+    "ABILITY_UNAWARE", "ABILITY_REGENERATOR", "ABILITY_DROUGHT", "ABILITY_DRIZZLE",
+    "ABILITY_SNOW_WARNING", "ABILITY_ELECTRIC_SURGE", "ABILITY_GRASSY_SURGE",
+    "ABILITY_PSYCHIC_SURGE", "ABILITY_MISTY_SURGE", "ABILITY_PRANKSTER",
+    "ABILITY_FRIEND_GUARD", "ABILITY_GALE_WINGS", "ABILITY_INTIMIDATE",
+    "ABILITY_CONTRARY", "ABILITY_SPEED_BOOST", "ABILITY_COMPOUND_EYES",
+})
+_DMAX_SWEEPER_ABS: frozenset[str] = frozenset({
+    "ABILITY_SWIFT_SWIM", "ABILITY_CHLOROPHYLL", "ABILITY_SAND_RUSH",
+    "ABILITY_SLUSH_RUSH", "ABILITY_SOLAR_POWER", "ABILITY_PROTOSYNTHESIS",
+    "ABILITY_QUARK_DRIVE", "ABILITY_SURGE_SURFER", "ABILITY_COMPETITIVE",
+    "ABILITY_DEFIANT", "ABILITY_MOXIE", "ABILITY_BEAST_BOOST",
+    "ABILITY_CHILLING_NEIGH", "ABILITY_GRIM_NEIGH",
+    "ABILITY_AS_ONE_ICE_RIDER", "ABILITY_AS_ONE_SHADOW_RIDER",
+    "ABILITY_SPEED_BOOST", "ABILITY_LIBERO", "ABILITY_PROTEAN",
+    "ABILITY_SCRAPPY", "ABILITY_DARK_AURA", "ABILITY_FAIRY_AURA",
+    "ABILITY_HADRON_ENGINE", "ABILITY_ORICHALCUM_PULSE",
+    "ABILITY_TRANSISTOR", "ABILITY_DRAGONS_MAW",
+})
+_DMAX_AV_ABS: frozenset[str] = frozenset({
+    "ABILITY_REGENERATOR", "ABILITY_INTIMIDATE", "ABILITY_THICK_FAT",
+    "ABILITY_STAMINA", "ABILITY_SAND_STREAM", "ABILITY_CLEAR_BODY",
+    "ABILITY_FULL_METAL_BODY",
+})
+_PRE_MEGA_CARRYOVER_ABS_SINGLES: frozenset[str] = frozenset({
+    "ABILITY_INTIMIDATE", "ABILITY_SPEED_BOOST", "ABILITY_PRANKSTER",
+    "ABILITY_MAGIC_GUARD", "ABILITY_MULTISCALE", "ABILITY_MOXIE",
+    "ABILITY_PROTEAN",
+})
+_PRE_MEGA_CARRYOVER_ABS_DOUBLES: frozenset[str] = frozenset({
+    "ABILITY_INTIMIDATE", "ABILITY_SPEED_BOOST", "ABILITY_PRANKSTER",
+    "ABILITY_MULTISCALE", "ABILITY_MOXIE", "ABILITY_COMMANDER",
+})
+_ANTI_FAKE_OUT_ABS: frozenset[str] = frozenset({
+    "ABILITY_INNER_FOCUS", "ABILITY_ARMOR_TAIL", "ABILITY_DAZZLING",
+    "ABILITY_QUEENLY_MAJESTY", "ABILITY_PSYCHIC_SURGE", "ABILITY_SHIELD_DUST",
+})
+_SIG_Z_SCORES_SINGLES: dict[str, float] = {
+    "MOVE_EXTREME_EVOBOOST": 5.6,
+    "MOVE_CLANGOROUS_SOULBLAZE": 4.8,
+    "MOVE_LETS_SNUGGLE_FOREVER": 3.4,
+    "MOVE_MALICIOUS_MOONSAULT": 2.8,
+    "MOVE_GENESIS_SUPERNOVA": 2.6,
+    "MOVE_SINISTER_ARROW_RAID": 2.2,
+    "MOVE_OCEANIC_OPERETTA": 2.2,
+    "MOVE_MENACING_MOONRAZE_MAELSTROM": 2.2,
+    "MOVE_SEARING_SUNRAZE_SMASH": 2.0,
+    "MOVE_SPLINTERED_STORMSHARDS": 2.0,
+    "MOVE_PULVERIZING_PANCAKE": 2.2,
+    "MOVE_STOKED_SPARKSURFER": 2.1,
+    "MOVE_SOUL_STEALING_7_STAR_STRIKE": 1.8,
+    # Tapus overwhelmingly prefer regular Type-Z (Electrium/Psychium/Grassium/Fightinium) over Tapunium Z.
+    "MOVE_GUARDIAN_OF_ALOLA": 1.0,
+    # Pikachu signature Z forfeits Light Ball 2x stats; keep minimal.
+    "MOVE_CATASTROPIKA": 0.4,
+    "MOVE_10000000_VOLT_THUNDERBOLT": 0.4,
+}
+_SIG_Z_SCORES_DOUBLES: dict[str, float] = {
+    "MOVE_EXTREME_EVOBOOST": 6.2,
+    "MOVE_CLANGOROUS_SOULBLAZE": 5.4,
+    "MOVE_LETS_SNUGGLE_FOREVER": 2.6,
+    "MOVE_MALICIOUS_MOONSAULT": 2.2,
+    "MOVE_GENESIS_SUPERNOVA": 2.4,
+    "MOVE_SINISTER_ARROW_RAID": 1.8,
+    "MOVE_OCEANIC_OPERETTA": 1.8,
+    "MOVE_MENACING_MOONRAZE_MAELSTROM": 2.2,
+    "MOVE_SEARING_SUNRAZE_SMASH": 2.1,
+    "MOVE_SPLINTERED_STORMSHARDS": 1.9,
+    "MOVE_PULVERIZING_PANCAKE": 1.8,
+    "MOVE_STOKED_SPARKSURFER": 1.7,
+    "MOVE_SOUL_STEALING_7_STAR_STRIKE": 1.6,
+    "MOVE_GUARDIAN_OF_ALOLA": 1.1,
+    "MOVE_CATASTROPIKA": 0.4,
+    "MOVE_10000000_VOLT_THUNDERBOLT": 0.4,
+}
+
+
+def _eval_context_g_mega(
+    rec: SpeciesRecord,
+    ctx_idx: int,
+    ref_base: int,
+    auto_ref_best: int,
+    ab_rows: list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int, int, int]]],
+    mega_links: dict[str, set[str]],
+    by_sym: dict[str, SpeciesRecord],
+    base_costs: dict[int, list[int]],
+    is_doubles: bool,
+    is_inverse: bool,
+) -> int:
+    """Compute Mega / Primal / Ultra Burst delta for one exact (format, inverse) battle context.
+
+    Uses the matching context column of every linked Mega target (`base_costs[mega_id][ctx_idx]`),
+    applies format-separated pre-Mega carryover and dual-Mega ambiguity rules under the tiered
+    1-Mega-per-team slot opportunity-cost curve, and grants non-Mega Mega-rule risers only in the
+    contexts where they apply (Imposter Ditto in Singles; Drizzle Mega-Swampert enablers in Normal).
+
+    Args:
+      rec: Species record being evaluated.
+      ctx_idx: Active context index (0=S_NORM, 1=D_NORM, 2=S_INV, 3=D_INV).
+      ref_base: Species base cost in ctx_idx.
+      auto_ref_best: Best auto-scored single-ability base cost in ctx_idx.
+      ab_rows: Per-ability (ability, 4-context bases, combat stats) tuples from Step 5.
+      mega_links: Base species symbol -> set of reachable Mega/Primal/Ultra target symbols.
+      by_sym: Canonical symbol -> SpeciesRecord map.
+      base_costs: Species ID -> [s_base, d_base, s_inv, d_inv].
+      is_doubles: True for Doubles, False for Singles.
+      is_inverse: True for Inverse Battle, False for Normal Battle.
+    Returns:
+      Non-negative Mega rule bonus delta in [0..24] for ctx_idx.
+    """
+    is_already_gimmick_form = rec.is_mega or rec.is_primal or rec.is_ultra_burst or rec.is_gigantamax
+    carryover_abs = _PRE_MEGA_CARRYOVER_ABS_DOUBLES if is_doubles else _PRE_MEGA_CARRYOVER_ABS_SINGLES
+
+    if rec.symbol in mega_links:
+        target_costs = sorted(
+            (base_costs[by_sym[m_sym].species_id][ctx_idx] for m_sym in mega_links[rec.symbol] if m_sym in by_sym),
+            reverse=True,
+        )
+        if not target_costs or target_costs[0] <= 0:
+            return 0
+
+        best_target = target_costs[0]
+        # True dual-Mega set ambiguity requires two distinct Mega forms within 2 quarters of peak in this context.
+        has_dual_viable = len(target_costs) >= 2 and target_costs[1] >= 18 and (best_target - target_costs[1]) <= 2
+        best_mega = 0
+
+        for ab, _, _ in ab_rows:
+            if rec.symbol in (
+                "SPECIES_RAYQUAZA", "SPECIES_GROUDON", "SPECIES_KYOGRE",
+                "SPECIES_NECROZMA_DUSK_MANE", "SPECIES_NECROZMA_DAWN_WINGS",
+                "SPECIES_ZYGARDE_50_POWER_CONSTRUCT", "SPECIES_ZYGARDE_COMPLETE",
+            ):
+                slot_tax = 0
+            elif rec.symbol == "SPECIES_ZYGARDE_10_POWER_CONSTRUCT":
+                slot_tax = 2
+            else:
+                if best_target >= 22:
+                    slot_tax = 0
+                elif best_target >= 20:
+                    slot_tax = 1
+                elif best_target >= 18:
+                    slot_tax = 2
+                elif best_target >= 16:
+                    slot_tax = 3
+                else:
+                    slot_tax = 4
+                if best_target >= 18 and (has_dual_viable or ab in carryover_abs) and slot_tax > 0:
+                    slot_tax -= 1
+
+            # Singles team-preview mindgame (+1) when two >=20 Mega forms compete at the top (e.g. Charizard X/Y, Mewtwo X/Y).
+            dual_bonus = 1 if (not is_doubles and has_dual_viable and best_target >= 22 and slot_tax == 0 and best_target < COST_MAX) else 0
+            cand_delta = max(0, min(24, best_target + dual_bonus - ref_base - slot_tax))
+            if cand_delta > best_mega:
+                best_mega = cand_delta
+        return best_mega
+
+    if not is_already_gimmick_form and not rec.is_restricted_legendary:
+        best_mega_tot = ref_base
+        for ab, ab_bases, _ in ab_rows:
+            ab_ref = max(COST_MIN, ref_base - (auto_ref_best - ab_bases[ctx_idx]))
+            # Drizzle Rain setters enable Mega Swampert under Normal Mega rules (Water/Ground weakens in Inverse).
+            if ab == "ABILITY_DRIZZLE" and not is_inverse and ab_ref >= 13:
+                best_mega_tot = max(best_mega_tot, ab_ref + 1)
+            # Scarf Imposter Ditto copies 600-780 BST Mega sweepers in Singles (far weaker in Doubles).
+            elif ab == "ABILITY_IMPOSTER" and not is_doubles:
+                best_mega_tot = max(best_mega_tot, ab_ref + 1)
+        return max(0, best_mega_tot - ref_base)
+
+    return 0
+
+
+def _eval_single_ability_dmax(
+    rec: SpeciesRecord,
+    ab: str,
+    ab_ref: int,
+    ceiling: int,
+    estats: tuple[int, int, int, int, int, int],
+    mf: dict[str, bool],
+    weak_2x: int,
+    weak_4x: int,
+    is_doubles: bool,
+    is_inverse: bool,
+) -> int:
+    """Compute total Dynamax rule cost for one candidate ability `ab` in a specific battle context.
+
+    Models Singles vs Doubles divergence (ally-procced Steam Engine / Justified Beat Up / Weakness
+    Policy, team-wide Max Airstream / Steelspike / Quake, dual-target G-Max moves vs Singles-only
+    passive phazer regressions, Hustle 1v1 sweeps, and -2/-1 fixed-damage wall regressions) and
+    Normal vs Inverse Battle type-chart flips (Inverse Weakness Policy counts, unresisted Normal
+    Max Strike speed control, and Ice/Grass Max Moves).
+
+    Args:
+      rec: Species record being scored.
+      ab: Single candidate ABILITY_* symbol.
+      ab_ref: Base quarter cost anchored to this ability's own Step 5 baseline for this context.
+      ceiling: Species maximum allowed quarter cost for non-Mega gimmicks in this context.
+      estats: Un-multiplied combat-form (hp, atk, def, spa, spd, spe) tuple for `ab`.
+      mf: Pure move-based flags from _compute_movepool_scores.
+      weak_2x: Count of 2x type weaknesses under the active (Normal or Inverse) type chart.
+      weak_4x: Count of 4x type weaknesses under the active (Normal or Inverse) type chart.
+      is_doubles: True for Doubles, False for Singles.
+      is_inverse: True for Inverse Battle, False for Normal Battle.
+    Returns:
+      Total Dynamax quarter cost (ab_ref + signed delta) for ability `ab`.
+    """
+    ehp, eatk, edf, espa, espd, espe = estats
+    ab_atk, ab_spa, item_free_atk, item_free_spa = _effective_gimmick_offense(rec, ab, estats)
+
+    # Compute effective bulk incorporating single-ability weather Defense/SpDef boosts and Eviolite.
+    eff_bulk = 0.5 * ehp * (edf + espd)
+    if "TYPE_ROCK" in rec.types and ab == "ABILITY_SAND_STREAM":
+        eff_bulk = 0.5 * ehp * (edf + espd * 1.45)
+    elif "TYPE_ICE" in rec.types and ab == "ABILITY_SNOW_WARNING":
+        eff_bulk = 0.5 * ehp * (edf * 1.45 + espd)
+    if rec.can_evolve:
+        eff_bulk *= 1.38
+    wall_bulk = max(eff_bulk, float(ehp * edf), float(ehp * espd))
+
+    peak_off = max(item_free_atk, item_free_spa)
+    has_wp_weaknesses = (weak_4x >= 1) or (weak_2x >= 3)
+    # In Inverse Battle, types collapsing to 9+ weakness weight (e.g. Steel/Fairy) cannot reliably tank hits for WP.
+    inv_weak_overload = is_inverse and ((weak_2x + 2 * weak_4x) >= 9)
+    is_physical_hustle = (ab == "ABILITY_HUSTLE" and eatk >= 70 and eatk >= espa - 5)
+    # Physical Justified Beat Up sweepers include 90-Atk Cobalion/Virizion alongside Terrakion/Lucario/Arcanine.
+    is_phys_justified = (ab == "ABILITY_JUSTIFIED" and ab_atk >= ab_spa - 5 and ab_atk >= 85)
+
+    has_active_wp_ab = (
+        (ab == "ABILITY_STEAM_ENGINE" and peak_off >= 75 and eff_bulk >= 7500)
+        or (ab in _WP_SURVIVAL_ABS and has_wp_weaknesses and peak_off >= 90)
+        or ((ab in _WP_TRIGGER_ABS or (is_phys_justified and is_doubles)) and peak_off >= 90)
+        or (ab in _STAT_PROTECT_ABS and has_wp_weaknesses and peak_off >= 100 and (eff_bulk >= 8000 or espe >= 110))
+    )
+    # Passive bulky walls do not spend Dynamax on offensive WP/Quake/AV sweeps in either format.
+    # Only Singles additionally applies the -1 anti-phazing regression (phazing is a Singles core).
+    is_passive_wall = (
+        mf["has_phaze"]
+        and not rec.can_evolve
+        and not has_active_wp_ab
+        and ab not in _DMAX_SUPPORT_EXEMPT_ABS
+        and wall_bulk >= 8500.0
+        and espe <= 80
+        and (
+            peak_off <= 90
+            or (not mf["has_setup"] and espe <= 60 and peak_off <= 115 and (mf["has_recovery"] or mf["has_ruination"]))
+        )
+    )
+    is_singles_phazer = (not is_doubles) and is_passive_wall
+
+    pts = 0.0
+    if ab == "ABILITY_GORILLA_TACTICS":
+        # Gorilla Tactics is disabled while Dynamaxed (forfeits its 1.5x Choice multiplier).
+        pts = 0.0
+    elif ab in ("ABILITY_TRUANT", "ABILITY_SLOW_START"):
+        # Truant and Slow Start persist throughout Dynamax turns.
+        pts = 1.0 if peak_off >= 110 else 0.0
+    else:
+        # 1) Max Move tactical effects (team Max Airstream / Steelspike / Quake, Hustle, Inverse Max Strike).
+        is_elec_flying_dmax = False
+        if "TYPE_FLYING" in rec.types and mf["has_flying_attack"] and (peak_off >= 95 or (peak_off >= 90 and ab in _WP_SURVIVAL_ABS)) and espe >= 75:
+            pts += 3.3 if is_doubles else 3.0
+            if "TYPE_ELECTRIC" in rec.types and espe >= 90:
+                pts += 1.6
+                is_elec_flying_dmax = True
+        elif mf["has_flying_attack"] and peak_off >= 115 and espe >= 90:
+            pts += 2.1 if is_doubles else 1.9
+        elif is_physical_hustle and mf["has_hustle_aerial_ace"] and espe >= 75:
+            pts += 1.0 if is_doubles else 1.2
+
+        if ("TYPE_STEEL" in rec.types or "TYPE_GROUND" in rec.types) and mf["has_steel_or_ground_attack"] and (peak_off >= 100 or (is_doubles and is_phys_justified and peak_off >= 85)) and not is_passive_wall:
+            pts += 1.4 if is_doubles else 1.2
+
+        # Inverse Battle: Normal Max Strike is unresisted (-1 Spe to both foes in Doubles),
+        # and Ice/Grass Max Moves hit broad defensive cores super-effectively.
+        if is_inverse and peak_off >= 100:
+            if mf["has_normal_z_nuke"]:
+                pts += 1.6 if is_doubles else 1.4
+            elif "TYPE_ICE" in rec.types or "TYPE_GRASS" in rec.types:
+                pts += 0.5
+
+        if is_physical_hustle:
+            if eatk >= 95:
+                pts += 2.3 if is_doubles else 2.8
+            elif eatk >= 80:
+                pts += 1.6 if is_doubles else 2.0
+            else:
+                pts += 0.8 if is_doubles else 1.0
+        if ab == "ABILITY_DEFEATIST":
+            pts += 1.5
+        if ab == "ABILITY_SIMPLE" and peak_off >= 75:
+            pts += 1.6 if is_doubles else 1.8
+
+        # 2) Held-Item Meta A — Weakness Policy under 2x HP (Doubles ally self-proc vs Singles).
+        wp_pts = 0.0
+        if ab == "ABILITY_STEAM_ENGINE" and peak_off >= 75 and eff_bulk >= 7500:
+            if is_doubles:
+                # Doubles ally Surf/Aqua Jet (Normal) or Flame Charge (Inverse 4x Fire) Turn-1 self-proc.
+                wp_pts = max(wp_pts, 5.6 if is_inverse else 8.6)
+            else:
+                wp_pts = max(wp_pts, 3.2 if is_inverse else 4.2)
+        if ab in _WP_SURVIVAL_ABS and has_wp_weaknesses and peak_off >= 90:
+            wp_pts = max(wp_pts, (2.1 if is_doubles else 1.8) * (0.75 if inv_weak_overload else 1.0))
+        if ab in _WP_TRIGGER_ABS and peak_off >= 90:
+            wp_pts = max(wp_pts, 1.9 if is_doubles else 1.6)
+        if is_phys_justified:
+            # Beat Up + Justified Turn-1 +4 Atk is a Doubles-only self-proc strategy.
+            wp_pts = max(wp_pts, 2.3 if is_doubles else 0.5)
+        if ab in _STAT_PROTECT_ABS and has_wp_weaknesses and peak_off >= 100 and (eff_bulk >= 8000 or espe >= 110):
+            wp_pts = max(wp_pts, (1.9 if is_doubles else 1.6) * (0.75 if inv_weak_overload else 1.0))
+        if eff_bulk >= 9200 and peak_off >= 100 and has_wp_weaknesses and not is_passive_wall:
+            bulky_wp = (2.1 if is_doubles else 1.8) if (eff_bulk >= 10500 and peak_off >= 115) else (1.6 if is_doubles else 1.3)
+            if inv_weak_overload:
+                bulky_wp *= 0.55
+            add_wp = (0.8 if is_doubles else 0.7) * (0.6 if inv_weak_overload else 1.0)
+            wp_pts = wp_pts + add_wp if wp_pts > 0.0 else bulky_wp
+        pts += wp_pts
+
+        # 3) Held-Item Meta B — Life Orb (5% Dmax recoil / Magic Guard 0%) & Assault Vest bruisers.
+        if ab == "ABILITY_MAGIC_GUARD" and peak_off >= 95:
+            pts += 1.2 if is_doubles else 1.4
+        if ab in _DMAX_SWEEPER_ABS and peak_off >= 95:
+            pts += 1.4 if is_doubles else 1.5
+        elif not is_elec_flying_dmax and peak_off >= 115 and espe >= 100 and (mf["has_setup"] or mf["has_flying_attack"]):
+            pts += 0.6
+
+        if (
+            eff_bulk >= 9000
+            and peak_off >= 105
+            and not is_passive_wall
+            and (mf["has_steel_or_ground_attack"] or ab in _DMAX_AV_ABS)
+        ):
+            pts += 0.9 if is_doubles else 0.8
+
+        # 4) Anti-phazing / anti-Encore / anti-flinch setup resilience while Dynamaxed.
+        if mf["has_setup"] and peak_off >= 105 and (eff_bulk >= 8500 or espe >= 95) and not is_passive_wall:
+            pts += 0.5 if is_doubles else 0.7
+
+        if rec.symbol in HIGH_IMPACT_GMAX:
+            # Dual-target G-Max chip/status/Aurora Veil hits both slots in Doubles.
+            pts += 2.2 if is_doubles else 1.6
+        if ehp <= 55 and not is_physical_hustle:
+            pts *= 0.65
+        if rec.can_evolve:
+            pts *= 0.55
+        if peak_off < 85 and not is_physical_hustle and ab not in ("ABILITY_SIMPLE", "ABILITY_STEAM_ENGINE"):
+            pts = 0.0
+
+        if ab_ref >= 28:
+            pts = min(pts, 3.0)
+        elif ab_ref >= 24:
+            pts = min(pts, 2.5)
+        elif ab_ref >= 20:
+            pts = min(pts, 3.5)
+        elif ab_ref >= 17 and not (is_physical_hustle or ("TYPE_ELECTRIC" in rec.types and "TYPE_FLYING" in rec.types) or rec.symbol in HIGH_IMPACT_GMAX or has_active_wp_ab):
+            pts = min(pts, 4.5)
+        if is_physical_hustle and "TYPE_FLYING" in rec.types and espe < 95:
+            pts = min(pts, 5.0)
+
+    is_doubles_steam_engine = is_doubles and ab == "ABILITY_STEAM_ENGINE" and ab_ref <= 12
+    if is_doubles_steam_engine:
+        max_dmax_cap = 11 if not is_inverse else 8
+    else:
+        max_dmax_cap = 7 if (pts >= 6.2 and ab_ref <= 16) else 6
+
+    delta = max(0, min(max_dmax_cap, int(round(pts))))
+    delta = min(delta, max(0, ceiling - ab_ref))
+
+    # 5) Dynamax meta regressions when this ability gains no Dynamax role and is not support-exempt.
+    if (
+        delta == 0
+        and ab_ref >= 10
+        and ab not in ("ABILITY_GORILLA_TACTICS", "ABILITY_TRUANT", "ABILITY_SLOW_START")
+        and ab not in _DMAX_SUPPORT_EXEMPT_ABS
+    ):
+        if (
+            peak_off <= 75
+            and espe <= 90
+            and mf["has_fixed_or_counter"]
+            and (
+                (mf["has_recovery"] and wall_bulk >= 7500.0 and (not rec.can_evolve or rec.symbol in ("SPECIES_CHANSEY", "SPECIES_CORSOLA_GALAR")))
+                or rec.symbol in ("SPECIES_WOBBUFFET", "SPECIES_WYNAUT", "SPECIES_PYUKUMUKU", "SPECIES_SHUCKLE")
+            )
+        ):
+            delta = -1 if is_doubles else -2
+        elif is_singles_phazer:
+            delta = -1
+
+    # Returns total Dynamax cost (may be below ab_ref for Singles passive phazers / fixed-damage walls).
+    return ab_ref + delta
+
+
+_TERA_IMMUNITY_TIER1: frozenset[str] = frozenset({
+    "ABILITY_LEVITATE", "ABILITY_EELEVATE", "ABILITY_EARTH_EATER", "ABILITY_WELL_BAKED_BODY",
+})
+_TERA_IMMUNITY_TIER2: frozenset[str] = frozenset({
+    "ABILITY_SAP_SIPPER", "ABILITY_FLASH_FIRE", "ABILITY_WATER_ABSORB",
+    "ABILITY_STORM_DRAIN", "ABILITY_DRY_SKIN", "ABILITY_VOLT_ABSORB",
+    "ABILITY_LIGHTNING_ROD", "ABILITY_MOTOR_DRIVE",
+})
+_TERA_REDIRECT_ABS: frozenset[str] = frozenset({
+    "ABILITY_STORM_DRAIN", "ABILITY_LIGHTNING_ROD",
+})
+_TERA_DEF_CORE_ABS: frozenset[str] = frozenset({
+    "ABILITY_UNAWARE", "ABILITY_MULTISCALE", "ABILITY_SHADOW_SHIELD",
+    "ABILITY_STAMINA", "ABILITY_ICE_SCALES",
+})
+_TERA_OFF_AMP_ABS: frozenset[str] = frozenset({
+    "ABILITY_SUPREME_OVERLORD", "ABILITY_SWORD_OF_RUIN", "ABILITY_BEADS_OF_RUIN",
+    "ABILITY_STRONG_JAW", "ABILITY_TECHNICIAN", "ABILITY_TRANSISTOR",
+    "ABILITY_DRAGONS_MAW", "ABILITY_HADRON_ENGINE", "ABILITY_ORICHALCUM_PULSE",
+    "ABILITY_WATER_BUBBLE", "ABILITY_HUGE_POWER", "ABILITY_PURE_POWER",
+    "ABILITY_UNSEEN_FIST",
+})
+_TERA_REG_EXEMPT_ABS: frozenset[str] = frozenset({
+    "ABILITY_UNAWARE", "ABILITY_REGENERATOR", "ABILITY_PSYCHIC_SURGE", "ABILITY_FRIEND_GUARD",
+    "ABILITY_ARMOR_TAIL", "ABILITY_INTIMIDATE", "ABILITY_GRASSY_SURGE", "ABILITY_QUARK_DRIVE",
+    "ABILITY_PROTOSYNTHESIS", "ABILITY_DROUGHT", "ABILITY_DRIZZLE", "ABILITY_SNOW_WARNING",
+    "ABILITY_ELECTRIC_SURGE", "ABILITY_MISTY_SURGE",
+})
+_OGERPON_MASK_FORMS: frozenset[str] = frozenset({
+    "SPECIES_OGERPON_TEAL", "SPECIES_OGERPON_WELLSPRING",
+    "SPECIES_OGERPON_HEARTHFLAME", "SPECIES_OGERPON_CORNERSTONE",
+})
+_TERA_BATTLE_ONLY_FORMS: frozenset[str] = frozenset({
+    "SPECIES_OGERPON_TEAL_TERA", "SPECIES_OGERPON_WELLSPRING_TERA",
+    "SPECIES_OGERPON_HEARTHFLAME_TERA", "SPECIES_OGERPON_CORNERSTONE_TERA",
+    "SPECIES_TERAPAGOS_TERASTAL", "SPECIES_TERAPAGOS_STELLAR",
+})
+
+
+def _eval_single_ability_tera(
+    rec: SpeciesRecord,
+    ab: str,
+    ab_ref: int,
+    ceiling: int,
+    estats: tuple[int, int, int, int, int, int],
+    mf: dict[str, bool],
+    weak_2x: int,
+    weak_4x: int,
+    is_doubles: bool,
+    is_inverse: bool,
+) -> int:
+    """Compute total Terastallization rule cost for one candidate ability `ab` in a specific context.
+
+    Separates Singles vs Doubles (Doubles Tera Ghost anti-Fake-Out survival, Doubles-only Rage
+    Powder drag, 2.0x spread nukes, Storm Drain/Lightning Rod redirection, and Fake Out bot drops vs
+    Singles 1v1 Shadow Tag/Arena Trap -2, Extreme Speed/setup sweeps, and fixed-damage wall drops)
+    and Normal vs Inverse Battle (Inverse chart shedding of 7-11 Steel/Fairy/Ghost weaknesses via
+    Tera Ice/Normal/Grass/Rock, unresisted 2.0x Tera Normal STAB, stronger Tera Grass vs Spore/Rage
+    Powder counterplay, and removal of Tera-Ghost Fake Out/trapping regressions where Normal/Fighting
+    hit Ghost for 2x).
+
+    Args:
+      rec: Species record being scored.
+      ab: Single candidate ABILITY_* symbol.
+      ab_ref: Base quarter cost anchored to this ability's own Step 5 baseline for this context.
+      ceiling: Species maximum allowed quarter cost for non-Mega gimmicks in this context.
+      estats: Un-multiplied combat-form (hp, atk, def, spa, spd, spe) tuple for `ab`.
+      mf: Pure move-based flags from _compute_movepool_scores.
+      weak_2x: Count of 2x type weaknesses under the active (Normal or Inverse) type chart.
+      weak_4x: Count of 4x type weaknesses under the active (Normal or Inverse) type chart.
+      is_doubles: True for Doubles, False for Singles.
+      is_inverse: True for Inverse Battle, False for Normal Battle.
+    Returns:
+      Total Terastallization quarter cost (ab_ref + signed delta) for `ab`.
+    """
+    ehp, _, edf, espa, espd, espe = estats
+    _, _, item_free_atk, item_free_spa = _effective_gimmick_offense(rec, ab, estats)
+    peak_off = max(item_free_atk, item_free_spa)
+
+    # Effective bulk keeps Eviolite and single-ability Sand/Snow boosts because Tera uses no item slot.
+    eff_bulk = 0.5 * ehp * (edf + espd)
+    if "TYPE_ROCK" in rec.types and ab == "ABILITY_SAND_STREAM":
+        eff_bulk = 0.5 * ehp * (edf + espd * 1.45)
+    elif "TYPE_ICE" in rec.types and ab == "ABILITY_SNOW_WARNING":
+        eff_bulk = 0.5 * ehp * (edf * 1.45 + espd)
+    if rec.can_evolve:
+        eff_bulk *= 1.38
+
+    pts = 0.0
+    has_sig_tera = False
+
+    if ab in ("ABILITY_TRUANT", "ABILITY_SLOW_START"):
+        # Demerit abilities persist through Terastallization; defensive type flip still helps modestly.
+        pts = 1.0
+    elif ab == "ABILITY_GORILLA_TACTICS":
+        # Choice-locked offense is easily wall-flipped by opposing defensive Tera, offsetting 2.0x Tera Ice.
+        pts = 0.0
+    elif rec.symbol in _OGERPON_MASK_FORMS:
+        # Forced mask Tera prevents defensive choice, but Embody Aspect (+1 stat) + 2.0x Ivy Cudgel merits +2.
+        pts = 2.0
+        has_sig_tera = True
+    else:
+        # 1) Primary defensive Terastallization under the active (Normal or Inverse) type chart.
+        has_wincon_body = (
+            eff_bulk >= 8500.0
+            or mf["has_tera_setup"]
+            or mf["has_recovery"]
+            or (is_doubles and mf["has_trick_room"] and eff_bulk >= 7200.0)
+        )
+        if is_inverse:
+            # In Inverse Battle, Steel/Fairy/Ghost/Water shed 7-11 weaknesses by Terastallizing into Ice/Normal/Grass/Rock.
+            # Include bulky Steel walls whose Inverse base dropped into 11..13 (e.g. Ferrothorn, Corviknight, Duraludon).
+            if weak_2x >= 7 or weak_4x >= 2:
+                if ab_ref >= 11:
+                    is_viable_inv_rescue = has_wincon_body or peak_off >= 110
+                    pts += 2.4 if (is_viable_inv_rescue and ab_ref >= 13) else (1.9 if is_viable_inv_rescue else 1.5)
+                    if is_viable_inv_rescue:
+                        has_sig_tera = True
+            elif weak_4x >= 1 or weak_2x >= 5:
+                if ab_ref >= 12:
+                    pts += 1.6 if (has_wincon_body and ab_ref >= 15) else 1.1
+            elif weak_2x == 4 and has_wincon_body and ab_ref >= 14:
+                pts += 0.8
+            elif eff_bulk >= 10000.0 and (mf["has_recovery"] or mf["has_tera_setup"]) and ab_ref >= 16 and weak_2x >= 3:
+                pts += 0.6
+        else:
+            if weak_4x >= 1 or weak_2x >= 5 or ("TYPE_ICE" in rec.types and weak_2x >= 4):
+                if ab_ref >= 13:
+                    pts += 1.6 if (has_wincon_body and ab_ref >= 16) else 1.1
+            elif weak_2x == 4 and has_wincon_body and ab_ref >= 14:
+                pts += 0.9
+            elif eff_bulk >= 10000.0 and (mf["has_recovery"] or mf["has_tera_setup"]) and ab_ref >= 16 and weak_2x >= 2:
+                pts += 0.7
+
+        # Doubles Normal anti-Fake-Out Tera Ghost survival for Trick Room / Tailwind setters.
+        # Not granted in Inverse Battle because Normal hits Ghost for 2x super-effective damage.
+        if (
+            is_doubles
+            and not is_inverse
+            and (mf["has_trick_room"] or mf["has_tailwind"])
+            and ab not in _ANTI_FAKE_OUT_ABS
+            and "TYPE_GHOST" not in rec.types
+            and ab_ref >= 14
+        ):
+            pts += 0.6
+
+        # 2) Primary ability x Tera synergies (strictly isolated to `ab`).
+        if ab == "ABILITY_PURIFYING_SALT" and ab_ref >= 13:
+            if mf["has_recovery"] and weak_2x >= 4:
+                pts += 2.2 if is_doubles else 2.6
+            else:
+                pts += 1.4 if is_doubles else 1.5
+            has_sig_tera = True
+        elif ab == "ABILITY_CONTRARY" and peak_off >= 75:
+            # Stellar Tera Blast (+1 Atk / +1 SpA on every hit, super-effective vs Tera'd foes).
+            if peak_off >= 90:
+                pts += 2.3 if is_doubles else 2.6
+            else:
+                pts += 1.5 if is_doubles else 1.8
+            has_sig_tera = True
+        elif ab in _TERA_IMMUNITY_TIER1 and (eff_bulk >= 7000.0 or mf["has_tera_setup"] or mf["has_recovery"]):
+            # Levitate / Earth Eater / Well-Baked Body retain 0x ability immunity under both Normal & Inverse.
+            pts += 1.5 if is_inverse else 1.7
+            has_sig_tera = True
+        elif ab in _TERA_IMMUNITY_TIER2 and (eff_bulk >= 7200.0 or mf["has_tera_setup"] or mf["has_recovery"] or peak_off >= 100):
+            # Storm Drain / Lightning Rod also redirect ally-targeted attacks in Doubles while Terastallized.
+            if is_doubles and ab in _TERA_REDIRECT_ABS:
+                pts += 1.4 if is_inverse else 1.5
+            else:
+                pts += 1.1 if is_inverse else 1.3
+            has_sig_tera = True
+        elif ab in _TERA_DEF_CORE_ABS and ab_ref >= 11:
+            pts += 1.5 if is_doubles else 1.6
+            has_sig_tera = True
+        elif ab == "ABILITY_FLUFFY" and ab_ref >= 12:
+            pts += 1.4 if is_inverse else 1.5
+            has_sig_tera = True
+        elif ab == "ABILITY_TRIAGE" and mf["has_draining_kiss"]:
+            # ROM BP-60 floor checks base priority <= 0, so Triage +3 Draining Kiss gets 50->60 BP + 2.0x Fairy STAB.
+            pts += 2.2
+            has_sig_tera = True
+        elif ab == "ABILITY_MAGIC_BOUNCE" and (mf["has_tera_setup"] or mf["has_recovery"]) and ab_ref >= 14:
+            pts += 1.1
+            has_sig_tera = True
+        elif ab in ("ABILITY_THICK_FAT", "ABILITY_HEATPROOF") and eff_bulk >= 8000.0 and ab_ref >= 12:
+            pts += 0.9
+        elif ab == "ABILITY_SPEED_BOOST" and (mf["has_tera_setup"] or mf["has_stored_power"] or peak_off >= 95) and ab_ref >= 12:
+            pts += 1.0 if is_doubles else 1.6
+            if ab_ref >= 14 or not is_doubles:
+                has_sig_tera = True
+
+        if ab == "ABILITY_ADAPTABILITY" and peak_off >= 90:
+            # ROM GetTeraMultiplier grants 2.25x same-type Tera STAB and 2.0x new-type Tera STAB.
+            pts += 1.7
+            has_sig_tera = True
+
+        # 3) Offensive Terastallization: 2.0x STAB (Doubles spread vs Singles priority/1v1),
+        # Burn Up/Double Shock, ROM BP-60 floor, shallow Tera Blast, and Inverse 2.0x Normal/Ice/Grass/Bug STAB.
+        has_stab_hyper_voice = mf["has_hyper_voice"] and (
+            "TYPE_NORMAL" in rec.types
+            or ab in ("ABILITY_PIXILATE", "ABILITY_LIQUID_VOICE", "ABILITY_PUNK_ROCK", "ABILITY_REFRIGERATE", "ABILITY_GALVANIZE")
+        )
+        has_weather_spread_amp = (
+            ab in ("ABILITY_DROUGHT", "ABILITY_DRIZZLE", "ABILITY_SOLAR_POWER")
+            and (
+                (mf["has_hp_spread_nuke"] and peak_off >= 80)
+                or (peak_off >= 100 and (mf["has_tera_spread_nuke"] or mf["has_tera_sig_nuke"]))
+            )
+        )
+        if (mf["has_extreme_speed"] and item_free_atk >= 95) or (mf["has_boomburst"] and item_free_spa >= 95):
+            pts += 1.1 if is_doubles else 1.5
+            has_sig_tera = True
+        elif is_doubles and mf["has_tera_spread_nuke"] and (peak_off >= 105 or (peak_off >= 90 and ab in _TERA_OFF_AMP_ABS) or has_weather_spread_amp):
+            # 2.0x Tera STAB on spread attacks hits both opposing slots in Doubles (e.g. Sun Tera Fire Eruption Torkoal).
+            pts += 1.8 if (has_weather_spread_amp and mf["has_hp_spread_nuke"]) else (1.3 if has_weather_spread_amp else 1.2)
+            if ab in _TERA_OFF_AMP_ABS:
+                pts += 0.4
+            if ab_ref >= 18 or ab in _TERA_OFF_AMP_ABS or has_weather_spread_amp:
+                has_sig_tera = True
+        elif (mf["has_tera_sig_nuke"] or has_stab_hyper_voice) and (peak_off >= 105 or (peak_off >= 90 and ab in _TERA_OFF_AMP_ABS) or has_weather_spread_amp):
+            pts += 0.9 if is_doubles else 1.0
+            if ab in _TERA_OFF_AMP_ABS or mf["has_rage_fist"]:
+                pts += 0.5
+            if ab_ref >= 18 or mf["has_rage_fist"] or ab in _TERA_OFF_AMP_ABS or has_weather_spread_amp:
+                has_sig_tera = True
+        elif peak_off >= 125 and ab_ref >= 18:
+            pts += 0.6
+
+        if is_inverse and peak_off >= 100:
+            if "TYPE_NORMAL" in rec.types:
+                # 2.0x Tera Normal is completely unresisted in Inverse (hits Ghost/Rock/Steel 2x).
+                pts += 1.0 if is_doubles else 1.1
+                if peak_off >= 110:
+                    has_sig_tera = True
+            elif peak_off >= 110 and ("TYPE_ICE" in rec.types or "TYPE_GRASS" in rec.types or "TYPE_BUG" in rec.types):
+                pts += 0.5
+
+        # Burn Up (130 BP) and Double Shock (120 BP) never lose their Fire/Electric type under matching Tera.
+        if mf["has_double_shock"] and peak_off >= 95:
+            pts += 1.3 if is_doubles else 1.6
+            has_sig_tera = True
+        elif mf["has_burn_up"] and peak_off >= 95:
+            pts += 0.9 if is_doubles else 1.1
+            has_sig_tera = True
+
+        # ROM BP-60 floor (non-priority, non-multi-hit <60 BP moves matching Tera or first-use Stellar).
+        if ab != "ABILITY_TRIAGE":
+            if mf["has_draining_kiss"] and item_free_spa >= 100 and (mf["has_tera_setup"] or ab_ref >= 17):
+                pts += 0.7
+                if mf["has_tera_setup"]:
+                    has_sig_tera = True
+            elif mf["has_tera_bp60_strong"] and peak_off >= 95 and ab_ref >= 15:
+                pts += 0.4
+            elif mf["has_tera_bp60_util"] and eff_bulk >= 8500.0 and ab_ref >= 16:
+                pts += 0.25
+
+        # Shallow-movepool Tera Blast coverage unlock (mono-Electric doesn't need Ground coverage in Inverse).
+        needs_tera_blast = mf["has_shallow_tera_blast_cov"] and not (is_inverse and set(rec.types) <= {"TYPE_ELECTRIC", "TYPE_FLYING"})
+        if needs_tera_blast and peak_off >= 105 and espe >= 90:
+            pts += 1.1 if is_doubles else 1.3
+            has_sig_tera = True
+
+        # Defensive setup turn purchase (buying 1+ decisive turns via type flip — stronger in 1v1 Singles).
+        if mf["has_tera_setup"] and (eff_bulk >= 7800.0 or espe >= 95) and ab_ref >= 14 and peak_off >= 85:
+            pts += 0.55 if is_doubles else 0.85
+            if ab_ref >= 16 and (eff_bulk >= 9500.0 or mf["has_stored_power"]):
+                has_sig_tera = True
+
+        # Protean / Libero stops triggering once Terastallized.
+        if ab in ("ABILITY_PROTEAN", "ABILITY_LIBERO"):
+            pts = max(0.0, pts - 0.5)
+
+        # 4) Context-specific opponent Tera counterplay drag.
+        # Rage Powder is Doubles-only; Tera Grass is even more ubiquitous in Inverse Battle.
+        if is_doubles and mf["has_spore_or_sleep_powder"] and mf["has_rage_powder"]:
+            pts -= 2.0 if is_inverse else 1.6
+        elif mf["has_spore_or_sleep_powder"] and not mf["has_tera_setup"]:
+            pts -= 1.4 if is_inverse else 0.9
+
+        if ab == "ABILITY_PRANKSTER":
+            if not mf["has_tailwind"] and not mf["has_dual_screens"]:
+                pts -= 1.4
+            elif mf["has_tailwind"] and peak_off >= 115:
+                pts -= 0.4
+            else:
+                pts -= 1.0
+
+        # Tera Ghost dodges Fake Out only in Normal Battle (Normal hits Ghost 2x in Inverse).
+        if not is_inverse and mf["has_fake_out"] and peak_off <= 105 and ab not in _TERA_REG_EXEMPT_ABS:
+            pts -= 1.1 if is_doubles else 0.5
+
+        # 5) 1-Tera-per-team opportunity-cost curve ("why spend your only Tera on this mon?").
+        if not has_sig_tera:
+            if ab_ref <= 13:
+                pts = max(0.0, pts - 1.5)
+            elif ab_ref <= 16:
+                pts = max(0.0, pts - 0.8)
+            elif ab_ref <= 19:
+                pts = max(0.0, pts - 0.4)
+        else:
+            if ab_ref <= 12:
+                pts = min(pts, 2.2)
+            elif ab_ref <= 14:
+                pts = min(pts, 2.8)
+            elif ab_ref <= 16:
+                pts = min(pts, 3.2)
+            elif ab_ref <= 17 and eff_bulk < 8000.0 and ab not in ("ABILITY_PURIFYING_SALT", "ABILITY_CONTRARY", "ABILITY_ADAPTABILITY", "ABILITY_UNAWARE", "ABILITY_SPEED_BOOST"):
+                pts = min(pts, 3.2)
+
+        if rec.can_evolve:
+            pts *= 0.6
+        if ab_ref >= 24:
+            pts = min(pts, 2.0)
+
+    delta = max(0, min(4, int(round(pts))))
+    delta = min(delta, max(0, ceiling - ab_ref))
+
+    # 6) Context-specific signed negative Tera-meta regressions (-1 / -2).
+    if (
+        delta == 0
+        and ab_ref >= 9
+        and ab not in ("ABILITY_TRUANT", "ABILITY_SLOW_START", "ABILITY_GORILLA_TACTICS")
+    ):
+        is_evo_exempt = rec.can_evolve and rec.symbol not in ("SPECIES_CHANSEY", "SPECIES_CORSOLA_GALAR", "SPECIES_WYNAUT")
+        if not is_evo_exempt:
+            # Tera Ghost escaping Shadow Tag / Arena Trap applies in Normal Battle (Ghost is unviable in Inverse).
+            if not is_inverse and ab in ("ABILITY_SHADOW_TAG", "ABILITY_ARENA_TRAP"):
+                if not is_doubles and ((peak_off <= 80 and not mf["has_tera_setup"]) or (ab == "ABILITY_ARENA_TRAP" and ehp <= 50)):
+                    delta = -2
+                else:
+                    delta = -1
+            elif ab_ref >= 10:
+                if rec.symbol == "SPECIES_SMEARGLE":
+                    # Tera Grass blanks Spore in all formats; Normal also loses Fake Out to Tera Ghost.
+                    delta = -1 if (is_inverse and not is_doubles) else -2
+                elif (
+                    not is_doubles
+                    and not is_inverse
+                    and mf["has_tera_fixed_or_counter"]
+                    and peak_off <= 75
+                    and (mf["has_recovery"] or rec.symbol in ("SPECIES_PYUKUMUKU", "SPECIES_SHUCKLE"))
+                    and ab not in _TERA_REG_EXEMPT_ABS
+                ):
+                    # Singles Normal: Tera Ghost blanks Seismic Toss/Counter; Tera Dark blanks Mirror Coat.
+                    delta = -1
+                elif ab == "ABILITY_PRANKSTER" and peak_off <= 95 and not mf["has_tailwind"]:
+                    # Tera Dark blanks Prankster disruption across all 4 contexts.
+                    delta = -1
+                elif (
+                    not is_inverse
+                    and mf["has_fake_out"]
+                    and peak_off <= 105
+                    and not has_sig_tera
+                    and not mf["has_recovery"]
+                    and ab not in _TERA_REG_EXEMPT_ABS
+                    and "TYPE_STEEL" not in rec.types
+                    and (is_doubles or "TYPE_NORMAL" in rec.types)
+                ):
+                    # Normal Doubles: low-offense Fake Out disruptors dodged by Tera Ghost;
+                    # Normal Singles: only Normal-STAB Fake Out bots (e.g. Ambipom/Lopunny) whose whole kit is blanked.
+                    delta = -1
+                elif (
+                    is_doubles
+                    and is_inverse
+                    and mf["has_spore_or_sleep_powder"]
+                    and mf["has_rage_powder"]
+                    and peak_off <= 100
+                ):
+                    # Inverse Doubles: ubiquitous defensive Tera Grass blanks both Spore and Rage Powder (even Amoonguss).
+                    delta = -1
+                elif (
+                    (mf["has_spore_or_sleep_powder"] or (is_doubles and mf["has_rage_powder"]))
+                    and peak_off <= 100
+                    and not has_sig_tera
+                    and ab not in _TERA_REG_EXEMPT_ABS
+                ):
+                    # Low-offense Spore / Sleep Powder (and Doubles Rage Powder) specialists blanked by Tera Grass.
+                    delta = -1
+
+    # Returns total Tera cost anchored on this single ability's own context base.
+    return ab_ref + delta
+
+
+def _eval_single_ability_z(
+    rec: SpeciesRecord,
+    ab: str,
+    ab_ref: int,
+    ceiling: int,
+    estats: tuple[int, int, int, int, int, int],
+    mf: dict[str, bool],
+    sig_z_pts: float,
+    is_sig_omniboost: bool,
+    is_restr: bool,
+    is_doubles: bool,
+    is_inverse: bool,
+) -> int:
+    """Compute total Z-Move rule cost for one candidate ability `ab` in a specific battle context.
+
+    Separates Singles vs Doubles (Doubles-only Z-Destiny Bond Follow Me, stronger Clangorous
+    Soulblaze / Extreme Evoboost / Z-Tailwind / Groundium Z ally-safe Tectonic Rage vs Singles 1v1
+    Z-Conversion / Z-Hypnosis / Z-Belly Drum / Z-Splash / Z-Mirror Move / Solar Beam lure) and
+    Normal vs Inverse Battle (unresisted Normal Breakneck Blitz / Pulverizing Pancake and
+    Ice/Grass/Bug/Dragon Z-nukes).
+
+    Args:
+      rec: Species record being scored.
+      ab: Single candidate ABILITY_* symbol.
+      ab_ref: Base quarter cost anchored to this ability's own Step 5 baseline for this context.
+      ceiling: Species maximum allowed quarter cost for non-Mega gimmicks in this context.
+      estats: Un-multiplied combat-form (hp, atk, def, spa, spd, spe) tuple for `ab`.
+      mf: Pure move-based flags from _compute_movepool_scores.
+      sig_z_pts: Format-specific curated signature Z-Move score for rec (0.0 if none).
+      is_sig_omniboost: True for Extreme Evoboost / Clangorous Soulblaze users.
+      is_restr: True for restricted legendaries.
+      is_doubles: True for Doubles, False for Singles.
+      is_inverse: True for Inverse Battle, False for Normal Battle.
+    Returns:
+      Total Z-Move quarter cost (ab_ref + non-negative delta) for `ab`.
+    """
+    _, eatk, _, espa, _, espe = estats
+    ab_atk, ab_spa, _, _ = _effective_gimmick_offense(rec, ab, estats)
+    is_physical_hustle = (ab == "ABILITY_HUSTLE" and eatk >= 70 and eatk >= espa - 5)
+
+    z_status_pts = 0.0
+    z_off_pts = 0.0
+    z_ab_pts = 0.0
+
+    if ab in ("ABILITY_TRUANT", "ABILITY_SLOW_START"):
+        pts = 0.0
+    else:
+        peak_off = max(ab_atk, ab_spa)
+
+        # 1) Best Z-Status combo path derived from ROM Z_EFFECT_* table (Singles vs Doubles).
+        if mf["has_z_omniboost"] and peak_off >= 85 and ab_ref >= 11:
+            z_status_pts = max(z_status_pts, 1.5 if is_doubles else 2.8)
+        if mf["has_z_sleep_speed"] and peak_off >= 100 and espe >= 75:
+            if peak_off >= 110 and mf["has_setup"]:
+                z_status_pts = max(z_status_pts, 1.3 if is_doubles else 2.2)
+            else:
+                z_status_pts = max(z_status_pts, 0.9 if is_doubles else 1.5)
+        if mf["has_z_belly_drum"] and ab_atk >= 70:
+            z_status_pts = max(z_status_pts, 1.5 if is_doubles else 2.2)
+        has_z_weather_setup = (
+            (mf["has_rain_dance_setup"] and ("TYPE_WATER" in rec.types or ab == "ABILITY_SWIFT_SWIM"))
+            or (mf["has_sunny_day_setup"] and ("TYPE_FIRE" in rec.types or ab in ("ABILITY_CHLOROPHYLL", "ABILITY_SOLAR_POWER")))
+        )
+        if has_z_weather_setup and ab_spa >= 95:
+            z_status_pts = max(z_status_pts, 1.2 if is_doubles else 2.0)
+        if mf["has_z_nature_power"] and ab == "ABILITY_PRANKSTER":
+            z_status_pts = max(z_status_pts, 1.6 if is_doubles else 1.8)
+        if mf["has_z_mirror_move"] and ab_atk >= 95 and ab_atk >= ab_spa:
+            z_status_pts = max(z_status_pts, 1.1 if is_doubles else 1.8)
+        if mf["has_z_splash"] and ab_atk >= 90 and ab_atk >= ab_spa:
+            z_status_pts = max(z_status_pts, 1.1 if is_doubles else 1.8)
+        if mf["has_z_crit_combo"] and ab in ("ABILITY_SUPER_LUCK", "ABILITY_SNIPER"):
+            z_status_pts = max(z_status_pts, 1.7 if is_doubles else 1.3)
+        elif is_doubles and mf["has_z_tailwind"] and peak_off >= 100 and ab_ref >= 13:
+            # Z-Tailwind gives team Speed + +2 Crit stages in Doubles.
+            z_status_pts = max(z_status_pts, 1.1)
+        if mf["has_z_spd2_status"] and peak_off >= 115 and 60 <= espe <= 95:
+            z_status_pts = max(z_status_pts, 1.0 if is_doubles else 1.4)
+        if mf["has_z_parting_heal"] and ab_ref >= 12:
+            if is_doubles:
+                z_status_pts = max(z_status_pts, 1.2 if ab == "ABILITY_PRANKSTER" else 1.0)
+            else:
+                z_status_pts = max(z_status_pts, 1.6 if ab == "ABILITY_PRANKSTER" else 1.3)
+        if is_doubles and mf["has_z_destiny_redirect"] and (espe >= 95 or ab == "ABILITY_PRANKSTER") and ab_ref >= 13:
+            # Z-Destiny Bond grants Follow Me redirection ONLY in Doubles.
+            z_status_pts = max(z_status_pts, 1.5)
+
+        # 2) Best regular offensive Type-Z path: 2-turn bypass vs drawback/setup/coverage Type-Z.
+        two_turn_pts = 0.0
+        if mf["has_z_ice_two_turn"] and peak_off >= 120:
+            two_turn_pts = max(two_turn_pts, 2.3 if is_doubles else 2.6)
+        if mf["has_z_sky_attack"] and "TYPE_FLYING" in rec.types and ab_atk >= 90:
+            two_turn_pts = max(two_turn_pts, 1.6 if is_doubles else 2.0)
+        if mf["has_z_ghost_two_turn"] and "TYPE_GHOST" in rec.types and ab_atk >= 90:
+            two_turn_pts = max(two_turn_pts, 1.6 if is_doubles else 2.0)
+        if mf["has_z_fly_two_turn"] and ab_atk >= 100:
+            if "TYPE_FLYING" in rec.types or mf["has_setup"]:
+                two_turn_pts = max(two_turn_pts, 1.4 if is_doubles else 1.9)
+            elif ab_atk >= 105:
+                two_turn_pts = max(two_turn_pts, 1.1 if is_doubles else 1.4)
+        if mf["has_z_charge_special"] and ab_spa >= 105:
+            two_turn_pts = max(two_turn_pts, 1.5 if is_doubles else 1.7)
+        if mf["has_z_solar_lure"] and peak_off >= 100 and "TYPE_GRASS" not in rec.types:
+            solar_base = 1.1 if is_doubles else 1.6
+            if is_inverse:
+                # Grass hits 7 types 2x in Inverse Battle.
+                solar_base += 0.3
+            two_turn_pts = max(two_turn_pts, solar_base)
+        if mf["has_z_dig"] and ab in ("ABILITY_PROTEAN", "ABILITY_LIBERO") and peak_off >= 95:
+            two_turn_pts = max(two_turn_pts, 1.1 if is_doubles else 1.5)
+
+        nuke_pts = 0.0
+        if ab == "ABILITY_CONTRARY" and mf["has_stat_drop_nuke"]:
+            nuke_pts = max(nuke_pts, 1.2 if is_doubles else 1.8)
+        if mf["has_z_nuke"] and peak_off >= 100:
+            if mf["has_z_v_create"]:
+                nuke_pts = max(nuke_pts, 2.0 if is_doubles else 2.2)
+            elif peak_off >= 120 and mf["has_setup"]:
+                nuke_pts = max(nuke_pts, 1.7 if is_doubles else 2.0)
+            elif mf["has_setup"]:
+                nuke_pts = max(nuke_pts, 1.3 if is_doubles else 1.6)
+            elif peak_off >= 115:
+                nuke_pts = max(nuke_pts, 1.3)
+            else:
+                nuke_pts = max(nuke_pts, 1.0)
+            if mf["has_z_multi_coverage"] and peak_off >= 100:
+                nuke_pts += 0.3
+        if mf["has_electric_stab_nuke"] and peak_off >= 95:
+            elec_z = 1.8 if (peak_off >= 115 or mf["has_setup"]) else 1.2
+            nuke_pts = max(nuke_pts, elec_z)
+        if is_doubles and mf["has_ground_z_doubles"] and ab_atk >= 100:
+            # Groundium Z converts Earthquake into single-target 180 BP Tectonic Rage (ally-safe, ignores Grassy Terrain).
+            nuke_pts = max(nuke_pts, 1.4) + 0.3
+
+        # Inverse Battle: unresisted Normal Breakneck Blitz / Pulverizing Pancake and 7-SE Ice/Grass/Bug/Dragon Z-nukes.
+        inv_z_extra = 0.0
+        if is_inverse and peak_off >= 95:
+            if mf["has_normal_z_nuke"]:
+                inv_z_extra = 0.9 if is_doubles else 1.0
+            elif peak_off >= 100 and (mf["has_z_nuke"] or mf["has_z_ice_two_turn"]) and (
+                "TYPE_ICE" in rec.types or "TYPE_GRASS" in rec.types or "TYPE_BUG" in rec.types or "TYPE_DRAGON" in rec.types
+            ):
+                inv_z_extra = 0.4
+
+        z_off_pts = max(two_turn_pts, nuke_pts) + inv_z_extra
+        if two_turn_pts >= 1.5 and nuke_pts >= 1.4:
+            z_off_pts += 0.3
+
+        # 3) Ability synergy with single-turn Z nukes (KO snowball, Terrain/Weather/Transistor, Hustle).
+        if (
+            ab in {
+                "ABILITY_BEAST_BOOST", "ABILITY_MOXIE", "ABILITY_SOUL_HEART",
+                "ABILITY_GRIM_NEIGH", "ABILITY_CHILLING_NEIGH", "ABILITY_BATTLE_BOND",
+            }
+            and peak_off >= 100
+        ):
+            if is_doubles and ab == "ABILITY_SOUL_HEART":
+                z_ab_pts += 1.3
+            else:
+                z_ab_pts += 1.0 if is_doubles else 1.2
+        if is_physical_hustle and eatk >= 85:
+            z_ab_pts += 1.1 if is_doubles else 1.4
+        if (
+            ab in {
+                "ABILITY_ELECTRIC_SURGE", "ABILITY_PSYCHIC_SURGE", "ABILITY_GRASSY_SURGE",
+                "ABILITY_TRANSISTOR", "ABILITY_DRAGONS_MAW", "ABILITY_ADAPTABILITY",
+                "ABILITY_PROTEAN", "ABILITY_LIBERO", "ABILITY_DROUGHT", "ABILITY_DRIZZLE",
+                "ABILITY_HADRON_ENGINE", "ABILITY_ORICHALCUM_PULSE",
+            }
+            and peak_off >= 95
+        ):
+            z_ab_pts += 0.9
+
+        # Inverse Battle lifts Normal/Dragon signature Z-Moves (Pulverizing Pancake, Clangorous Soulblaze).
+        eff_sig_z = sig_z_pts
+        if is_inverse and eff_sig_z >= 1.8:
+            if "TYPE_NORMAL" in rec.types:
+                eff_sig_z += 1.0
+            elif "TYPE_DRAGON" in rec.types:
+                eff_sig_z += 0.3
+
+        # Regular Type-Z / Z-Status and Signature Z compete for the single held-item slot.
+        gen_z_pts = max(z_status_pts, z_off_pts) + z_ab_pts
+        if z_status_pts >= 1.3 and z_off_pts >= 1.4:
+            gen_z_pts += 0.4
+        pts = max(eff_sig_z, gen_z_pts)
+        if eff_sig_z >= 2.0 and z_status_pts >= 1.5:
+            pts += 0.4
+
+        # Gorilla Tactics prefers Choice items; Schooling prefers recovery items to stay >25% HP.
+        if ab == "ABILITY_GORILLA_TACTICS":
+            pts = min(pts, 1.0)
+        if ab == "ABILITY_SCHOOLING":
+            pts *= 0.7
+
+        # Signature held-item users (Light Ball / Thick Club / Deep Sea Tooth) pay item-loss tax.
+        if (
+            rec.symbol.startswith("SPECIES_PIKACHU")
+            or rec.symbol.startswith("SPECIES_MAROWAK")
+            or rec.symbol in ("SPECIES_CUBONE", "SPECIES_CLAMPERL")
+        ):
+            pts = max(0.0, pts - 2.0)
+
+        if rec.can_evolve and not is_sig_omniboost:
+            pts *= 0.5
+        if ab_ref >= 24:
+            pts = min(pts, 3.0 if (is_restr and mf["has_z_ice_two_turn"]) else 2.0)
+        elif ab_ref >= 20 and not is_sig_omniboost:
+            pts = min(pts, 3.0)
+
+    has_elite_z = (
+        (mf["has_z_omniboost"] and not is_doubles)
+        or (not is_doubles and mf["has_z_sleep_speed"] and mf["has_top_setup"] and z_ab_pts >= 1.2)
+        or (sig_z_pts >= 3.0 and z_status_pts >= 1.5)
+        or (is_inverse and mf["has_normal_z_nuke"] and (mf["has_z_omniboost"] or sig_z_pts >= 1.8))
+    )
+    z_cap = 6 if is_sig_omniboost else (4 if has_elite_z else 3)
+    delta = max(0, min(z_cap, int(round(pts))))
+    delta = min(delta, max(0, ceiling - ab_ref))
+    # Returns total Z-Move cost anchored on this single ability's own context base.
+    return ab_ref + delta
 
 
 def generate_ranks(
@@ -2076,7 +3567,7 @@ def generate_ranks(
 
     # Step 2: Extract abilities, form change tables, signature Z-Moves, and all active species metadata.
     ability_ratings = parse_ability_ratings(cpp, repo_root, str_defs)
-    battle_only_targets, battle_floor_links, mega_links, gmax_bases, table_battle_targets = (
+    battle_only_targets, battle_floor_links, mega_links, gmax_bases, table_battle_targets, table_mega_targets = (
         _parse_form_change_tables_full(cpp, repo_root)
     )
     signature_z_moves = _parse_signature_z_moves(repo_root)
@@ -2084,6 +3575,21 @@ def generate_ranks(
     records = extract_species_records(cpp, repo_root, species_ids, type_ids, str_defs)
     active_ids = set(records.keys())
     by_sym = {r.symbol: r for r in records.values()}
+
+    # Transitively link direct and 2-hop battle-form Mega targets (e.g. Zygarde Power Construct
+    # -> Zygarde-Complete -> SPECIES_ZYGARDE_MEGA) directly from form_change_tables.h.
+    for rec in records.values():
+        if rec.is_mega or rec.is_primal or rec.is_ultra_burst or rec.is_gigantamax:
+            continue
+        direct_megas = table_mega_targets.get(rec.form_change_table, set()) - {rec.symbol}
+        if direct_megas:
+            mega_links.setdefault(rec.symbol, set()).update(direct_megas)
+        for bt_sym in table_battle_targets.get(rec.form_change_table, ()):
+            bt_rec = by_sym.get(bt_sym)
+            if bt_rec:
+                hop_megas = table_mega_targets.get(bt_rec.form_change_table, set()) - {rec.symbol}
+                if hop_megas:
+                    mega_links.setdefault(rec.symbol, set()).update(hop_megas)
 
     # Step 3: Load curated base, gimmick, rule override, pre-evo allowlist, and Showdown snapshot.
     curated_dir = repo_root / "tools" / "custom_species_rank"
@@ -2133,11 +3639,12 @@ def generate_ranks(
         records, battle_only_targets, alias_map
     )
 
-    # Step 5: Compute the 4 base rule costs (S_BASE, D_BASE, S_INV, D_INV) for all 1,571 species.
+    # Step 5: Compute the 4 base rule costs (S_BASE, D_BASE, S_INV, D_INV) for all 1,571 species
+    # by evaluating each candidate ability slot independently and taking the highest-scoring slot.
     base_costs: dict[int, list[int]] = {}
     auto_scores: dict[int, float] = {}
     move_flags_by_id: dict[int, dict[str, bool]] = {}
-    eff_combat_stats: dict[int, tuple[int, int, int, int, int, int]] = {}
+    per_ab_base: dict[int, list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int, int, int]]]] = {}
 
     for sid in sorted(active_ids):
         rec = records[sid]
@@ -2156,140 +3663,24 @@ def generate_ranks(
         m_s, m_d, mflags = _compute_movepool_scores(pool, rec, z_effects_by_kind)
         move_flags_by_id[sid] = mflags
 
-        hp, atk, df, spa, spd, spe = (
-            rec.base_hp, rec.base_atk, rec.base_def, rec.base_spa, rec.base_spd, rec.base_spe
-        )
-        stat_tax = 0.0
-        abs_set = set(rec.abilities)
-
-        # Generalized ability-driven battle-form evaluation derived directly from rec.form_change_table.
+        # Pick the highest-BST distinct combat form linked in this species' FormChangeTable.
         alt_targets = [
             by_sym[t]
             for t in table_battle_targets.get(rec.form_change_table, ())
             if t != rec.symbol and t in by_sym
         ]
-        if alt_targets:
-            # Pick the highest-BST distinct combat form linked in this species' FormChangeTable.
-            target_rec = max(
+        target_rec = (
+            max(
                 alt_targets,
                 key=lambda r: r.base_hp + r.base_atk + r.base_def + r.base_spa + r.base_spd + r.base_spe,
             )
-            if "ABILITY_ZERO_TO_HERO" in abs_set and target_rec.base_atk > atk:
-                hp, atk, df, spa, spd, spe = (
-                    target_rec.base_hp, target_rec.base_atk, target_rec.base_def,
-                    target_rec.base_spa, target_rec.base_spd, target_rec.base_spe,
-                )
-                stat_tax -= 36.0
-            elif "ABILITY_SCHOOLING" in abs_set and target_rec.base_atk > atk:
-                hp, atk, df, spa, spd, spe = (
-                    target_rec.base_hp, target_rec.base_atk, target_rec.base_def,
-                    target_rec.base_spa, target_rec.base_spd, target_rec.base_spe,
-                )
-                stat_tax -= 75.0
-            elif "ABILITY_STANCE_CHANGE" in abs_set:
-                atk = max(atk, target_rec.base_atk)
-                spa = max(spa, target_rec.base_spa)
-                df = max(df, target_rec.base_def)
-                spd = max(spd, target_rec.base_spd)
-                stat_tax -= 18.0
-            elif "ABILITY_SHIELDS_DOWN" in abs_set:
-                atk = max(atk, target_rec.base_atk)
-                spa = max(spa, target_rec.base_spa)
-                spe = max(spe, target_rec.base_spe)
-                df = int(0.5 * (df + target_rec.base_def))
-                spd = int(0.5 * (spd + target_rec.base_spd))
-                stat_tax -= 22.0
-            elif "ABILITY_POWER_CONSTRUCT" in abs_set and target_rec.base_hp > hp:
-                hp = int(0.75 * target_rec.base_hp + 0.25 * hp)
-                atk = int(0.75 * target_rec.base_atk + 0.25 * atk)
-                df = int(0.75 * target_rec.base_def + 0.25 * df)
-                spa = int(0.75 * target_rec.base_spa + 0.25 * spa)
-                spd = int(0.75 * target_rec.base_spd + 0.25 * spd)
-                spe = max(spe, target_rec.base_spe)
-                stat_tax += 24.0
-            elif "ABILITY_ICE_FACE" in abs_set and target_rec.base_spe > spe:
-                spe = max(spe, int(0.75 * target_rec.base_spe + 0.25 * spe))
-                stat_tax += 14.0
+            if alt_targets
+            else None
+        )
 
-        # Record un-multiplied combat-form stats for gimmick evaluation (Step 6).
-        eff_combat_stats[sid] = (hp, atk, df, spa, spd, spe)
-
-        # Effective offensive/defensive stat multipliers from abilities.
-        if "ABILITY_HUGE_POWER" in abs_set or "ABILITY_PURE_POWER" in abs_set:
-            atk = min(255, int(atk * 2.0 + 25))
-        elif "ABILITY_GORILLA_TACTICS" in abs_set:
-            atk = min(230, int(atk * 1.42))
-            stat_tax -= 10.0
-        elif (
-            "ABILITY_HUSTLE" in abs_set
-            and rec.base_atk >= 75
-            and rec.base_atk >= rec.base_spa - 5
-            and not (abs_set & {"ABILITY_SHEER_FORCE", "ABILITY_GUTS"})
-        ):
-            # 1.5x Attack offset by 0.8x accuracy outside guaranteed-hit gimmicks.
-            atk = min(220, int(atk * 1.26))
-            stat_tax -= 8.0
-        if "ABILITY_WATER_BUBBLE" in abs_set:
-            atk = min(210, int(atk * 1.45))
-            spa = min(210, int(spa * 1.45))
-            stat_tax += 20.0
-        if "ABILITY_FUR_COAT" in abs_set:
-            df = min(255, int(df * 1.65))
-        if "ABILITY_FLUFFY" in abs_set:
-            df = min(255, int(df * 1.42))
-        if "ABILITY_AURA_GUARD" in abs_set:
-            df = min(255, int(df * 1.48))
-        if "ABILITY_ICE_SCALES" in abs_set:
-            spd = min(255, int(spd * 1.65))
-
-        # Optimal signature held items.
-        if rec.symbol in ("SPECIES_MAROWAK", "SPECIES_MAROWAK_ALOLA", "SPECIES_CUBONE"):
-            atk = min(230, int(atk * 1.9 + 18))
-            stat_tax -= 15.0
-        elif rec.symbol.startswith("SPECIES_PIKACHU"):
-            atk = min(200, int(atk * 1.85 + 15))
-            spa = min(200, int(spa * 1.85 + 15))
-            stat_tax -= 18.0
-        elif rec.symbol == "SPECIES_CLAMPERL":
-            spa = min(200, int(spa * 1.9 + 15))
-            stat_tax -= 18.0
-        elif rec.symbol in ("SPECIES_FARFETCHD", "SPECIES_FARFETCHD_GALAR", "SPECIES_SIRFETCHD"):
-            stat_tax += 10.0
-
-        # Held-item lock opportunity cost: forms locked to a Mega Stone / Primal Orb /
-        # Ultra Z-Crystal / Origin Orb / Memory / Drive cannot hold Choice/Life Orb/Boots/Sash/Vest.
-        # Mega Rayquaza is uniquely exempt because Dragon Ascent requires no held item!
-        if (rec.is_mega and rec.symbol != "SPECIES_RAYQUAZA_MEGA") or rec.is_primal or rec.is_ultra_burst:
-            stat_tax -= 32.0
-        elif (
-            (rec.nat_dex_symbol == "NATIONAL_DEX_SILVALLY" and rec.symbol != "SPECIES_SILVALLY_NORMAL")
-            or (rec.nat_dex_symbol == "NATIONAL_DEX_GENESECT" and rec.symbol != "SPECIES_GENESECT")
-            or rec.symbol in ("SPECIES_DIALGA_ORIGIN", "SPECIES_PALKIA_ORIGIN", "SPECIES_GIRATINA_ORIGIN")
-        ):
-            stat_tax -= 28.0
-
-        # Gen 9+ Snow +1.5x Defense synergy for Ice types.
-        snow_bonus = 0.0
-        if "TYPE_ICE" in rec.types:
-            snow_bonus = 18.0 if ("ABILITY_SNOW_WARNING" in abs_set or hp * df >= 6500) else 10.0
-
-        def eval_core(is_dbl: bool) -> float:
-            raw = _calc_stat_core(hp, atk, df, spa, spd, spe, is_dbl)
-            if rec.can_evolve:
-                evio = _calc_stat_core(hp, atk, int(df * 1.38), spa, int(spd * 1.38), spe, is_dbl) - 10.0
-                return max(raw - 16.0, evio)
-            return raw
-
-        core_s = eval_core(False) + stat_tax + snow_bonus
-        core_d = eval_core(True) + stat_tax + snow_bonus
-
-        def_norm = compute_defensive_type_score(rec.types, rec.abilities, inverse=False)
         off_norm = compute_offensive_stab_score(rec.types, inverse=False)
-        def_inv = compute_defensive_type_score(rec.types, rec.abilities, inverse=True)
         off_inv = compute_offensive_stab_score(rec.types, inverse=True)
-
-        ab_s = _compute_ability_score(rec.abilities, ability_ratings, is_doubles=False)
-        ab_d = _compute_ability_score(rec.abilities, ability_ratings, is_doubles=True)
+        inv_extra = 12.0 if (mflags["has_espeed_or_boomburst"] and "TYPE_NORMAL" in rec.types) else 0.0
 
         sd_ent = _match_showdown(rec.symbol, sd_entries)
         sd_s = 0.0
@@ -2309,18 +3700,27 @@ def generate_ranks(
 
         ch_s, ch_d = champions_deltas.get(sid, (0.0, 0.0))
 
-        score_s = core_s + def_norm + off_norm + ab_s + m_s + sd_s + ch_s
-        score_d = core_d + def_norm * 0.9 + off_norm + ab_d + m_d + sd_d + ch_d
-        auto_scores[sid] = max(score_s, score_d)
+        # Score each candidate ability slot independently and take max per base axis.
+        s_base = COST_MIN
+        d_base = COST_MIN
+        s_inv = COST_MIN
+        d_inv = COST_MIN
+        best_auto = -9999.0
+        ab_rows: list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int, int, int]]] = []
+        for ab in _candidate_abilities(rec):
+            sb_a, db_a, si_a, di_a, sc_s_a, sc_d_a, estats_a = _eval_single_ability_base(
+                rec, ab, target_rec, pool, ability_ratings,
+                m_s, m_d, sd_s, sd_d, ch_s, ch_d, off_norm, off_inv, inv_extra,
+            )
+            ab_rows.append((ab, (sb_a, db_a, si_a, di_a), estats_a))
+            s_base = max(s_base, sb_a)
+            d_base = max(d_base, db_a)
+            s_inv = max(s_inv, si_a)
+            d_inv = max(d_inv, di_a)
+            best_auto = max(best_auto, sc_s_a, sc_d_a)
 
-        inv_extra = 12.0 if (mflags["has_espeed_or_boomburst"] and "TYPE_NORMAL" in rec.types) else 0.0
-        inv_delta_s = (def_inv - def_norm) * 0.85 + (off_inv - off_norm) * 1.15 + inv_extra
-        inv_delta_d = (def_inv - def_norm) * 0.78 + (off_inv - off_norm) * 1.10 + inv_extra
-
-        s_base = _map_bp(score_s, SCORE_BP_SINGLES)
-        d_base = _map_bp(score_d, SCORE_BP_DOUBLES)
-        s_inv = _map_bp(score_s + inv_delta_s, SCORE_BP_SINGLES)
-        d_inv = _map_bp(score_d + inv_delta_d, SCORE_BP_DOUBLES)
+        auto_scores[sid] = best_auto
+        per_ab_base[sid] = ab_rows
 
         cur = base_overrides.get(sid)
         if cur:
@@ -2350,6 +3750,29 @@ def generate_ranks(
         if var_sid not in base_overrides:
             base_costs[var_sid] = list(base_costs[base_sid])
 
+    # Propagate curated cosmetic Mega variants sharing identical stats/types/abilities
+    # (e.g. Magearna-Original-Mega from Magearna-Mega, Tatsugiri Droopy/Stretchy-Mega from Curly-Mega).
+    mega_cosmetic_groups: dict[tuple, list[int]] = {}
+    for sid, rec in records.items():
+        if not rec.is_mega or rec.nat_dex_symbol == "NATIONAL_DEX_NONE":
+            continue
+        sig = (
+            rec.nat_dex_symbol,
+            rec.types,
+            (rec.base_hp, rec.base_atk, rec.base_def, rec.base_spa, rec.base_spd, rec.base_spe),
+            rec.abilities,
+        )
+        mega_cosmetic_groups.setdefault(sig, []).append(sid)
+    for group_sids in mega_cosmetic_groups.values():
+        if len(group_sids) <= 1:
+            continue
+        curated_sids = [s for s in sorted(group_sids) if s in base_overrides]
+        if curated_sids:
+            src_sid = curated_sids[0]
+            for dst_sid in group_sids:
+                if dst_sid not in base_overrides:
+                    base_costs[dst_sid] = list(base_costs[src_sid])
+
     # Floor battle-only Tera and switch-in forms at their END_BATTLE base forms across all 4 bases.
     for target_sym, base_syms in battle_floor_links.items():
         target_sid = species_ids.get(alias_map.get(target_sym, target_sym))
@@ -2362,321 +3785,22 @@ def generate_ranks(
             for idx in range(4):
                 base_costs[target_sid][idx] = max(base_costs[target_sid][idx], base_costs[base_sid][idx])
 
-    # Step 6: Compute the 4 gimmick bonus tables (G_MEGA, G_Z, G_DMAX, G_TERA).
-    gimmick_bonuses: dict[int, list[int]] = {}
+    # Step 6: Compute all 16 context-separated gimmick bonus tables
+    # (4 base contexts [S_NORM, D_NORM, S_INV, D_INV] x 4 gimmicks [MEGA, Z, DMAX, TERA])
+    # via independent per-ability evaluation anchored strictly to each context's own base.
+    gimmick_bonuses: dict[int, list[list[int]]] = {}
     for sid in sorted(active_ids):
         rec = records[sid]
-        sb, db, _, _ = base_costs[sid]
-        ref_base = max(sb, db)
         mf = move_flags_by_id[sid]
-        abs_set = set(rec.abilities)
         is_restr = rec.is_restricted_legendary
         is_already_gimmick_form = rec.is_mega or rec.is_primal or rec.is_ultra_burst or rec.is_gigantamax
+        ab_rows = per_ab_base[sid]
 
-        def cap_non_mega(raw_bonus: float, max_cap: int) -> int:
-            b = max(0, min(max_cap, int(round(raw_bonus))))
-            if not is_restr:
-                ceiling = 26 if ref_base <= 24 else 27
-                b = min(b, max(0, ceiling - ref_base))
-            else:
-                b = min(b, max(0, COST_MAX - ref_base))
-            return b
+        weak_2x_norm = sum(1 for a in ALL_TYPES if normal_type_mult(a, rec.types) == 2.0)
+        weak_4x_norm = sum(1 for a in ALL_TYPES if normal_type_mult(a, rec.types) >= 4.0)
+        weak_2x_inv = sum(1 for a in ALL_TYPES if inverse_type_mult(a, rec.types) == 2.0)
+        weak_4x_inv = sum(1 for a in ALL_TYPES if inverse_type_mult(a, rec.types) >= 4.0)
 
-        # Mega / Primal / Ultra Burst bonus derived from form_change_tables.h target ceiling.
-        g_mega = 0
-        if rec.symbol in mega_links:
-            best_target = 0
-            for m_sym in mega_links[rec.symbol]:
-                m_rec = by_sym.get(m_sym)
-                if m_rec:
-                    mt = max(base_costs[m_rec.species_id][0], base_costs[m_rec.species_id][1])
-                    best_target = max(best_target, mt)
-            # Itemless Mega Rayquaza has 0 opportunity-cost discount; item-locked Megas pay -2
-            # (Mega Stone item lock + 1-per-team Mega competition).
-            opp_tax = 0 if rec.symbol == "SPECIES_RAYQUAZA" else 2
-            if best_target > 0:
-                g_mega = max(0, min(24, best_target - ref_base - opp_tax))
-
-        # Effective offensive stats for gimmick evaluation:
-        # - ab_atk / ab_spa include inherent ability multipliers (Huge/Pure Power, Water Bubble).
-        # - item_free_atk / item_free_spa additionally include signature held items (Light Ball,
-        #   Thick Club, Deep Sea Tooth) that stay active during item-free gimmicks (Dynamax / Tera)
-        #   but are forfeited under item-consuming gimmicks (Z-Moves / Mega).
-        ehp, eatk, edf, espa, espd, espe = eff_combat_stats[sid]
-        ab_atk = eatk
-        ab_spa = espa
-        if "ABILITY_HUGE_POWER" in abs_set or "ABILITY_PURE_POWER" in abs_set:
-            ab_atk = min(255, int(eatk * 2.0 + 20))
-        elif "ABILITY_WATER_BUBBLE" in abs_set:
-            ab_atk = min(220, int(eatk * 1.45))
-            ab_spa = min(220, int(espa * 1.45))
-        item_free_atk = ab_atk
-        item_free_spa = ab_spa
-        if rec.symbol.startswith("SPECIES_MAROWAK") or rec.symbol == "SPECIES_CUBONE":
-            item_free_atk = min(230, int(ab_atk * 1.85 + 15))
-        elif rec.symbol.startswith("SPECIES_PIKACHU"):
-            item_free_atk = min(200, int(ab_atk * 1.80 + 15))
-            item_free_spa = min(200, int(ab_spa * 1.80 + 15))
-        elif rec.symbol == "SPECIES_CLAMPERL":
-            item_free_spa = min(200, int(ab_spa * 1.85 + 15))
-
-        eff_bulk = 0.5 * ehp * (edf + espd)
-        if "TYPE_ROCK" in rec.types and "ABILITY_SAND_STREAM" in abs_set:
-            eff_bulk = 0.5 * ehp * (edf + espd * 1.45)
-        elif "TYPE_ICE" in rec.types and "ABILITY_SNOW_WARNING" in abs_set:
-            eff_bulk = 0.5 * ehp * (edf * 1.45 + espd)
-        if rec.can_evolve:
-            eff_bulk *= 1.38
-
-        weak_2x = sum(1 for a in ALL_TYPES if normal_type_mult(a, rec.types) == 2.0)
-        weak_4x = sum(1 for a in ALL_TYPES if normal_type_mult(a, rec.types) >= 4.0)
-        has_wp_weaknesses = (weak_4x >= 1) or (weak_2x >= 3)
-
-        non_none_abs = [a for a in rec.abilities if a and a != "ABILITY_NONE"]
-        only_truant_or_slow = bool(non_none_abs) and all(a in ("ABILITY_TRUANT", "ABILITY_SLOW_START") for a in non_none_abs)
-        only_defeatist = bool(non_none_abs) and all(a == "ABILITY_DEFEATIST" for a in non_none_abs)
-        only_gorilla = bool(non_none_abs) and all(a in ("ABILITY_GORILLA_TACTICS", "ABILITY_ZEN_MODE") for a in non_none_abs)
-        is_physical_hustle = (
-            "ABILITY_HUSTLE" in abs_set
-            and eatk >= 70
-            and eatk >= espa - 5
-        )
-        wp_survival_abs = {
-            "ABILITY_MULTISCALE", "ABILITY_SHADOW_SHIELD", "ABILITY_SOLID_ROCK",
-            "ABILITY_FILTER", "ABILITY_PRISM_ARMOR",
-        }
-        wp_trigger_abs = {
-            "ABILITY_WATER_COMPACTION", "ABILITY_STAMINA", "ABILITY_WEAK_ARMOR",
-            "ABILITY_BERSERK", "ABILITY_THERMAL_EXCHANGE", "ABILITY_ANGER_SHELL",
-            "ABILITY_RATTLED",
-        }
-        stat_protect_abs = {
-            "ABILITY_CLEAR_BODY", "ABILITY_FULL_METAL_BODY", "ABILITY_WHITE_SMOKE",
-            "ABILITY_MIRROR_ARMOR",
-        }
-        is_phys_justified = ("ABILITY_JUSTIFIED" in abs_set) and (ab_atk >= ab_spa - 5) and (ab_atk >= 95)
-        support_exempt_abs = {
-            "ABILITY_UNAWARE", "ABILITY_REGENERATOR", "ABILITY_DROUGHT", "ABILITY_DRIZZLE",
-            "ABILITY_SNOW_WARNING", "ABILITY_ELECTRIC_SURGE", "ABILITY_GRASSY_SURGE",
-            "ABILITY_PSYCHIC_SURGE", "ABILITY_MISTY_SURGE", "ABILITY_PRANKSTER",
-            "ABILITY_FRIEND_GUARD", "ABILITY_GALE_WINGS", "ABILITY_INTIMIDATE",
-            "ABILITY_CONTRARY", "ABILITY_SPEED_BOOST", "ABILITY_COMPOUND_EYES",
-        }
-        wall_bulk = max(eff_bulk, float(ehp * edf), float(ehp * espd))
-
-        # Dynamax delta: models Max Airstream/Steelspike/Quake, Hustle guaranteed hits,
-        # Weakness Policy surge under 2x HP (Steam Engine, Solid Rock/Filter/Prism Armor,
-        # Multiscale/Shadow Shield, Clear Body/Full Metal Body, bulky multi-weakness sweepers),
-        # Life Orb half-recoil (5% Dmax HP) & Magic Guard, Assault Vest 3x SpDef bruisers,
-        # anti-phazing setup safety, and negative regressions (-1/-2) for bulky passive phazers
-        # (Roar/Whirlwind/Dragon Tail) and fixed-damage/Counter/Encore walls (exempting Unaware).
-        g_dmax = 0
-        if not is_already_gimmick_form and not rec.is_dynamax_banned and ref_base >= 9:
-            peak_off = max(item_free_atk, item_free_spa)
-            has_active_wp_ab = (
-                ("ABILITY_STEAM_ENGINE" in abs_set and peak_off >= 75 and eff_bulk >= 7500)
-                or (bool(abs_set & wp_survival_abs) and has_wp_weaknesses and peak_off >= 90)
-                or ((bool(abs_set & wp_trigger_abs) or is_phys_justified) and peak_off >= 90)
-                or (bool(abs_set & stat_protect_abs) and has_wp_weaknesses and peak_off >= 100 and (eff_bulk >= 8000 or espe >= 110))
-            )
-            is_passive_phazer = (
-                mf["has_phaze"]
-                and not rec.can_evolve
-                and not has_active_wp_ab
-                and not (abs_set & support_exempt_abs)
-                and wall_bulk >= 8500.0
-                and espe <= 80
-                and (
-                    peak_off <= 90
-                    or (not mf["has_setup"] and espe <= 60 and peak_off <= 115 and (mf["has_recovery"] or mf["has_ruination"]))
-                )
-            )
-            pts = 0.0
-            if only_gorilla:
-                # Gorilla Tactics is disabled while Dynamaxed (loses its 1.5x Choice multiplier).
-                pts = 0.0
-            elif only_truant_or_slow:
-                # Truant / Slow Start persist throughout Dynamax turns.
-                pts = 1.0 if peak_off >= 110 else 0.0
-            else:
-                # 1) Max Move tactical effects (Airstream, Electric+Flying, Steelspike/Quake, Hustle).
-                is_elec_flying_dmax = False
-                if "TYPE_FLYING" in rec.types and mf["has_flying_attack"] and (peak_off >= 95 or (peak_off >= 90 and (abs_set & wp_survival_abs))) and espe >= 75:
-                    pts += 3.0
-                    if "TYPE_ELECTRIC" in rec.types and espe >= 90:
-                        # STAB Max Airstream + Max Lightning (Electric Terrain + unresisted coverage).
-                        pts += 1.6
-                        is_elec_flying_dmax = True
-                elif mf["has_flying_attack"] and peak_off >= 115 and espe >= 90:
-                    pts += 1.9
-                elif is_physical_hustle and mf["has_hustle_aerial_ace"] and espe >= 75:
-                    # Physical Hustle users (e.g. Dracozolt, Durant) turn 100%-acc Aerial Ace into Max Airstream.
-                    pts += 1.2
-                if ("TYPE_STEEL" in rec.types or "TYPE_GROUND" in rec.types) and mf["has_steel_or_ground_attack"] and peak_off >= 100 and not is_passive_phazer:
-                    pts += 1.2
-                if is_physical_hustle:
-                    # Guaranteed-hit Max Moves eliminate Hustle's 0.8x accuracy drawback while keeping 1.5x Attack.
-                    if eatk >= 95:
-                        pts += 2.8
-                    elif eatk >= 80:
-                        pts += 2.0
-                    else:
-                        pts += 1.0
-                if only_defeatist:
-                    # Doubled Dynamax HP provides strong buffer above the 50% Defeatist threshold.
-                    pts += 1.5
-                if "ABILITY_SIMPLE" in abs_set and peak_off >= 75:
-                    # Doubles Max Steelspike/Quake/Knuckle/Ooze stat stage boosts.
-                    pts += 1.8
-
-                # 2) Held-Item Meta A — Weakness Policy under 2x HP (Steam Engine, survival/trigger/Clear Body, bulky SE bait).
-                wp_pts = 0.0
-                if "ABILITY_STEAM_ENGINE" in abs_set and peak_off >= 75 and eff_bulk >= 7500:
-                    # +6 Speed + Weakness Policy (+2/+2) under 2x HP (e.g. Coalossal).
-                    wp_pts = max(wp_pts, 3.8)
-                if (abs_set & wp_survival_abs) and has_wp_weaknesses and peak_off >= 90:
-                    # 0.5x/0.75x damage reduction + 2x HP practically guarantees surviving a SE hit for WP.
-                    wp_pts = max(wp_pts, 1.8)
-                if ((abs_set & wp_trigger_abs) or is_phys_justified) and peak_off >= 90:
-                    wp_pts = max(wp_pts, 1.6)
-                if (abs_set & stat_protect_abs) and has_wp_weaknesses and peak_off >= 100 and (eff_bulk >= 8000 or espe >= 110):
-                    # Blocks Intimidate/Parting Shot/Max stat drops while protecting WP +2 boosts (e.g. Metagross, Solgaleo, Dragapult).
-                    wp_pts = max(wp_pts, 1.6)
-                if eff_bulk >= 9200 and peak_off >= 100 and has_wp_weaknesses and not is_passive_phazer:
-                    # General bulky Weakness Policy sweeper under 2x HP (e.g. Tyranitar, Glastrier, Rhyperior, Calyrex-Ice, Lapras).
-                    bulky_wp = 1.9 if (eff_bulk >= 10500 and peak_off >= 115) else 1.4
-                    if wp_pts > 0.0:
-                        wp_pts += 0.7
-                    else:
-                        wp_pts = bulky_wp
-                pts += wp_pts
-
-                # 3) Held-Item Meta B — Life Orb (5% Dmax HP recoil / Magic Guard 0%) & Assault Vest (3x SpDef + Max Quake/Steelspike).
-                if "ABILITY_MAGIC_GUARD" in abs_set and peak_off >= 95:
-                    pts += 1.4
-                if (
-                    abs_set
-                    & {
-                        "ABILITY_SWIFT_SWIM", "ABILITY_CHLOROPHYLL", "ABILITY_SAND_RUSH",
-                        "ABILITY_SLUSH_RUSH", "ABILITY_SOLAR_POWER", "ABILITY_PROTOSYNTHESIS",
-                        "ABILITY_QUARK_DRIVE", "ABILITY_SURGE_SURFER", "ABILITY_COMPETITIVE",
-                        "ABILITY_DEFIANT", "ABILITY_MOXIE", "ABILITY_BEAST_BOOST",
-                        "ABILITY_CHILLING_NEIGH", "ABILITY_GRIM_NEIGH",
-                        "ABILITY_AS_ONE_ICE_RIDER", "ABILITY_AS_ONE_SHADOW_RIDER",
-                        "ABILITY_SPEED_BOOST", "ABILITY_LIBERO", "ABILITY_PROTEAN",
-                        "ABILITY_SCRAPPY", "ABILITY_DARK_AURA", "ABILITY_FAIRY_AURA",
-                        "ABILITY_HADRON_ENGINE", "ABILITY_ORICHALCUM_PULSE",
-                        "ABILITY_TRANSISTOR", "ABILITY_DRAGONS_MAW",
-                    }
-                    and peak_off >= 95
-                ):
-                    pts += 1.5
-                elif not is_elec_flying_dmax and peak_off >= 115 and espe >= 100 and (mf["has_setup"] or mf["has_flying_attack"]):
-                    # Fast unlocked Life Orb Max Move sweeper.
-                    pts += 0.6
-
-                # Assault Vest bulky bruiser synergy (stacks 1.5x SpDef with 2x HP & Max Defense/SpDef boosts).
-                if (
-                    eff_bulk >= 9000
-                    and peak_off >= 105
-                    and not is_passive_phazer
-                    and (
-                        mf["has_steel_or_ground_attack"]
-                        or bool(abs_set & {
-                            "ABILITY_REGENERATOR", "ABILITY_INTIMIDATE", "ABILITY_THICK_FAT",
-                            "ABILITY_STAMINA", "ABILITY_SAND_STREAM", "ABILITY_CLEAR_BODY",
-                            "ABILITY_FULL_METAL_BODY",
-                        })
-                    )
-                ):
-                    pts += 0.8
-
-                # 4) Anti-phazing / anti-Encore / anti-flinch setup resilience while Dynamaxed.
-                if mf["has_setup"] and peak_off >= 105 and (eff_bulk >= 8500 or espe >= 95) and not is_passive_phazer:
-                    pts += 0.6
-
-                if rec.symbol in HIGH_IMPACT_GMAX:
-                    pts += 1.8
-                if ehp <= 55 and not is_physical_hustle:
-                    pts *= 0.65
-                if rec.can_evolve:
-                    pts *= 0.55
-                if peak_off < 85 and not is_physical_hustle and "ABILITY_SIMPLE" not in abs_set and "ABILITY_STEAM_ENGINE" not in abs_set:
-                    pts = 0.0
-                if ref_base >= 28:
-                    pts = min(pts, 3.0)
-                elif ref_base >= 24:
-                    pts = min(pts, 2.5)
-                elif ref_base >= 20:
-                    pts = min(pts, 3.5)
-                elif ref_base >= 17 and not (is_physical_hustle or ("TYPE_ELECTRIC" in rec.types and "TYPE_FLYING" in rec.types) or rec.symbol in HIGH_IMPACT_GMAX or has_active_wp_ab):
-                    pts = min(pts, 4.5)
-                if is_physical_hustle and "TYPE_FLYING" in rec.types and espe < 95:
-                    pts = min(pts, 5.0)
-
-            max_dmax_cap = 7 if (pts >= 6.2 and ref_base <= 16) else 6
-            g_dmax = cap_non_mega(pts, max_dmax_cap)
-
-            # 5) Dynamax meta regressions: bulky passive phazing walls (Roar/Whirlwind/Dragon Tail
-            # fail against Dynamax) and fixed-damage/Counter/Encore/Destiny Bond walls (halved or
-            # immune vs 2x HP Dynamax). Exempts Unaware/Regenerator/weather/Tailwind/Prankster supports.
-            if (
-                g_dmax == 0
-                and ref_base >= 10
-                and not only_gorilla
-                and not only_truant_or_slow
-                and not (abs_set & support_exempt_abs)
-            ):
-                if (
-                    peak_off <= 75
-                    and espe <= 90
-                    and mf["has_fixed_or_counter"]
-                    and (
-                        (mf["has_recovery"] and wall_bulk >= 7500.0 and (not rec.can_evolve or rec.symbol in ("SPECIES_CHANSEY", "SPECIES_CORSOLA_GALAR")))
-                        or rec.symbol in ("SPECIES_WOBBUFFET", "SPECIES_WYNAUT", "SPECIES_PYUKUMUKU", "SPECIES_SHUCKLE")
-                    )
-                ):
-                    g_dmax = -2
-                elif is_passive_phazer:
-                    g_dmax = -1
-
-        # Terastallization bonus (4x weakness relief, Adaptability 2.25x STAB, defensive Unaware/Multiscale/Salt, setup).
-        g_tera = 0
-        if not is_already_gimmick_form and ref_base >= 10:
-            if only_truant_or_slow:
-                pts = 1.0
-            else:
-                pts = 0.0
-                has_4x = weak_4x >= 1
-                if has_4x and ref_base >= 14:
-                    pts += 2.0
-                peak_off = max(item_free_atk, item_free_spa)
-                if peak_off >= 125:
-                    pts += 1.2
-                elif peak_off >= 105:
-                    pts += 0.6
-                if "ABILITY_ADAPTABILITY" in abs_set and peak_off >= 90:
-                    pts += 1.2
-                if "ABILITY_PURIFYING_SALT" in abs_set and ref_base >= 14:
-                    # Tera sheds Rock's 5 weaknesses while preserving Ghost resist + status immunity (e.g. Garganacl).
-                    pts += 2.8 if (mf["has_recovery"] and weak_2x >= 4) else 1.5
-                elif (
-                    abs_set & {"ABILITY_UNAWARE", "ABILITY_MULTISCALE", "ABILITY_SHADOW_SHIELD"}
-                    and ref_base >= 14
-                ):
-                    pts += 1.2
-                if mf["has_setup"] and ehp >= 80 and ref_base >= 14:
-                    pts += 0.9
-                if rec.can_evolve:
-                    pts *= 0.5
-                if ref_base >= 24:
-                    pts = min(pts, 2.0)
-            g_tera = cap_non_mega(pts, 4)
-
-        # Z-Move bonus: balances regular Type-Z / Z-Status / 2-turn Z (parsed directly from
-        # moves_info.h Z_EFFECT_*) on equal footing with ROM signature Z-Crystals (sSignatureZMoves[]),
-        # recognizing that many signature-Z species often prefer regular Type-Z or non-Z items,
-        # while held-item-dependent species (Light Ball / Thick Club / Deep Sea Tooth) pay item-loss tax.
         is_item_locked_form = (
             is_already_gimmick_form
             or rec.symbol in (
@@ -2689,218 +3813,91 @@ def generate_ranks(
             or (rec.nat_dex_symbol == "NATIONAL_DEX_ARCEUS" and rec.symbol != "SPECIES_ARCEUS_NORMAL")
             or (rec.nat_dex_symbol == "NATIONAL_DEX_GENESECT" and rec.symbol != "SPECIES_GENESECT")
         )
-        # Signature Z baseline reflects actual competitive adoption over regular Type-Z / non-Z items.
-        sig_z_table = {
-            "MOVE_EXTREME_EVOBOOST": 6.0,
-            "MOVE_CLANGOROUS_SOULBLAZE": 5.0,
-            "MOVE_LETS_SNUGGLE_FOREVER": 3.2,
-            "MOVE_MALICIOUS_MOONSAULT": 2.6,
-            "MOVE_GENESIS_SUPERNOVA": 2.6,
-            "MOVE_SINISTER_ARROW_RAID": 2.2,
-            "MOVE_OCEANIC_OPERETTA": 2.2,
-            "MOVE_MENACING_MOONRAZE_MAELSTROM": 2.2,
-            "MOVE_SEARING_SUNRAZE_SMASH": 2.0,
-            "MOVE_SPLINTERED_STORMSHARDS": 2.0,
-            "MOVE_PULVERIZING_PANCAKE": 2.0,
-            "MOVE_STOKED_SPARKSURFER": 2.0,
-            "MOVE_SOUL_STEALING_7_STAR_STRIKE": 1.8,
-            # Tapus overwhelmingly prefer regular Type-Z (Electrium/Psychium/Grassium/Fightinium) over Tapunium Z.
-            "MOVE_GUARDIAN_OF_ALOLA": 1.0,
-            # Pikachu signature Z forfeits Light Ball 2x stats; keep minimal.
-            "MOVE_CATASTROPIKA": 0.4,
-            "MOVE_10000000_VOLT_THUNDERBOLT": 0.4,
-        }
         own_sig_z = signature_z_moves.get(rec.symbol, set())
-        sig_z_pts = max((sig_z_table.get(zm, 0.0) for zm in own_sig_z), default=0.0)
         is_sig_omniboost = bool(own_sig_z & {"MOVE_EXTREME_EVOBOOST", "MOVE_CLANGOROUS_SOULBLAZE"})
+        sig_z_s = max((_SIG_Z_SCORES_SINGLES.get(zm, 0.0) for zm in own_sig_z), default=0.0)
+        sig_z_d = max((_SIG_Z_SCORES_DOUBLES.get(zm, 0.0) for zm in own_sig_z), default=0.0)
 
-        g_z = 0
-        if not is_item_locked_form and (ref_base >= 9 or is_sig_omniboost):
-            z_status_pts = 0.0
-            z_off_pts = 0.0
-            z_ab_pts = 0.0
-            if only_truant_or_slow:
-                pts = 0.0
-            else:
-                peak_off = max(ab_atk, ab_spa)
-                # 1) Best Z-Status combo path derived from ROM Z_EFFECT_* table.
-                z_status_pts = 0.0
-                if mf["has_z_omniboost"] and peak_off >= 85 and ref_base >= 11:
-                    # Z-Conversion / Z-Trick-or-Treat / Z-Forest's Curse / Z-Celebrate / Z-Happy Hour (+1 all stats).
-                    z_status_pts = max(z_status_pts, 2.8)
-                if mf["has_z_sleep_speed"] and peak_off >= 100 and espe >= 75:
-                    # Z-Hypnosis / Z-Lovely Kiss (+1 Speed + Sleep, e.g. Xurkitree Tail Glow + Z-Hypnosis).
-                    z_status_pts = max(z_status_pts, 2.2 if (peak_off >= 110 and mf["has_setup"]) else 1.5)
-                if mf["has_z_belly_drum"] and ab_atk >= 70:
-                    # Z-Belly Drum / Z-Fillet Away (full HP restore prior to 50% HP cut).
-                    z_status_pts = max(z_status_pts, 2.1)
-                if mf["has_z_weather_setup"] and ab_spa >= 95:
-                    # Z-Rain Dance / Z-Sunny Day (+1 Speed + STAB Weather alongside Tail Glow / Quiver Dance / Nasty Plot).
-                    z_status_pts = max(z_status_pts, 1.9)
-                if mf["has_z_nature_power"] and "ABILITY_PRANKSTER" in abs_set:
-                    # Priority 160-175 BP Z-Nature Power (e.g. Whimsicott).
-                    z_status_pts = max(z_status_pts, 1.8)
-                if mf["has_z_mirror_move"] and ab_atk >= 95 and ab_atk >= ab_spa:
-                    # Z-Mirror Move (+2 Atk + copied Z-Move nuke, e.g. Tapu Koko / Blaziken / Honchkrow).
-                    z_status_pts = max(z_status_pts, 1.7)
-                if mf["has_z_splash"] and ab_atk >= 90 and ab_atk >= ab_spa:
-                    # Z-Splash (+3 Attack, e.g. Disguise Mimikyu / Solgaleo / Tsareena).
-                    z_status_pts = max(z_status_pts, 1.6)
-                if mf["has_z_crit_combo"] and (abs_set & {"ABILITY_SUPER_LUCK", "ABILITY_SNIPER"}):
-                    # Z-Tailwind / Z-Acupressure (+2 Crit -> 100% crit Sniper Kingdra / Super Luck Honchkrow).
-                    z_status_pts = max(z_status_pts, 1.5)
-                if mf["has_z_spd2_status"] and peak_off >= 115 and 60 <= espe <= 95:
-                    # Z-Trick / Z-Switcheroo / Z-Snatch / Z-Me First (+2 Speed on mid-speed wallbreakers).
-                    z_status_pts = max(z_status_pts, 1.4)
-                if mf["has_z_parting_heal"] and ref_base >= 12:
-                    # Z-Parting Shot / Z-Memento (full HP restore for incoming teammate).
-                    z_status_pts = max(z_status_pts, 1.5 if "ABILITY_PRANKSTER" in abs_set else 1.2)
-                if mf["has_z_destiny_redirect"] and espe >= 95 and ref_base >= 13:
-                    # Z-Destiny Bond (Doubles Follow Me redirect + Destiny Bond).
-                    z_status_pts = max(z_status_pts, 1.2)
+        cur_g_grid = gimmick_overrides.get(sid)
+        ctx_matrix: list[list[int]] = []
+        for ctx_idx in range(4):
+            is_doubles = bool(ctx_idx & 1)
+            is_inverse = bool(ctx_idx & 2)
+            ref_base = base_costs[sid][ctx_idx]
+            auto_ref_best = max(ab_bases[ctx_idx] for _, ab_bases, _ in ab_rows)
+            ceiling = COST_MAX if is_restr else (26 if ref_base <= 24 else max(27, min(30, ref_base + 1)))
+            weak_2x = weak_2x_inv if is_inverse else weak_2x_norm
+            weak_4x = weak_4x_inv if is_inverse else weak_4x_norm
+            sig_z_pts = sig_z_d if is_doubles else sig_z_s
 
-                # 2) Best regular offensive Type-Z path: 2-turn bypass vs drawback/setup/coverage Type-Z.
-                two_turn_pts = 0.0
-                if mf["has_z_ice_two_turn"] and peak_off >= 120:
-                    # 200 BP 1-turn Subzero Slammer from Freeze Shock / Ice Burn (Kyurem-Black / White).
-                    two_turn_pts = max(two_turn_pts, 2.6)
-                if mf["has_z_sky_attack"] and "TYPE_FLYING" in rec.types and ab_atk >= 90:
-                    # 200 BP 1-turn Supersonic Skystrike (e.g. Hawlucha, Moltres, Ho-Oh).
-                    two_turn_pts = max(two_turn_pts, 2.0)
-                if mf["has_z_ghost_two_turn"] and "TYPE_GHOST" in rec.types and ab_atk >= 90:
-                    # 175-190 BP 1-turn Never-Ending Nightmare (Dragapult, Mimikyu, Ceruledge, Giratina, Basculegion).
-                    two_turn_pts = max(two_turn_pts, 2.0)
-                if mf["has_z_fly_two_turn"] and ab_atk >= 100:
-                    if "TYPE_FLYING" in rec.types or mf["has_setup"]:
-                        two_turn_pts = max(two_turn_pts, 1.9)
-                    elif ab_atk >= 105:
-                        two_turn_pts = max(two_turn_pts, 1.4)
-                if mf["has_z_charge_special"] and ab_spa >= 105:
-                    # 190-195 BP 1-turn Continental Crush / Gigavolt Havoc (Meteor Beam / Electro Shot).
-                    two_turn_pts = max(two_turn_pts, 1.7)
-                if mf["has_z_solar_lure"] and peak_off >= 100 and "TYPE_GRASS" not in rec.types:
-                    # 190 BP Grassium Z Water/Ground lure (Heatran, Volcarona, Victini, Ceruledge).
-                    two_turn_pts = max(two_turn_pts, 1.6)
-                if mf["has_z_dig"] and (abs_set & {"ABILITY_PROTEAN", "ABILITY_LIBERO"}) and peak_off >= 95:
-                    # Protean / Libero STAB Groundium Z lure (Greninja, Cinderace).
-                    two_turn_pts = max(two_turn_pts, 1.5)
-
-                nuke_pts = 0.0
-                if mf["has_contrary_nuke"]:
-                    # Contrary + Leaf Storm/Draco/Overheat (e.g. Serperior) breaks resists with +2 Z-Nukes.
-                    nuke_pts = max(nuke_pts, 1.8)
-                if mf["has_z_nuke"] and peak_off >= 100:
-                    if mf["has_z_v_create"]:
-                        # 220 BP Inferno Overdrive without V-create stat drops (Victini).
-                        nuke_pts = max(nuke_pts, 2.2)
-                    elif peak_off >= 120 and mf["has_setup"]:
-                        # Premier regular Type-Z setup wallbreakers (Garchomp, Volcarona, Gholdengo, Excadrill, Tyranitar, Terrakion).
-                        nuke_pts = max(nuke_pts, 2.0)
-                    elif mf["has_setup"]:
-                        nuke_pts = max(nuke_pts, 1.6)
-                    elif peak_off >= 115:
-                        nuke_pts = max(nuke_pts, 1.3)
-                    else:
-                        nuke_pts = max(nuke_pts, 1.0)
-                    if mf["has_z_multi_coverage"] and peak_off >= 100:
-                        nuke_pts += 0.3
-                if mf["has_electric_stab_nuke"] and peak_off >= 95:
-                    # Regular Electrium Z (Gigavolt Havoc 175-195 BP) breaks bulky Water/Flying walls.
-                    elec_z = 1.8 if (peak_off >= 115 or mf["has_setup"]) else 1.2
-                    nuke_pts = max(nuke_pts, elec_z)
-
-                z_off_pts = max(two_turn_pts, nuke_pts)
-                if two_turn_pts >= 1.5 and nuke_pts >= 1.4:
-                    z_off_pts += 0.3
-
-                # 3) Ability synergy with single-turn Z nukes (KO snowball, Terrain/Weather/Transistor Type-Z, Hustle).
-                z_ab_pts = 0.0
-                if (
-                    abs_set
-                    & {
-                        "ABILITY_BEAST_BOOST", "ABILITY_MOXIE", "ABILITY_SOUL_HEART",
-                        "ABILITY_GRIM_NEIGH", "ABILITY_CHILLING_NEIGH", "ABILITY_BATTLE_BOND",
-                    }
-                    and peak_off >= 100
-                ):
-                    z_ab_pts += 1.2
-                if is_physical_hustle and eatk >= 85:
-                    z_ab_pts += 1.4
-                if (
-                    abs_set
-                    & {
-                        "ABILITY_ELECTRIC_SURGE", "ABILITY_PSYCHIC_SURGE", "ABILITY_GRASSY_SURGE",
-                        "ABILITY_TRANSISTOR", "ABILITY_DRAGONS_MAW", "ABILITY_ADAPTABILITY",
-                        "ABILITY_PROTEAN", "ABILITY_LIBERO", "ABILITY_DROUGHT", "ABILITY_DRIZZLE",
-                        "ABILITY_HADRON_ENGINE", "ABILITY_ORICHALCUM_PULSE",
-                    }
-                    and peak_off >= 95
-                ):
-                    z_ab_pts += 0.9
-
-                # Regular Type-Z / Z-Status and Signature Z compete for the single held-item slot;
-                # having a distinct Z-Status option alongside an offensive Z grants +0.4 set-ambiguity.
-                gen_z_pts = max(z_status_pts, z_off_pts) + z_ab_pts
-                if z_status_pts >= 1.3 and z_off_pts >= 1.4:
-                    gen_z_pts += 0.4
-                pts = max(sig_z_pts, gen_z_pts)
-                if sig_z_pts >= 2.0 and z_status_pts >= 1.5:
-                    pts += 0.4
-
-                # Gorilla Tactics prefers Choice Scarf/Band over a one-use Z-Crystal;
-                # Schooling prefers recovery berries/Leftovers to stay above 25% HP.
-                if only_gorilla:
-                    pts = min(pts, 1.0)
-                if "ABILITY_SCHOOLING" in abs_set:
-                    pts *= 0.7
-
-                # Signature held-item users (Light Ball / Thick Club / Deep Sea Tooth) pay steep item-loss tax.
-                if (
-                    rec.symbol.startswith("SPECIES_PIKACHU")
-                    or rec.symbol.startswith("SPECIES_MAROWAK")
-                    or rec.symbol in ("SPECIES_CUBONE", "SPECIES_CLAMPERL")
-                ):
-                    pts = max(0.0, pts - 2.0)
-
-                if rec.can_evolve and not is_sig_omniboost:
-                    pts *= 0.5
-                if ref_base >= 24:
-                    pts = min(pts, 3.0 if (is_restr and mf["has_z_ice_two_turn"]) else 2.0)
-                elif ref_base >= 20 and not is_sig_omniboost:
-                    pts = min(pts, 3.0)
-
-            has_elite_z = (
-                mf["has_z_omniboost"]
-                or (mf["has_z_sleep_speed"] and mf["has_top_setup"] and z_ab_pts >= 1.2)
-                or (sig_z_pts >= 3.0 and z_status_pts >= 1.5)
+            # 1) Gen 6: Mega Evolution / Primal / Ultra Burst delta for this exact context.
+            g_mega = _eval_context_g_mega(
+                rec, ctx_idx, ref_base, auto_ref_best, ab_rows,
+                mega_links, by_sym, base_costs, is_doubles, is_inverse,
             )
-            z_cap = 6 if is_sig_omniboost else (4 if has_elite_z else 3)
-            g_z = cap_non_mega(pts, z_cap)
 
-        cur_g = gimmick_overrides.get(sid)
-        if cur_g:
-            if cur_g[0] is not None:
-                g_mega = cur_g[0]
-            if cur_g[1] is not None:
-                g_z = cur_g[1]
-            if cur_g[2] is not None:
-                g_dmax = cur_g[2]
-            if cur_g[3] is not None:
-                g_tera = cur_g[3]
+            # 2) Gen 7: Z-Move delta for this exact context.
+            g_z = 0
+            if not is_item_locked_form and (ref_base >= 9 or is_sig_omniboost):
+                best_z_tot = ref_base
+                for ab, ab_bases, estats in ab_rows:
+                    ab_ref = max(COST_MIN, ref_base - (auto_ref_best - ab_bases[ctx_idx]))
+                    cand_tot = _eval_single_ability_z(
+                        rec, ab, ab_ref, ceiling, estats, mf, sig_z_pts,
+                        is_sig_omniboost, is_restr, is_doubles, is_inverse,
+                    )
+                    if cand_tot > best_z_tot:
+                        best_z_tot = cand_tot
+                g_z = max(0, best_z_tot - ref_base)
 
-        gimmick_bonuses[sid] = [g_mega, g_z, g_dmax, g_tera]
+            # 3) Gen 8: Dynamax delta for this exact context.
+            g_dmax = 0
+            if not is_already_gimmick_form and not rec.is_dynamax_banned and ref_base >= 9:
+                best_dmax_tot = -999
+                for ab, ab_bases, estats in ab_rows:
+                    ab_ref = max(COST_MIN, ref_base - (auto_ref_best - ab_bases[ctx_idx]))
+                    cand_tot = _eval_single_ability_dmax(
+                        rec, ab, ab_ref, ceiling, estats, mf, weak_2x, weak_4x,
+                        is_doubles, is_inverse,
+                    )
+                    if cand_tot > best_dmax_tot:
+                        best_dmax_tot = cand_tot
+                g_dmax = best_dmax_tot - ref_base
 
-    # Propagate gimmick bonuses to Arceus/Silvally and Pass 2 cosmetic duplicates so anchor matches base.
+            # 4) Gen 9: Terastallization delta for this exact context.
+            g_tera = 0
+            if not is_already_gimmick_form and rec.symbol not in _TERA_BATTLE_ONLY_FORMS and ref_base >= 9:
+                best_tera_tot = -999
+                for ab, ab_bases, estats in ab_rows:
+                    ab_ref = max(COST_MIN, ref_base - (auto_ref_best - ab_bases[ctx_idx]))
+                    cand_tot = _eval_single_ability_tera(
+                        rec, ab, ab_ref, ceiling, estats, mf, weak_2x, weak_4x,
+                        is_doubles, is_inverse,
+                    )
+                    if cand_tot > best_tera_tot:
+                        best_tera_tot = cand_tot
+                g_tera = best_tera_tot - ref_base
+
+            row_g = [g_mega, g_z, g_dmax, g_tera]
+            if cur_g_grid is not None:
+                for g_idx in range(4):
+                    if cur_g_grid[ctx_idx][g_idx] is not None:
+                        row_g[g_idx] = cur_g_grid[ctx_idx][g_idx]
+            ctx_matrix.append(row_g)
+
+        gimmick_bonuses[sid] = ctx_matrix
+
+    # Propagate 4x4 gimmick matrices to Arceus/Silvally and Pass 2 cosmetic duplicates so anchor matches base.
     for dex, base_sym in SINGLE_BASE_FORM_DEX.items():
         base_rec = by_sym.get(base_sym)
         if not base_rec:
             continue
         for sid, rec in records.items():
             if rec.nat_dex_symbol == dex and sid != base_rec.species_id and sid not in gimmick_overrides:
-                gimmick_bonuses[sid] = list(gimmick_bonuses[base_rec.species_id])
+                gimmick_bonuses[sid] = [list(r) for r in gimmick_bonuses[base_rec.species_id]]
     for var_sid, base_sid in cosmetic_base_by_variant.items():
         if var_sid not in gimmick_overrides:
-            gimmick_bonuses[var_sid] = list(gimmick_bonuses[base_sid])
+            gimmick_bonuses[var_sid] = [list(r) for r in gimmick_bonuses[base_sid]]
 
     # Step 7: Group rule overrides by species_id and assemble final SpeciesRankResult rows.
     rules_by_id: dict[int, list[RuleOverrideRow]] = {}
@@ -2911,10 +3908,10 @@ def generate_ranks(
     anchors_by_id: dict[int, int] = {}
     for sid in sorted(active_ids):
         b4 = tuple(base_costs[sid])
-        g4 = tuple(gimmick_bonuses[sid])
+        g4x4 = tuple(tuple(r) for r in gimmick_bonuses[sid])
         rrows = rules_by_id.get(sid, [])
-        s_all = resolve_context_cost(b4, g4, rrows, False, False, NORM_GIMMICK_ALL)
-        d_all = resolve_context_cost(b4, g4, rrows, True, False, NORM_GIMMICK_ALL)
+        s_all = resolve_context_cost(b4, g4x4, rrows, False, False, NORM_GIMMICK_ALL)
+        d_all = resolve_context_cost(b4, g4x4, rrows, True, False, NORM_GIMMICK_ALL)
         anchors_by_id[sid] = max(s_all, d_all)
 
     for target_sym, base_syms in battle_floor_links.items():
@@ -2930,7 +3927,7 @@ def generate_ranks(
     for sid in sorted(active_ids):
         rec = records[sid]
         sb, db, si, di = base_costs[sid]
-        gm, gz, gd, gt = gimmick_bonuses[sid]
+        g_sn, g_dn, g_si, g_di = gimmick_bonuses[sid]
         anchor = anchors_by_id[sid]
         base_max = max(sb, db)
 
@@ -2959,10 +3956,22 @@ def generate_ranks(
                 d_base=db,
                 s_inv=si,
                 d_inv=di,
-                g_mega=gm,
-                g_z=gz,
-                g_dmax=gd,
-                g_tera=gt,
+                g_mega=g_sn[0],
+                g_z=g_sn[1],
+                g_dmax=g_sn[2],
+                g_tera=g_sn[3],
+                dg_mega=g_dn[0],
+                dg_z=g_dn[1],
+                dg_dmax=g_dn[2],
+                dg_tera=g_dn[3],
+                si_mega=g_si[0],
+                si_z=g_si[1],
+                si_dmax=g_si[2],
+                si_tera=g_si[3],
+                di_mega=g_di[0],
+                di_z=g_di[1],
+                di_dmax=g_di[2],
+                di_tera=g_di[3],
                 base_max_cost=base_max,
                 base_max_tier=cost_to_tier(base_max),
                 macro_tier=cost_to_macro_tier(anchor),
@@ -3048,6 +4057,12 @@ def run_self_test(repo_root: pathlib.Path) -> int:
         > compute_relative_score(syn_cosmog, fake_ratings)
     )
 
+    # Verify per-ability max evaluation never mixes aiRating and trait across slots or stacks immunities.
+    assert _compute_ability_score(("ABILITY_LIBERO",), {"ABILITY_LIBERO": 0, "ABILITY_PROTEAN": 8}, False) == _compute_ability_score(("ABILITY_PROTEAN",), {"ABILITY_PROTEAN": 8}, False)
+    syn_no_stack_a = mk_rec(5, "SYN_NO_STACK_A", (80, 80, 80, 80, 80, 80), ("TYPE_WATER", "TYPE_WATER"), ("ABILITY_UNAWARE", "ABILITY_SAP_SIPPER"))
+    syn_no_stack_b = mk_rec(6, "SYN_NO_STACK_B", (80, 80, 80, 80, 80, 80), ("TYPE_WATER", "TYPE_WATER"), ("ABILITY_UNAWARE",))
+    assert compute_relative_score(syn_no_stack_a, {"ABILITY_UNAWARE": 6, "ABILITY_SAP_SIPPER": 7}) == compute_relative_score(syn_no_stack_b, {"ABILITY_UNAWARE": 6})
+
     # Verify Inverse chart flips Ice up and Steel down dramatically.
     assert compute_defensive_type_score(("TYPE_ICE", "TYPE_ICE"), inverse=True) > compute_defensive_type_score(("TYPE_ICE", "TYPE_ICE"), inverse=False)
     assert compute_defensive_type_score(("TYPE_STEEL", "TYPE_STEEL"), inverse=True) < compute_defensive_type_score(("TYPE_STEEL", "TYPE_STEEL"), inverse=False)
@@ -3073,6 +4088,34 @@ def run_self_test(repo_root: pathlib.Path) -> int:
                 pass
             else:
                 raise AssertionError(f"Expected ValueError for bad base override case: {label}")
+
+        # Verify context-scoped gimmick override validation and specificity layering.
+        bad_gimmick_cases = [
+            ("bad_fmt", "SPECIES_FOO\tX\t*\t1\t\t\t\tbad\n"),
+            ("bad_inv", "SPECIES_FOO\t*\tWEIRD\t1\t\t\t\tbad\n"),
+            ("dup_scope", "SPECIES_FOO\tS\tNORMAL\t1\t\t\t\ta\nSPECIES_FOO_ALIAS\tS\tNORMAL\t2\t\t\t\tb\n"),
+            ("empty_vals", "SPECIES_FOO\t*\t*\t\t\t\t\tempty\n"),
+        ]
+        for label, payload in bad_gimmick_cases:
+            p = tmp / f"g_{label}.tsv"
+            p.write_text(payload, encoding="utf-8")
+            try:
+                load_gimmick_overrides(p, fake_ids, fake_aliases, fake_active)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"Expected ValueError for bad gimmick override case: {label}")
+
+        ok_g = tmp / "ok_g.tsv"
+        ok_g.write_text(
+            "species\tformat\tinverse\tg_mega\tg_z\tg_dmax\tg_tera\treason\n"
+            "SPECIES_FOO\t*\t*\t1\t2\t3\t4\tbase\n"
+            "SPECIES_FOO\tD\t*\t\t\t9\t\tdoubles dmax\n"
+            "SPECIES_FOO\tD\tINVERSE\t\t\t\t-1\tdoubles inv tera\n",
+            encoding="utf-8",
+        )
+        parsed_g = load_gimmick_overrides(ok_g, fake_ids, fake_aliases, fake_active)[1]
+        assert parsed_g == [[1, 2, 3, 4], [1, 2, 9, 4], [1, 2, 3, 4], [1, 2, 9, -1]]
 
     # End-to-end real repository generation and determinism check.
     results1, records1, header1 = generate_ranks(repo_root)
@@ -3113,7 +4156,7 @@ def run_self_test(repo_root: pathlib.Path) -> int:
         r = get_res(sym)
         return resolve_context_cost(
             (r.s_base, r.d_base, r.s_inv, r.d_inv),
-            (r.g_mega, r.g_z, r.g_dmax, r.g_tera),
+            r.gimmick_matrix(),
             rules_by_id.get(r.species_id, []),
             is_doubles,
             is_inverse,
@@ -3170,12 +4213,25 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     ):
         assert not (get_res(auto_sym).flags & FLAG_HAS_OVERRIDE), f"{auto_sym} should be auto-computed"
 
-    # Verify Hustle Dynamax generalizes beyond Durant to Dracozolt, Flapple, Squawkabilly, and Raticate.
+    # Verify Hustle Dynamax generalizes beyond Durant to Dracozolt, Flapple, Squawkabilly, and Raticate
+    # without cross-ability stacking (Dracozolt no longer stacks Hustle + Sand Rush; Lilligant-Hisui no longer stacks Hustle + Chlorophyll).
     assert ctx_cost("SPECIES_DURANT", False, False, NORM_GIMMICK_DYNAMAX) == 21
-    assert ctx_cost("SPECIES_DRACOZOLT", False, False, NORM_GIMMICK_DYNAMAX) >= 19
+    assert get_res("SPECIES_DRACOZOLT").g_dmax == 4
+    assert ctx_cost("SPECIES_DRACOZOLT", False, False, NORM_GIMMICK_DYNAMAX) == 17
+    assert get_res("SPECIES_LILLIGANT_HISUI").g_dmax == 5
+    assert ctx_cost("SPECIES_LILLIGANT_HISUI", False, False, NORM_GIMMICK_DYNAMAX) == 21
     assert ctx_cost("SPECIES_FLAPPLE", False, False, NORM_GIMMICK_DYNAMAX) >= 15
     assert ctx_cost("SPECIES_SQUAWKABILLY_GREEN", True, False, NORM_GIMMICK_DYNAMAX) >= 17
     assert ctx_cost("SPECIES_RATICATE", False, False, NORM_GIMMICK_DYNAMAX) >= 11
+
+    # Verify independent per-ability max evaluation prevents cross-slot stacking and lets dominant abilities lead.
+    assert get_res("SPECIES_SABLEYE").s_base >= 11 and get_res("SPECIES_SABLEYE").d_base >= 12
+    assert get_res("SPECIES_KLEFKI").s_base >= 14 and get_res("SPECIES_KLEFKI").d_base >= 14
+    assert get_res("SPECIES_CINDERACE").s_base >= 18 and get_res("SPECIES_CINDERACE").d_base >= 16
+    assert get_res("SPECIES_NINETALES").s_base >= 13 and get_res("SPECIES_NINETALES").d_base >= 14
+    assert get_res("SPECIES_GOTHITELLE").g_dmax == 0
+    assert get_res("SPECIES_ARCANINE").g_dmax == 0
+    assert get_res("SPECIES_THUNDURUS_INCARNATE").g_dmax == 4
 
     # Verify Electric/Flying Dynamax generalizes beyond Kilowattrel to Zapdos, Thundurus, and Oricorio-Pom-Pom.
     assert ctx_cost("SPECIES_KILOWATTREL", True, False, NORM_GIMMICK_DYNAMAX) >= 20
@@ -3193,8 +4249,9 @@ def run_self_test(repo_root: pathlib.Path) -> int:
 
     # Verify Dynamax held-item meta (Weakness Policy under 2x HP, Steam Engine, Clear Body,
     # Solid Rock, Multiscale, Life Orb, Assault Vest) and anti-phazing / fixed-damage regressions.
-    assert get_res("SPECIES_COALOSSAL").g_dmax == 6
-    assert ctx_cost("SPECIES_COALOSSAL", False, False, NORM_GIMMICK_DYNAMAX) == 17
+    # Coalossal's Steam Engine (base 10) gains +6 -> 16 Singles (g_dmax=5 over Flash Fire's base 11), 21 Doubles.
+    assert get_res("SPECIES_COALOSSAL").g_dmax == 5
+    assert ctx_cost("SPECIES_COALOSSAL", False, False, NORM_GIMMICK_DYNAMAX) == 16
     assert ctx_cost("SPECIES_COALOSSAL", True, False, NORM_GIMMICK_DYNAMAX) == 21
     assert get_res("SPECIES_TYRANITAR").g_dmax >= 3
     assert get_res("SPECIES_METAGROSS").g_dmax >= 3
@@ -3202,7 +4259,42 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert get_res("SPECIES_GLASTRIER").g_dmax >= 4
     assert get_res("SPECIES_LUGIA").g_dmax >= 3
     assert get_res("SPECIES_ALAKAZAM").g_dmax >= 2
-    assert get_res("SPECIES_GARGANACL").g_tera >= 3
+    assert get_res("SPECIES_GARGANACL").g_tera == 4
+    # Verify full-spec defensive-first 1-Tera-per-team Terastallization model:
+    # immunity abilities (Levitate/Earth Eater/Well-Baked Body/Sap Sipper/Flash Fire),
+    # Contrary + Stellar Tera Blast, Triage + ROM BP-60 floor (Draining Kiss), Burn Up / Double Shock,
+    # 1-Tera slot moderation on generic 4x-weak mid-tiers, and signed -1/-2 Tera-meta regressions.
+    assert get_res("SPECIES_HEATRAN").g_tera == 4
+    assert get_res("SPECIES_SKELEDIRGE").g_tera == 4
+    assert get_res("SPECIES_CRESSELIA").g_tera == 3
+    assert get_res("SPECIES_DONDOZO").g_tera == 3
+    assert get_res("SPECIES_ARCHALUDON").g_tera == 3
+    assert get_res("SPECIES_SERPERIOR").g_tera >= 3
+    assert get_res("SPECIES_ENAMORUS_INCARNATE").g_tera == 4
+    assert get_res("SPECIES_GOODRA_HISUI").g_tera == 3
+    assert get_res("SPECIES_ORTHWORM").g_tera == 2
+    assert get_res("SPECIES_DACHSBUN").g_tera == 2
+    assert get_res("SPECIES_COMFEY").g_tera == 2
+    assert get_res("SPECIES_HATTERENE").g_tera == 2
+    assert get_res("SPECIES_PAWMOT").g_tera == 3
+    assert get_res("SPECIES_QUAGSIRE").g_tera == 2
+    assert get_res("SPECIES_CLODSIRE").g_tera == 2
+    assert get_res("SPECIES_DARMANITAN_GALAR_STANDARD").g_tera == 0
+    assert get_res("SPECIES_AMOONGUSS").g_tera == 0
+    assert get_res("SPECIES_WHIMSICOTT").g_tera == 0
+    assert get_res("SPECIES_SWAMPERT").g_tera <= 1
+    assert get_res("SPECIES_PANGORO").g_tera <= 1
+    assert get_res("SPECIES_WOBBUFFET").g_tera == -2
+    assert get_res("SPECIES_DUGTRIO").g_tera == -2
+    assert get_res("SPECIES_SMEARGLE").g_tera == -2
+    assert get_res("SPECIES_GOTHITELLE").g_tera == -1
+    assert get_res("SPECIES_SABLEYE").g_tera == -1
+    assert get_res("SPECIES_KLEFKI").g_tera == -1
+    assert get_res("SPECIES_AMBIPOM").g_tera == -1
+    assert get_res("SPECIES_TOEDSCRUEL").g_tera == -1
+    assert get_res("SPECIES_BLISSEY").g_tera == -1
+    assert get_res("SPECIES_CLEFAIRY").g_tera == 0
+    assert get_res("SPECIES_INDEEDEE_F").g_tera == 0
     # Passive phazers (Roar/Whirlwind/Dragon Tail) and fixed-damage/Counter walls drop under Dynamax;
     # Unaware walls (Dondozo/Quagsire/Skeledirge) and Tailwind/Aurora Veil supports remain exempt.
     assert ctx_cost("SPECIES_SKARMORY", False, False, NORM_GIMMICK_DYNAMAX) < get_res("SPECIES_SKARMORY").s_base
@@ -3239,12 +4331,86 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert get_res("SPECIES_REGIELEKI").g_z >= 2
     assert get_res("SPECIES_ZERAORA").g_z >= 2
 
-    # Verify composite rule-context exceptions.
+    # Verify tiered 1-Mega-per-team slot competition model, transitive Zygarde-Mega linking,
+    # and native 4-context (S/D x Normal/Inverse) separation across all 4 gimmicks.
+    assert ctx_cost("SPECIES_ZYGARDE_50_POWER_CONSTRUCT", False, False, NORM_GIMMICK_MEGA) == 37
+    assert ctx_cost("SPECIES_GROUDON", True, False, NORM_GIMMICK_MEGA) == 37
+    assert ctx_cost("SPECIES_KYOGRE", True, False, NORM_GIMMICK_MEGA) == 37
+    assert ctx_cost("SPECIES_GENGAR", False, False, NORM_GIMMICK_MEGA) == 26
+    assert ctx_cost("SPECIES_SALAMENCE", False, False, NORM_GIMMICK_MEGA) == 25
+    assert ctx_cost("SPECIES_CHARIZARD", False, False, NORM_GIMMICK_MEGA) == 23
+    assert ctx_cost("SPECIES_CHARIZARD", True, False, NORM_GIMMICK_MEGA) == 24
+    assert ctx_cost("SPECIES_CHARIZARD", False, True, NORM_GIMMICK_MEGA) == 18
+    assert ctx_cost("SPECIES_CHARIZARD", True, True, NORM_GIMMICK_MEGA) == 20
+    assert ctx_cost("SPECIES_CHARIZARD", True, False, NORM_GIMMICK_MEGA | NORM_GIMMICK_DYNAMAX) == 26
+    assert ctx_cost("SPECIES_DIANCIE", False, False, NORM_GIMMICK_MEGA) == 22
+    assert ctx_cost("SPECIES_DIANCIE", True, False, NORM_GIMMICK_MEGA) == 17
+    assert ctx_cost("SPECIES_SABLEYE", False, False, NORM_GIMMICK_MEGA) == 20
+    assert ctx_cost("SPECIES_SABLEYE", True, False, NORM_GIMMICK_MEGA) == 13
+    assert ctx_cost("SPECIES_TATSUGIRI_CURLY", False, False, NORM_GIMMICK_MEGA) == 17
+    assert ctx_cost("SPECIES_TATSUGIRI_CURLY", True, False, NORM_GIMMICK_MEGA) == 20
+    assert ctx_cost("SPECIES_LOPUNNY", False, False, NORM_GIMMICK_MEGA) == 19
+    assert ctx_cost("SPECIES_LOPUNNY", True, False, NORM_GIMMICK_MEGA) == 16
+    assert get_res("SPECIES_MAGEARNA_ORIGINAL_MEGA").s_base == get_res("SPECIES_MAGEARNA_MEGA").s_base
+    assert get_res("SPECIES_AUDINO").g_mega == 0 and get_res("SPECIES_AUDINO").dg_mega == 0
+    assert get_res("SPECIES_PIDGEOT").g_mega == 0 and get_res("SPECIES_PIDGEOT").dg_mega == 0
+    assert get_res("SPECIES_ALTARIA").g_mega == 0
+    assert get_res("SPECIES_ABOMASNOW").g_mega == 0
+    assert get_res("SPECIES_CAMERUPT").g_mega <= 1 and get_res("SPECIES_CAMERUPT").dg_mega == 0
+    assert get_res("SPECIES_SLOWBRO").g_mega == 0
+    # Non-Mega risers are context-isolated: Imposter Ditto in Singles only; Drizzle in Normal only.
+    assert get_res("SPECIES_DITTO").g_mega == 1 and get_res("SPECIES_DITTO").dg_mega == 0
+    assert get_res("SPECIES_DITTO").si_mega == 1 and get_res("SPECIES_DITTO").di_mega == 0
+    assert get_res("SPECIES_PELIPPER").g_mega == 1 and get_res("SPECIES_PELIPPER").dg_mega == 1
+    assert get_res("SPECIES_PELIPPER").si_mega == 0 and get_res("SPECIES_PELIPPER").di_mega == 0
+    assert get_res("SPECIES_POLITOED").g_mega == 1 and get_res("SPECIES_POLITOED").si_mega == 0
+    assert get_res("SPECIES_CHARIZARD_GMAX").g_mega == 0
+
+    # Verify full 4-context separation (S_NORM / D_NORM / S_INV / D_INV) across Z, Dynamax, Tera, and Mega.
     assert ctx_cost("SPECIES_SHEDINJA", False, False, NORM_GIMMICK_TERA) == 25
+    assert ctx_cost("SPECIES_SHEDINJA", True, False, NORM_GIMMICK_TERA) == 24
     assert ctx_cost("SPECIES_SHEDINJA", False, True, NORM_GIMMICK_TERA) == 17
+    assert ctx_cost("SPECIES_SHEDINJA", True, True, NORM_GIMMICK_TERA) == 16
     assert ctx_cost("SPECIES_SHEDINJA", False, True, 0) == 5
-    assert ctx_cost("SPECIES_MAWILE", False, True, NORM_GIMMICK_MEGA) == 17
+    assert ctx_cost("SPECIES_MAWILE", False, False, NORM_GIMMICK_MEGA) == 22
+    assert ctx_cost("SPECIES_MAWILE", True, False, NORM_GIMMICK_MEGA) == 23
+    assert ctx_cost("SPECIES_MAWILE", False, True, NORM_GIMMICK_MEGA) == 14
+    assert ctx_cost("SPECIES_MAWILE", True, True, NORM_GIMMICK_MEGA) == 17
+    assert ctx_cost("SPECIES_KANGASKHAN", False, False, NORM_GIMMICK_MEGA) == 24
+    assert ctx_cost("SPECIES_KANGASKHAN", True, False, NORM_GIMMICK_MEGA) == 25
+    assert ctx_cost("SPECIES_KANGASKHAN", False, True, NORM_GIMMICK_MEGA) == 27
     assert ctx_cost("SPECIES_KANGASKHAN", True, True, NORM_GIMMICK_MEGA) == 28
+    # Z-Move S/D and Inverse separation (Incineroar, Mimikyu, Xurkitree, Snorlax, Sableye Z-Destiny Bond).
+    assert ctx_cost("SPECIES_INCINEROAR", False, True, NORM_GIMMICK_Z) == 19
+    assert ctx_cost("SPECIES_INCINEROAR", True, True, NORM_GIMMICK_Z) == 23
+    assert ctx_cost("SPECIES_MIMIKYU_DISGUISED", False, False, NORM_GIMMICK_Z) > ctx_cost("SPECIES_MIMIKYU_DISGUISED", True, False, NORM_GIMMICK_Z)
+    assert ctx_cost("SPECIES_XURKITREE", False, False, NORM_GIMMICK_Z) > ctx_cost("SPECIES_XURKITREE", True, False, NORM_GIMMICK_Z)
+    assert get_res("SPECIES_SNORLAX").si_z > get_res("SPECIES_SNORLAX").g_z
+    assert get_res("SPECIES_SABLEYE").g_z == 0 and get_res("SPECIES_SABLEYE").dg_z >= 1
+    # Dynamax S/D and Inverse separation (Coalossal, Cobalion Beat Up, Lapras, Singles-only phazers, Inverse Max Strike).
+    assert ctx_cost("SPECIES_COALOSSAL", False, True, NORM_GIMMICK_DYNAMAX) == 15
+    assert ctx_cost("SPECIES_COALOSSAL", True, True, NORM_GIMMICK_DYNAMAX) == 18
+    assert get_res("SPECIES_COBALION").g_dmax == 0 and get_res("SPECIES_COBALION").dg_dmax >= 4
+    assert get_res("SPECIES_LAPRAS").dg_dmax > get_res("SPECIES_LAPRAS").g_dmax
+    assert get_res("SPECIES_SKARMORY").g_dmax == -1 and get_res("SPECIES_SKARMORY").dg_dmax == 0
+    assert get_res("SPECIES_HIPPOWDON").g_dmax == -1 and get_res("SPECIES_HIPPOWDON").dg_dmax == 0
+    assert get_res("SPECIES_TING_LU").g_dmax == -1 and get_res("SPECIES_TING_LU").dg_dmax == 0
+    assert get_res("SPECIES_BLISSEY").g_dmax == -2 and get_res("SPECIES_BLISSEY").dg_dmax == -1
+    assert get_res("SPECIES_SNORLAX").si_dmax > get_res("SPECIES_SNORLAX").g_dmax
+    assert get_res("SPECIES_PORYGON_Z").si_dmax > get_res("SPECIES_PORYGON_Z").g_dmax
+    # Tera S/D and Inverse separation (Torkoal Doubles Eruption, Ferrothorn Inverse Steel rescue,
+    # Normal-only Tera Ghost Fake Out/Shadow Tag regressions vs Inverse Tera Grass Amoonguss drop).
+    assert get_res("SPECIES_TORKOAL").dg_tera == 2 and get_res("SPECIES_TORKOAL").g_tera == 1
+    assert get_res("SPECIES_PELIPPER").dg_tera == 2 and get_res("SPECIES_PELIPPER").g_tera == 1
+    assert get_res("SPECIES_FERROTHORN").si_tera >= 2 and get_res("SPECIES_FERROTHORN").di_tera >= 2
+    assert get_res("SPECIES_WOBBUFFET").g_tera == -2 and get_res("SPECIES_WOBBUFFET").dg_tera == -1
+    assert get_res("SPECIES_WOBBUFFET").si_tera == 0 and get_res("SPECIES_WOBBUFFET").di_tera == 0
+    assert get_res("SPECIES_GOTHITELLE").g_tera == -1 and get_res("SPECIES_GOTHITELLE").si_tera == 0
+    assert get_res("SPECIES_HITMONCHAN").g_tera == 0 and get_res("SPECIES_HITMONCHAN").dg_tera == -1
+    assert get_res("SPECIES_HITMONCHAN").di_tera == 0
+    assert get_res("SPECIES_BLISSEY").g_tera == -1 and get_res("SPECIES_BLISSEY").dg_tera == 0
+    assert get_res("SPECIES_BLISSEY").si_tera == 0
+    assert get_res("SPECIES_AMOONGUSS").dg_tera == 0 and get_res("SPECIES_AMOONGUSS").di_tera == -1
 
     # Verify Scout eligibility & Arceus/cosmetic/Tera propagation invariants.
     elig_count = sum(1 for r in results1 if r.flags & FLAG_SCOUT_ELIGIBLE)

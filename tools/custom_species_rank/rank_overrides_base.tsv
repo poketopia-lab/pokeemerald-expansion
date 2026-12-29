@@ -178,6 +178,10 @@ SPECIES_ZYGARDE_50_POWER_CONSTRUCT	29	28	29	28	Power Construct transforms into 7
 SPECIES_ZYGARDE_10_POWER_CONSTRUCT	25	24	25	24	Fast 115 Spe Power Construct path into 708-BST Zygarde Complete
 SPECIES_ZYGARDE_COMPLETE	33	32	33	32	708 BST 216-HP Thousand Arrows tank
 # --- Key Megas (Classic + ZA Megas) ---
+SPECIES_SABLEYE_MEGA	20	16	17	14	Prankster->Magic Bounce Dark/Ghost 1-weakness Recover stall king (480 BST stat-core blind spot)
+SPECIES_LOPUNNY_MEGA	20	18	21	19	135 Spe / 136 Atk Scrappy unresisted Normal/Fighting Fake Out + U-turn OU staple
+SPECIES_SWAMPERT_MEGA	20	20	18	18	635 BST 150 Atk Swift Swim Rain powerhouse (Mega-rule Rain staple)
+SPECIES_TATSUGIRI_CURLY_MEGA	19	20	19	20	575 BST 135 SpA / 125 SpD Dragon/Water Storm Drain Mega + Commander/Mega Doubles mindgame (propagates to Droopy/Stretchy)
 SPECIES_GLALIE_MEGA	14	14	17	17	Refrigerate 580 BST held back by Mega Stone item lock; Mono-Ice shines in Inverse
 SPECIES_PIDGEOT_MEGA	15	14	16	15	No Guard 135 SpA / 121 Spe held back by Mega Stone item lock
 SPECIES_ABSOL_MEGA	15	13	15	13	Magic Bounce 150 Atk / 115 Spe fragile and Mega Stone item-locked

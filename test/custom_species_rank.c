@@ -172,18 +172,25 @@ TEST("CustomSpeciesRank multi-rule context resolver handles Inverse, Dynamax, Te
     struct CustomBattleRuleResult res;
 
     // Auto-computed Electric/Flying and Hustle Dynamax surges (Kilowattrel, Durant, Dracozolt, Flapple)
-    // plus generalized ability battle-form linking (Minior-Meteor).
+    // evaluated strictly per single ability (no Hustle+Sand Rush or Shadow Tag+Competitive stacking),
+    // plus dominant-ability baselines (Sableye/Klefki Prankster, Cinderace Libero) and battle-form linking.
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KILOWATTREL, FALSE, FALSE, 0), 13u);
     EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KILOWATTREL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 20u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DURANT, FALSE, FALSE, 0), 16u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DURANT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
-    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DRACOZOLT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DRACOZOLT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_LILLIGANT_HISUI, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, FALSE, 0));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SABLEYE, TRUE, FALSE, 0), 12u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KLEFKI, FALSE, FALSE, 0), 14u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CINDERACE, FALSE, FALSE, 0), 18u);
     EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FLAPPLE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 15u);
     EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_MINIOR_METEOR_RED), 16u);
 
     // Dynamax held-item meta (Steam Engine + WP Coalossal Singles vs Doubles, bulky WP Tyranitar/Metagross/Rhyperior/Glastrier)
     // and anti-phazing / fixed-damage regressions (Skarmory/Hippowdon/Ting-Lu/Blissey/Wobbuffet drop under Dynamax-only).
-    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 16u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
     EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TYRANITAR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 22u);
     EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_METAGROSS, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 21u);
@@ -215,18 +222,96 @@ TEST("CustomSpeciesRank multi-rule context resolver handles Inverse, Dynamax, Te
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PIKACHU, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z),
               CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PIKACHU, FALSE, FALSE, 0));
 
-    // Inverse Battle flips Ferrothorn down and Regice up; Mawile/Kangaskhan Mega exceptions apply.
+    // Tiered 1-Mega-per-team slot competition model across all 4 base contexts (S/D x Normal/Inverse).
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_ZYGARDE_50_POWER_CONSTRUCT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 37u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GROUDON, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 37u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GENGAR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 26u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SALAMENCE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 25u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CHARIZARD, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 23u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CHARIZARD, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 24u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CHARIZARD, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 18u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CHARIZARD, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 20u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_CHARIZARD, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA | CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 26u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SABLEYE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 20u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SABLEYE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 13u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DIANCIE, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 22u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DIANCIE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TATSUGIRI_CURLY, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TATSUGIRI_CURLY, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 20u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AUDINO, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AUDINO, FALSE, FALSE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DITTO, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 20u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_DITTO, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 14u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PELIPPER, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 22u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PELIPPER, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 19u);
+
+    // Context-separated 4x4 Dynamax & Z-Move checks: Cobalion Beat Up Doubles-only, phazer regression
+    // Singles-only, Coalossal Inverse Doubles, Incineroar Inverse Z, and Snorlax Inverse Normal Z.
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COBALION, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COBALION, FALSE, FALSE, 0));
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COBALION, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COBALION, TRUE, FALSE, 0) + 4u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 15u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COALOSSAL, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX), 18u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SKARMORY, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SKARMORY, TRUE, FALSE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TING_LU, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TING_LU, TRUE, FALSE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_INCINEROAR, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_INCINEROAR, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_Z), 23u);
+    EXPECT_GT(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SNORLAX, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_Z),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SNORLAX, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_Z));
+
+    // Inverse Battle flips Ferrothorn down and Regice up; Mawile/Kangaskhan Inverse Mega resolve natively.
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FERROTHORN, FALSE, FALSE, 0), 20u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FERROTHORN, FALSE, TRUE, 0), 13u);
+    EXPECT_GE(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_FERROTHORN, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 15u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_REGICE, FALSE, FALSE, 0), 13u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_REGICE, FALSE, TRUE, 0), 18u);
-    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MAWILE, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MAWILE, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 14u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_MAWILE, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KANGASKHAN, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 27u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_KANGASKHAN, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_MEGA), 28u);
 
-    // Shedinja splits sharply between Normal+Tera (25 S+), Inverse+Tera (17 B+), and Inverse+None (5 E+).
+    // Shedinja splits sharply between Normal+Tera (25 S / 24 D), Inverse+Tera (17 S / 16 D), and Inverse+None (5).
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHEDINJA, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 25u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHEDINJA, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 24u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHEDINJA, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 17u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHEDINJA, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 16u);
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SHEDINJA, FALSE, TRUE, 0), 5u);
+
+    // Defensive-first 1-Tera-per-team Terastallization synergies and S/D + Normal/Inverse separation:
+    // Normal Tera Ghost blanks Shadow Tag/Fake Out/Seismic Toss, while Inverse removes Tera Ghost drops
+    // and intensifies Tera Grass counterplay (Amoonguss drops -1 in Inverse Doubles).
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HEATRAN, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 24u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SERPERIOR, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOODRA_HISUI, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_ORTHWORM, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 14u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_COMFEY, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 16u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_PAWMOT, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 19u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_TORKOAL, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA), 23u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, FALSE, 0) - 2u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_WOBBUFFET, FALSE, TRUE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SMEARGLE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SMEARGLE, TRUE, FALSE, 0) - 2u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, FALSE, 0) - 1u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_GOTHITELLE, TRUE, TRUE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMBIPOM, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMBIPOM, FALSE, FALSE, 0) - 1u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HITMONCHAN, FALSE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HITMONCHAN, FALSE, FALSE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HITMONCHAN, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_HITMONCHAN, TRUE, FALSE, 0) - 1u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SABLEYE, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_SABLEYE, TRUE, FALSE, 0) - 1u);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMOONGUSS, TRUE, FALSE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMOONGUSS, TRUE, FALSE, 0));
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMOONGUSS, TRUE, TRUE, CUSTOM_SPECIES_RANK_GIMMICK_TERA),
+              CustomSpeciesRank_GetCostQuarterForContext(SPECIES_AMOONGUSS, TRUE, TRUE, 0) - 1u);
 
     // Context-aware CustomBattleRules_ValidateParty enforces Shedinja cap by active rule context.
     memset(party, 0, sizeof(party));
