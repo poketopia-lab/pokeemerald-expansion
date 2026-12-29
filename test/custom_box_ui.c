@@ -314,7 +314,7 @@ TEST("CustomBoxUi filters Party and 14 PC Boxes by species rank tier and resets 
 
     SeedPartyMon(0, SPECIES_WISHIWASHI_SOLO, 50, ITEM_NONE);              /* Water, Macro Tier C (4) */
     SeedBoxMon(0, 0, SPECIES_COSMOG, 50, ITEM_NONE, TYPE_PSYCHIC, FALSE); /* Macro Tier F (1) */
-    SeedBoxMon(0, 1, SPECIES_FERROTHORN, 50, ITEM_NONE, TYPE_GRASS, FALSE); /* Macro Tier A (6) */
+    SeedBoxMon(0, 1, SPECIES_VICTINI, 50, ITEM_NONE, TYPE_FIRE, FALSE);   /* Macro Tier A (6) */
     SeedBoxMon(3, 4, SPECIES_ARCEUS_NORMAL, 50, ITEM_NONE, TYPE_NORMAL, FALSE); /* Macro Tier EX (9) */
 
     CustomBoxUi_Init(0);
@@ -349,7 +349,7 @@ TEST("CustomBoxUi filters Party and 14 PC Boxes by species rank tier and resets 
     EXPECT_NE(pkt.boxCells[1].flags & CUSTOM_BOX_CELL_FLAG_FILTER_MATCH, 0u);
     EXPECT_EQ(pkt.boxCells[0].flags & CUSTOM_BOX_CELL_FLAG_FILTER_MATCH, 0u);
 
-    /* Combine Type (Water, index 3) + Rank C (6 -> 4) -> matches Party Manaphy only. */
+    /* Combine Type (Water, index 3) + Rank C (6 -> 4) -> matches Party Wishiwashi-Solo only. */
     CustomBoxUi_StepInput(0, CUSTOM_MGBA_VKEY_X);
     CustomBoxUi_StepInput(DPAD_RIGHT, 0);
     CustomBoxUi_StepInput(DPAD_RIGHT, 0);

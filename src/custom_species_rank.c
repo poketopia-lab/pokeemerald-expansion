@@ -15,6 +15,10 @@ STATIC_ASSERT(CUSTOM_SPECIES_RANK_GIMMICK_TERA == (1u << GIMMICK_TERA), CustomSp
 
 STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesCostQuarter) == NUM_SPECIES, CustomSpeciesCostQuarterLengthMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesBaseMaxCost) == NUM_SPECIES, CustomSpeciesBaseMaxCostLengthMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesBaseCost) == CUSTOM_SPECIES_RANK_BASE_COUNT, CustomSpeciesBaseCostCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesGimmickBonus) == CUSTOM_SPECIES_RANK_BASE_COUNT, CustomSpeciesGimmickCtxCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesGimmickBonus[0]) == CUSTOM_SPECIES_RANK_GIDX_COUNT, CustomSpeciesGimmickKindCountMismatch);
+STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesGimmickBonus[0][0]) == NUM_SPECIES, CustomSpeciesGimmickSpeciesLengthMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomSpeciesRankFlags) == NUM_SPECIES, CustomSpeciesRankFlagsLengthMismatch);
 
 /*
@@ -186,13 +190,14 @@ u8 CustomSpeciesRank_GetCostQuarterForContext(enum Species species, bool32 isDou
     normMask = NormalizeGimmickMask(allowedGimmickMask);
     best = (normMask == 0u) ? (s32)baseCost : -1000;
 
-    // Combine base cost with the highest enabled gimmick delta (signed: supports Dynamax
-    // anti-phazing / fixed-damage regressions when Dynamax is the only enabled gimmick).
+    // Combine base cost with the highest enabled gimmick delta from the context-separated
+    // [baseIdx][gIdx] table (S_NORMAL, D_NORMAL, S_INVERSE, D_INVERSE x MEGA, Z, DYNAMAX, TERA).
+    // Deltas are signed to support negative meta regressions (e.g. Dynamax anti-phazing or Tera counterplay).
     for (gIdx = 0; gIdx < CUSTOM_SPECIES_RANK_GIDX_COUNT; gIdx++)
     {
         if ((normMask & (u8)(1u << gIdx)) != 0u)
         {
-            s32 bonus = (s32)sCustomSpeciesGimmickBonus[gIdx][species];
+            s32 bonus = (s32)sCustomSpeciesGimmickBonus[baseIdx][gIdx][species];
             s32 cand = (s32)baseCost + bonus;
 
             if (bonus >= 4)

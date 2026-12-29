@@ -109,14 +109,15 @@ u8 CustomSpeciesRank_GetBaseCostQuarter(enum Species species);
 
 /*
  * Resolves a species' exact quarter-point cost for a specific battle rule context
- * from the 3-part ROM model (4 base tables + 4 gimmick tables + rule override table).
+ * from the 3-part ROM model (4 base tables + 16 context-separated gimmick tables
+ * [4 base contexts x 4 gimmicks] + composite rule override table).
  *
  * Params:
- *   species           - Species enum ID to query.
- *   isDoubles         - TRUE for Doubles (6->4), FALSE for Singles (6->3).
- *   isInverse         - TRUE for Inverse Battle type chart, FALSE for Normal chart.
+ *   species            - Species enum ID to query.
+ *   isDoubles          - TRUE for Doubles (6->4), FALSE for Singles (6->3).
+ *   isInverse          - TRUE for Inverse Battle type chart, FALSE for Normal chart.
  *   allowedGimmickMask - Bitmask of upstream enum Gimmick bits (GIMMICK_MEGA,
- *                       GIMMICK_ULTRA_BURST, GIMMICK_Z_MOVE, GIMMICK_DYNAMAX, GIMMICK_TERA).
+ *                        GIMMICK_ULTRA_BURST, GIMMICK_Z_MOVE, GIMMICK_DYNAMAX, GIMMICK_TERA).
  * Returns:
  *   Context-resolved quarter-point cost in [1..40], or 0 for invalid/disabled species.
  */

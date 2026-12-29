@@ -1,34 +1,72 @@
-# Curated per-gimmick bonus overrides (quarter-point delta [0..24] added onto active base cost).
-# Format: species<TAB>g_mega<TAB>g_z<TAB>g_dmax<TAB>g_tera<TAB>reason
-# Empty cell = keep auto-computed gimmick bonus.
-# General synergies (Hustle Dynamax/Z, Electric/Flying Dynamax, Defeatist/Simple/Weak Armor/Berserk,
-# Gorilla Tactics Dynamax suppression, Truant/Slow Start caps, Adaptability/Unaware/Multiscale Tera)
-# are computed automatically in gen_species_rank.py; only true signature anomalies and top ceiling
-# guards belong here.
-species	g_mega	g_z	g_dmax	g_tera	reason
-SPECIES_SHEDINJA	0	0	0	15	Unique Wonder Guard + Tera Electric Air Balloon (Inverse handled in rank_overrides_rules.tsv)
-SPECIES_DITTO	0	0	1	2	Unique Imposter defensive Tera pivot
-SPECIES_TERAPAGOS_NORMAL		0	0	5	Unique Tera Stellar 700 BST Teraform Zero transformation
-SPECIES_REGIELEKI		2	3	5	Unique Tera Ice unresisted BoltBeam coverage on 200-Spe Transistor chassis
-SPECIES_KOMMO_O			2	3	Signature Clangorous Soulblaze computed from sSignatureZMoves[]
-SPECIES_EEVEE			2	1	Signature Extreme Evoboost computed from sSignatureZMoves[]
-SPECIES_PORYGON_Z			3	3	Z-Conversion computed automatically; retain Dynamax/Tera Normal peaks
-SPECIES_PIKACHU			5	1	G-Max Volt Crash peak (signature Z forfeits Light Ball; auto-evaluated)
-SPECIES_LAPRAS		1	6	2	Signature G-Max Resonance Aurora Veil + Weakness Policy combo
-SPECIES_CHARIZARD		2	6	2	Signature G-Max Wildfire + Max Airstream alongside Mega X/Y
-SPECIES_VENUSAUR		2	5	2	Signature G-Max Vine Lash + Chlorophyll
-SPECIES_BLASTOISE		2	4	2	Signature G-Max Cannonade + Shell Smash
-SPECIES_ESPATHRA		1	4	4	Speed Boost + Opportunist Stored Power Tera/Dynamax snowball
-SPECIES_CETITAN		1	4	2	Slush Rush + Belly Drum + Max Hailstorm HP doubling
-SPECIES_DRAGONITE		2	3	4	Multiscale + Tera Normal Extreme Speed
-SPECIES_INCINEROAR	0	1	1	1	Support pivot ceiling guard: caps at S+ (26)
-SPECIES_RILLABOOM	0	1	2	2	Ceiling guard: caps at S+ (26)
-SPECIES_URSHIFU_RAPID_STRIKE	0	1	2	2	Ceiling guard: caps at S+ (26)
-SPECIES_URSHIFU_SINGLE_STRIKE	0	1	2	2	Ceiling guard: caps at S+ (25)
-SPECIES_LANDORUS_THERIAN	0	2	2	2	Ceiling guard: caps at S+ (26)
-SPECIES_LANDORUS_INCARNATE	0	1	2	2	Ceiling guard: caps at SS- floor (27)
-SPECIES_FLUTTER_MANE	0	1	1	1	Ceiling guard: caps at SS- floor (27)
-SPECIES_CHIEN_PAO	0	1	1	1	Ceiling guard: caps at SS- floor (27)
-SPECIES_CHI_YU	0	1	2	2	Ceiling guard: caps at SS- floor (27)
-SPECIES_RAGING_BOLT	0	1	2	2	Ceiling guard: caps at SS- floor (27)
-SPECIES_IRON_HANDS	0	1	2	2	Ceiling guard: caps at S+ (25)
+# Curated per-context, per-gimmick bonus overrides (signed quarter-point delta [-6..24] added onto active base cost).
+# Format: species<TAB>format<TAB>inverse<TAB>g_mega<TAB>g_z<TAB>g_dmax<TAB>g_tera<TAB>reason
+#   format:  * | S | D
+#   inverse: * | NORMAL | INVERSE
+# Empty gimmick cell = keep auto-computed gimmick bonus for that (format, inverse) context.
+# Rows matching a context apply in ascending specificity (*/* -> S/* or */NORMAL -> S/NORMAL).
+# General S/D and Normal/Inverse gimmick synergies (Mega target matching & slot tax, Hustle/Electric-Flying/WP/
+# Steam Engine/Justified Dynamax, Z-Status/2-turn/Normal-Inverse Z-Moves, defensive-first/Immunity/Contrary/Triage/
+# Inverse-chart Tera and signed regressions) are computed automatically in gen_species_rank.py; only true
+# signature anomalies and top-tier ceiling guards belong here.
+species	format	inverse	g_mega	g_z	g_dmax	g_tera	reason
+SPECIES_SHEDINJA	*	NORMAL	0	0	0	15	Unique Wonder Guard + Tera Electric Air Balloon (25 S / 24 D)
+SPECIES_SHEDINJA	*	INVERSE	0	0	0	12	Inverse Tera Normal/Ice still leaves 1 attacking weakness (17 S / 16 D)
+SPECIES_DITTO	S	*	1	0	1	2	Singles Scarf Imposter copies 600-780 BST Megas (+1) and pivots defensively with Tera (+2)
+SPECIES_DITTO	D	*	0	0	0	1	Doubles double-targeting/Protect limits Imposter Mega/Dynamax value
+SPECIES_TERAPAGOS_NORMAL	*	*	0	0	0	5	Unique Tera Stellar 700 BST Teraform Zero transformation across all 4 contexts
+SPECIES_REGIELEKI	S	NORMAL		2	3	5	Unique Tera Ice unresisted BoltBeam coverage on 200-Spe Transistor chassis in Singles
+SPECIES_REGIELEKI	D	NORMAL		2	3	4	Strong Tera Ice / Electroweb Doubles sweeper tempered by Protect/Fake Out
+SPECIES_REGIELEKI	*	INVERSE		2	3	3	Inverse Electric already hits Ground/Grass/Dragon 2x; Tera Electric amplifies Transistor nuke
+SPECIES_KOMMO_O	S	*			2	3	Signature Clangorous Soulblaze computed automatically; retain Singles Dmax/Tera
+SPECIES_KOMMO_O	D	*			3	3	Signature Clangorous Soulblaze spread omniboost auto-computed; Doubles Dmax/Tera
+SPECIES_EEVEE	S	*			1	1	Signature Extreme Evoboost auto-computed; Singles non-Z gimmicks minimal
+SPECIES_EEVEE	D	*			2	1	Signature Extreme Evoboost Follow Me/Psych Up auto-computed; Doubles non-Z
+SPECIES_PORYGON_Z	S	NORMAL			3	3	Z-Conversion auto-computed; Singles Hyper Beam Max Strike / Tera Normal peaks
+SPECIES_PORYGON_Z	D	NORMAL			2	2	Doubles Z-Conversion/Dmax/Tera moderated by double-targeting
+SPECIES_PORYGON_Z	S	INVERSE			4	4	Inverse unresisted Adaptability Hyper Beam Max Strike / Tera Normal 2.25x
+SPECIES_PORYGON_Z	D	INVERSE			4	3	Inverse Doubles unresisted Adaptability Max Strike speed control / Tera Normal
+SPECIES_PIKACHU	S	NORMAL			3	1	Singles G-Max Volt Crash peak (signature Z forfeits Light Ball; auto-evaluated)
+SPECIES_PIKACHU	D	NORMAL			5	1	Doubles G-Max Volt Crash paralyzes both foes (signature Z forfeits Light Ball)
+SPECIES_PIKACHU	S	INVERSE			2	1	Inverse Singles G-Max Volt Crash
+SPECIES_PIKACHU	D	INVERSE			4	1	Inverse Doubles G-Max Volt Crash spread paralysis
+SPECIES_LAPRAS	S	NORMAL		1	5	2	Singles G-Max Resonance Aurora Veil + Weakness Policy
+SPECIES_LAPRAS	D	NORMAL		1	7	2	Doubles VGC champion G-Max Resonance team Aurora Veil + ally WP self-proc
+SPECIES_LAPRAS	S	INVERSE		1	4	1	Inverse Mono-Ice/Water loses WP procs; G-Max Resonance Snow defense still strong
+SPECIES_LAPRAS	D	INVERSE		1	6	1	Inverse Doubles G-Max Resonance team Aurora Veil + unresisted Ice Max Move
+SPECIES_CHARIZARD	S	NORMAL		2	6	2	Singles G-Max Wildfire + Max Airstream alongside Dual-Mega X/Y
+SPECIES_CHARIZARD	D	NORMAL		2	7	2	Doubles G-Max Wildfire dual-target chip + team Max Airstream alongside Mega Y
+SPECIES_CHARIZARD	S	INVERSE		2	5	2	Inverse Singles G-Max Wildfire + Max Airstream
+SPECIES_CHARIZARD	D	INVERSE		2	6	2	Inverse Doubles G-Max Wildfire dual-target chip + Max Airstream
+SPECIES_VENUSAUR	S	NORMAL		2	5	2	Singles G-Max Vine Lash + Chlorophyll
+SPECIES_VENUSAUR	D	NORMAL		2	6	2	Doubles G-Max Vine Lash dual-target chip + Sleep Powder / Sun
+SPECIES_VENUSAUR	S	INVERSE		2	6	2	Inverse Singles 7-SE Grass G-Max Vine Lash + defensive Grass/Poison flip
+SPECIES_VENUSAUR	D	INVERSE		2	7	2	Inverse Doubles 7-SE Grass G-Max Vine Lash dual-target chip
+SPECIES_BLASTOISE	S	NORMAL		2	4	2	Singles G-Max Cannonade + Shell Smash
+SPECIES_BLASTOISE	D	NORMAL		2	5	2	Doubles G-Max Cannonade dual-target chip + Follow Me Shell Smash
+SPECIES_BLASTOISE	*	INVERSE		2	4	2	Inverse G-Max Cannonade + Shell Smash
+SPECIES_ESPATHRA	S	NORMAL		1	4	4	Singles Speed Boost + Opportunist Stored Power Tera/Dynamax snowball
+SPECIES_ESPATHRA	D	NORMAL		1	2	2	Doubles double-targeting/Fake Out limits solo Stored Power snowball
+SPECIES_ESPATHRA	S	INVERSE		1	4	4	Inverse Singles Speed Boost Stored Power snowball
+SPECIES_ESPATHRA	D	INVERSE		1	2	2	Inverse Doubles Speed Boost moderated
+SPECIES_CETITAN	S	NORMAL		1	4	2	Singles Slush Rush + Belly Drum + Max Hailstorm HP doubling
+SPECIES_CETITAN	D	NORMAL		1	3	2	Doubles Slush Rush + Max Hailstorm Snow partner
+SPECIES_CETITAN	S	INVERSE		1	5	2	Inverse Singles unresisted Ice Max Hailstorm + Belly Drum
+SPECIES_CETITAN	D	INVERSE		1	4	2	Inverse Doubles Snow + Max Hailstorm Ice pressure
+SPECIES_DRAGONITE	S	NORMAL		2	3	4	Singles Multiscale + Tera Normal Extreme Speed apex
+SPECIES_DRAGONITE	D	NORMAL		2	3	3	Doubles Multiscale + Chien-Pao Tera Normal Extreme Speed
+SPECIES_DRAGONITE	S	INVERSE		2	3	3	Inverse Singles unresisted 2.0x Tera Normal Extreme Speed (base already 23)
+SPECIES_DRAGONITE	D	INVERSE		2	3	2	Inverse Doubles unresisted Tera Normal Extreme Speed (base already 23)
+SPECIES_INCINEROAR	S	*	0	5			Singles Incinium Z (180 BP Malicious Moonsault) + Z-Parting Shot jumps Singles (16->21 / 14->19)
+SPECIES_INCINEROAR	D	NORMAL	0	1	1	1	Doubles support pivot ceiling guard: caps at S+ (26)
+SPECIES_INCINEROAR	D	INVERSE	0	1	1	1	Inverse Doubles support pivot ceiling guard: caps at S- (23)
+SPECIES_RILLABOOM	D	NORMAL	0	1	2	2	Doubles ceiling guard: caps at S+ (26)
+SPECIES_RILLABOOM	S	NORMAL	0	1	2	2	Singles ceiling guard: Grassy Glide / terrain balance
+SPECIES_URSHIFU_RAPID_STRIKE	*	NORMAL	0	1	2	2	Ceiling guard: caps at S+ (26)
+SPECIES_URSHIFU_SINGLE_STRIKE	*	NORMAL	0	1	2	2	Ceiling guard: caps at S+ (25)
+SPECIES_LANDORUS_THERIAN	*	NORMAL	0	2	2	2	Ceiling guard: caps at S+ (26)
+SPECIES_LANDORUS_INCARNATE	*	NORMAL	0	1	2	2	Ceiling guard: caps at SS- floor (27)
+SPECIES_FLUTTER_MANE	*	NORMAL	0	1	1	1	Ceiling guard: caps at SS- floor (27)
+SPECIES_CHIEN_PAO	*	NORMAL	0	1	1	1	Ceiling guard: caps at SS- floor (27)
+SPECIES_CHI_YU	*	NORMAL	0	1	2	2	Ceiling guard: caps at SS- floor (27)
+SPECIES_RAGING_BOLT	*	NORMAL	0	1	2	2	Ceiling guard: caps at SS- floor (27)
+SPECIES_IRON_HANDS	D	NORMAL	0	1	2	2	Doubles ceiling guard: caps at S+ (25)
