@@ -709,7 +709,7 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     ResetColosseumTestEnv();
 }
 
-TEST("CustomColosseum ranked item, berry, Mega, Z, and Legendary packs enforce progression gates and cover all 352 battle items")
+TEST("CustomColosseum ranked item, berry, Mega, Z, and Legendary packs enforce progression gates and cover all 353 battle items")
 {
     u32 item;
     u32 megaOwned = 0;
@@ -860,8 +860,9 @@ TEST("CustomColosseum ranked item, berry, Mega, Z, and Legendary packs enforce p
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SOUL_DEW), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_DRACO_PLATE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_PIXIE_PLATE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LEGEND_PLATE), TRUE);
 
-    /* Exhaustive check: all 352 ranked battle items (92 Mega, 35 Z) owned; excluded non-battle items not owned */
+    /* Exhaustive check: all 353 ranked battle items (92 Mega, 35 Z) owned; excluded non-battle items not owned */
     for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
     {
         enum HoldEffect he = GetItemHoldEffect((enum Item)item);
@@ -880,7 +881,7 @@ TEST("CustomColosseum ranked item, berry, Mega, Z, and Legendary packs enforce p
     }
     EXPECT_EQ(megaOwned, 92u);
     EXPECT_EQ(zOwned, 35u);
-    EXPECT_EQ(totalOwned, 352u);
+    EXPECT_EQ(totalOwned, 353u);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AMULET_COIN), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LUCKY_EGG), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EVERSTONE), FALSE);

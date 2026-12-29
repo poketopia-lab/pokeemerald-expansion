@@ -25,6 +25,9 @@
 #endif
 #endif
 #include "custom/passive.h"
+#if CUSTOM_LEGEND_PLATE
+#include "custom/legend_plate.h"
+#endif
 
 static void ValidateBattlers(void);
 static enum Move GetOriginallyUsedMove(enum Move chosenMove);
@@ -1020,6 +1023,12 @@ static enum CancelerResult CancelerSetTargets(struct BattleCalcValues *cv)
         }
     }
 
+#if CUSTOM_LEGEND_PLATE
+    if (cv->move == MOVE_JUDGMENT
+     && CustomLegendPlate_TrySetJudgmentType(cv->battlerAtk, cv->battlerDef, cv->abilities[cv->battlerAtk], cv->holdEffects[cv->battlerAtk], TRUE))
+        HandleMoveTargetRedirection(cv, moveTarget);
+#endif
+
     gBattlerTarget = cv->battlerDef; // SetTargetMoveFailureFlags relies on gBattlerTarget
     SetTargetMoveFailureFlags(cv->battlerAtk, moveTarget);
 
@@ -1822,6 +1831,15 @@ static enum CancelerResult CancelerInterruptibleMoves(struct BattleCalcValues *c
 static enum CancelerResult CancelerProtean(struct BattleCalcValues *cv)
 {
     enum Type moveType = GetBattleMoveType(cv->move);
+#if CUSTOM_LEGEND_PLATE
+    if (cv->move == MOVE_JUDGMENT
+     && CustomLegendPlate_TryTransformBeforeMove(cv->battlerAtk, cv->abilities[cv->battlerAtk], cv->holdEffects[cv->battlerAtk], moveType))
+    {
+        PREPARE_TYPE_BUFFER(gBattleTextBuff1, moveType);
+        BattleScriptCall(BattleScript_LegendPlateFormChange);
+        return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
+    }
+#endif
     enum Ability proteanAb = ABILITY_NONE;
     if (cv->abilities[cv->battlerAtk] == ABILITY_PROTEAN || cv->abilities[cv->battlerAtk] == ABILITY_LIBERO)
         proteanAb = cv->abilities[cv->battlerAtk];
@@ -2351,6 +2369,9 @@ static enum CancelerResult CancelerTargetFailure(struct BattleCalcValues *cv)
 
             if (ctx.abilityBlocked)
             {
+#if CUSTOM_LEGEND_PLATE
+                CustomLegendPlate_RecordAbilityImmunity(cv->battlerAtk, cv->battlerDef, cv->move, ctx.moveType, gLastUsedAbility);
+#endif
                 gSpecialStatuses[cv->battlerDef].updateStallMons = TRUE;
                 AddBattlerMoveResultFlag(cv->battlerDef, MOVE_RESULT_FAILED);
                 gBattlerAbility = cv->battlerDef;

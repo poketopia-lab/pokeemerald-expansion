@@ -2110,6 +2110,8 @@ const u32 gItemIcon_FieldStyler[] = INCGFX_U32("graphics/items/icons/field_style
 const u16 gItemIconPalette_FieldStyler[] = INCGFX_U16("graphics/items/icon_palettes/field_styler.pal", ".gbapal");
 const u32 gItemIcon_OmniRing[] = INCGFX_U32("graphics/items/icons/omni_ring.png", ".4bpp.smol");
 const u16 gItemIconPalette_OmniRing[] = INCGFX_U16("graphics/items/icon_palettes/omni_ring.pal", ".gbapal");
+const u32 gItemIcon_LegendPlate[] = INCGFX_U32("graphics/items/icons/legend_plate.png", ".4bpp.smol");
+const u16 gItemIconPalette_LegendPlate[] = INCGFX_U16("graphics/items/icon_palettes/legend_plate.pal", ".gbapal");
 
 const u32 gItemIcon_SwapSnack[] = INCGFX_U32("graphics/items/icons/swap_snack.png", ".4bpp.smol");
 const u16 gItemIconPalette_SwapSnack[] = INCGFX_U16("graphics/items/icon_palettes/swap_snack.pal", ".gbapal");

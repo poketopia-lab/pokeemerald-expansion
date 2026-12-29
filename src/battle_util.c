@@ -66,6 +66,9 @@
 #endif
 #include "custom/abilities.h"
 #include "custom/passive.h"
+#if CUSTOM_LEGEND_PLATE
+#include "custom/legend_plate.h"
+#endif
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
 #if CUSTOM_QUEST
@@ -2403,6 +2406,9 @@ bool32 CanAbilityAbsorbMove(struct DamageContext *ctx)
 
     if (ctx->runScript)
     {
+#if CUSTOM_LEGEND_PLATE
+        CustomLegendPlate_RecordAbilityImmunity(ctx->battlerAtk, ctx->battlerDef, ctx->move, ctx->moveType, triggerAbility);
+#endif
         gLastUsedAbility = triggerAbility;
         gBattleScripting.battler = gBattlerAbility = ctx->battlerDef;
 #if CUSTOM_PASSIVE_ABILITY
@@ -7715,7 +7721,11 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
         break;
     case HOLD_EFFECT_TYPE_POWER:
     case HOLD_EFFECT_PLATE:
-        if (moveType == GetItemSecondaryId(gBattleMons[battlerAtk].item))
+        if (moveType == GetItemSecondaryId(gBattleMons[battlerAtk].item)
+#if CUSTOM_LEGEND_PLATE
+         || CustomLegendPlate_ShouldBoostMoveType(battlerAtk, move, moveType)
+#endif
+        )
             modifier = CustomPassive_SafeUq412Multiply(modifier, holdEffectModifier);
         break;
     case HOLD_EFFECT_PUNCHING_GLOVE:
@@ -10109,6 +10119,10 @@ bool32 CanBattlerGetOrLoseItem(enum BattlerId fromBattler, enum BattlerId battle
         return FALSE;
     else if (holdEffect == HOLD_EFFECT_OGERPON_MASK && GetBaseSpecies(fromSpecies) == SPECIES_OGERPON)
         return FALSE;
+#if CUSTOM_LEGEND_PLATE
+    else if (CustomLegendPlate_IsUnremovableForSpecies(fromSpecies, otherSpecies, itemId))
+        return FALSE;
+#endif
     else
         return TRUE;
 }
