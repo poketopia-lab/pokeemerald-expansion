@@ -281,3 +281,42 @@ SPECIES_MINIOR_METEOR_RED	MOVE_AIR_SLASH	MOVE_HURRICANE	MOVE_MOONBLAST	MOVE_ACCE
 SPECIES_MINIOR_CORE_RED	MOVE_AIR_SLASH	MOVE_HURRICANE	MOVE_MOONBLAST	MOVE_ACCELEROCK	Falling ozone meteorite atmospheric wind slashes, cosmic starlight, and rapid meteoric impact
 SPECIES_DACHSBUN	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	MOVE_HEAL_BELL	Warm village bakery hound cozy rest, watchful bark pivot, Fire-immune decoy, and soothing aroma chime
 SPECIES_ORTHWORM	MOVE_DRAIN_PUNCH	MOVE_ICE_PUNCH	MOVE_MACH_PUNCH	MOVE_RAPID_SPIN	Fist-tendril steel earthworm punching drain, frost/quick tendril jabs, and subterranean tunnel spin
+# Wave 5D: A2 Has-Mega base forms (14) + A3 C+ 13/12 finals (24)
+SPECIES_MAWILE	MOVE_FAKE_OUT	MOVE_PARTING_SHOT	MOVE_JAW_LOCK	MOVE_BULLET_PUNCH	Deceptive steel-jaw trickster opening lure, sly retreat pivot, clamping giant bite, and fast steel blow
+SPECIES_ABSOL	MOVE_SACRED_SWORD	MOVE_EXTREME_SPEED	MOVE_U_TURN	MOVE_PARTING_SHOT	Disaster-herald blade-horn beast noble horn slash, mountain warning rush, scout pivot, and omen retreat
+SPECIES_FROSLASS	MOVE_FREEZE_DRY	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_DAZZLING_GLEAM	Mountain Yuki-onna deep-freeze breath, eerie spirit foxfire, disappearing chill pivot, and snow-crystal gleam
+SPECIES_AMPHAROS	MOVE_FOLLOW_ME	MOVE_PARABOLIC_CHARGE	MOVE_MORNING_SUN	MOVE_CALM_MIND	Space-visible lighthouse beacon gaze-drawing signal, electric pulse recovery, radiant sun rest, and poise
+SPECIES_MANECTRIC	MOVE_WEATHER_BALL	MOVE_HEAT_WAVE	MOVE_PARTING_SHOT	MOVE_NASTY_PLOT	Thundercloud-creating lightning hound storm orb, scorching heat draft, snarling pivot, and charged cunning
+SPECIES_SHARPEDO	MOVE_WAVE_CRASH	MOVE_JAW_LOCK	MOVE_SUCKER_PUNCH	MOVE_KNOCK_OFF	75-mph sea-gangster shark full-speed torpedo crash, vicious clamping bite, sly ambush, and ruffian swipe
+SPECIES_ALTARIA	MOVE_AIR_SLASH	MOVE_CALM_MIND	MOVE_WISH	MOVE_MYSTICAL_FIRE	Cloud-flying soprano dragon crisp sky breeze, serene humming focus, gentle blessing, and mouth-launched fireball
+SPECIES_HOUNDOOM	MOVE_PARTING_SHOT	MOVE_SCORCHING_SANDS	MOVE_MORNING_SUN	MOVE_KNOCK_OFF	Pack-leading hellhound chilling howl pivot, scorched volcanic ash, sunlit rest, and fierce pack brawl
+SPECIES_PINSIR	MOVE_MEGAHORN	MOVE_FIRST_IMPRESSION	MOVE_NIGHT_SLASH	MOVE_U_TURN	Log-shattering stag beetle massive horn thrust, sudden ambush, serrated pincer slash, and agile retreat
+SPECIES_ABOMASNOW	MOVE_FREEZE_DRY	MOVE_WIDE_GUARD	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	Snow-mountain blizzard yeti chilling frostbite, towering ally shield, quiet mountain rest, and heavy fist
+SPECIES_SABLEYE	MOVE_STEALTH_ROCK	MOVE_ROCK_BLAST	MOVE_ROCK_SLIDE	MOVE_MEMENTO	Gem-eating cave imp cavern stone trap, flung raw-gem volley, tunnel rockfall, and shadowy farewell
+SPECIES_KANGASKHAN	MOVE_FOLLOW_ME	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_BULK_UP	Protective mother kangaroo baby-shielding taunt, watchful rest, poacher-disarming swipe, and brawler stance
+SPECIES_EELEKTROSS	MOVE_SCALD	MOVE_FLIP_TURN	MOVE_LEECH_LIFE	MOVE_PARABOLIC_CHARGE	Ocean-dragging lamprey eel boiling sea spray, oceanic dive pivot, sucker-mouth drain, and electric siphon
+SPECIES_EMBOAR	MOVE_MACH_PUNCH	MOVE_HIGH_JUMP_KICK	MOVE_FOLLOW_ME	MOVE_WIDE_GUARD	Friend-protecting martial boar fiery quick jab, Reckless leaping kick, ally-shielding taunt, and wide guard
+SPECIES_RIBOMBEE	MOVE_ENCORE	MOVE_AIR_SLASH	MOVE_LIFE_DEW	MOVE_GIGA_DRAIN	Pollen-supplement bee-fly playful disruption, fluttering breeze, nourishing pollen heal, and nectar drain
+SPECIES_FORRETRESS	MOVE_LEECH_LIFE	MOVE_U_TURN	MOVE_WIDE_GUARD	MOVE_METAL_BURST	Steel-shelled bagworm fortress swift shell-opening ambush, bug retreat, fortress shield, and shell recoil
+SPECIES_DRIFBLIM	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_PARTING_SHOT	MOVE_HYPER_VOICE	Dusk-drifting phantom balloon high-altitude storm, hot-air draft, inexplicable disappearance, and wailing gale
+SPECIES_BARBARACLE	MOVE_AQUA_JET	MOVE_ACCELEROCK	MOVE_FLIP_TURN	MOVE_DRAIN_PUNCH	Coordinated seven-mind barnacle swift tide lunge, priority rock strike, coastal pivot, and multi-hand punch
+SPECIES_LEAFEON	MOVE_SACRED_SWORD	MOVE_NIGHT_SLASH	MOVE_U_TURN	MOVE_HIGH_HORSEPOWER	Leaf-blade forest fox Sharpness noble/shadow leaf cuts, nimble woodland pivot, and swift paw charge
+SPECIES_VIRIZION	MOVE_NIGHT_SLASH	MOVE_PSYCHO_CUT	MOVE_U_TURN	MOVE_TAILWIND	Blade-horned whirlwind legendary Sharpness swift horn slashes, agile retreat, and confounding whirlwind
+SPECIES_CRAWDAUNT	MOVE_FLIP_TURN	MOVE_SUCKER_PUNCH	MOVE_BULK_UP	MOVE_WIDE_GUARD	Battle-scarred veteran crustacean river pivot, brutish ambush claw, veteran hardening, and pincer shield
+SPECIES_CINCCINO	MOVE_FAKE_OUT	MOVE_FOLLOW_ME	MOVE_QUICK_ATTACK	MOVE_PARTING_SHOT	Oil-furred nimble chinchilla playful scarf slap, fluffy decoy, Technician STAB priority, and cheeky pivot
+SPECIES_GOLURK	MOVE_MACH_PUNCH	MOVE_METEOR_MASH	MOVE_HEADLONG_RUSH	MOVE_WIDE_GUARD	Ancient protector golem rocket-propelled Iron Fist punches, unsealed runaway rush, and towering guard
+SPECIES_DRAMPA	MOVE_TRICK_ROOM	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_WIDE_GUARD	Mountain elder dragon unhurried ancient tempo, calm aura blast, gentle hearth flame, and child-protecting guard
+SPECIES_MANTINE	MOVE_FLIP_TURN	MOVE_CALM_MIND	MOVE_LIFE_DEW	MOVE_WEATHER_BALL	Wave-leaping oceanic manta graceful dive pivot, serene gliding poise, soothing sea mist, and weather orb
+SPECIES_LYCANROC_DUSK	MOVE_NIGHT_SLASH	MOVE_X_SCISSOR	MOVE_U_TURN	MOVE_KNOCK_OFF	Twilight balanced wolf sharp twilight slashes, agile pack retreat, and fierce predatory swipe
+SPECIES_ELECTRODE_HISUI	MOVE_OVERHEAT	MOVE_NASTY_PLOT	MOVE_WEATHER_BALL	MOVE_POLLEN_PUFF	20-bolt Apricorn orb overheated discharge, surging charge, storm sphere, and nourishing plant energy ball
+SPECIES_MILTANK	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	MOVE_RAPID_SPIN	MOVE_WISH	Sweet-milk ranch cow protective pasture decoy, nourishing milk mist, rollout spin clear, and gentle wish
+SPECIES_DRAGALGE	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_CLEAR_SMOG	MOVE_CORROSIVE_GAS	Tanker-dissolving kelp dragon deep-sea regeneration, seafloor tremor, toxin haze, and hull-melting gas
+SPECIES_ESCAVALIER	MOVE_FIRST_IMPRESSION	MOVE_BODY_PRESS	MOVE_WIDE_GUARD	MOVE_SACRED_SWORD	Armored dual-lance knight jousting ambush charge, heavy steel press, chivalrous shield, and honorable lance cut
+SPECIES_VIKAVOLT	MOVE_TAILWIND	MOVE_AURA_SPHERE	MOVE_POLLEN_PUFF	MOVE_PARABOLIC_CHARGE	Forest-zipping electric beetle aerial slipstream, focused jaw beam, woodland pollen orb, and energy drain
+SPECIES_NIDOKING	MOVE_GUNK_SHOT	MOVE_KNOCK_OFF	MOVE_BULK_UP	MOVE_IRON_HEAD	Tower-toppling poison king heavy venom barrage, tail-swipe disarm, rampaging buildup, and steel-horn slam
+SPECIES_NIDOQUEEN	MOVE_FOLLOW_ME	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_WIDE_GUARD	Young-defending scaled queen maternal decoy, burrow rest, fierce claw disarm, and protective wide guard
+SPECIES_SIRFETCHD	MOVE_PSYCHO_CUT	MOVE_BULK_UP	MOVE_WIDE_GUARD	MOVE_SMART_STRIKE	Battle-hardened leek knight Sharpness disciplined cut, gallant buildup, leek-leaf shield, and pointed thrust
+SPECIES_TENTACRUEL	MOVE_RECOVER	MOVE_POWER_GEM	MOVE_CLEAR_SMOG	MOVE_DARK_PULSE	80-tentacle seafloor jellyfish cellular regeneration, glowing red-orb beam, toxic mist, and deep-sea pulse
+SPECIES_ROTOM_FROST	MOVE_FREEZE_DRY	MOVE_ICE_BEAM	MOVE_AURORA_VEIL	MOVE_ICY_WIND	Bath-freezing fridge prankster solid-ice deep freeze, steady cold-air blast, frosty curtain, and chilly breeze
+SPECIES_ROTOM_MOW	MOVE_GIGA_DRAIN	MOVE_ENERGY_BALL	MOVE_AIR_SLASH	MOVE_POLLEN_PUFF	Grass-mowing proud appliance clipped-lawn drain, steady plant blast, spinning-blade breeze, and flower pollen
+SPECIES_LAPRAS	MOVE_AURORA_VEIL	MOVE_WISH	MOVE_FLIP_TURN	MOVE_CALM_MIND	Plaintively singing ocean guardian protective ice curtain, soothing evening wish, ferrying dive, and calm song

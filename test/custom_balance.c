@@ -2549,3 +2549,115 @@ TEST("CustomBalance Wave 5C Gen 6-9 C- finals, Alcremie x63, Minior x7+x7, Rotom
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ finals, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: exact vanilla parity across Wave 5D A2 Mega bases, Mega forms, Virizion, and A3 C+ finals. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE), 50);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 0), ABILITY_HYPER_CUTTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL, 0), ABILITY_PRESSURE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE, 1), ABILITY_STALL);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KANGASKHAN, 0), ABILITY_EARLY_BIRD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIRIZION, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LEAFEON, 1), ABILITY_LEAF_GUARD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FROST, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_MOW, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_LAPRAS), 85);
+
+    /* ON: Wave 5D A2 Mega bases boosted while Mega evolutions remain untouched. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE), 70);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 0), ABILITY_STRONG_JAW);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 1), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE_MEGA), 50);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MAWILE_MEGA), 105);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE_MEGA, 0), ABILITY_HUGE_POWER);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MAWILE_MEGA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ABSOL), 105);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ABSOL_MEGA), 115);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL_MEGA, 0), ABILITY_TOUGH_CLAWS);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SABLEYE), 70);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE, 1), ABILITY_TOUGH_CLAWS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE, 2), ABILITY_PRANKSTER);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SABLEYE_MEGA), 50);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE_MEGA, 0), ABILITY_MAGIC_BOUNCE);
+
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_KANGASKHAN), 110);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KANGASKHAN, 0), ABILITY_DEFIANT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KANGASKHAN, 1), ABILITY_SCRAPPY);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_KANGASKHAN_MEGA), 125);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_KANGASKHAN_MEGA, 0), ABILITY_PARENTAL_BOND);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FROSLASS, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_AMPHAROS, 1), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MANECTRIC, 2), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SHARPEDO, 1), ABILITY_STRONG_JAW);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALTARIA, 1), ABILITY_FLUFFY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HOUNDOOM, 0), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PINSIR, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ABOMASNOW, 1), ABILITY_THICK_FAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_EELEKTROSS, 1), ABILITY_SWIFT_SWIM);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_EMBOAR, 1), ABILITY_IRON_FIST);
+
+    /* Virizion preserves exact canonical 580 BST while gaining Sharpness + 4 blade/whirlwind moves. */
+    EXPECT_EQ(
+        GetSpeciesBaseHP(SPECIES_VIRIZION)
+        + GetSpeciesBaseAttack(SPECIES_VIRIZION)
+        + GetSpeciesBaseDefense(SPECIES_VIRIZION)
+        + GetSpeciesBaseSpAttack(SPECIES_VIRIZION)
+        + GetSpeciesBaseSpDefense(SPECIES_VIRIZION)
+        + GetSpeciesBaseSpeed(SPECIES_VIRIZION),
+        580u);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIRIZION, 0), ABILITY_JUSTIFIED);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIRIZION, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_VIRIZION, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_NIGHT_SLASH);
+    EXPECT_EQ(movesOut[3], MOVE_TAILWIND);
+
+    /* A3 C+ finals representative checks + Colosseum Lapras ability preservation. */
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_RIBOMBEE, 0), ABILITY_FRIEND_GUARD);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FORRETRESS, 1), ABILITY_FILTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LEAFEON, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CINCCINO, 0), ABILITY_FUR_COAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_GOLURK, 1), ABILITY_SOLID_ROCK);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MANTINE, 2), ABILITY_WIND_RIDER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTRODE_HISUI, 1), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_DRAGALGE, 0), ABILITY_CORROSION);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ESCAVALIER, 0), ABILITY_FILTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIKAVOLT, 1), ABILITY_BATTERY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_NIDOKING, 1), ABILITY_INTIMIDATE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_NIDOQUEEN, 1), ABILITY_FILTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SIRFETCHD, 1), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_TENTACRUEL, 2), ABILITY_REGENERATOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_FROST, 1), ABILITY_SNOW_WARNING);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_MOW, 1), ABILITY_GRASSY_SURGE);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_LAPRAS), 97);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LAPRAS, 0), ABILITY_WATER_ABSORB);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LAPRAS, 1), ABILITY_SHELL_ARMOR);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LAPRAS, 2), ABILITY_HYDRATION);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_LAPRAS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_AURORA_VEIL);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE), 50);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 0), ABILITY_HYPER_CUTTER);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_VIRIZION, 1), ABILITY_NONE);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_LEAFEON, 1), ABILITY_LEAF_GUARD);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_LAPRAS), 85);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
