@@ -1318,7 +1318,9 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit reactivates passive Immu
 {
     GIVEN {
         CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_IMMUNITY);
         PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
         OPPONENT(SPECIES_SILVALLY_NORMAL) { Ability(ABILITY_RKS_SYSTEM); Status1(STATUS1_POISON); }
@@ -1337,6 +1339,7 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas exit reactivates passive Immu
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
         EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_NONE);
 #endif
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -1821,7 +1824,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Soundproof, Bulletproof, Good as Gold,
     enum Ability expectedPassive;
     enum Move move;
 
-    PARAMETRIZE { defSpecies = SPECIES_STARMIE; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_SOUNDPROOF; move = MOVE_HYPER_VOICE; }
+    PARAMETRIZE { defSpecies = SPECIES_STARMIE; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_SOUNDPROOF; expectedPassive = ABILITY_SOUNDPROOF; move = MOVE_HYPER_VOICE; }
     PARAMETRIZE { defSpecies = SPECIES_GRAVELER; defAbility = ABILITY_ROCK_HEAD; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_BULLETPROOF; move = MOVE_SHADOW_BALL; }
     PARAMETRIZE { defSpecies = SPECIES_WOBBUFFET; defAbility = ABILITY_SHADOW_TAG; passiveOverride = ABILITY_GOOD_AS_GOLD; expectedPassive = ABILITY_GOOD_AS_GOLD; move = MOVE_WILL_O_WISP; }
     PARAMETRIZE { defSpecies = SPECIES_CHANSEY; defAbility = ABILITY_NATURAL_CURE; passiveOverride = ABILITY_NONE; expectedPassive = ABILITY_OVERCOAT; move = MOVE_SPORE; }
@@ -1889,14 +1892,18 @@ SINGLE_BATTLE_TEST("CustomPassive passive Swift Swim and Sand Rush double speed 
 {
     enum Species atkSpecies;
     enum Ability atkAbility;
+    enum Ability passiveOverride;
     enum Move weatherMove;
 
-    PARAMETRIZE { atkSpecies = SPECIES_SWAMPERT; atkAbility = ABILITY_TORRENT; weatherMove = MOVE_RAIN_DANCE; }
-    PARAMETRIZE { atkSpecies = SPECIES_RHYPERIOR; atkAbility = ABILITY_SOLID_ROCK; weatherMove = MOVE_SANDSTORM; }
+    PARAMETRIZE { atkSpecies = SPECIES_SWAMPERT; atkAbility = ABILITY_TORRENT; passiveOverride = ABILITY_NONE; weatherMove = MOVE_RAIN_DANCE; }
+    PARAMETRIZE { atkSpecies = SPECIES_RHYPERIOR; atkAbility = ABILITY_SOLID_ROCK; passiveOverride = ABILITY_SAND_RUSH; weatherMove = MOVE_SANDSTORM; }
 
     GIVEN {
         CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        if (passiveOverride != ABILITY_NONE)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, passiveOverride);
         PLAYER(atkSpecies) { Ability(atkAbility); Speed(100); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Speed(150); }
     } WHEN {
@@ -1908,6 +1915,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Swift Swim and Sand Rush double speed 
         ANIMATION(ANIM_TYPE_MOVE, MOVE_TACKLE, player);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
     } THEN {
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -2033,7 +2041,9 @@ SINGLE_BATTLE_TEST("CustomPassive passive Scrappy hits Ghost types with Normal a
 
     GIVEN {
         CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_SCRAPPY);
         PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); }
         OPPONENT(SPECIES_GENGAR) { Ability(ABILITY_CURSED_BODY); }
     } WHEN {
@@ -2043,6 +2053,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Scrappy hits Ghost types with Normal a
         HP_BAR(opponent);
     } THEN {
         EXPECT_LT(opponent->hp, opponent->maxHP);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -3275,7 +3286,7 @@ SINGLE_BATTLE_TEST("CustomPassive Task 3 C3 switch-in activates both Passive Imm
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_TORKOAL) { Ability(ABILITY_DROUGHT); Speed(100); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Speed(50); }
-        OPPONENT(SPECIES_SILVALLY_NORMAL) { Ability(ABILITY_PROTOSYNTHESIS); Status1(STATUS1_POISON); Speed(50); }
+        OPPONENT(SPECIES_FARIGIRAF) { Ability(ABILITY_PROTOSYNTHESIS); Status1(STATUS1_POISON); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); SWITCH(opponent, 1); }
     } SCENE {

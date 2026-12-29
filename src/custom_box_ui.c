@@ -2175,9 +2175,14 @@ static void Task_CustomBoxUi(u8 taskId)
         return;
     }
 
-    u16 stepKeys = CustomPokedexUi_IsOpen()
-        ? CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys)
-        : gMain.newKeys;
+    u16 stepKeys;
+
+    if (CustomPokedexUi_IsOpen())
+        stepKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else if (sBoxUi.editingStatus || sBoxUi.editingMoves)
+        stepKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    else
+        stepKeys = gMain.newKeys;
 
     if (!CustomBoxUi_StepInput(stepKeys, vkeys))
     {

@@ -85,7 +85,7 @@ enum CustomSpeciesMacroTier
 
 /*
  * Looks up a species' default anchor cost in quarter-point units (4u == 1.0),
- * representing max(Singles All-Gimmicks, Doubles All-Gimmicks) under vanilla + Champions rules.
+ * representing max(Singles Base, Doubles Base) under vanilla + Champions no-gimmick rules.
  *
  * Params:
  *   species - Species enum ID to query (aliases resolve to the same enum value).
@@ -177,6 +177,27 @@ u8 CustomSpeciesRank_GetFlags(enum Species species);
  * Reports whether a species is eligible to appear in Scout pools.
  */
 bool32 CustomSpeciesRank_IsScoutEligible(enum Species species);
+
+/*
+ * Resolves the effective battle-cost species of a live Pokemon under
+ * `allowedGimmickMask`, mapping held Mega Stones, Primal Orbs, Ultranecrozium Z,
+ * Dragon Ascent (Mega Rayquaza), and Rusted Sword/Shield to their active target
+ * form while leaving non-Mega/item-free Pokemon on their own base species.
+ *
+ * Params:
+ *   mon                - Const Pokemon pointer (never mutated).
+ *   allowedGimmickMask - Active rule gimmick bitmask.
+ * Returns:
+ *   Effective species ID for costing, or SPECIES_NONE for empty/Egg slots.
+ */
+enum Species CustomSpeciesRank_ResolveMonCostSpecies(const struct Pokemon *mon, u8 allowedGimmickMask);
+
+/*
+ * Computes a live Pokemon's context-resolved quarter-point cost, applying
+ * CustomSpeciesRank_ResolveMonCostSpecies() so Mega Stones/Orbs/Ultra-Z bill at
+ * the target Mega/Primal/Ultra form's rank while regular items bill at base rank.
+ */
+u8 CustomSpeciesRank_GetMonCostQuarterForContext(const struct Pokemon *mon, bool32 isDoubles, bool32 isInverse, u8 allowedGimmickMask);
 
 /*
  * Sums default anchor quarter-point costs across valid non-egg Pokemon in a party slice.

@@ -7468,7 +7468,14 @@ static inline u32 CalcMoveBasePowerAfterModifiers(struct DamageContext *ctx)
             break;
         case ABILITY_TOXIC_BOOST:
             if (gBattleMons[battlerAtk].status1 & STATUS1_PSN_ANY && IsBattleMovePhysical(move))
-               modifier = CustomPassive_SafeUq412Multiply(modifier, UQ_4_12(1.5));
+               modifier = CustomPassive_SafeUq412Multiply(
+                   modifier,
+#if CUSTOM_BALANCE
+                   CustomBalance_IsChampionsModeActiveFast() ? UQ_4_12(2.0) : UQ_4_12(1.5)
+#else
+                   UQ_4_12(1.5)
+#endif
+               );
             break;
         case ABILITY_RECKLESS:
             if (moveEffect == EFFECT_RECOIL || moveEffect == EFFECT_RECOIL_IF_MISS)

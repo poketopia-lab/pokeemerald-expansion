@@ -286,4 +286,17 @@ void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx);
  */
 bool32 CustomStateEditorUi_StartFromHome(void);
 
+/*
+ * Launches HPT3 Status Editor from CB2_PoketopiaHome directly on a specific
+ * Party or PC Box target chosen by the player on the Home PREP 2x3 grid.
+ *
+ * Params:
+ *   sourceKind  - enum CustomMgbaStatusSourceKind (PARTY or BOX).
+ *   sourceBoxId - Box index [0..TOTAL_BOXES_COUNT-1] for BOX, ignored for PARTY.
+ *   sourceSlot  - Party [0..PARTY_SIZE-1] or Box [0..IN_BOX_COUNT-1] slot.
+ * Returns:
+ *   TRUE when launched; FALSE when host extension is absent or target is uneditable.
+ */
+bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
+
 #endif // GUARD_CUSTOM_STATE_EDITOR_UI_H

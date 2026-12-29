@@ -406,7 +406,9 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
         {
             for (i = 0; i < count; i++)
             {
-                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                enum Species species = effectiveRules.useContextCost
+                    ? CustomSpeciesRank_ResolveMonCostSpecies(&party[i], effectiveRules.allowedGimmickMask)
+                    : ReadMonSpeciesConstSafe(&party[i]);
                 u8 cost;
 
                 if (species == SPECIES_NONE)

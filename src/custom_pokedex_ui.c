@@ -35,8 +35,12 @@
 
 #if CUSTOM_POKEDEX_HD_UI && CUSTOM_MGBA_EXT
 
-/* Maximum base-species catalog entries allocated on heap while HPTK is open. */
-#define POKEDEX_MAX_LIST_ENTRIES     1056u
+/* Maximum distinct battle-form catalog entries allocated on heap while HPTK is open. */
+#define POKEDEX_MAX_LIST_ENTRIES     1536u
+/* Visible form rows per page on Tab 2 (8 rows fit cleanly in y=218..400). */
+#define POKEDEX_FORM_PAGE_SIZE       8u
+/* Hard cap on dynamically enumerated forms per species (fits comfortably in u8). */
+#define POKEDEX_MAX_DYNAMIC_FORMS    200u
 
 /* Smooth live D-Pad repeat timing (tuned slower than vanilla 5-frame repeat). */
 #define POKEDEX_REPEAT_INITIAL_DELAY 18u
@@ -89,6 +93,7 @@ struct PokedexUiState
     u8 moveFilter;         /* enum CustomMgbaPokedexMoveFilter */
     u8 formIndex;
     u8 formCount;
+    u8 formListScroll;     /* Page-aligned top form index on Tab 2 (multiple of POKEDEX_FORM_PAGE_SIZE) */
     bool8 draftDirty;
     bool8 canReturnHome;
     bool8 confirmHomeOpen;
@@ -113,7 +118,6 @@ struct PokedexUiState
     u8 cachedMoveFilter;
     u8 cachedMoveModeMask;
     u16 *heapListSpecies;  /* Heap-allocated base species array (NULL when closed or BATTLE_RESTRICTED) */
-    u16 formSpecies[CUSTOM_MGBA_POKEDEX_FORMS_MAX];
     struct PokedexEvoHistoryFrame evoHistory[CUSTOM_POKEDEX_EVO_HISTORY_MAX];
     struct PokedexBattleItem battleList[CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES];
 };
@@ -178,6 +182,35 @@ static enum Species ResolveBaseSpecies(enum Species species)
 }
 
 /*
+ * Returns the canonical visual default form shown in the Pokedex catalog and
+ * initially selected for cosmetic-form families whose official representative
+ * artwork differs from formSpeciesIdTable[0]:
+ *   - Unown    -> SPECIES_UNOWN_F (official Pokedex artwork default)
+ *   - Vivillon -> SPECIES_VIVILLON_MEADOW (index 6, pink Meadow pattern)
+ */
+static enum Species GetPokedexDisplayDefaultSpecies(enum Species baseSpecies)
+{
+    if (baseSpecies == SPECIES_UNOWN && IsSpeciesEnabled(SPECIES_UNOWN_F))
+        return SPECIES_UNOWN_F;
+    if (baseSpecies == SPECIES_VIVILLON_ICY_SNOW && IsSpeciesEnabled(SPECIES_VIVILLON_MEADOW))
+        return SPECIES_VIVILLON_MEADOW;
+    return baseSpecies;
+}
+
+/*
+ * Returns CustomSpeciesRank flags for display, inheriting base-form Scout
+ * eligibility on cosmetic display-default forms (Unown-F, Vivillon-Meadow).
+ */
+static u8 GetDisplayRankFlags(enum Species species)
+{
+    enum Species baseSpecies = ResolveBaseSpecies(species);
+
+    if (species == GetPokedexDisplayDefaultSpecies(baseSpecies))
+        return CustomSpeciesRank_GetFlags(baseSpecies);
+    return CustomSpeciesRank_GetFlags(species);
+}
+
+/*
  * Maps an HPTK gimmick selector enum value (or 0x80|mask battle bitmask)
  * to the CustomSpeciesRank gimmick bitmask.
  */
@@ -202,6 +235,71 @@ static u8 GetGimmickMaskForAxis(u8 gimmickAxis)
     default:
         return CUSTOM_SPECIES_RANK_GIMMICK_ALL;
     }
+}
+
+/*
+ * Returns the active gimmick bitmask governing both rank scoring and form visibility.
+ */
+static u8 GetActiveGimmickMask(void)
+{
+    return (sPokedex.mode == CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED)
+        ? sPokedex.battleGimmickMask
+        : GetGimmickMaskForAxis(sPokedex.rankGimmickAxis);
+}
+
+/*
+ * Returns TRUE when `sp` can participate under `gMask`.
+ * - Mega / Primal require GIMMICK_MEGA
+ * - Ultra Burst (Ultra Necrozma) requires GIMMICK_Z | GIMMICK_ULTRA
+ * - Gigantamax / Eternamax require GIMMICK_DYNAMAX
+ * - Terapagos Stellar & Ogerpon Tera masks require GIMMICK_TERA
+ *   (Terapagos Terastal activates via Tera Shift without Terastallization, so it stays visible).
+ */
+static bool32 IsSpeciesAllowedForGimmickMask(enum Species sp, u8 gMask)
+{
+    if (sp == SPECIES_NONE || (u32)sp >= NUM_SPECIES)
+        return FALSE;
+
+    if (gSpeciesInfo[sp].isMegaEvolution || gSpeciesInfo[sp].isPrimalReversion)
+        return (gMask & CUSTOM_SPECIES_RANK_GIMMICK_MEGA) != 0u;
+
+    if (gSpeciesInfo[sp].isUltraBurst)
+        return (gMask & (CUSTOM_SPECIES_RANK_GIMMICK_Z | CUSTOM_SPECIES_RANK_GIMMICK_ULTRA)) != 0u;
+
+    if (gSpeciesInfo[sp].isGigantamax || sp == SPECIES_ETERNATUS_ETERNAMAX)
+        return (gMask & CUSTOM_SPECIES_RANK_GIMMICK_DYNAMAX) != 0u;
+
+    if (sp == SPECIES_TERAPAGOS_STELLAR
+     || sp == SPECIES_OGERPON_TEAL_TERA
+     || sp == SPECIES_OGERPON_WELLSPRING_TERA
+     || sp == SPECIES_OGERPON_HEARTHFLAME_TERA
+     || sp == SPECIES_OGERPON_CORNERSTONE_TERA)
+        return (gMask & CUSTOM_SPECIES_RANK_GIMMICK_TERA) != 0u;
+
+    return TRUE;
+}
+
+/*
+ * Picks the narrowest gimmick axis that allows `sp` when opening HPTK directly
+ * on a gimmick-locked form (defaults to CUSTOM_POKEDEX_GIMMICK_NONE for normal forms).
+ */
+static u8 DefaultGimmickAxisForSpecies(enum Species sp)
+{
+    if (sp == SPECIES_NONE || (u32)sp >= NUM_SPECIES)
+        return CUSTOM_POKEDEX_GIMMICK_NONE;
+    if (gSpeciesInfo[sp].isMegaEvolution || gSpeciesInfo[sp].isPrimalReversion)
+        return CUSTOM_POKEDEX_GIMMICK_MEGA;
+    if (gSpeciesInfo[sp].isUltraBurst)
+        return CUSTOM_POKEDEX_GIMMICK_ZMOVE;
+    if (gSpeciesInfo[sp].isGigantamax || sp == SPECIES_ETERNATUS_ETERNAMAX)
+        return CUSTOM_POKEDEX_GIMMICK_DYNAMAX;
+    if (sp == SPECIES_TERAPAGOS_STELLAR
+     || sp == SPECIES_OGERPON_TEAL_TERA
+     || sp == SPECIES_OGERPON_WELLSPRING_TERA
+     || sp == SPECIES_OGERPON_HEARTHFLAME_TERA
+     || sp == SPECIES_OGERPON_CORNERSTONE_TERA)
+        return CUSTOM_POKEDEX_GIMMICK_TERA;
+    return CUSTOM_POKEDEX_GIMMICK_NONE;
 }
 
 /*
@@ -278,8 +376,6 @@ static u8 GetCostForRuleAxis(enum Species species, u8 ruleAxis, u8 gimmickAxis)
     default:
     {
         u8 cs, cd;
-        if (gMask == CUSTOM_SPECIES_RANK_GIMMICK_ALL)
-            return CustomSpeciesRank_GetCostQuarter(species);
         if (gMask == CUSTOM_SPECIES_RANK_GIMMICK_NONE)
             return CustomSpeciesRank_GetBaseCostQuarter(species);
         cs = CustomSpeciesRank_GetCostQuarterForContext(species, FALSE, FALSE, gMask);
@@ -398,7 +494,7 @@ static u8 ClassifyFormKind(enum Species baseSpecies, enum Species formSpecies)
     const struct FormChange *changes;
     u32 i;
 
-    if (formSpecies == baseSpecies)
+    if (formSpecies == GetPokedexDisplayDefaultSpecies(baseSpecies))
         return CUSTOM_POKEDEX_FORM_BASE;
     if (gSpeciesInfo[formSpecies].isMegaEvolution
      || gSpeciesInfo[formSpecies].isPrimalReversion
@@ -445,55 +541,74 @@ static u8 ClassifyFormKind(enum Species baseSpecies, enum Species formSpecies)
  * Populates sPokedex.formSpecies[0..formCount-1] for the currently selected list entry,
  * enforcing the BATTLE_RESTRICTED opponent lock (allowForms == FALSE -> 1 form only).
  */
-static void RebuildFormListForSelectedEntry(enum Species preferredSpecies)
+/*
+ * Dynamically enumerates all enabled, gimmick-legal forms for the currently
+ * selected list entry without a static 12-entry cap (supports 28 Unown, 18 Arceus,
+ * 20 Vivillon, 63 Alcremie, etc. with 0 bytes of extra EWRAM).
+ *
+ * Params:
+ *   targetIdx    - Optional form index to return in `*outSpeciesAt`.
+ *   findSpecies  - Optional species ID whose index is written to `*outFoundIdx`.
+ *   outSpeciesAt - Receives species ID at `targetIdx` when non-NULL.
+ *   outFoundIdx  - Receives index of `findSpecies` (or 0xFF if absent) when non-NULL.
+ * Returns:
+ *   Total legal form count (>= 1 when list is non-empty, 0 when empty).
+ */
+static u8 QuerySelectedEntryForms(u8 targetIdx, enum Species findSpecies, u16 *outSpeciesAt, u8 *outFoundIdx)
 {
     u16 entrySpecies;
     u8 entryFlags;
+    u8 gMask;
     const u16 *formTable;
     u8 count = 0;
-    u8 selectedIdx = 0;
     u32 i;
 
-    sPokedex.formCount = 0;
-    sPokedex.formIndex = 0;
-    memset(sPokedex.formSpecies, 0, sizeof(sPokedex.formSpecies));
+    if (outSpeciesAt != NULL)
+        *outSpeciesAt = SPECIES_NONE;
+    if (outFoundIdx != NULL)
+        *outFoundIdx = 0xFFu;
 
     if (sPokedex.listCount == 0 || sPokedex.listCursor >= sPokedex.listCount)
-        return;
+        return 0u;
 
     entrySpecies = GetListSpeciesAt(sPokedex.listCursor);
     entryFlags = GetListFlagsAt(sPokedex.listCursor);
+    gMask = GetActiveGimmickMask();
 
     // Opponent entries in BATTLE_RESTRICTED never expose unrevealed alternate/Mega/G-Max forms.
     if (sPokedex.mode == CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED
      && (entryFlags & LIST_ITEM_FLAG_ALLOW_FORMS) == 0u)
     {
-        sPokedex.formSpecies[0] = entrySpecies;
-        sPokedex.formCount = 1;
-        sPokedex.formIndex = 0;
-        return;
+        if (outSpeciesAt != NULL && targetIdx == 0u)
+            *outSpeciesAt = entrySpecies;
+        if (outFoundIdx != NULL && entrySpecies == (u16)findSpecies)
+            *outFoundIdx = 0u;
+        return 1u;
     }
 
     formTable = GetSpeciesFormTable((enum Species)entrySpecies);
     if (formTable == NULL || formTable[0] == FORM_SPECIES_END)
     {
-        sPokedex.formSpecies[0] = entrySpecies;
-        sPokedex.formCount = 1;
-        sPokedex.formIndex = 0;
-        return;
+        if (outSpeciesAt != NULL && targetIdx == 0u)
+            *outSpeciesAt = entrySpecies;
+        if (outFoundIdx != NULL && entrySpecies == (u16)findSpecies)
+            *outFoundIdx = 0u;
+        return 1u;
     }
 
-    for (i = 0; formTable[i] != FORM_SPECIES_END && count < CUSTOM_MGBA_POKEDEX_FORMS_MAX; i++)
+    for (i = 0; formTable[i] != FORM_SPECIES_END && count < POKEDEX_MAX_DYNAMIC_FORMS; i++)
     {
         u16 fsp = formTable[i];
         bool32 dup = FALSE;
-        u8 j;
+        u32 prev;
 
-        if (fsp == SPECIES_NONE || fsp >= NUM_SPECIES || !IsSpeciesEnabled(fsp))
+        if (fsp == SPECIES_NONE || fsp >= NUM_SPECIES || !IsSpeciesEnabled((enum Species)fsp) || gSpeciesInfo[fsp].isTotem)
             continue;
-        for (j = 0; j < count; j++)
+        if (fsp != entrySpecies && !IsSpeciesAllowedForGimmickMask((enum Species)fsp, gMask))
+            continue;
+        for (prev = 0; prev < i; prev++)
         {
-            if (sPokedex.formSpecies[j] == fsp)
+            if (formTable[prev] == fsp)
             {
                 dup = TRUE;
                 break;
@@ -502,46 +617,83 @@ static void RebuildFormListForSelectedEntry(enum Species preferredSpecies)
         if (dup)
             continue;
 
-        if (fsp == (u16)preferredSpecies)
-            selectedIdx = count;
-        sPokedex.formSpecies[count++] = fsp;
+        if (outSpeciesAt != NULL && count == targetIdx)
+            *outSpeciesAt = fsp;
+        if (outFoundIdx != NULL && fsp == (u16)findSpecies && *outFoundIdx == 0xFFu)
+            *outFoundIdx = count;
+        count++;
     }
 
-    if (preferredSpecies != SPECIES_NONE && preferredSpecies < NUM_SPECIES
-     && count == CUSTOM_MGBA_POKEDEX_FORMS_MAX && sPokedex.formSpecies[selectedIdx] != (u16)preferredSpecies)
+    if (count == 0u)
     {
-        bool32 found = FALSE;
-        for (i = 0; i < count; i++)
-        {
-            if (sPokedex.formSpecies[i] == (u16)preferredSpecies)
-            {
-                selectedIdx = (u8)i;
-                found = TRUE;
-                break;
-            }
-        }
-        if (!found)
-        {
-            sPokedex.formSpecies[CUSTOM_MGBA_POKEDEX_FORMS_MAX - 1u] = (u16)preferredSpecies;
-            selectedIdx = CUSTOM_MGBA_POKEDEX_FORMS_MAX - 1u;
-        }
+        if (outSpeciesAt != NULL && targetIdx == 0u)
+            *outSpeciesAt = entrySpecies;
+        if (outFoundIdx != NULL && entrySpecies == (u16)findSpecies)
+            *outFoundIdx = 0u;
+        return 1u;
     }
 
-    if (count == 0)
+    return count;
+}
+
+static enum Species GetSelectedEntryFormAt(u8 formIdx)
+{
+    u16 sp = SPECIES_NONE;
+
+    QuerySelectedEntryForms(formIdx, SPECIES_NONE, &sp, NULL);
+    return (enum Species)sp;
+}
+
+static void SyncFormListScrollToIndex(u8 formIdx)
+{
+    if (sPokedex.formCount <= POKEDEX_FORM_PAGE_SIZE)
     {
-        sPokedex.formSpecies[0] = entrySpecies;
-        count = 1;
-        selectedIdx = 0;
+        sPokedex.formListScroll = 0u;
+        return;
+    }
+
+    if (formIdx >= sPokedex.formCount)
+        formIdx = (u8)(sPokedex.formCount - 1u);
+
+    sPokedex.formListScroll = (u8)((formIdx / POKEDEX_FORM_PAGE_SIZE) * POKEDEX_FORM_PAGE_SIZE);
+}
+
+/*
+ * Recomputes sPokedex.formCount, formIndex, and formListScroll for the currently
+ * selected list entry using the active gimmick-axis filter.
+ */
+static void RebuildFormListForSelectedEntry(enum Species preferredSpecies)
+{
+    u8 foundIdx = 0xFFu;
+    u8 count = QuerySelectedEntryForms(0u, preferredSpecies, NULL, &foundIdx);
+
+    if (count == 0u)
+    {
+        sPokedex.formCount = 0u;
+        sPokedex.formIndex = 0u;
+        sPokedex.formListScroll = 0u;
+        return;
+    }
+
+    if (foundIdx == 0xFFu)
+    {
+        u16 entrySpecies = GetListSpeciesAt(sPokedex.listCursor);
+        QuerySelectedEntryForms(0u, (enum Species)entrySpecies, NULL, &foundIdx);
     }
 
     sPokedex.formCount = count;
-    sPokedex.formIndex = selectedIdx;
+    sPokedex.formIndex = (foundIdx < count) ? foundIdx : 0u;
+    SyncFormListScrollToIndex(sPokedex.formIndex);
 }
 
 static enum Species GetCurrentSpecies(void)
 {
     if (sPokedex.formCount > 0 && sPokedex.formIndex < sPokedex.formCount)
-        return (enum Species)sPokedex.formSpecies[sPokedex.formIndex];
+    {
+        enum Species sp = GetSelectedEntryFormAt(sPokedex.formIndex);
+        if (sp != SPECIES_NONE)
+            return sp;
+    }
     if (sPokedex.listCount > 0 && sPokedex.listCursor < sPokedex.listCount)
         return (enum Species)GetListSpeciesAt(sPokedex.listCursor);
     return SPECIES_NONE;
@@ -550,16 +702,21 @@ static enum Species GetCurrentSpecies(void)
 static u8 CountEnabledForms(enum Species species)
 {
     const u16 *formTable = GetSpeciesFormTable(species);
+    u8 gMask = GetActiveGimmickMask();
     u8 count = 0;
     u32 i;
 
     if (formTable == NULL)
         return 1u;
 
-    for (i = 0; formTable[i] != FORM_SPECIES_END && count < CUSTOM_MGBA_POKEDEX_FORMS_MAX; i++)
+    for (i = 0; formTable[i] != FORM_SPECIES_END && count < POKEDEX_MAX_DYNAMIC_FORMS; i++)
     {
-        if (formTable[i] != SPECIES_NONE && formTable[i] < NUM_SPECIES && IsSpeciesEnabled(formTable[i]))
-            count++;
+        u16 fsp = formTable[i];
+        if (fsp == SPECIES_NONE || fsp >= NUM_SPECIES || !IsSpeciesEnabled((enum Species)fsp) || gSpeciesInfo[fsp].isTotem)
+            continue;
+        if (fsp != (u16)species && !IsSpeciesAllowedForGimmickMask((enum Species)fsp, gMask))
+            continue;
+        count++;
     }
     return (count > 0u) ? count : 1u;
 }
@@ -663,9 +820,51 @@ static void SortListPreservingSelection(void)
     RebuildFormListForSelectedEntry((enum Species)keepFormSpecies);
 }
 
+static u8 GetFormBattleCategory(enum Species sp)
+{
+    if (gSpeciesInfo[sp].isMegaEvolution)
+        return 1u;
+    if (gSpeciesInfo[sp].isPrimalReversion)
+        return 2u;
+    if (gSpeciesInfo[sp].isUltraBurst)
+        return 3u;
+    if (gSpeciesInfo[sp].isGigantamax)
+        return 4u;
+    return 0u;
+}
+
+/*
+ * Returns TRUE when two forms of the same NatDex species share identical vanilla
+ * base stats, types, abilities, and special-form category (pure cosmetic variants).
+ */
+static bool32 AreFormsBattleIdentical(enum Species a, enum Species b)
+{
+    const struct SpeciesInfo *ia = &gSpeciesInfo[a];
+    const struct SpeciesInfo *ib = &gSpeciesInfo[b];
+
+    if (GetFormBattleCategory(a) != GetFormBattleCategory(b))
+        return FALSE;
+    if (ia->baseHP != ib->baseHP
+     || ia->baseAttack != ib->baseAttack
+     || ia->baseDefense != ib->baseDefense
+     || ia->baseSpAttack != ib->baseSpAttack
+     || ia->baseSpDefense != ib->baseSpDefense
+     || ia->baseSpeed != ib->baseSpeed)
+        return FALSE;
+    if (ia->types[0] != ib->types[0] || ia->types[1] != ib->types[1])
+        return FALSE;
+    if (ia->abilities[0] != ib->abilities[0]
+     || ia->abilities[1] != ib->abilities[1]
+     || ia->abilities[2] != ib->abilities[2])
+        return FALSE;
+
+    return TRUE;
+}
+
 static void BuildFullSpeciesList(void)
 {
     u8 seenNatDex[(NATIONAL_DEX_COUNT + 8u) / 8u];
+    u16 groupAccepted[32];
     u16 count = 0;
     u32 sp;
 
@@ -685,6 +884,9 @@ static void BuildFullSpeciesList(void)
     for (sp = 1; sp < NUM_SPECIES && count < POKEDEX_MAX_LIST_ENTRIES; sp++)
     {
         u16 natDex;
+        u8 groupCount = 0;
+        const u16 *formTable;
+        u32 fi;
 
         if (!IsSpeciesEnabled((enum Species)sp))
             continue;
@@ -698,7 +900,50 @@ static void BuildFullSpeciesList(void)
             continue;
 
         seenNatDex[natDex >> 3] |= (u8)(1u << (natDex & 7u));
-        sPokedex.heapListSpecies[count++] = (u16)sp;
+        {
+            u16 displaySp = (u16)GetPokedexDisplayDefaultSpecies((enum Species)sp);
+            sPokedex.heapListSpecies[count++] = displaySp;
+            groupAccepted[groupCount++] = displaySp;
+        }
+
+        // Arceus Plates and Silvally Memories keep 1 canonical list row (all 18 still browsable via [X]).
+        if (natDex == NATIONAL_DEX_ARCEUS || natDex == NATIONAL_DEX_SILVALLY)
+            continue;
+
+        // Expand every battle-distinct alternate form (Regional, Mega, Primal, Ultra, G-Max,
+        // Bloodmoon, Calyrex Riders, Rotom, Therian, Origin, etc.) while excluding cosmetic variants.
+        formTable = GetSpeciesFormTable((enum Species)sp);
+        if (formTable == NULL)
+            continue;
+
+        for (fi = 0; formTable[fi] != FORM_SPECIES_END && count < POKEDEX_MAX_LIST_ENTRIES; fi++)
+        {
+            u16 fsp = formTable[fi];
+            bool32 dup = FALSE;
+            u8 gi;
+
+            if (fsp == SPECIES_NONE || fsp >= NUM_SPECIES || fsp == (u16)sp)
+                continue;
+            if (!IsSpeciesEnabled((enum Species)fsp) || gSpeciesInfo[fsp].isTotem)
+                continue;
+            if (!IsSpeciesAllowedForGimmickMask((enum Species)fsp, GetActiveGimmickMask()))
+                continue;
+
+            for (gi = 0; gi < groupCount; gi++)
+            {
+                if (groupAccepted[gi] == fsp || AreFormsBattleIdentical((enum Species)groupAccepted[gi], (enum Species)fsp))
+                {
+                    dup = TRUE;
+                    break;
+                }
+            }
+            if (dup)
+                continue;
+
+            sPokedex.heapListSpecies[count++] = fsp;
+            if (groupCount < ARRAY_COUNT(groupAccepted))
+                groupAccepted[groupCount++] = fsp;
+        }
     }
 
     sPokedex.listCount = count;
@@ -716,14 +961,10 @@ static bool32 SelectSpeciesInList(enum Species targetSpecies)
     if (targetSpecies == SPECIES_NONE || (u32)targetSpecies >= NUM_SPECIES || sPokedex.listCount == 0)
         return FALSE;
 
-    baseSpecies = ResolveBaseSpecies(targetSpecies);
-    targetNatDex = gSpeciesInfo[targetSpecies].natDexNum;
-
+    // Pass 1: exact species match so distinct forms (Bloodmoon, Mega, Regional, Riders) select their own row.
     for (i = 0; i < sPokedex.listCount; i++)
     {
-        u16 rowSp = GetListSpeciesAt((u16)i);
-        if (rowSp == (u16)targetSpecies
-         || (sPokedex.mode != CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED && rowSp == (u16)baseSpecies))
+        if (GetListSpeciesAt((u16)i) == (u16)targetSpecies)
         {
             sPokedex.listCursor = (u16)i;
             ClampListScroll();
@@ -733,6 +974,29 @@ static bool32 SelectSpeciesInList(enum Species targetSpecies)
             sPokedex.evoFormCursor = 0;
             sPokedex.moveDetailOpen = FALSE;
             return TRUE;
+        }
+    }
+
+    // Pass 2: fallback to base species for cosmetic/plate variants not listed as separate rows.
+    baseSpecies = ResolveBaseSpecies(targetSpecies);
+    targetNatDex = gSpeciesInfo[targetSpecies].natDexNum;
+
+    if (sPokedex.mode != CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED)
+    {
+        for (i = 0; i < sPokedex.listCount; i++)
+        {
+            u16 rowSp = GetListSpeciesAt((u16)i);
+            if (rowSp == (u16)baseSpecies || ResolveBaseSpecies((enum Species)rowSp) == baseSpecies)
+            {
+                sPokedex.listCursor = (u16)i;
+                ClampListScroll();
+                RebuildFormListForSelectedEntry(targetSpecies);
+                sPokedex.moveCursor = 0;
+                sPokedex.moveScroll = 0;
+                sPokedex.evoFormCursor = 0;
+                sPokedex.moveDetailOpen = FALSE;
+                return TRUE;
+            }
         }
     }
 
@@ -1025,6 +1289,9 @@ static void TryAppendEvoEntry(struct CustomMgbaPokedexEvoEntry *outEvos,
     if (!IsSpeciesEnabled(sp))
         return;
 
+    if (relation != CUSTOM_POKEDEX_EVO_SELF)
+        sp = GetPokedexDisplayDefaultSpecies(sp);
+
     for (i = 0; i < *ioCount; i++)
     {
         if (outEvos[i].species == (u16)sp)
@@ -1036,7 +1303,7 @@ static void TryAppendEvoEntry(struct CustomMgbaPokedexEvoEntry *outEvos,
         flags |= CUSTOM_POKEDEX_EVO_FLAG_JUMPABLE;
     if (HasActiveBalanceModification(sp))
         flags |= CUSTOM_POKEDEX_EVO_FLAG_BALANCE_MOD;
-    if ((CustomSpeciesRank_GetFlags(sp) & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE) != 0u)
+    if ((GetDisplayRankFlags(sp) & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE) != 0u)
         flags |= CUSTOM_POKEDEX_EVO_FLAG_SCOUT_ELIGIBLE;
 
     outEvos[*ioCount].species = (u16)sp;
@@ -1083,6 +1350,8 @@ static u8 CollectEvolutionFamily(enum Species curSpecies,
                                  u8 ruleAxis)
 {
     enum Species querySpecies = curSpecies;
+    enum Species displaySelf = curSpecies;
+    enum Species baseSpecies;
     enum Species pre1, pre2;
     const struct Evolution *evos;
     u8 count = 0;
@@ -1091,11 +1360,20 @@ static u8 CollectEvolutionFamily(enum Species curSpecies,
     if (querySpecies == SPECIES_NONE || (u32)querySpecies >= NUM_SPECIES)
         return 0u;
 
+    baseSpecies = ResolveBaseSpecies(querySpecies);
     if (gSpeciesInfo[querySpecies].isMegaEvolution
      || gSpeciesInfo[querySpecies].isGigantamax
      || gSpeciesInfo[querySpecies].isPrimalReversion
      || gSpeciesInfo[querySpecies].isUltraBurst)
-        querySpecies = ResolveBaseSpecies(querySpecies);
+    {
+        querySpecies = baseSpecies;
+        displaySelf = GetPokedexDisplayDefaultSpecies(baseSpecies);
+    }
+    else if (querySpecies != baseSpecies && AreFormsBattleIdentical(baseSpecies, querySpecies))
+    {
+        /* Cosmetic forms (Vivillon-Meadow, Unown-F, etc.) query baseSpecies's evolution chain. */
+        querySpecies = baseSpecies;
+    }
 
     pre1 = FindPreEvolution(querySpecies);
     pre2 = (pre1 != SPECIES_NONE) ? FindPreEvolution(pre1) : SPECIES_NONE;
@@ -1105,7 +1383,7 @@ static u8 CollectEvolutionFamily(enum Species curSpecies,
     if (pre1 != SPECIES_NONE)
         TryAppendEvoEntry(outEvos, &count, pre1, CUSTOM_POKEDEX_EVO_PRE_EVO, ruleAxis);
 
-    TryAppendEvoEntry(outEvos, &count, querySpecies, CUSTOM_POKEDEX_EVO_SELF, ruleAxis);
+    TryAppendEvoEntry(outEvos, &count, displaySelf, CUSTOM_POKEDEX_EVO_SELF, ruleAxis);
 
     evos = GetSpeciesEvolutions(querySpecies);
     if (evos != NULL)
@@ -1191,7 +1469,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
         struct CustomMgbaPokedexListRow *row = &outPkt->listRows[i];
         u8 cost = GetCostForRuleAxis(sp, sPokedex.rankRuleAxis, sPokedex.rankGimmickAxis);
         u8 rFlags = 0;
-        u8 rkFlags = CustomSpeciesRank_GetFlags(sp);
+        u8 rkFlags = GetDisplayRankFlags(sp);
 
         if (sPokedex.mode == CUSTOM_POKEDEX_MODE_TRAINING_JUMP
          && sPokedex.originBaseSpecies != SPECIES_NONE
@@ -1284,7 +1562,7 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
     outPkt->formTriggerItem = (u16)FindFormTriggerItem(baseSpecies, curSpecies);
     outPkt->costQuarter = GetCostForRuleAxis(curSpecies, sPokedex.rankRuleAxis, sPokedex.rankGimmickAxis);
     outPkt->tier = (u8)CustomSpeciesRank_GetTierFromCost(outPkt->costQuarter);
-    outPkt->rankFlags = CustomSpeciesRank_GetFlags(curSpecies);
+    outPkt->rankFlags = GetDisplayRankFlags(curSpecies);
     outPkt->formCount = sPokedex.formCount;
     outPkt->formKind = ClassifyFormKind(baseSpecies, curSpecies);
 
@@ -1417,24 +1695,29 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
     {
         u8 evoCount = CollectEvolutionFamily(curSpecies, outPkt->tab.evoForms.evos, sPokedex.rankRuleAxis);
         u8 totalItems = (u8)(evoCount + sPokedex.formCount);
+        u8 visCount = 0;
 
         sPokedex.evoCount = evoCount;
         if (totalItems > 0 && sPokedex.evoFormCursor >= totalItems)
             sPokedex.evoFormCursor = (u8)(totalItems - 1u);
+        if (sPokedex.formListScroll >= sPokedex.formCount)
+            SyncFormListScrollToIndex(sPokedex.formIndex);
 
         outPkt->tab.evoForms.evoCount = evoCount;
-        outPkt->tab.evoForms.formListCount = sPokedex.formCount;
         outPkt->tab.evoForms.detailCursor = sPokedex.evoFormCursor;
+        outPkt->tab.evoForms.formListScroll = sPokedex.formListScroll;
+        outPkt->tab.evoForms.formListTotal = sPokedex.formCount;
 
-        for (i = 0; i < sPokedex.formCount && i < CUSTOM_MGBA_POKEDEX_FORMS_MAX; i++)
+        for (i = 0; i < POKEDEX_FORM_PAGE_SIZE && (sPokedex.formListScroll + i) < sPokedex.formCount; i++)
         {
-            enum Species fsp = (enum Species)sPokedex.formSpecies[i];
+            u8 absIdx = (u8)(sPokedex.formListScroll + i);
+            enum Species fsp = GetSelectedEntryFormAt(absIdx);
             struct CustomMgbaPokedexFormEntry *fEnt = &outPkt->tab.evoForms.forms[i];
             u8 fCost = GetCostForRuleAxis(fsp, sPokedex.rankRuleAxis, sPokedex.rankGimmickAxis);
             u8 fFlags = CUSTOM_POKEDEX_FORM_FLAG_SELECTABLE;
             enum Type gmaxType = TYPE_NONE;
 
-            if (i == sPokedex.formIndex)
+            if (absIdx == sPokedex.formIndex)
                 fFlags |= CUSTOM_POKEDEX_FORM_FLAG_ACTIVE;
             if (HasActiveBalanceModification(fsp))
                 fFlags |= CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD;
@@ -1448,7 +1731,9 @@ void CustomPokedexUi_BuildPacket(struct CustomMgbaPokedexPacket *outPkt)
             fEnt->tier = (u8)CustomSpeciesRank_GetTierFromCost(fCost);
             fEnt->formFlags = fFlags;
             fEnt->gmaxMoveId = (u16)GetSpeciesPrimaryGMaxMove(fsp, &gmaxType);
+            visCount++;
         }
+        outPkt->tab.evoForms.formListCount = visCount;
     }
 }
 
@@ -1562,6 +1847,7 @@ static void CycleActiveForm(void)
     }
 
     sPokedex.formIndex = (u8)((sPokedex.formIndex + 1u) % sPokedex.formCount);
+    SyncFormListScrollToIndex(sPokedex.formIndex);
     sPokedex.moveCursor = 0;
     sPokedex.moveScroll = 0;
     sPokedex.moveDetailOpen = FALSE;
@@ -1672,9 +1958,11 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
     {
         if (sPokedex.mode != CUSTOM_POKEDEX_MODE_BATTLE_RESTRICTED)
         {
+            enum Species prevSpecies = GetCurrentSpecies();
             sPokedex.rankGimmickAxis = (u8)((sPokedex.rankGimmickAxis + 1u) % CUSTOM_POKEDEX_GIMMICK_COUNT);
-            if (sPokedex.sortMode == CUSTOM_POKEDEX_SORT_RANK_DESC)
-                SortListPreservingSelection();
+            BuildFullSpeciesList();
+            if (prevSpecies == SPECIES_NONE || !SelectSpeciesInList(prevSpecies))
+                RebuildFormListForSelectedEntry((enum Species)GetListSpeciesAt(0));
             PlaySE(SE_SELECT);
             dirty = TRUE;
         }
@@ -1842,12 +2130,36 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
             if ((newKeys & DPAD_UP) && totalItems > 1u)
             {
                 sPokedex.evoFormCursor = (sPokedex.evoFormCursor == 0u) ? (u8)(totalItems - 1u) : (u8)(sPokedex.evoFormCursor - 1u);
+                if (sPokedex.evoFormCursor >= evoCount)
+                    SyncFormListScrollToIndex((u8)(sPokedex.evoFormCursor - evoCount));
                 PlaySE(SE_SELECT);
                 dirty = TRUE;
             }
             else if ((newKeys & DPAD_DOWN) && totalItems > 1u)
             {
                 sPokedex.evoFormCursor = (u8)((sPokedex.evoFormCursor + 1u) % totalItems);
+                if (sPokedex.evoFormCursor >= evoCount)
+                    SyncFormListScrollToIndex((u8)(sPokedex.evoFormCursor - evoCount));
+                PlaySE(SE_SELECT);
+                dirty = TRUE;
+            }
+            else if ((newKeys & (DPAD_LEFT | DPAD_RIGHT)) && sPokedex.formCount > POKEDEX_FORM_PAGE_SIZE)
+            {
+                u8 totalPages = (u8)((sPokedex.formCount + POKEDEX_FORM_PAGE_SIZE - 1u) / POKEDEX_FORM_PAGE_SIZE);
+                u8 curPage = (u8)(sPokedex.formListScroll / POKEDEX_FORM_PAGE_SIZE);
+                u8 rowInPage = (sPokedex.evoFormCursor >= evoCount)
+                    ? (u8)((sPokedex.evoFormCursor - evoCount) % POKEDEX_FORM_PAGE_SIZE)
+                    : 0u;
+                u8 nextPage = (newKeys & DPAD_RIGHT)
+                    ? (u8)((curPage + 1u) % totalPages)
+                    : (u8)((curPage == 0u) ? (totalPages - 1u) : (curPage - 1u));
+                u8 targetForm = (u8)(nextPage * POKEDEX_FORM_PAGE_SIZE + rowInPage);
+
+                if (targetForm >= sPokedex.formCount)
+                    targetForm = (u8)(sPokedex.formCount - 1u);
+
+                sPokedex.formListScroll = (u8)(nextPage * POKEDEX_FORM_PAGE_SIZE);
+                sPokedex.evoFormCursor = (u8)(evoCount + targetForm);
                 PlaySE(SE_SELECT);
                 dirty = TRUE;
             }
@@ -1873,6 +2185,7 @@ bool32 CustomPokedexUi_StepInput(u16 newKeys, u16 vkeys)
                     if (fIdx < sPokedex.formCount && fIdx != sPokedex.formIndex)
                     {
                         sPokedex.formIndex = fIdx;
+                        SyncFormListScrollToIndex(fIdx);
                         sPokedex.moveCursor = 0;
                         sPokedex.moveScroll = 0;
                         PlaySE(SE_SELECT);
@@ -1939,7 +2252,7 @@ static void ResetCommonState(enum CustomMgbaPokedexMode mode, bool32 draftDirty,
     sPokedex.activeTab = CUSTOM_POKEDEX_TAB_STATS_ABILITIES;
     sPokedex.sortMode = CUSTOM_POKEDEX_SORT_NATDEX;
     sPokedex.rankRuleAxis = CUSTOM_POKEDEX_RULE_ANCHOR;
-    sPokedex.rankGimmickAxis = CUSTOM_POKEDEX_GIMMICK_ALL;
+    sPokedex.rankGimmickAxis = CUSTOM_POKEDEX_GIMMICK_NONE;
     sPokedex.moveFilter = CUSTOM_POKEDEX_MFILT_ALL;
     sPokedex.draftDirty = draftDirty ? TRUE : FALSE;
     sPokedex.canReturnHome = canReturnHome ? TRUE : FALSE;
@@ -1958,6 +2271,7 @@ bool32 CustomPokedexUi_OpenEmbedded(enum CustomMgbaPokedexMode mode,
         return FALSE;
 
     ResetCommonState(mode, draftDirty, canReturnHome, initialVkeys);
+    sPokedex.rankGimmickAxis = DefaultGimmickAxisForSpecies(initialSpecies);
     BuildFullSpeciesList();
     if (sPokedex.listCount == 0u)
     {
@@ -1966,14 +2280,14 @@ bool32 CustomPokedexUi_OpenEmbedded(enum CustomMgbaPokedexMode mode,
         return FALSE;
     }
 
+    if (initialSpecies == SPECIES_NONE || !SelectSpeciesInList(initialSpecies))
+        RebuildFormListForSelectedEntry((enum Species)GetListSpeciesAt(0));
+
     if (mode == CUSTOM_POKEDEX_MODE_TRAINING_JUMP && initialSpecies != SPECIES_NONE && (u32)initialSpecies < NUM_SPECIES)
     {
         sPokedex.originSpecies = (u16)initialSpecies;
-        sPokedex.originBaseSpecies = (u16)ResolveBaseSpecies(initialSpecies);
+        sPokedex.originBaseSpecies = GetListSpeciesAt(sPokedex.listCursor);
     }
-
-    if (initialSpecies == SPECIES_NONE || !SelectSpeciesInList(initialSpecies))
-        RebuildFormListForSelectedEntry((enum Species)GetListSpeciesAt(0));
 
     CustomPokedexUi_Publish();
     return TRUE;

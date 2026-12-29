@@ -1,6 +1,8 @@
 # Rule-specific exception overrides for multi-gimmick composite interactions.
 # Single-gimmick Singles/Doubles and Normal/Inverse differences live natively in the
 # 16 context-separated gimmick tables (sCustomSpeciesGimmickBonus[4][4][NUM_SPECIES]).
+# Held-item/move battle forms (Mega Stones, Primal Orbs, Ultranecrozium Z, Dragon Ascent)
+# resolve directly to their standalone target form via CustomSpeciesRank_ResolveMonCostSpecies.
 # Format: species<TAB>format<TAB>inverse<TAB>gimmicks<TAB>cost_quarter<TAB>reason
 #   format:   S | D | *
 #   inverse:  NORMAL | INVERSE | *
@@ -8,11 +10,3 @@
 # When multiple rules match an active battle context, highest specificity wins
 # (format specific +1, inverse specific +1, +2 per required gimmick bit).
 species	format	inverse	gimmicks	cost_quarter	reason
-SPECIES_CHARIZARD	D	NORMAL	MEGA+DYNAMAX	26	Mega Y Drought + G-Max Wildfire set ambiguity in Mega+Dynamax Doubles
-SPECIES_CHARIZARD	S	NORMAL	MEGA+DYNAMAX	24	Mega X/Y + G-Max Wildfire set ambiguity in Mega+Dynamax Singles
-SPECIES_GENGAR	S	NORMAL	MEGA+DYNAMAX	27	Mega Shadow Tag + G-Max Terror ambiguity in Singles
-SPECIES_GENGAR	D	NORMAL	MEGA+DYNAMAX	27	Mega Shadow Tag + G-Max Terror ambiguity in Doubles
-SPECIES_NECROZMA_DUSK_MANE	S	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky in Singles
-SPECIES_NECROZMA_DUSK_MANE	D	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky in Doubles
-SPECIES_NECROZMA_DAWN_WINGS	S	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky in Singles
-SPECIES_NECROZMA_DAWN_WINGS	D	*	MEGA+Z	37	Ultra Necrozma + Light That Burns the Sky in Doubles

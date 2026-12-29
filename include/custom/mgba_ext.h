@@ -2100,14 +2100,17 @@ struct CustomMgbaHomePacket
     /*0x0D1*/ u8 questFeaturedId;         /* Pinned or recommended quest ID [0..49] or 0xFF */
     /*0x0D2*/ u8 questFeaturedState;      /* enum CustomQuestState of questFeaturedId */
     /*0x0D3*/ u8 pageMode;                /* enum CustomMgbaHomePageMode (0=TOP, 1=PREP, 2=OTHER) */
-    /*0x0D4*/ u8 subCursor;               /* Cursor index inside PREP [0..4] or OTHER [0..3] */
-    /*0x0D5*/ u8 reserved[251];           /* Explicit zero-filled padding to exact 464 B */
+    /*0x0D4*/ u8 subCursor;               /* Cursor index inside PREP [0..5] or OTHER [0..3] */
+    /*0x0D5*/ u8 trainingPickActive;      /* 1 when PREP right-pane 2x3 Training target picker has focus */
+    /*0x0D6*/ u8 trainingPickCursor;      /* Focused slot [0..5] inside PREP right-pane 2x3 grid */
+    /*0x0D7*/ u8 reserved[249];           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaHomePacket) == 464, CustomMgbaHomePacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaHomePacket, pageMode) == 0x0D3, CustomMgbaHomePageModeOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaHomePacket, subCursor) == 0x0D4, CustomMgbaHomeSubCursorOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaHomePacket, trainingPickActive) == 0x0D5, CustomMgbaHomeTrainingPickOffset);
 
 /*
  * Copies a populated 464-byte HPTC Poketopia Home Hub packet into EWRAM,
@@ -3137,10 +3140,11 @@ union CustomMgbaPokedexTabPayload
         /*0x00*/ u8 evoCount;
         /*0x01*/ u8 detailCursor;
         /*0x02*/ u8 formListCount;
-        /*0x03*/ u8 padHdr;
+        /*0x03*/ u8 formListScroll;
         /*0x04*/ struct CustomMgbaPokedexEvoEntry evos[CUSTOM_MGBA_POKEDEX_EVOS_MAX];
         /*0x64*/ struct CustomMgbaPokedexFormEntry forms[CUSTOM_MGBA_POKEDEX_FORMS_MAX];
-        /*0xF4*/ u8 pad[4];
+        /*0xF4*/ u8 formListTotal;
+        /*0xF5*/ u8 pad[3];
     } evoForms;
 };
 

@@ -19,6 +19,7 @@
 #include "custom/pokedex_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor_ui.h"
 #include "test/test.h"
 
@@ -54,10 +55,13 @@ TEST("CustomPokedexUi: HPTK packet ABI, full NatDex catalog, sort, and rule-axis
     EXPECT_EQ(pkt.version, CUSTOM_MGBA_EXT_ABI_VERSION);
     EXPECT_EQ(pkt.screenId, CUSTOM_MGBA_CMD_POKEDEX_V1);
     EXPECT_EQ(pkt.mode, CUSTOM_POKEDEX_MODE_FULL);
-    EXPECT_GT(pkt.totalListCount, 900u);
+    /* Default gimmick axis is NONE: Mega/Primal/Ultra/G-Max/Eternamax/Tera-only forms are hidden. */
+    EXPECT_GT(pkt.totalListCount, 1050u);
+    EXPECT_LT(pkt.totalListCount, 1200u);
     EXPECT_EQ(pkt.listVisibleCount, CUSTOM_MGBA_POKEDEX_LIST_VISIBLE);
     EXPECT_EQ(pkt.currentSpecies, SPECIES_BULBASAUR);
     EXPECT_EQ(pkt.natDexNum, 1u);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
     firstSpecies = pkt.currentSpecies;
 
     // RIGHT jumps 10 entries cleanly.
@@ -72,17 +76,30 @@ TEST("CustomPokedexUi: HPTK packet ABI, full NatDex catalog, sort, and rule-axis
     EXPECT_EQ(pkt.sortMode, CUSTOM_POKEDEX_SORT_RANK_DESC);
     EXPECT_EQ(pkt.currentSpecies, firstSpecies);
 
-    // Virtual [Y] cycles rule axis (ANCHOR -> SINGLES) and [ZL] cycles gimmick axis (ALL -> MEGA).
+    /* Virtual [Y] cycles rule axis (ANCHOR -> SINGLES) and [ZL] cycles gimmick axis (NONE -> ALL -> MEGA). */
     EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
     CustomPokedexUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.rankRuleAxis, CUSTOM_POKEDEX_RULE_SINGLES);
-    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_ALL);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    {
+        u16 noneCount = pkt.totalListCount;
+        u16 allCount;
 
-    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
-    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
-    CustomPokedexUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_MEGA);
+        EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+        EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+        CustomPokedexUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_ALL);
+        allCount = pkt.totalListCount;
+        EXPECT_GT(allCount, noneCount);
+
+        EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+        EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+        CustomPokedexUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_MEGA);
+        EXPECT_GT(pkt.totalListCount, noneCount);
+        EXPECT_LT(pkt.totalListCount, allCount);
+    }
 
     // Pressing A on Tab 0 (Stats/Abilities) MUST NOT jump to Tab 1 (Moves).
     EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
@@ -171,7 +188,16 @@ TEST("CustomPokedexUi: Charizard forms include Mega X/Y and G-Max with weight 0 
 
     ResetPokedexTestEnv();
     EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_CHARIZARD, FALSE, FALSE, 0), TRUE);
+    /* Under default GIMMICK_NONE, Charizard hides Mega X/Y and G-Max (1 form only). */
     CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    EXPECT_EQ(pkt.formCount, 1u);
+
+    /* Switching [ZL] to GIMMICK_ALL exposes base + Mega X + Mega Y + G-Max. */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_ALL);
     EXPECT_GE(pkt.formCount, 4u);
 
     for (step = 0; step < pkt.formCount; step++)
@@ -454,6 +480,186 @@ TEST("CustomPokedexUi: Home Hub PREP slot 5 and [R3/G] shortcut both queue CUSTO
     EXPECT_EQ(CustomHome_GetState()->subCursor, CUSTOM_HOME_PREP_POKEDEX);
     CustomHome_StepInput(A_BUTTON, 0);
     EXPECT_EQ(CustomHome_ConsumePendingAction(), CUSTOM_HOME_ACTION_POKEDEX);
+}
+
+TEST("CustomPokedexUi: distinct battle forms are listed individually while cosmetic/plate clones stay collapsed")
+{
+    struct CustomMgbaPokedexPacket pkt;
+    u16 bloodmoonCursor = 0xFFFFu;
+    u16 ursalunaCursor = 0xFFFFu;
+    u16 megaMewtwoYCursor = 0xFFFFu;
+    u16 baseMewtwoCursor = 0xFFFFu;
+
+    ResetPokedexTestEnv();
+
+    // Opening directly on Ursaluna-Bloodmoon in TRAINING_JUMP selects Bloodmoon's own row and pins origin there.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_TRAINING_JUMP, SPECIES_URSALUNA_BLOODMOON, FALSE, TRUE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_URSALUNA_BLOODMOON);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_URSALUNA_BLOODMOON);
+    EXPECT_NE(pkt.listRows[pkt.listCursor - pkt.listScroll].rowFlags & CUSTOM_POKEDEX_ROW_ORIGIN_MON, 0u);
+    CustomPokedexUi_CloseImmediate();
+
+    // Verify key distinct battle forms appear under their matching gimmick axis while Unown-B and Arceus-Fairy stay collapsed.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_MEWTWO_MEGA_Y, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_MEGA);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_MEWTWO_MEGA_Y);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_MEWTWO_MEGA_Y);
+    EXPECT_EQ(pkt.costQuarter, 35u);
+
+    // Mega Mewtwo Y ranks EX (35) on GIMMICK_MEGA while base Mewtwo ranks SS- (27) on GIMMICK_NONE.
+    EXPECT_EQ(CustomPokedexUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.sortMode, CUSTOM_POKEDEX_SORT_RANK_DESC);
+    megaMewtwoYCursor = pkt.listCursor;
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_MEWTWO, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    EXPECT_EQ(pkt.costQuarter, 27u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    baseMewtwoCursor = pkt.listCursor;
+    EXPECT_LT(megaMewtwoYCursor, baseMewtwoCursor);
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_URSALUNA_BLOODMOON, FALSE, FALSE, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    bloodmoonCursor = pkt.listCursor;
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_URSALUNA, FALSE, FALSE, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    ursalunaCursor = pkt.listCursor;
+    EXPECT_LT(bloodmoonCursor, ursalunaCursor);
+    CustomPokedexUi_CloseImmediate();
+
+    // Pure cosmetic / plate forms fall back to canonical display row (Unown-F, Vivillon-Meadow, Arceus).
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_UNOWN_B, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_UNOWN_F);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_UNOWN_B);
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_UNOWN_F, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_UNOWN_F);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_UNOWN_F);
+    EXPECT_EQ(pkt.formIndex, 5u);
+    EXPECT_EQ(pkt.formKind, CUSTOM_POKEDEX_FORM_BASE);
+    EXPECT_NE(pkt.rankFlags & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE, 0u);
+    CustomPokedexUi_CloseImmediate();
+
+    // Vivillon defaults visually to index-6 Meadow (pink), retains Scout eligibility, 3-stage evo chain, and all 20 patterns.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_VIVILLON_MEADOW, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_VIVILLON_MEADOW);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_VIVILLON_MEADOW);
+    EXPECT_EQ(pkt.formIndex, 6u);
+    EXPECT_EQ(pkt.formCount, 20u);
+    EXPECT_EQ(pkt.formKind, CUSTOM_POKEDEX_FORM_BASE);
+    EXPECT_NE(pkt.rankFlags & CUSTOM_SPECIES_RANK_FLAG_SCOUT_ELIGIBLE, 0u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(L_BUTTON, 0), TRUE); /* Tab 2: Evo/Forms */
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.tab.evoForms.evoCount, 3u); /* Scatterbug -> Spewpa -> Vivillon(Meadow) */
+    EXPECT_EQ(pkt.tab.evoForms.evos[2].species, SPECIES_VIVILLON_MEADOW);
+    EXPECT_EQ(pkt.tab.evoForms.formListTotal, 20u);
+    EXPECT_EQ(pkt.tab.evoForms.formListCount, 8u);
+    EXPECT_EQ(pkt.tab.evoForms.formListScroll, 0u);
+    CustomPokedexUi_CloseImmediate();
+
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_ARCEUS_FAIRY, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.listRows[pkt.listCursor - pkt.listScroll].species, SPECIES_ARCEUS_NORMAL);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_ARCEUS_FAIRY);
+    CustomPokedexUi_CloseImmediate();
+}
+
+TEST("CustomPokedexUi: [ZL] gimmick filtering hides ineligible forms and Unown paginates all 28 forms across 4 pages")
+{
+    struct CustomMgbaPokedexPacket pkt;
+
+    ResetPokedexTestEnv();
+
+    /* 1. Terapagos under GIMMICK_NONE shows Normal + Terastal (2 forms, hiding Stellar). */
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_TERAPAGOS_NORMAL, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    EXPECT_EQ(pkt.formCount, 2u);
+    EXPECT_EQ(pkt.costQuarter, 24u);
+
+    /* Advance [ZL] NONE -> ALL -> MEGA -> ZMOVE -> DYNAMAX -> TERA: Stellar appears and cost jumps to EX (36). */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* ALL */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.formCount, 3u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* MEGA */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.formCount, 2u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* ZMOVE */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* DYNAMAX */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* TERA */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_TERA);
+    EXPECT_EQ(pkt.formCount, 3u);
+    EXPECT_EQ(pkt.costQuarter, 36u);
+
+    /* Select Terapagos-Stellar, then press [ZL] -> NONE: smoothly falls back to base Terapagos-Normal. */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_TERAPAGOS_STELLAR);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE); /* TERA -> NONE */
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.rankGimmickAxis, CUSTOM_POKEDEX_GIMMICK_NONE);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_TERAPAGOS_NORMAL);
+    EXPECT_EQ(pkt.formCount, 2u);
+    CustomPokedexUi_CloseImmediate();
+
+    /* 2. Unown exposes all 28 forms on Tab 2 with 8-row pagination (1/4..4/4) and selects Unown-? via [A]. */
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_UNOWN, FALSE, FALSE, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(L_BUTTON, 0), TRUE); /* Wrap to Tab 2: Evo/Forms */
+    EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE); /* Focus Tab 2 detail */
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.formCount, 28u);
+    EXPECT_EQ(pkt.tab.evoForms.formListTotal, 28u);
+    EXPECT_EQ(pkt.tab.evoForms.formListCount, 8u);
+    EXPECT_EQ(pkt.tab.evoForms.formListScroll, 0u);
+
+    /* DPAD_RIGHT flips page 1->2->3->4 (scroll 0 -> 8 -> 16 -> 24, last page has 4 entries Y/Z/!/?). */
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.tab.evoForms.formListScroll, 8u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.tab.evoForms.formListScroll, 16u);
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.tab.evoForms.formListScroll, 24u);
+    EXPECT_EQ(pkt.tab.evoForms.formListCount, 4u);
+    EXPECT_EQ(pkt.tab.evoForms.forms[3].species, SPECIES_UNOWN_QUESTION);
+
+    /* Move down 3 rows on page 4 (Y -> Z -> ! -> ?) and press [A] to select Unown-?. */
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.currentSpecies, SPECIES_UNOWN_QUESTION);
+    EXPECT_EQ(pkt.formIndex, 27u);
+    CustomPokedexUi_CloseImmediate();
 }
 
 #endif // CUSTOM_POKEDEX_HD_UI && CUSTOM_MGBA_EXT

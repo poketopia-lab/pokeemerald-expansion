@@ -19,6 +19,7 @@
 #endif
 #include "custom/economy.h"
 #include "custom/editor_session.h"
+#include "custom/list_scroll_repeat.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
@@ -176,6 +177,7 @@ struct CustomStateEditorUiState
     u16 itemCursor;
     u16 itemScrollOffset;
     u16 prevVkeys;
+    struct CustomListScrollRepeat itemScrollRepeat;
     u8 statusUtf8[48];
 };
 
@@ -397,6 +399,7 @@ static void RebuildStatusItemCandidates(enum Item currentHeld)
     sUiState.itemScrollOffset = (selectedIdx >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
         ? (u16)(selectedIdx - (selectedIdx % CUSTOM_MGBA_EDITOR_ITEM_VISIBLE))
         : 0u;
+    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
 }
 
 /*
@@ -457,6 +460,7 @@ static void TryOpenStatusItemPicker(struct Pokemon *mon)
     }
 
     sUiState.itemPickerActive = TRUE;
+    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
     PlaySE(SE_SELECT);
 }
@@ -513,75 +517,114 @@ static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
     if (sUiState.itemCount == 0)
         return TRUE;
 
-    // 2-column grid cursor movement and L/R +/-10 page jumps (identical to HPT2).
-    if (newKeys & DPAD_UP)
+    // 2-column grid 3-stage accelerated hold-to-scroll (D-Pad) and L/R +/-10 page repeat.
+    // Fresh taps wrap at list ends; continuous holds stop cleanly at the boundary.
     {
-        if (sUiState.itemCursor >= 2)
-            sUiState.itemCursor -= 2;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_DOWN)
-    {
-        if (sUiState.itemCursor + 2 < sUiState.itemCount)
-            sUiState.itemCursor += 2;
-        else
-            sUiState.itemCursor = 0;
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_LEFT)
-    {
-        if (sUiState.itemCursor > 0)
-            sUiState.itemCursor--;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_RIGHT)
-    {
-        sUiState.itemCursor = (u16)((sUiState.itemCursor + 1u) % sUiState.itemCount);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & L_BUTTON)
-    {
-        if (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-            sUiState.itemCursor -= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sUiState.itemCursor = 0;
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-    if (newKeys & R_BUTTON)
-    {
-        if (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
-            sUiState.itemCursor += CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-        NormalizeStatusItemScroll();
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
+        bool32 isRepeat = FALSE;
+        u16 scrollKey = CustomListScrollRepeat_Step(
+            &sUiState.itemScrollRepeat,
+            newKeys,
+            gMain.heldKeys,
+            DPAD_UP | DPAD_DOWN | DPAD_LEFT | DPAD_RIGHT,
+            L_BUTTON | R_BUTTON,
+            &isRepeat);
+
+        if (scrollKey == DPAD_UP)
+        {
+            if (sUiState.itemCursor >= 2)
+                sUiState.itemCursor -= 2;
+            else if (!isRepeat)
+                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_DOWN)
+        {
+            if (sUiState.itemCursor + 2u < sUiState.itemCount)
+                sUiState.itemCursor += 2;
+            else if (!isRepeat)
+                sUiState.itemCursor = 0;
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_LEFT)
+        {
+            if (sUiState.itemCursor > 0)
+                sUiState.itemCursor--;
+            else if (!isRepeat)
+                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == DPAD_RIGHT)
+        {
+            if (sUiState.itemCursor + 1u < sUiState.itemCount)
+                sUiState.itemCursor++;
+            else if (!isRepeat)
+                sUiState.itemCursor = 0;
+            else
+                return TRUE;
+
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == L_BUTTON)
+        {
+            u16 nextCursor = (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                ? (u16)(sUiState.itemCursor - CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                : 0u;
+            if (nextCursor == sUiState.itemCursor && isRepeat)
+                return TRUE;
+
+            sUiState.itemCursor = nextCursor;
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
+        if (scrollKey == R_BUTTON)
+        {
+            u16 nextCursor = (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
+                ? (u16)(sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
+                : (u16)(sUiState.itemCount - 1u);
+            if (nextCursor == sUiState.itemCursor && isRepeat)
+                return TRUE;
+
+            sUiState.itemCursor = nextCursor;
+            NormalizeStatusItemScroll();
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
+                PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        }
     }
 
     // A applies the selected held item (or removes it on index 0) via CustomOwnedItems API.
@@ -2167,6 +2210,32 @@ bool32 CustomStateEditorUi_StartFromHome(void)
     return TRUE;
 }
 
+bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    u8 taskId;
+    bool32 initialized;
+
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    initialized = (sourceKind == CUSTOM_MGBA_STATUS_SOURCE_PARTY)
+        ? CustomStateEditorUi_InitForParty(sourceSlot)
+        : CustomStateEditorUi_InitForBox(sourceBoxId, sourceSlot);
+    if (!initialized)
+        return FALSE;
+
+    sUiState.launchedFromScript = FALSE;
+    sUiState.launchedFromHome = TRUE;
+    CustomStateEditorUi_Publish();
+
+    taskId = CreateTask(Task_CustomStateEditorUi, 8);
+    gTasks[taskId].data[0] = 1;
+    return TRUE;
+}
+
 #else
 
 bool32 CustomStateEditorUi_InitForParty(u8 partySlot) { (void)partySlot; return FALSE; }
@@ -2184,5 +2253,6 @@ bool32 CustomStateEditorUi_DidRequestHome(void) { return FALSE; }
 void CustomStateEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomStateEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 bool32 CustomStateEditorUi_StartFromHome(void) { return FALSE; }
+bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot) { (void)sourceKind; (void)sourceBoxId; (void)sourceSlot; return FALSE; }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

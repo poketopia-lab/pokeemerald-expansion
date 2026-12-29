@@ -2090,3 +2090,33 @@ SINGLE_BATTLE_TEST("CustomBalance Mega Glalie converts bonus Boomburst and Hyper
         CustomBalance_SetBonusMovesEnabled(FALSE);
     }
 }
+
+SINGLE_BATTLE_TEST("CustomBalance Champions Mode buffs Toxic Boost from 1.5x to 2.0x physical power", s16 damage)
+{
+    bool32 championsOn;
+    u32 status1;
+
+    PARAMETRIZE { championsOn = FALSE; status1 = STATUS1_NONE; }
+    PARAMETRIZE { championsOn = FALSE; status1 = STATUS1_POISON; }
+    PARAMETRIZE { championsOn = TRUE;  status1 = STATUS1_NONE; }
+    PARAMETRIZE { championsOn = TRUE;  status1 = STATUS1_POISON; }
+    PARAMETRIZE { championsOn = TRUE;  status1 = STATUS1_TOXIC_POISON; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetChampionsModeEnabled(championsOn);
+        PLAYER(SPECIES_ZANGOOSE) { Ability(ABILITY_TOXIC_BOOST); Status1(status1); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SCRATCH); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } THEN {
+        CustomBalance_SetChampionsModeEnabled(TRUE);
+    } FINALLY {
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(1.5), results[1].damage);
+        EXPECT_MUL_EQ(results[2].damage, Q_4_12(2.0), results[3].damage);
+        EXPECT_EQ(results[3].damage, results[4].damage);
+    }
+}

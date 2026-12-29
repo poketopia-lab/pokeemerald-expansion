@@ -11,9 +11,12 @@
 species	format	inverse	g_mega	g_z	g_dmax	g_tera	reason
 SPECIES_SHEDINJA	*	NORMAL	0	0	0	15	Unique Wonder Guard + Tera Electric Air Balloon (25 S / 24 D)
 SPECIES_SHEDINJA	*	INVERSE	0	0	0	12	Inverse Tera Normal/Ice still leaves 1 attacking weakness (17 S / 16 D)
-SPECIES_DITTO	S	*	1	0	1	2	Singles Scarf Imposter copies 600-780 BST Megas (+1) and pivots defensively with Tera (+2)
-SPECIES_DITTO	D	*	0	0	0	1	Doubles double-targeting/Protect limits Imposter Mega/Dynamax value
-SPECIES_TERAPAGOS_NORMAL	*	*	0	0	0	5	Unique Tera Stellar 700 BST Teraform Zero transformation across all 4 contexts
+SPECIES_DITTO	S	*	2	0	1	2	Singles Scarf Imposter copies 600-780 BST Megas (+2) and pivots defensively with Tera (+2)
+SPECIES_DITTO	D	*	1	0	0	1	Doubles Scarf Imposter still copies Mega threats (+1) while double-targeting limits Dynamax
+SPECIES_TERAPAGOS_NORMAL	*	NORMAL	0	0	0	12	Unique Tera Stellar 700 BST Teraform Zero transformation (23->35 S / 24->36 D EX)
+SPECIES_TERAPAGOS_NORMAL	*	INVERSE	0	0	0	10	Unique Tera Stellar 700 BST Teraform Zero transformation in Inverse (25->35 S / 26->36 D EX)
+SPECIES_TERAPAGOS_TERASTAL	*	NORMAL	0	0	0	12	Active Tera Shift form transforms into 700 BST Tera Stellar (23->35 S / 24->36 D EX)
+SPECIES_TERAPAGOS_TERASTAL	*	INVERSE	0	0	0	10	Active Tera Shift form transforms into 700 BST Tera Stellar in Inverse (25->35 S / 26->36 D EX)
 SPECIES_REGIELEKI	S	NORMAL		2	3	5	Unique Tera Ice unresisted BoltBeam coverage on 200-Spe Transistor chassis in Singles
 SPECIES_REGIELEKI	D	NORMAL		2	3	4	Strong Tera Ice / Electroweb Doubles sweeper tempered by Protect/Fake Out
 SPECIES_REGIELEKI	*	INVERSE		2	3	3	Inverse Electric already hits Ground/Grass/Dragon 2x; Tera Electric amplifies Transistor nuke

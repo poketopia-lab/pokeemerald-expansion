@@ -695,6 +695,11 @@ void CustomHome_Init(void)
     sHomeState.modalKind = CUSTOM_HOME_MODAL_NONE;
     sHomeState.modalCursor = 0;
     sHomeState.previewSource = 0;
+    sHomeState.trainingPickActive = FALSE;
+    sHomeState.trainingPickCursor = 0;
+    sHomeState.trainingTargetKind = 0xFFu;
+    sHomeState.trainingTargetBoxId = 0xFFu;
+    sHomeState.trainingTargetSlot = 0;
 }
 
 const struct CustomHomeState *CustomHome_GetState(void)
@@ -881,6 +886,89 @@ static bool32 StepDashboardNavigation(u16 newKeys)
  * Postconditions:
  *   Updates sHomeState.pendingAction, modalKind, or error toast as appropriate.
  */
+/*
+ * Resolves a Home PREP 2x3 right-pane slot into an editable HPT3 container target.
+ *
+ * Params:
+ *   previewSource - 0 for active Party, 1..6 for Battle Team 1..6.
+ *   slotIdx       - Grid slot [0..PARTY_SIZE-1].
+ *   outKind       - Optional output container kind (PARTY or BOX).
+ *   outBoxId      - Optional output box index (0xFF for Party).
+ *   outSlot       - Optional output Party [0..5] or Box [0..29] slot.
+ * Returns:
+ *   TRUE when the slot holds a non-Egg editable Pokemon; FALSE otherwise.
+ */
+static bool32 ResolvePreviewTrainingTarget(u8 previewSource, u8 slotIdx, u8 *outKind, u8 *outBoxId, u8 *outSlot)
+{
+    if (slotIdx >= PARTY_SIZE)
+        return FALSE;
+
+    if (previewSource == 0)
+    {
+        u16 species;
+        if (slotIdx >= CalculatePlayerPartyCount())
+            return FALSE;
+        species = GetMonData(&gParties[B_TRAINER_PLAYER][slotIdx], MON_DATA_SPECIES);
+        if (species == SPECIES_NONE || species >= NUM_SPECIES
+         || GetMonData(&gParties[B_TRAINER_PLAYER][slotIdx], MON_DATA_IS_EGG))
+            return FALSE;
+        if (outKind != NULL)
+            *outKind = CUSTOM_MGBA_STATUS_SOURCE_PARTY;
+        if (outBoxId != NULL)
+            *outBoxId = 0xFFu;
+        if (outSlot != NULL)
+            *outSlot = slotIdx;
+        return TRUE;
+    }
+    else
+    {
+        struct CustomBattleTeamSlot slot;
+        struct BoxPokemon *boxMon;
+        u16 species;
+        u8 teamId = (u8)(previewSource - 1u);
+
+        if (!CustomBattleTeams_TryGetMember(teamId, slotIdx, &slot))
+            return FALSE;
+        if (slot.boxId >= TOTAL_BOXES_COUNT || slot.boxPosition >= IN_BOX_COUNT || gPokemonStoragePtr == NULL)
+            return FALSE;
+        boxMon = &gPokemonStoragePtr->boxes[slot.boxId][slot.boxPosition];
+        species = GetBoxMonData(boxMon, MON_DATA_SPECIES);
+        if (species == SPECIES_NONE || species >= NUM_SPECIES || GetBoxMonData(boxMon, MON_DATA_IS_EGG))
+            return FALSE;
+        if (outKind != NULL)
+            *outKind = CUSTOM_MGBA_STATUS_SOURCE_BOX;
+        if (outBoxId != NULL)
+            *outBoxId = slot.boxId;
+        if (outSlot != NULL)
+            *outSlot = slot.boxPosition;
+        return TRUE;
+    }
+}
+
+/*
+ * Finds the first populated, editable slot in the active Home preview source.
+ *
+ * Params:
+ *   previewSource - 0 for Party, 1..6 for Battle Team 1..6.
+ *   outSlot       - Optional output receiving the first editable slot [0..5].
+ * Returns:
+ *   TRUE if at least one editable slot exists; FALSE otherwise.
+ */
+static bool32 FindFirstEditablePreviewSlot(u8 previewSource, u8 *outSlot)
+{
+    u8 i;
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (ResolvePreviewTrainingTarget(previewSource, i, NULL, NULL, NULL))
+        {
+            if (outSlot != NULL)
+                *outSlot = i;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static void OpenModal(enum CustomMgbaHomeModal kind);
 
 static void ActivateCanonicalHomeItem(u8 itemId)
@@ -920,8 +1008,30 @@ static void ActivateCanonicalHomeItem(u8 itemId)
         }
         else
         {
-            PlaySE(SE_SELECT);
-            sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+            u8 firstSlot = 0;
+
+            if (FindFirstEditablePreviewSlot(sHomeState.previewSource, &firstSlot))
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.trainingPickActive = TRUE;
+                sHomeState.trainingPickCursor = firstSlot;
+                ClearStatus();
+            }
+            else if (sHomeState.previewSource != 0 && FindFirstEditablePreviewSlot(0, &firstSlot))
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.previewSource = 0;
+                sHomeState.trainingPickActive = TRUE;
+                sHomeState.trainingPickCursor = firstSlot;
+                ClearStatus();
+            }
+            else
+            {
+                // Party/team preview has no editable mon but PC Box has one: fall back to auto box target.
+                PlaySE(SE_SELECT);
+                sHomeState.trainingTargetKind = 0xFFu;
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+            }
         }
         break;
     case CUSTOM_HOME_ITEM_TEAMS:
@@ -1117,6 +1227,80 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
     if (sHomeState.modalKind != CUSTOM_HOME_MODAL_NONE)
     {
         if (StepModalInput(newKeys))
+            CustomHome_Publish();
+        return TRUE;
+    }
+
+    // Inline right-pane 2x3 Pokemon picker for Home -> PREP -> Training (no Box screen detour).
+    if (sHomeState.trainingPickActive)
+    {
+        u8 cur = (sHomeState.trainingPickCursor < PARTY_SIZE) ? sHomeState.trainingPickCursor : 0u;
+        u8 next = cur;
+
+        if (newKeys & (DPAD_LEFT | DPAD_RIGHT))
+            next = (u8)(cur ^ 1u);
+        else if (newKeys & DPAD_DOWN)
+            next = (u8)((cur + 2u) % PARTY_SIZE);
+        else if (newKeys & DPAD_UP)
+            next = (u8)((cur + PARTY_SIZE - 2u) % PARTY_SIZE);
+
+        if (next != cur)
+        {
+            sHomeState.trainingPickCursor = next;
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            dirty = TRUE;
+        }
+
+        if (newKeys & L_BUTTON)
+        {
+            sHomeState.previewSource = (sHomeState.previewSource == 0)
+                ? CUSTOM_BATTLE_TEAM_COUNT
+                : (u8)(sHomeState.previewSource - 1u);
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            dirty = TRUE;
+        }
+        else if (newKeys & R_BUTTON)
+        {
+            sHomeState.previewSource = (sHomeState.previewSource >= CUSTOM_BATTLE_TEAM_COUNT)
+                ? 0u
+                : (u8)(sHomeState.previewSource + 1u);
+            ClearStatus();
+            PlaySE(SE_SELECT);
+            dirty = TRUE;
+        }
+        else if (newKeys & B_BUTTON)
+        {
+            sHomeState.trainingPickActive = FALSE;
+            ClearStatus();
+            PlaySE(SE_PC_OFF);
+            dirty = TRUE;
+        }
+        else if (newKeys & A_BUTTON)
+        {
+            u8 kind = CUSTOM_MGBA_STATUS_SOURCE_PARTY;
+            u8 boxId = 0xFFu;
+            u8 slot = 0;
+
+            if (ResolvePreviewTrainingTarget(sHomeState.previewSource, sHomeState.trainingPickCursor, &kind, &boxId, &slot))
+            {
+                PlaySE(SE_SELECT);
+                sHomeState.trainingTargetKind = kind;
+                sHomeState.trainingTargetBoxId = boxId;
+                sHomeState.trainingTargetSlot = slot;
+                sHomeState.pendingAction = CUSTOM_HOME_ACTION_TRAINING;
+                ClearStatus();
+            }
+            else
+            {
+                PlaySE(SE_BOO);
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "この枠には育成できるポケモンがいません");
+            }
+            dirty = TRUE;
+        }
+
+        if (dirty)
             CustomHome_Publish();
         return TRUE;
     }
@@ -1351,6 +1535,8 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
     outPkt->cursor = sHomeState.cursor;
     outPkt->pageMode = sHomeState.pageMode;
     outPkt->subCursor = sHomeState.subCursor;
+    outPkt->trainingPickActive = sHomeState.trainingPickActive ? 1u : 0u;
+    outPkt->trainingPickCursor = sHomeState.trainingPickCursor;
     outPkt->modalKind = sHomeState.modalKind;
     outPkt->modalCursor = sHomeState.modalCursor;
     outPkt->previewSource = sHomeState.previewSource;
@@ -1580,7 +1766,14 @@ static void DispatchPendingAction(u8 taskId, u8 action)
         CustomScoutUi_StartFromHome();
         break;
     case CUSTOM_HOME_ACTION_TRAINING:
-        if (CustomStateEditorUi_StartFromHome())
+    {
+        bool32 launched = (sHomeState.trainingTargetKind != 0xFFu)
+            ? CustomStateEditorUi_StartFromHomeForTarget(
+                sHomeState.trainingTargetKind,
+                sHomeState.trainingTargetBoxId,
+                sHomeState.trainingTargetSlot)
+            : CustomStateEditorUi_StartFromHome();
+        if (launched)
         {
             sHomeState.subOverlayActive = TRUE;
             DestroyTask(taskId);
@@ -1592,6 +1785,7 @@ static void DispatchPendingAction(u8 taskId, u8 action)
             CustomHome_Publish();
         }
         break;
+    }
     case CUSTOM_HOME_ACTION_TEAMS:
         if (CustomTeamEditor_StartFromHome())
         {
@@ -1702,6 +1896,8 @@ void CB2_PoketopiaHome(void)
     sHomeState.subOverlayActive = FALSE;
     sHomeState.returningFromStorage = FALSE;
     sHomeState.returnToColosseumSetup = FALSE;
+    sHomeState.trainingPickActive = FALSE;
+    sHomeState.trainingTargetKind = 0xFFu;
     sHomeState.pendingAction = CUSTOM_HOME_ACTION_NONE;
 
     // Defer Home BGM on first-boot Opening Exhibition so the facility track starts cleanly once.

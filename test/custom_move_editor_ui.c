@@ -1,5 +1,6 @@
 #include "global.h"
 #include "event_data.h"
+#include "main.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "constants/items.h"
@@ -1207,5 +1208,42 @@ TEST("CustomMoveEditorUi HPT4 enforces Champions fixed PP, hides ppBonus, and di
     CustomBalance_SetChampionsModeEnabled(TRUE);
 }
 #endif // CUSTOM_BALANCE
+
+TEST("CustomMoveEditorUi accelerated hold-to-scroll advances candidate cursor smoothly and clamps at list ends")
+{
+    struct CustomMgbaMoveEditorPacket pkt;
+    u16 savedHeld = gMain.heldKeys;
+    u32 frame;
+
+    ResetMoveUiTestState();
+    EXPECT_EQ(CustomMoveEditorUi_InitForParty(0), TRUE);
+
+    /* Entering Candidates while DPAD_RIGHT is still held must suppress accidental +10 jump. */
+    gMain.heldKeys = DPAD_RIGHT;
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_MOVE_PANE_CANDIDATES);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidateCursor, 1u);
+
+    /* Release DPAD_RIGHT, then hold DPAD_DOWN for 45 frames -> accelerates well past 5 rows. */
+    gMain.heldKeys = 0;
+    EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    gMain.heldKeys = DPAD_DOWN;
+    for (frame = 0; frame < 45u; frame++)
+        EXPECT_EQ(CustomMoveEditorUi_StepInput(frame == 0 ? DPAD_DOWN : 0u, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_GT(pkt.candidateCursor, 8u);
+
+    /* Continuing to hold DPAD_DOWN clamps cleanly at candidateTotal - 1 without wrapping. */
+    for (frame = 0; frame < 300u; frame++)
+        EXPECT_EQ(CustomMoveEditorUi_StepInput(0, 0), TRUE);
+    CustomMoveEditorUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidateCursor, (u16)(pkt.candidateTotal - 1u));
+
+    gMain.heldKeys = savedHeld;
+}
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_MOVE_EDITOR
