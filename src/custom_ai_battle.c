@@ -4667,7 +4667,8 @@ struct CustomAiHostBridge
     u8 pollPromptType;
     u8 pollDeadlineExpired;
     u8 partnerChosenSwitchSlot;
-    u8 lastTurnSeen;
+    u16 lastTurnSeen;
+    u16 lastPartnerClearTurn;
 };
 
 static EWRAM_DATA struct CustomAiHostBridge sHostAiBridge = {0};
@@ -4749,28 +4750,6 @@ static void ExtractPublicSpeciesTypes(enum Species rawSpecies, u16 *outSpecies, 
     }
 }
 
-static u8 CountValidPartyMons(enum BattleTrainer trainer)
-{
-    u8 count = 0u;
-    u8 limit;
-
-    if (trainer >= MAX_BATTLE_TRAINERS)
-        return 0u;
-
-    limit = gPartiesCount[trainer];
-    if (limit > PARTY_SIZE)
-        limit = PARTY_SIZE;
-
-    for (u8 i = 0; i < limit; i++)
-    {
-        struct Pokemon *mon = &gParties[trainer][i];
-        enum Species species = GetMonData(mon, MON_DATA_SPECIES);
-        if (species != SPECIES_NONE && species < NUM_SPECIES && !GetMonData(mon, MON_DATA_IS_EGG))
-            count++;
-    }
-    return count;
-}
-
 static u8 MapWeatherCode(void)
 {
     if (gBattleWeather & B_WEATHER_RAIN)
@@ -4838,10 +4817,38 @@ static u32 PackPublicVolatileFlags(const struct BattlePokemon *bMon)
     return flags;
 }
 
+/*
+ * Applies fair-play duration masking mirrored from custom_battle_hud.c for the
+ * AI perspective: player-set extended durations (Weather Rocks, Terrain Extender,
+ * Light Clay) hide bonus turns until remaining <= (extendedTotal - baseTotal).
+ */
+static u8 MaskExtendedDurationForAi(enum BattleSide setterSide, u32 remaining, u32 extendedTotal, u8 baseTotal)
+{
+    u32 diff;
+
+    if (remaining == 0u)
+        return 0u;
+
+    if (setterSide == B_SIDE_OPPONENT)
+        return (remaining > 255u) ? 255u : (u8)remaining;
+
+    if (extendedTotal > baseTotal)
+    {
+        diff = extendedTotal - baseTotal;
+        return (remaining > diff) ? (u8)(remaining - diff) : (u8)remaining;
+    }
+
+    /* Defensive cap if an extended timer (> baseTotal) arrives without total set. */
+    if (remaining > baseTotal)
+        return baseTotal;
+    return (u8)remaining;
+}
+
 static void ResetHostBridgeState(void)
 {
     memset(&sHostAiBridge, 0, sizeof(sHostAiBridge));
     sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+    sHostAiBridge.lastPartnerClearTurn = 0xFFFFu;
     for (u32 i = 0; i < MAX_BATTLERS_COUNT; i++)
         sHostAiBridge.lastObservedSlot[i] = PARTY_SLOT_NONE;
 }
@@ -4849,8 +4856,9 @@ static void ResetHostBridgeState(void)
 static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
 {
     u8 oppLimit;
-    u8 oppIdx = 0u;
-    u8 selfCount;
+    u8 oppEnd = 0u;
+    u8 selfLimit;
+    u8 selfEnd = 0u;
     u8 allowedMask = 0u;
     enum BattlerId oppLeft;
 
@@ -4861,15 +4869,23 @@ static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
     outPkt->opCode = CUSTOM_MGBA_AIB_OP_INIT;
     outPkt->reqMode = CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING;
 
-    selfCount = CountValidPartyMons(B_TRAINER_OPPONENT_A);
-    if (selfCount > PARTY_SIZE)
-        selfCount = PARTY_SIZE;
+    /* Preserve raw party indices 0..PARTY_SIZE-1 so slot masks align 1:1. */
+    selfLimit = gPartiesCount[B_TRAINER_OPPONENT_A];
+    if (selfLimit > PARTY_SIZE)
+        selfLimit = PARTY_SIZE;
+    for (u8 i = 0; i < selfLimit; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_OPPONENT_A][i];
+        enum Species species = GetMonData(mon, MON_DATA_SPECIES);
+        if (species != SPECIES_NONE && species < NUM_SPECIES && !GetMonData(mon, MON_DATA_IS_EGG))
+            selfEnd = (u8)(i + 1u);
+    }
 
     outPkt->payload.init.battleSeed = gRngValue.a ^ gRngValue.b ^ gRngValue.c ^ gRngValue.ctr
                                     ^ ((u32)TRAINER_BATTLE_PARAM.opponentA << 16)
-                                    ^ gBattleResults.battleTurnCounter;
+                                    ^ gBattleTurnCounter;
     outPkt->payload.init.format = IsDoubleBattle() ? 1u : 0u;
-    outPkt->payload.init.selfCount = selfCount;
+    outPkt->payload.init.selfCount = selfEnd;
     outPkt->payload.init.actingSide = B_SIDE_OPPONENT;
     outPkt->payload.init.balanceModeMask = CustomBalance_GetActiveModeMask();
 
@@ -4891,33 +4907,33 @@ static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
     outPkt->payload.init.poolId = 0u;
     outPkt->payload.init.oppTrainerClass = 0u;
 
-    /* Strict non-peeking: only preview species, level, and policy-redacted types. */
+    /* Strict non-peeking: only preview species, level, and policy-redacted types at raw slot i. */
     oppLimit = gPartiesCount[B_TRAINER_PLAYER];
     if (oppLimit > PARTY_SIZE)
         oppLimit = PARTY_SIZE;
-    for (u8 i = 0; i < oppLimit && oppIdx < PARTY_SIZE; i++)
+    for (u8 i = 0; i < oppLimit; i++)
     {
         struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
         enum Species rawSpecies = GetMonData(mon, MON_DATA_SPECIES);
         if (rawSpecies == SPECIES_NONE || rawSpecies >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
             continue;
         ExtractPublicSpeciesTypes(rawSpecies,
-                                  &outPkt->payload.init.oppSpecies[oppIdx],
-                                  &outPkt->payload.init.oppType1[oppIdx],
-                                  &outPkt->payload.init.oppType2[oppIdx],
-                                  &outPkt->payload.init.oppRevealPolicy[oppIdx]);
-        outPkt->payload.init.oppLevel[oppIdx] = (u8)GetMonData(mon, MON_DATA_LEVEL);
+                                  &outPkt->payload.init.oppSpecies[i],
+                                  &outPkt->payload.init.oppType1[i],
+                                  &outPkt->payload.init.oppType2[i],
+                                  &outPkt->payload.init.oppRevealPolicy[i]);
+        outPkt->payload.init.oppLevel[i] = (u8)GetMonData(mon, MON_DATA_LEVEL);
         /* Phase 1: player passive abilities stay hidden until publicly revealed. */
-        outPkt->payload.init.oppPublicPassive[oppIdx] = 0u;
-        oppIdx++;
+        outPkt->payload.init.oppPublicPassive[i] = 0u;
+        oppEnd = (u8)(i + 1u);
     }
-    outPkt->payload.init.oppCount = oppIdx;
+    outPkt->payload.init.oppCount = oppEnd;
 }
 
 static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
 {
     u8 limit = gPartiesCount[B_TRAINER_OPPONENT_A];
-    u8 outCount = 0u;
+    u8 selfEnd = 0u;
     enum BattlerId sideBattler = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
 
     if (limit > PARTY_SIZE)
@@ -4933,7 +4949,8 @@ static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
     outPkt->reqMode = CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING;
     outPkt->payload.syncSelf.slotOffset = 0u;
 
-    for (u8 i = 0; i < limit && outCount < PARTY_SIZE; i++)
+    /* Preserve raw party indices 0..PARTY_SIZE-1; empty/egg holes remain zeroed. */
+    for (u8 i = 0; i < limit; i++)
     {
         struct Pokemon *mon = &gParties[B_TRAINER_OPPONENT_A][i];
         enum Species species = GetMonData(mon, MON_DATA_SPECIES);
@@ -4943,7 +4960,7 @@ static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
         if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
             continue;
 
-        dst = &outPkt->payload.syncSelf.mons[outCount++];
+        dst = &outPkt->payload.syncSelf.mons[i];
         normalAb = GetMonAbility(mon);
         dst->species = (u16)species;
         dst->item = (u16)GetMonData(mon, MON_DATA_HELD_ITEM);
@@ -4975,8 +4992,9 @@ static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
         if (gBattleStruct != NULL && i < PARTY_SIZE)
             dst->gimmickFlags = (u8)gBattleStruct->gimmick.activeGimmick[B_TRAINER_OPPONENT_A][i];
         dst->evPreset = 0u;
+        selfEnd = (u8)(i + 1u);
     }
-    outPkt->payload.syncSelf.monCount = outCount;
+    outPkt->payload.syncSelf.monCount = selfEnd;
 }
 
 static void SyncObservedFieldTransitions(void)
@@ -5139,21 +5157,38 @@ static void BuildThinkPacket(struct CustomMgbaAiBattlePacket *outPkt, enum Battl
     outPkt->opCode = CUSTOM_MGBA_AIB_OP_THINK_START;
     outPkt->reqMode = isSync ? CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING : CUSTOM_MGBA_AIB_REQ_ASYNC;
 
-    outPkt->payload.think.turnNumber = gBattleResults.battleTurnCounter;
+    outPkt->payload.think.turnNumber = gBattleTurnCounter;
     outPkt->payload.think.timeBudgetMs = isSync ? CUSTOM_AIB_DEFAULT_SYNC_MS : CUSTOM_AIB_DEFAULT_ASYNC_MS;
     outPkt->payload.think.promptType = promptType;
     outPkt->payload.think.weather = MapWeatherCode();
-    outPkt->payload.think.weatherTurns = (gBattleStruct != NULL) ? gBattleStruct->weatherDuration : 0u;
+    outPkt->payload.think.weatherTurns = (gBattleStruct != NULL)
+        ? MaskExtendedDurationForAi((enum BattleSide)gBattleStruct->weatherSide,
+                                    gBattleStruct->weatherDuration,
+                                    gBattleStruct->weatherDurationTotal,
+                                    5u)
+        : 0u;
     outPkt->payload.think.terrain = gFieldTimers.terrain;
-    outPkt->payload.think.terrainTurns = gFieldTimers.terrainTimer;
+    outPkt->payload.think.terrainTurns = MaskExtendedDurationForAi((enum BattleSide)gFieldTimers.terrainSide,
+                                                                   gFieldTimers.terrainTimer,
+                                                                   gFieldTimers.terrainTimerTotal,
+                                                                   5u);
     outPkt->payload.think.trickRoomTurns = gFieldTimers.trickRoomTimer;
     outPkt->payload.think.gravityTurns = gFieldTimers.gravityTimer;
 
     for (u8 side = 0; side < NUM_BATTLE_SIDES; side++)
     {
-        outPkt->payload.think.sideScreens[side][0] = (u8)gSideTimers[side].reflectTimer;
-        outPkt->payload.think.sideScreens[side][1] = (u8)gSideTimers[side].lightscreenTimer;
-        outPkt->payload.think.sideScreens[side][2] = (u8)gSideTimers[side].auroraVeilTimer;
+        outPkt->payload.think.sideScreens[side][0] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].reflectTimer,
+                                                                               gSideTimers[side].reflectTimerTotal,
+                                                                               5u);
+        outPkt->payload.think.sideScreens[side][1] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].lightscreenTimer,
+                                                                               gSideTimers[side].lightscreenTimerTotal,
+                                                                               5u);
+        outPkt->payload.think.sideScreens[side][2] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].auroraVeilTimer,
+                                                                               gSideTimers[side].auroraVeilTimerTotal,
+                                                                               5u);
         outPkt->payload.think.sideScreens[side][3] = (u8)gSideTimers[side].tailwindTimer;
         outPkt->payload.think.sideHazards[side] = MapHazardsMask((enum BattleSide)side);
     }
@@ -5227,7 +5262,7 @@ static bool32 FlushPendingEvents(void)
         u8 idx = (u8)((sHostAiBridge.eventHead + i) % CUSTOM_AIB_EVENT_RING_CAP);
         const struct CompactAiBattleEvent *src = &sHostAiBridge.events[idx];
         struct CustomMgbaAiBattleEvent *dst = &pkt->payload.observe.events[i];
-        dst->eventSeq = ++sHostAiBridge.nextEventSeq;
+        dst->eventSeq = sHostAiBridge.nextEventSeq + i + 1u;
         dst->eventType = src->eventType;
         dst->battler = src->battler;
         dst->partySlot = src->partySlot;
@@ -5239,14 +5274,15 @@ static bool32 FlushPendingEvents(void)
     }
     pkt->payload.observe.eventCount = sendCount;
 
+    handled = CustomMgbaExt_SendAiBattleRpc(pkt);
+    /* Commit dequeue only after host explicitly acknowledges OK. */
+    if (!handled || pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_OK)
+        return FALSE;
+
+    sHostAiBridge.nextEventSeq += sendCount;
     sHostAiBridge.eventHead = 0u;
     sHostAiBridge.eventCount = 0u;
-
-    handled = CustomMgbaExt_SendAiBattleRpc(pkt);
-    if (!handled)
-        return FALSE;
-    return pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB
-        && pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_ERR_INVALID;
+    return TRUE;
 }
 
 static bool32 EnsureHostInitialized(void)
@@ -5316,6 +5352,7 @@ static bool32 IsLegalMoveDecision(enum BattlerId battler, const struct CustomMgb
 {
     u32 limitations;
     enum Move move;
+    enum MoveTarget targetType;
     enum BattlerId target;
 
     if (dec->moveSlot >= MAX_MON_MOVES)
@@ -5331,8 +5368,33 @@ static bool32 IsLegalMoveDecision(enum BattlerId battler, const struct CustomMgb
     if (dec->targetBattler >= MAX_BATTLERS_COUNT)
         return FALSE;
     target = (enum BattlerId)dec->targetBattler;
-    if (target >= gBattlersCount || (gAbsentBattlerFlags & (1u << target)) != 0u || gBattleMons[target].hp == 0u)
-        target = GetDefaultSelectionTarget(battler, GetBattlerMoveSelectionTargetType(battler, move));
+    targetType = GetBattlerMoveSelectionTargetType(battler, move);
+
+    if (targetType == TARGET_SELECTED)
+    {
+        if (target == battler || !CanTargetBattler(battler, target, move))
+            return FALSE;
+    }
+    else if (targetType == TARGET_ALLY)
+    {
+        target = GetPartnerBattler(battler);
+        if (!CanTargetBattler(battler, target, move))
+            return FALSE;
+    }
+    else if (targetType == TARGET_USER_OR_ALLY)
+    {
+        if (!IsBattlerAlly(battler, target) || !CanTargetBattler(battler, target, move))
+            target = battler;
+    }
+    else if (targetType == TARGET_USER || targetType == TARGET_ALL_BATTLERS || targetType == TARGET_FIELD)
+    {
+        target = battler;
+    }
+    else if (target >= gBattlersCount || !CanTargetBattler(battler, target, move))
+    {
+        target = GetDefaultSelectionTarget(battler, targetType);
+    }
+
     *outTarget = target;
     return TRUE;
 }
@@ -5341,7 +5403,7 @@ static void CacheTurnDecisions(const struct CustomMgbaAiBattlePacket *pkt, u8 pr
 {
     if (promptType != CUSTOM_AIB_PROMPT_ACTION)
         return;
-    sHostAiBridge.cachedTurn = gBattleResults.battleTurnCounter;
+    sHostAiBridge.cachedTurn = gBattleTurnCounter;
     sHostAiBridge.cachedDec[0] = pkt->outDecisions[0];
     sHostAiBridge.cachedDec[1] = pkt->outDecisions[1];
     sHostAiBridge.cachedValidMask = 0x3u;
@@ -5349,12 +5411,12 @@ static void CacheTurnDecisions(const struct CustomMgbaAiBattlePacket *pkt, u8 pr
 
 static bool32 MaybeResetOnNewBattle(void)
 {
-    if (sHostAiBridge.initialized && gBattleResults.battleTurnCounter == 0u && sHostAiBridge.lastTurnSeen > 0u)
+    if (sHostAiBridge.initialized && gBattleTurnCounter == 0u && sHostAiBridge.lastTurnSeen > 0u)
     {
         ResetHostBridgeState();
         return TRUE;
     }
-    sHostAiBridge.lastTurnSeen = (u8)gBattleResults.battleTurnCounter;
+    sHostAiBridge.lastTurnSeen = gBattleTurnCounter;
     return FALSE;
 }
 
@@ -5380,6 +5442,25 @@ void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 p
     {
         u8 flank = GetPlayerFlankSlot(battler);
         bool32 illusionOn = IsBattlerIllusionActive(battler);
+
+        /* Under active player Illusion, suppress secret payloads and never enqueue the real partySlot. */
+        if (illusionOn)
+        {
+            if (eventType == CUSTOM_AIB_EVT_MOVE_USED
+             || eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED
+             || eventType == CUSTOM_AIB_EVT_ITEM_REVEALED
+             || eventType == CUSTOM_AIB_EVT_ITEM_LOST
+             || eventType == CUSTOM_AIB_EVT_GIMMICK_USED)
+            {
+                return;
+            }
+            if (eventType == CUSTOM_AIB_EVT_SWITCH_IN || eventType == CUSTOM_AIB_EVT_FAINTED)
+            {
+                partySlot = GetPublicPartySlot(battler);
+                if (eventType == CUSTOM_AIB_EVT_SWITCH_IN)
+                    arg0 = (u16)GetIllusionMonSpecies(battler);
+            }
+        }
 
         switch (eventType)
         {
@@ -5426,17 +5507,20 @@ void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 p
             }
             break;
         case CUSTOM_AIB_EVT_ITEM_LOST:
-            sHostAiBridge.oppActiveItem[flank] = ITEM_NONE;
-            sHostAiBridge.oppActiveRevealFlags[flank] &= (u8)~AIB_REV_ITEM;
-            sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ITEM_LOST;
-            if (!illusionOn && partySlot < PARTY_SIZE)
+            if (!illusionOn)
             {
-                sHostAiBridge.oppRevealedItem[partySlot] = ITEM_NONE;
-                sHostAiBridge.oppItemLostMask |= (u8)(1u << partySlot);
+                sHostAiBridge.oppActiveItem[flank] = ITEM_NONE;
+                sHostAiBridge.oppActiveRevealFlags[flank] &= (u8)~AIB_REV_ITEM;
+                sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ITEM_LOST;
+                if (partySlot < PARTY_SIZE)
+                {
+                    sHostAiBridge.oppRevealedItem[partySlot] = ITEM_NONE;
+                    sHostAiBridge.oppItemLostMask |= (u8)(1u << partySlot);
+                }
             }
             break;
         case CUSTOM_AIB_EVT_GIMMICK_USED:
-            if (arg0 < 8u)
+            if (!illusionOn && arg0 < 8u)
                 sHostAiBridge.oppGimmickUsedMask |= (u8)(1u << arg0);
             break;
         case CUSTOM_AIB_EVT_ILLUSION_BREAK:
@@ -5594,8 +5678,11 @@ static bool32 StartHostThink(enum BattlerId battler, u8 promptType)
         return FALSE;
 
     MaybeResetOnNewBattle();
-    if (promptType == CUSTOM_AIB_PROMPT_ACTION && flank == 0u)
+    if (sHostAiBridge.lastPartnerClearTurn != gBattleTurnCounter)
+    {
         sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+        sHostAiBridge.lastPartnerClearTurn = gBattleTurnCounter;
+    }
 
     if (!EnsureHostInitialized())
         return FALSE;
@@ -5648,16 +5735,21 @@ bool32 CustomAiBattle_TryStartOpponentAction(enum BattlerId battler)
 
     if (!CustomMgbaExt_Probe() || battler >= MAX_BATTLERS_COUNT)
         return FALSE;
-    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE))
+    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE | BATTLE_TYPE_MULTI | BATTLE_TYPE_TWO_OPPONENTS))
         return FALSE;
 
     MaybeResetOnNewBattle();
+    if (sHostAiBridge.lastPartnerClearTurn != gBattleTurnCounter)
+    {
+        sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+        sHostAiBridge.lastPartnerClearTurn = gBattleTurnCounter;
+    }
     flank = GetOpponentFlankSlot(battler);
 
     /* Reuse Doubles partner decision computed jointly during Left's think step. */
     if (IsDoubleBattle()
      && flank == 1u
-     && sHostAiBridge.cachedTurn == gBattleResults.battleTurnCounter
+     && sHostAiBridge.cachedTurn == gBattleTurnCounter
      && (sHostAiBridge.cachedValidMask & (1u << 1)) != 0u)
     {
         sHostAiBridge.cachedValidMask &= (u8)~(1u << 1);
@@ -5672,7 +5764,7 @@ bool32 CustomAiBattle_TryStartOpponentSwitch(enum BattlerId battler, u8 promptTy
 {
     if (!CustomMgbaExt_Probe() || battler >= MAX_BATTLERS_COUNT)
         return FALSE;
-    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE))
+    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE | BATTLE_TYPE_MULTI | BATTLE_TYPE_TWO_OPPONENTS))
         return FALSE;
 
     return StartHostThink(battler, promptType);

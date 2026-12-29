@@ -140,6 +140,9 @@ struct AiBattleTestFixture
     struct Pokemon savedOpponentParty[PARTY_SIZE];
     struct BattlePokemon savedBattleMons[MAX_BATTLERS_COUNT];
     u32 savedBattleTypeFlags;
+    u16 savedBattleWeather;
+    struct FieldTimer savedFieldTimers;
+    struct SideTimer savedSideTimers[NUM_BATTLE_SIDES];
     u8 savedBattlersCount;
     u8 savedPlayerCount;
     u8 savedOpponentCount;
@@ -166,6 +169,9 @@ static struct AiBattleTestFixture *SetupAiBattleFixture(void)
     fx->testBattleStruct = AllocZeroed(sizeof(*fx->testBattleStruct));
     fx->savedBattleStruct = gBattleStruct;
     fx->savedBattleTypeFlags = gBattleTypeFlags;
+    fx->savedBattleWeather = gBattleWeather;
+    fx->savedFieldTimers = gFieldTimers;
+    memcpy(fx->savedSideTimers, gSideTimers, sizeof(fx->savedSideTimers));
     fx->savedBattlersCount = gBattlersCount;
     fx->savedPlayerCount = gPartiesCount[B_TRAINER_PLAYER];
     fx->savedOpponentCount = gPartiesCount[B_TRAINER_OPPONENT_A];
@@ -174,17 +180,20 @@ static struct AiBattleTestFixture *SetupAiBattleFixture(void)
     memcpy(fx->savedBattleMons, gBattleMons, sizeof(fx->savedBattleMons));
     memcpy(fx->savedPositions, gBattlerPositions, sizeof(fx->savedPositions));
     memcpy(fx->savedPartyIndexes, gBattlerPartyIndexes, sizeof(fx->savedPartyIndexes));
-    fx->savedTurnCounter = gBattleResults.battleTurnCounter;
+    fx->savedTurnCounter = gBattleTurnCounter;
     fx->savedAbsentFlags = gAbsentBattlerFlags;
 
     gBattleStruct = fx->testBattleStruct;
     gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    gBattleWeather = B_WEATHER_NONE;
+    memset(&gFieldTimers, 0, sizeof(gFieldTimers));
+    memset(gSideTimers, 0, sizeof(gSideTimers));
     gBattlersCount = 2u;
     gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
     gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
     gBattlerPartyIndexes[B_BATTLER_0] = 0u;
     gBattlerPartyIndexes[B_BATTLER_1] = 0u;
-    gBattleResults.battleTurnCounter = 1u;
+    gBattleTurnCounter = 1u;
     gAbsentBattlerFlags = 0u;
 
     memset(gParties[B_TRAINER_PLAYER], 0, sizeof(fx->savedPlayerParty));
@@ -242,6 +251,9 @@ static void TeardownAiBattleFixture(struct AiBattleTestFixture *fx)
     CustomAiBattle_ResetHostBridgeForTest();
     gBattleStruct = fx->savedBattleStruct;
     gBattleTypeFlags = fx->savedBattleTypeFlags;
+    gBattleWeather = fx->savedBattleWeather;
+    gFieldTimers = fx->savedFieldTimers;
+    memcpy(gSideTimers, fx->savedSideTimers, sizeof(fx->savedSideTimers));
     gBattlersCount = fx->savedBattlersCount;
     gPartiesCount[B_TRAINER_PLAYER] = fx->savedPlayerCount;
     gPartiesCount[B_TRAINER_OPPONENT_A] = fx->savedOpponentCount;
@@ -250,7 +262,7 @@ static void TeardownAiBattleFixture(struct AiBattleTestFixture *fx)
     memcpy(gBattleMons, fx->savedBattleMons, sizeof(fx->savedBattleMons));
     memcpy(gBattlerPositions, fx->savedPositions, sizeof(fx->savedPositions));
     memcpy(gBattlerPartyIndexes, fx->savedPartyIndexes, sizeof(fx->savedPartyIndexes));
-    gBattleResults.battleTurnCounter = fx->savedTurnCounter;
+    gBattleTurnCounter = fx->savedTurnCounter;
     gAbsentBattlerFlags = fx->savedAbsentFlags;
     Free(fx->testBattleStruct);
     Free(fx);
@@ -395,6 +407,110 @@ TEST("CustomAiBattle: pending event ring buffer caps at 24 without overflow")
     for (u32 i = 0; i < 30u; i++)
         CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_MOVE_USED, B_BATTLER_0, 0u, MOVE_TACKLE, 0u, 0u);
     EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 24u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: active player Illusion suppresses secret events and real partySlot")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+    u8 level = 50u;
+
+    /* Reveal Sitrus Berry before Illusion turns on so we can confirm ITEM_LOST under Illusion does not mark slot 0 lost. */
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_REVEALED, B_BATTLER_0, 0u, ITEM_SITRUS_BERRY, 0u, 0u);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_BULBASAUR, level, 0x12345678u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gBattleMons[B_BATTLER_0].species = SPECIES_ZOROARK;
+    gBattleMons[B_BATTLER_0].ability = ABILITY_ILLUSION;
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_ON;
+    gBattleStruct->illusion[B_BATTLER_0].mon = &gParties[B_TRAINER_PLAYER][1];
+
+    /* All 5 secret events must be suppressed from the ring and local reveal masks while Illusion is active. */
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_MOVE_USED, B_BATTLER_0, 0u, MOVE_NIGHT_DAZE, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_0, 0u, ABILITY_ILLUSION, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_REVEALED, B_BATTLER_0, 0u, ITEM_FOCUS_SASH, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_LOST, B_BATTLER_0, 0u, 0u, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_GIMMICK_USED, B_BATTLER_0, 0u, GIMMICK_TERA, 0u, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ILLUSION_BREAK, B_BATTLER_0, 0u, SPECIES_ZOROARK, 0u, 0u);
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_OFF;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].item_or_0, ITEM_SITRUS_BERRY);
+    EXPECT_EQ(thinkPkt.payload.think.oppGimmickUsedMask, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: player extended weather, terrain, and screens are masked to <= 5 turns")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+
+    gBattleWeather = B_WEATHER_SUN_NORMAL;
+    gBattleStruct->weatherSide = B_SIDE_PLAYER;
+    gBattleStruct->weatherDuration = 8u;
+    gBattleStruct->weatherDurationTotal = 8u;
+
+    gFieldTimers.terrain = B_TERRAIN_GRASSY;
+    gFieldTimers.terrainSide = B_SIDE_PLAYER;
+    gFieldTimers.terrainTimer = 8u;
+    gFieldTimers.terrainTimerTotal = 8u;
+
+    gSideTimers[B_SIDE_PLAYER].reflectTimer = 8u;
+    gSideTimers[B_SIDE_PLAYER].reflectTimerTotal = 8u;
+    gSideTimers[B_SIDE_PLAYER].lightscreenTimer = 7u;
+    gSideTimers[B_SIDE_PLAYER].lightscreenTimerTotal = 8u;
+    gSideTimers[B_SIDE_PLAYER].auroraVeilTimer = 6u;
+    gSideTimers[B_SIDE_PLAYER].auroraVeilTimerTotal = 8u;
+
+    gSideTimers[B_SIDE_OPPONENT].reflectTimer = 8u;
+    gSideTimers[B_SIDE_OPPONENT].reflectTimerTotal = 8u;
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.weatherTurns, 5u);
+    EXPECT_EQ(thinkPkt.payload.think.terrainTurns, 5u);
+    EXPECT_EQ(thinkPkt.payload.think.sideScreens[B_SIDE_PLAYER][0], 5u);
+    EXPECT_EQ(thinkPkt.payload.think.sideScreens[B_SIDE_PLAYER][1], 4u);
+    EXPECT_EQ(thinkPkt.payload.think.sideScreens[B_SIDE_PLAYER][2], 3u);
+    EXPECT_EQ(thinkPkt.payload.think.sideScreens[B_SIDE_OPPONENT][0], 8u);
+
+    /* Once remaining drops to <= (extended - base), exact remaining turns are disclosed. */
+    gBattleStruct->weatherDuration = 3u;
+    gFieldTimers.terrainTimer = 3u;
+    gSideTimers[B_SIDE_PLAYER].reflectTimer = 3u;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.weatherTurns, 3u);
+    EXPECT_EQ(thinkPkt.payload.think.terrainTurns, 3u);
+    EXPECT_EQ(thinkPkt.payload.think.sideScreens[B_SIDE_PLAYER][0], 3u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: OP_INIT preserves raw party indices with empty leading slot")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+
+    memset(&gParties[B_TRAINER_PLAYER][0], 0, sizeof(struct Pokemon));
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[0], SPECIES_NONE);
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[1], GetBaseSpecies(SPECIES_ARCEUS_FIRE));
+    EXPECT_EQ(initPkt.payload.init.oppSpecies[2], GetBaseSpecies(SPECIES_SILVALLY_WATER));
+    EXPECT_EQ(initPkt.payload.init.oppCount, 3u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: turn counter > 255 does not wrap cached turn")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+
+    gBattleTurnCounter = 256u;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.turnNumber, 256u);
 
     TeardownAiBattleFixture(fx);
 }
