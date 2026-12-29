@@ -5149,7 +5149,7 @@ static void Cmd_healpartystatus(void)
                 }
                 #endif
                 hasSoundproof = (ability == ABILITY_SOUNDPROOF)
-                    || (CustomPassive_GetEffectiveSpeciesPassive(species, ability) == ABILITY_SOUNDPROOF);
+                    || (CustomPassive_GetPartySlotPassive(gBattlerAttacker, (u8)i, species, ability) == ABILITY_SOUNDPROOF);
             }
 
             if (!(isSoundMove && hasSoundproof))
@@ -8005,7 +8005,7 @@ void BS_JumpIfCommanderActive(void)
 
 static void UpdatePokeFlutePartyStatus(struct Pokemon* party, enum BattlerPosition position)
 {
-    enum BattlerId battler;
+    enum BattlerId battler = GetBattlerAtPosition(position);
     u32 status;
     u32 abilityNum;
     u32 monToCheck = 0;
@@ -8022,14 +8022,13 @@ static void UpdatePokeFlutePartyStatus(struct Pokemon* party, enum BattlerPositi
         if (IsMonValidForBattle(mon)
          && status & AILMENT_FNT
          && monAbility != ABILITY_SOUNDPROOF
-         && CustomPassive_GetEffectiveSpeciesPassive(species, monAbility) != ABILITY_SOUNDPROOF)
+         && CustomPassive_GetPartySlotPassive(battler, (u8)slot, species, monAbility) != ABILITY_SOUNDPROOF)
         {
             monToCheck |= (1 << slot);
         }
     }
     if (monToCheck)
     {
-        battler = GetBattlerAtPosition(position);
         status = 0;
         BtlController_EmitSetMonData(battler, B_COMM_TO_CONTROLLER, REQUEST_STATUS_BATTLE, monToCheck, 4, &status);
         MarkBattlerForControllerExec(battler);

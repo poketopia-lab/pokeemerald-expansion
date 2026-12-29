@@ -15,8 +15,8 @@ TEST("CustomShiftAssist defaults to SET and fails closed even when legacy option
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
 
     EXPECT_EQ(CUSTOM_SHIFT_ASSIST, TRUE);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 528);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1300);
 
     // Fresh save defaults to OFF (bit 23 clear) and forces SET even if SaveBlock2 holds SHIFT.
     CustomSave_InitDefaults();

@@ -9,6 +9,8 @@
 #include "constants/species.h"
 #include "custom/save_data.h"
 
+struct Pokemon;
+
 /*
  * Independent 2-pass state-machine slots tracking Normal (pass 0) -> Passive
  * (pass 1) execution across battle lifecycle hooks. CUSTOM_PASSIVE_PASS_SCRIPT
@@ -95,6 +97,204 @@ bool32 CustomPassive_IsEnabled(void);
 void CustomPassive_SetEnabled(bool32 enabled);
 
 /*
+ * Reports whether all species passives are treated as unlocked (Option Menu
+ * PASSIVE ALL UNLOCKED bit 32 OR Colosseum SANDBOX UNLOCK bit 11).
+ *
+ * Returns:
+ *   TRUE when CustomSave_IsValid() is TRUE and either bit 32 or bit 11 is set.
+ */
+bool32 CustomPassive_IsAllUnlockedMode(void);
+
+/*
+ * Sets or clears the Option Menu PASSIVE ALL UNLOCKED flag (customFlags bit 32)
+ * without mutating SANDBOX UNLOCK (bit 11) or stored per-species EXP values.
+ *
+ * Params:
+ *   enabled - Non-zero sets bit 32; zero clears bit 32.
+ */
+void CustomPassive_SetAllUnlockedMode(bool32 enabled);
+
+/*
+ * Returns the EXP threshold required to unlock a species' passive ability based
+ * on its default anchor rank macro tier (F:4, E:8, D:12, C:16, B:22, A:30,
+ * S:40, SS:50, EX:60).
+ *
+ * Params:
+ *   species - Species enum to inspect.
+ * Returns:
+ *   Required EXP in [4..60], or 0 when species is invalid or has no rank cost.
+ */
+u8 CustomPassive_GetRequiredExp(enum Species species);
+
+/*
+ * Reads the persisted 6-bit passive unlock EXP [0..63] for a species' National
+ * Dex number from SaveBlock3 v7 regardless of all-unlocked override state.
+ *
+ * Params:
+ *   species - Species enum whose National Dex slot is read.
+ * Returns:
+ *   Stored EXP in [0..63], or 0 when invalid/uninitialized/out of National Dex range.
+ */
+u8 CustomPassive_GetSpeciesExp(enum Species species);
+
+/*
+ * Writes a clamped 6-bit passive unlock EXP [0..63] for a species' National Dex
+ * number into SaveBlock3 v7.
+ *
+ * Params:
+ *   species - Species enum whose National Dex slot is updated.
+ *   exp     - New EXP value (clamped to CUSTOM_PASSIVE_EXP_MAX = 63).
+ */
+void CustomPassive_SetSpeciesExp(enum Species species, u8 exp);
+
+/*
+ * Reports whether the player has unlocked a species' passive ability, either via
+ * accumulated EXP >= CustomPassive_GetRequiredExp(species) or all-unlocked mode.
+ *
+ * Params:
+ *   species - Species enum to check.
+ * Returns:
+ *   TRUE when species is valid, has a non-zero passive, and is unlocked; FALSE otherwise.
+ */
+bool32 CustomPassive_IsSpeciesUnlocked(enum Species species);
+
+/*
+ * Adds `delta` EXP to a species' National Dex slot (saturating at 63) and reports
+ * previous/new EXP plus whether this addition crossed the unlock threshold.
+ *
+ * Params:
+ *   species         - Species enum receiving EXP.
+ *   delta           - Non-negative EXP amount to add.
+ *   outPrevExp      - Optional output receiving pre-addition EXP.
+ *   outNewExp       - Optional output receiving post-addition EXP.
+ *   outJustUnlocked - Optional output set TRUE iff prev < req && new >= req.
+ * Returns:
+ *   TRUE if the species slot was valid and writable; FALSE otherwise.
+ */
+bool32 CustomPassive_AddSpeciesExp(enum Species species,
+                                   u8 delta,
+                                   u8 *outPrevExp,
+                                   u8 *outNewExp,
+                                   bool32 *outJustUnlocked);
+
+/*
+ * Resolves a player-side species' effective passive ability under both bit 29
+ * (PASSIVE ABILITY ON), species unlock state (EXP or all-unlocked mode), and
+ * duplicate-suppression against `normalAbility`.
+ *
+ * Params:
+ *   species       - Player species enum (own party or rental).
+ *   normalAbility - Pokemon's active normal/hidden ability slot.
+ * Returns:
+ *   Effective passive enum Ability, or ABILITY_NONE when OFF, locked, or duplicate.
+ */
+enum Ability CustomPassive_GetPlayerEffectiveSpeciesPassive(enum Species species, enum Ability normalAbility);
+
+/*
+ * Computes the 5x-scaled 80:20 effective party cost: (sumQ * 4) / valid + maxQ.
+ * Unit: 5 == 1 quarter-point (cost 0.25), 20 == cost 1.00. Skips eggs, empty slots,
+ * and species with costQuarter == 0.
+ *
+ * Params:
+ *   party      - Array of Pokemon structs.
+ *   partyCount - Number of slots to scan (clamped to PARTY_SIZE).
+ * Returns:
+ *   Effective 5x quarter-point cost, or 0 if no valid priced members exist.
+ */
+u16 CustomPassive_CalcPartyEffCostX5(const struct Pokemon *party, u8 partyCount);
+
+/*
+ * Computes per-win passive unlock EXP from player vs opponent 80:20 effective
+ * costs and Fiend's Cauldron quarter-multiplier ({4, 5, 6, 8, 10}).
+ *
+ * Params:
+ *   myEffX5       - Player 6-mon effective cost (5x quarter-points).
+ *   oppEffX5      - Opponent 6-mon effective cost (5x quarter-points).
+ *   cauldronMultQ - Cauldron multiplier in quarters (4=1.0x .. 10=2.5x).
+ * Returns:
+ *   EXP awarded for the win (0 when diff_x5 <= -60, else scaled integer >= 1).
+ */
+u8 CustomPassive_CalcExpGain(u16 myEffX5, u16 oppEffX5, u8 cauldronMultQ);
+
+/*
+ * Computes the 6-bit mask of opponent roster slots eligible to activate passive
+ * abilities under bit 29, Fiend's Cauldron level, and leader/Starview Master rules.
+ *
+ * Rules (bit 29 == ON; returns 0x00 when bit 29 == OFF):
+ *   - Starview Master Leader (all Cauldron Lv.0..4) or Cauldron Lv.4: all valid slots.
+ *   - Cauldron Lv.1/2/3: costQ*5 <= oppEffX5 + {-20, 0, +20} (min 1 cheapest slot).
+ *   - Cauldron Lv.0 Standard Leader: 1 cheapest valid slot.
+ *   - Cauldron Lv.0 Master Leader (other 7 cups): costQ*5 <= oppEffX5 (min 1 cheapest).
+ *   - Leaders always take bitwise OR of Cauldron mask and Leader floor so raising
+ *     Cauldron never reduces opponent passive count.
+ *
+ * Params:
+ *   oppParty      - Opponent 6-mon roster.
+ *   oppCount      - Valid count in oppParty (clamped to PARTY_SIZE).
+ *   cauldronLevel - Fiend's Cauldron level [0..4].
+ *   isLeader      - TRUE on Battle 7 (Colosseum Leader / Master Leader).
+ *   isMaster      - TRUE on Master Rank (or Cauldron Lv.3+ Master Leader).
+ *   isStarview    - TRUE in Starview Colosseum.
+ * Returns:
+ *   6-bit mask (bit i == 1 means oppParty[i] is passive-eligible).
+ */
+u8 CustomPassive_ComputeOppEligibleMask(const struct Pokemon *oppParty,
+                                        u8 oppCount,
+                                        u8 cauldronLevel,
+                                        bool32 isLeader,
+                                        bool32 isMaster,
+                                        bool32 isStarview);
+
+/*
+ * Computes the 6-bit mask of player roster slots whose passive ability will be
+ * active under bit 29, unlock state, and non-duplicate normal ability.
+ *
+ * Params:
+ *   party - Player roster array.
+ *   count - Valid count in party (clamped to PARTY_SIZE).
+ * Returns:
+ *   6-bit mask (bit i == 1 means party[i] has an active effective passive).
+ */
+u8 CustomPassive_ComputePlayerEligibleMask(const struct Pokemon *party, u8 count);
+
+/*
+ * Configures the active battle's remapped opponent party-slot passive eligibility
+ * mask (persists across CustomPassive_ResetBattleState() until cleared at battle end).
+ *
+ * Params:
+ *   mask     - Bit i == 1 means gEnemyParty[i] is eligible to activate its passive.
+ *   enforced - TRUE inside Colosseum battles so opponent eligibility follows `mask`.
+ */
+void CustomPassive_SetBattleOppEligibleMask(u8 mask, bool32 enforced);
+
+/*
+ * Clears the battle-scoped opponent eligibility override back to unenforced (0).
+ */
+void CustomPassive_ClearBattleOppEligibleMask(void);
+
+/*
+ * Returns the active battle's remapped opponent eligibility mask.
+ */
+u8 CustomPassive_GetBattleOppEligibleMask(void);
+
+/*
+ * Reports whether battle-scoped opponent passive mask enforcement is active.
+ */
+bool32 CustomPassive_IsBattleOppMaskEnforced(void);
+
+/*
+ * Reports whether opponent party slot `partySlot` is eligible for passive activation
+ * in the current battle (honors enforced mask in Colosseum, else all-unlocked mode).
+ */
+bool32 CustomPassive_IsOppPartySlotEligible(u8 partySlot);
+
+/*
+ * Reports whether an on-field battler is eligible to have a passive ability in the
+ * current battle (used by HPT5/HPT8 to distinguish ineligible "—" from unrevealed).
+ */
+bool32 CustomPassive_IsBattlerPassiveEligible(enum BattlerId battler);
+
+/*
  * Looks up a species' static passive ability from the ROM table independently
  * of the runtime toggle (used for previews, builders, and table invariant tests).
  *
@@ -118,6 +318,24 @@ enum Ability CustomPassive_GetSpeciesPassive(enum Species species);
  *   passive is non-zero and distinct from normalAbility; otherwise ABILITY_NONE.
  */
 enum Ability CustomPassive_GetEffectiveSpeciesPassive(enum Species species, enum Ability normalAbility);
+
+/*
+ * Resolves a party slot's effective passive ability honoring bit 29, side
+ * eligibility (player per-species unlock vs opponent Colosseum Cauldron mask),
+ * and duplicate suppression against normalAbility.
+ *
+ * Params:
+ *   sideBattler   - Any battler belonging to the queried party's side.
+ *   partyIndex    - Party slot index [0..PARTY_SIZE - 1].
+ *   species       - Species in that party slot.
+ *   normalAbility - Normal/hidden ability in that party slot.
+ * Returns:
+ *   Effective passive ability when enabled and eligible; otherwise ABILITY_NONE.
+ */
+enum Ability CustomPassive_GetPartySlotPassive(enum BattlerId sideBattler,
+                                               u8 partyIndex,
+                                               enum Species species,
+                                               enum Ability normalAbility);
 
 /*
  * Clears all battle-scoped active passive slots, opponent reveal records,
@@ -904,6 +1122,134 @@ static inline void CustomPassive_SetEnabled(bool32 enabled)
     (void)enabled;
 }
 
+static inline bool32 CustomPassive_IsAllUnlockedMode(void)
+{
+    return FALSE;
+}
+
+static inline void CustomPassive_SetAllUnlockedMode(bool32 enabled)
+{
+    (void)enabled;
+}
+
+static inline u8 CustomPassive_GetRequiredExp(enum Species species)
+{
+    (void)species;
+    return 0;
+}
+
+static inline u8 CustomPassive_GetSpeciesExp(enum Species species)
+{
+    (void)species;
+    return 0;
+}
+
+static inline void CustomPassive_SetSpeciesExp(enum Species species, u8 exp)
+{
+    (void)species;
+    (void)exp;
+}
+
+static inline bool32 CustomPassive_IsSpeciesUnlocked(enum Species species)
+{
+    (void)species;
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_AddSpeciesExp(enum Species species,
+                                                 u8 delta,
+                                                 u8 *outPrevExp,
+                                                 u8 *outNewExp,
+                                                 bool32 *outJustUnlocked)
+{
+    (void)species;
+    (void)delta;
+    if (outPrevExp != NULL)
+        *outPrevExp = 0;
+    if (outNewExp != NULL)
+        *outNewExp = 0;
+    if (outJustUnlocked != NULL)
+        *outJustUnlocked = FALSE;
+    return FALSE;
+}
+
+static inline enum Ability CustomPassive_GetPlayerEffectiveSpeciesPassive(enum Species species, enum Ability normalAbility)
+{
+    (void)species;
+    (void)normalAbility;
+    return ABILITY_NONE;
+}
+
+static inline u16 CustomPassive_CalcPartyEffCostX5(const struct Pokemon *party, u8 partyCount)
+{
+    (void)party;
+    (void)partyCount;
+    return 0;
+}
+
+static inline u8 CustomPassive_CalcExpGain(u16 myEffX5, u16 oppEffX5, u8 cauldronMultQ)
+{
+    (void)myEffX5;
+    (void)oppEffX5;
+    (void)cauldronMultQ;
+    return 0;
+}
+
+static inline u8 CustomPassive_ComputeOppEligibleMask(const struct Pokemon *oppParty,
+                                                      u8 oppCount,
+                                                      u8 cauldronLevel,
+                                                      bool32 isLeader,
+                                                      bool32 isMaster,
+                                                      bool32 isStarview)
+{
+    (void)oppParty;
+    (void)oppCount;
+    (void)cauldronLevel;
+    (void)isLeader;
+    (void)isMaster;
+    (void)isStarview;
+    return 0;
+}
+
+static inline u8 CustomPassive_ComputePlayerEligibleMask(const struct Pokemon *party, u8 count)
+{
+    (void)party;
+    (void)count;
+    return 0;
+}
+
+static inline void CustomPassive_SetBattleOppEligibleMask(u8 mask, bool32 enforced)
+{
+    (void)mask;
+    (void)enforced;
+}
+
+static inline void CustomPassive_ClearBattleOppEligibleMask(void)
+{
+}
+
+static inline u8 CustomPassive_GetBattleOppEligibleMask(void)
+{
+    return 0;
+}
+
+static inline bool32 CustomPassive_IsBattleOppMaskEnforced(void)
+{
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_IsOppPartySlotEligible(u8 partySlot)
+{
+    (void)partySlot;
+    return FALSE;
+}
+
+static inline bool32 CustomPassive_IsBattlerPassiveEligible(enum BattlerId battler)
+{
+    (void)battler;
+    return FALSE;
+}
+
 static inline enum Ability CustomPassive_GetSpeciesPassive(enum Species species)
 {
     (void)species;
@@ -1058,6 +1404,18 @@ static inline enum Ability CustomPassive_GetPublicOppPartyPassive(enum BattleTra
 {
     (void)trainer;
     (void)partySlot;
+    (void)species;
+    (void)normalAbility;
+    return ABILITY_NONE;
+}
+
+static inline enum Ability CustomPassive_GetPartySlotPassive(enum BattlerId sideBattler,
+                                                             u8 partyIndex,
+                                                             enum Species species,
+                                                             enum Ability normalAbility)
+{
+    (void)sideBattler;
+    (void)partyIndex;
     (void)species;
     (void)normalAbility;
     return ABILITY_NONE;

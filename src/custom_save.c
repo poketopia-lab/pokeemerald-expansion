@@ -61,11 +61,17 @@ static void ResetQuestPayload(struct CustomQuestSaveData *quest)
     quest->pinnedQuestId = CUSTOM_QUEST_ID_NONE;
 }
 
+static void ResetPassiveUnlockPayload(struct CustomPassiveUnlockSaveData *passiveUnlock)
+{
+    // Zero all 1,025 packed 6-bit species passive unlock EXP slots and trailing pad bytes.
+    memset(passiveUnlock, 0, sizeof(*passiveUnlock));
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, and quest state.
+    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, quest, and passive EXP state.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
@@ -73,6 +79,7 @@ void CustomSave_InitDefaults(void)
     ResetBattleTeamsPayload(&data->battleTeams);
     ResetColosseumPayload(&data->colosseum);
     ResetQuestPayload(&data->quest);
+    ResetPassiveUnlockPayload(&data->passiveUnlock);
 }
 
 void CustomSave_OnLoad(void)
@@ -123,8 +130,14 @@ void CustomSave_OnLoad(void)
         ResetQuestPayload(&data->quest);
         data->version = 6u;
         [[fallthrough]];
+    case 6:
+        // v6 -> v7: preserve all v1..v6 payloads (including customFlags bits 0..31),
+        // while zero-initializing the newly appended 6-bit passive unlock EXP table.
+        ResetPassiveUnlockPayload(&data->passiveUnlock);
+        data->version = 7u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v6): clamp corrupted cached selectors and BP safely.
+        // Current schema version (v7): clamp corrupted cached selectors and BP safely.
         if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
             data->battleTeams.lastViewedTeam = 0;
         if (data->colosseum.battlePoints > CUSTOM_COLOSSEUM_MAX_BP)

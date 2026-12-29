@@ -2153,6 +2153,10 @@ enum Ability AI_ResolveBenchPassive(enum BattlerId battler,
      || (u32)monIndex >= PARTY_SIZE)
         return ABILITY_NONE;
 
+    // Opponent-side bench simulation must honor Colosseum Cauldron/Leader eligibility masks.
+    if (GetBattlerSide(battler) == B_SIDE_OPPONENT && !CustomPassive_IsOppPartySlotEligible((u8)monIndex))
+        return ABILITY_NONE;
+
     aware = IsAiBattlerAware(battler);
 
     // Non-omniscient player-side bench evaluation strictly requires prior public observation.

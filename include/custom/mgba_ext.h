@@ -183,6 +183,39 @@ struct CustomMgbaPreviewMon
 #define CUSTOM_MGBA_PREVIEW_NATURE_UP(packed)  ((u8)(((packed) >> CUSTOM_MGBA_PREVIEW_NATURE_UP_SHIFT) & CUSTOM_MGBA_PREVIEW_NATURE_FIELD_MASK))
 #define CUSTOM_MGBA_PREVIEW_NATURE_DOWN(packed) ((u8)(((packed) >> CUSTOM_MGBA_PREVIEW_NATURE_DOWN_SHIFT) & CUSTOM_MGBA_PREVIEW_NATURE_FIELD_MASK))
 
+/*
+ * selectionOrder packs the 1-based pick order [0..4] in bits 0..3 and per-mon
+ * passive eligibility/unlock badge in bit 7 (player: unlocked & active;
+ * opponent: active under Cauldron/Leader rules; exact passive ID stays hidden).
+ */
+#define CUSTOM_MGBA_PREVIEW_ORDER_MASK         0x0Fu
+#define CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG       0x80u
+
+/* Common passive unlock display flags packed in HPT3 / HPT9 / HPTI packets. */
+#define CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED      (1u << 0)
+#define CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED  (1u << 1)
+#define CUSTOM_MGBA_PASSIVE_FLAG_HAS_EXP_META  (1u << 2)
+
+/* Battle-screen passive eligibility flags packed in HPT5 / HPT8 (bits 0..3 = battler 0..3). */
+#define CUSTOM_MGBA_PASSIVE_ELIG_VALID         0x80u
+
+/* HPT7 setup passive preview byte (offset 0x037, replaces headerReserved). */
+#define CUSTOM_MGBA_COLOSSEUM_PAS_ENABLED      (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_PAS_EXP_ELIGIBLE (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_PAS_OPP_ACTIVE   (1u << 2)
+#define CUSTOM_MGBA_COLOSSEUM_PAS_ALL_UNLOCKED (1u << 3)
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_SHIFT   4u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_MASK    0x70u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_NONE    0u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LEADER1 1u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV1     2u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV2     3u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV3     4u
+#define CUSTOM_MGBA_COLOSSEUM_PAS_TIER_ALL     5u
+
+/* Special HPTF toast category indicating a newly unlocked species passive ability. */
+#define CUSTOM_MGBA_TOAST_CAT_PASSIVE_UNLOCK   0xFEu
+
 struct CustomMgbaExtPacket
 {
     u32 magic;            /* CUSTOM_MGBA_EXT_PKT_MAGIC ("HPT1") */
@@ -381,13 +414,16 @@ struct CustomMgbaStatusEditorPacket
     /*0x0BC*/ u8 dirtyScopeMask;       /* Bitmask: bit0=stateDirty, bit1=moveDirty, bit2=stateFree, bit3=moveFree */
     /*0x0BD*/ u8 billingReserved[3];   /* Explicit 4-byte alignment padding (0) */
     /*0x0C0*/ u8 balanceModeMask;      /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x0C1*/ u8 passivePad;           /* Explicit 2-byte alignment padding (0) */
-    /*0x0C2*/ u16 passiveAbility;      /* Effective species passive (0 when OFF/duplicate) */
-    /*0x0C4*/ u8 reserved[268];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x0C1*/ u8 passiveFlags;         /* CUSTOM_MGBA_PASSIVE_FLAG_* (unlocked / allUnlocked / hasExpMeta) */
+    /*0x0C2*/ u16 passiveAbility;      /* Species passive ability (shown even when locked if bit 29 ON) */
+    /*0x0C4*/ u8 passiveExp;           /* Current 6-bit passive unlock EXP [0..63] */
+    /*0x0C5*/ u8 passiveExpReq;        /* Required passive unlock EXP [4..60] */
+    /*0x0C6*/ u8 reserved[266];        /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaStatusEditorPacket) == 464, CustomMgbaStatusEditorPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaStatusEditorPacket, passiveAbility) == 0x0C2, CustomMgbaStatusEditorPassiveOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaStatusEditorPacket, passiveExp) == 0x0C4, CustomMgbaStatusEditorPassiveExpOffset);
 
 /*
  * Active focus pane inside the 720x480 HD Move Editor (HPT4 v1).
@@ -719,8 +755,8 @@ struct CustomMgbaBattleHudPacket
     /*0x130*/ u16 oppKnownAbility[2];                      /* Strictly player-observed opponent ability (0=unrevealed) */
     /*0x134*/ u16 oppKnownMoves[2][4];                     /* Strictly player-observed opponent moves (0=unknown) */
     /*0x144*/ u8 oppKnownMoveTypes[2][4];                  /* Move types for oppKnownMoves[0..1][0..3] */
-    /*0x14C*/ u8 balanceModeMask;                          /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x14D*/ u8 passivePad;                               /* Explicit 2-byte alignment padding (0) */
+    /*0x14C*/ u8 balanceModeMask;                          /* CustomBalance_GetActiveModeMask() (bits 0..6) */
+    /*0x14D*/ u8 passiveEligibleMask;                      /* bits 0..3 = battler 0..3 passive-eligible; bit 7 = valid */
     /*0x14E*/ u16 battlerPassiveAbilities[4];              /* [0..1] Player, [2..3] Opponent (public/redacted) */
     /*0x156*/ u8 reserved[122];                            /* Explicit zero-filled padding to exact 464 B */
 };
@@ -916,7 +952,7 @@ struct CustomMgbaColosseumPacket
     /*0x034*/ u8 newlyUnlockedMask;    /* Bitmask of CUSTOM_MGBA_COLOSSEUM_NEW_* */
     /*0x035*/ u8 retireConfirm;        /* 1 = Intermission awaiting second B to forfeit */
     /*0x036*/ u8 economyFlags;         /* bit 0 = ITEM_PACK_FREE, bit 1 = SANDBOX_UNLOCK */
-    /*0x037*/ u8 headerReserved;       /* Explicit 4-byte alignment padding (0) */
+    /*0x037*/ u8 passivePreviewFlags;  /* CUSTOM_MGBA_COLOSSEUM_PAS_* setup passive/EXP badges */
 
     /*0x038*/ struct CustomMgbaColosseumCupView cups[CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
     /*0x074*/ struct CustomMgbaColosseumMonSlot previewTeam[6];
@@ -1147,8 +1183,8 @@ struct CustomMgbaBattleUiPacket
     /*0x14A*/ u8 cauldronLevel;                          /* Active Fiend's Cauldron level [0..4] (0 when off) */
     /*0x14B*/ u8 moveDetailOpen;                         /* 1 = [L] HD Japanese Move Detail panel open */
     /*0x14C*/ struct CustomMgbaBattlePopupSlot popups[4];/* [0..1] Player, [2..3] Opponent HD popups (32 B) */
-    /*0x16C*/ u8 balanceModeMask;                        /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x16D*/ u8 passivePad;                             /* Explicit 2-byte alignment padding (0) */
+    /*0x16C*/ u8 balanceModeMask;                        /* CustomBalance_GetActiveModeMask() (bits 0..6) */
+    /*0x16D*/ u8 passiveEligibleMask;                    /* bits 0..3 = battler 0..3 passive-eligible; bit 7 = valid */
     /*0x16E*/ u16 actingPassiveAbility;                  /* Acting player public passive (0 in LIVE / OFF) */
     /*0x170*/ u16 battlerPassiveAbilities[4];            /* [0..1] Player, [2..3] Opponent (public/redacted) */
     /*0x178*/ u8 reserved[88];                           /* Explicit zero-filled padding to exact 464 B */
@@ -1537,8 +1573,11 @@ struct CustomMgbaPartyFocusDetail
     /*0x3B*/ u8 friendship;        /* Friendship or egg cycles */
     /*0x3C*/ u16 movePower[4];     /* Base move power (0/1 = status/variable) */
     /*0x44*/ u32 personality;      /* Mon personality (forms / visual consistency) */
-    /*0x48*/ u16 passiveAbility;   /* Focused mon effective/public passive (0 when Egg/OFF/dup) */
-    /*0x4A*/ u8 reserved[22];      /* Explicit zero padding to exact 96 B */
+    /*0x48*/ u16 passiveAbility;   /* Focused mon species passive when bit 29 ON (0 when Egg/OFF/dup) */
+    /*0x4A*/ u8 passiveExp;        /* Current 6-bit passive unlock EXP [0..63] */
+    /*0x4B*/ u8 passiveExpReq;     /* Required passive unlock EXP [4..60] */
+    /*0x4C*/ u8 passiveFlags;      /* CUSTOM_MGBA_PASSIVE_FLAG_* */
+    /*0x4D*/ u8 reserved[19];      /* Explicit zero padding to exact 96 B */
 };
 
 /*
@@ -1596,8 +1635,8 @@ struct CustomMgbaPartyUiPacket
     /*0x148*/ u16 actionMoveIds[8];                     /*  16 B */
     /*0x158*/ u16 bannerItemId;                         /*   2 B */
     /*0x15A*/ u16 bannerSpeciesId;                      /*   2 B */
-    /*0x15C*/ u8 balanceModeMask;                       /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x15D*/ u8 passivePad;                            /* Explicit 2-byte alignment padding (0) */
+    /*0x15C*/ u8 balanceModeMask;                       /* CustomBalance_GetActiveModeMask() (bits 0..6) */
+    /*0x15D*/ u8 partyPassiveUnlockedMask;              /* bits 0..5 = player slot unlocked; bit 7 = valid */
     /*0x15E*/ u16 partyPassiveAbilities[6];             /* Player party slots [0..5] effective/public passive */
     /*0x16A*/ u8 reserved[102];                         /* 102 B padding -> exact 464 B */
 };
@@ -1798,6 +1837,8 @@ struct CustomMgbaAiSelectOppMon
     /*0x06*/ u8 pad[2];
 };
 
+#define CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT (1u << 7)
+
 /*
  * 464-byte HPTB v1.1 synchronous RPC packet for host-side AI team selection.
  * Mirrored byte-for-byte in mgba-poketopia include/mgba/internal/gba/poketopia_ext.h.
@@ -1836,7 +1877,9 @@ struct CustomMgbaAiSelectPacket
     /*0x128*/ u32 selectionSeed;       /* Non-zero seed for close-margin weighted draw */
     /*0x12C*/ u8 outSelectedRank;      /* Host write-back: selected variant rank (0..2) */
     /*0x12D*/ u8 outVariantCount;      /* Host write-back: eligible close-margin count (1..3) */
-    /*0x12E*/ u8 reservedTail[162];
+    /*0x12E*/ u8 selfPassiveEligibleMask; /* AI-side 6-mon slots eligible for passive evaluation */
+    /*0x12F*/ u8 oppPassiveEligibleMask;  /* Player-side 6-mon slots with unlocked passives */
+    /*0x130*/ u8 reservedTail[160];
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaAiGimmickPlan) == 8, CustomMgbaAiGimmickPlanAbiSize);
@@ -1847,6 +1890,7 @@ STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selectionContext) == 0x0
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selectionSeed) == 0x128, CustomMgbaAiSelectSeedOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outSelectedRank) == 0x12C, CustomMgbaAiSelectRankOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outVariantCount) == 0x12D, CustomMgbaAiSelectVariantCountOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selfPassiveEligibleMask) == 0x12E, CustomMgbaAiSelectPassiveMaskOffset);
 
 /*
  * Copies req into EWRAM, rings CUSTOM_MGBA_CMD_AI_SELECT_V1 synchronously,
@@ -2709,15 +2753,19 @@ struct CustomMgbaSummaryPacket
     /*0x098*/ u8 otNameUtf8[16];          /* OT name UTF-8/ASCII */
     /*0x0A8*/ u8 statusUtf8[64];          /* Optional transient notice */
     /*0x0E8*/ u8 speciesCostQuarter;      /* Relative species cost in 0.25 units */
-    /*0x0E9*/ u8 balanceModeMask;         /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x0EA*/ u16 passiveAbility;         /* Effective species passive (0 when Egg/OFF/duplicate) */
-    /*0x0EC*/ u8 reserved[228];           /* Zero padding to exact 464 B */
+    /*0x0E9*/ u8 balanceModeMask;         /* CustomBalance_GetActiveModeMask() (bits 0..6) */
+    /*0x0EA*/ u16 passiveAbility;         /* Species passive ability when bit 29 ON (0 when Egg/OFF/duplicate) */
+    /*0x0EC*/ u8 passiveExp;              /* Current 6-bit passive unlock EXP [0..63] */
+    /*0x0ED*/ u8 passiveExpReq;           /* Required passive unlock EXP [4..60] */
+    /*0x0EE*/ u8 passiveFlags;            /* CUSTOM_MGBA_PASSIVE_FLAG_* */
+    /*0x0EF*/ u8 reserved[225];           /* Zero padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaSummaryMove) == 8, CustomMgbaSummaryMoveAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaSummaryPacket) == 464, CustomMgbaSummaryPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaSummaryPacket, balanceModeMask) == 0x0E9, CustomMgbaSummaryBalanceMaskOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaSummaryPacket, passiveAbility) == 0x0EA, CustomMgbaSummaryPassiveOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaSummaryPacket, passiveExp) == 0x0EC, CustomMgbaSummaryPassiveExpOffset);
 
 /*
  * Copies a populated 464-byte HPTI packet into the shared modal EWRAM union,

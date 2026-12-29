@@ -321,6 +321,11 @@ struct CustomColosseumRunState
     u8 opponentVariants[CUSTOM_COLOSSEUM_BATTLES_PER_CUP];      /* Pre-rolled pattern [0..2] per round */
     u8 lastSelectedSlots[PARTY_SIZE]; /* playerRoster indices sent into active battle */
     u8 activeGimmickMask;        /* Cached allowedGimmickMask for active battle hooks */
+    u8 neonOwnedMask;            /* Bits 0..5: playerRoster slots still originally player-owned in Neon */
+    u8 oppPassiveEligibleMask;   /* Bits 0..5: currentOpponentRoster slots eligible for passive */
+    u8 battleOppPassiveMask;     /* Bits 0..5: remapped gEnemyParty slots eligible in live battle */
+    u8 lastBattlePassiveExpGained; /* Passive EXP awarded to selected slots on most recent win */
+    u8 lastBattlePassiveUnlockedCount; /* Count of species newly unlocking passive on most recent win */
     u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
     struct Pokemon playerRoster[PARTY_SIZE];
     struct Pokemon currentOpponentRoster[PARTY_SIZE];

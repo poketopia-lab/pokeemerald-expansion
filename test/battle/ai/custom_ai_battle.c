@@ -16,6 +16,15 @@ static inline enum BattlerId BattlerIdFromMon(const struct BattlePokemon *mon)
     return (enum BattlerId)(mon - gBattleMons);
 }
 
+#if CUSTOM_PASSIVE_ABILITY
+static void AiBattleTest_SetPassiveEnabled(bool32 enabled)
+{
+    CustomPassive_SetEnabled(enabled);
+    CustomPassive_SetAllUnlockedMode(enabled);
+}
+#define CustomPassive_SetEnabled(on) AiBattleTest_SetPassiveEnabled(on)
+#endif
+
 AI_DOUBLE_BATTLE_TEST("CustomAiBattle: Doubles smart Tera holds Tera on Turn 1 for a passive support mon")
 {
     GIVEN {

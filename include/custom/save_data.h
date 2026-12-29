@@ -26,14 +26,18 @@
  *   bitsets, 32-bit quest unlock/mono-type/challenge bitmasks, 16 cumulative
  *   battle/training counters, quest reward totals, and UI preferences).
  *   CustomSaveData grows from 400 B to 528 B and SaveBlock3 from 404 B to 532 B
- *   (sectors 0..4), leaving 48 B free inside SAVE_LINK's 5-sector budget (580 B)
- *   and 1,092 B free in total SaveBlock3 capacity (1,624 B).
+ *   (sectors 0..4), leaving 48 B free inside SAVE_LINK's 5-sector budget (580 B).
+ * - v7 appends struct CustomPassiveUnlockSaveData (772 B: 1,025 National Dex
+ *   species x 6-bit passive unlock EXP [0..63], padded to 4-byte alignment).
+ *   CustomSaveData grows from 528 B to 1,300 B and SaveBlock3 from 532 B to
+ *   1,304 B (sectors 0..11), leaving 320 B free in total SaveBlock3 capacity
+ *   (1,624 B). Fields past 580 B persist on SAVE_NORMAL (not partial SAVE_LINK).
  * - Because v3+ uses direct enum Item bit indexing, any future upstream upgrade
  *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
  *   CustomSave_OnLoad().
  */
 #define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION             6u
+#define CUSTOM_SAVE_VERSION             7u
 
 #define CUSTOM_SAVE_FLAG_BYTES          16u
 #define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
@@ -78,9 +82,11 @@
 #define CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON         26u /* Held item effect/param overrides */
 #define CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON         27u /* Move power/acc/PP/type/priority overrides */
 #define CUSTOM_SAVE_FLAG_BONUS_MOVES_ON           28u /* 4 per-species bonus egg moves unlock */
-#define CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON       29u /* Reserved for Phase C-1: 2nd passive ability */
+#define CUSTOM_SAVE_FLAG_PASSIVE_ABILITY_ON       29u /* 2nd species passive ability (0=OFF default, 1=ON) */
 #define CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN         30u /* 1 once Colosseum Party Guide FAQ intro has been acknowledged */
 #define CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF       31u /* 0 = Champions Mode ON (default), 1 = OFF (vanilla GEN_9 moves/PP) */
+/* Byte 4 (bits 32..39): Passive unlock boost and future custom toggles. */
+#define CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED     32u /* 0 = per-species EXP unlock (default), 1 = all species passives unlocked */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
@@ -95,6 +101,11 @@
 #define CUSTOM_QUEST_BIT_BYTES            (CUSTOM_QUEST_MAX_COUNT / 8u)
 #define CUSTOM_QUEST_COUNTER_COUNT        16u
 #define CUSTOM_QUEST_ID_NONE              0xFFu
+
+#define CUSTOM_PASSIVE_DEX_COUNT          1025u /* NATIONAL_DEX_BULBASAUR..NATIONAL_DEX_PECHARUNT */
+#define CUSTOM_PASSIVE_EXP_BITS           6u
+#define CUSTOM_PASSIVE_EXP_MAX            63u
+#define CUSTOM_PASSIVE_EXP_PACKED_BYTES   772u /* ceil(1025 * 6 / 8) = 769, padded to 4-byte align */
 
 /*
  * Runtime toggle controlling whether infinite owned-item behavior is active.
@@ -192,16 +203,29 @@ struct CustomQuestSaveData
     /*0x59*/ u8 reserved[39];                            /* Zero-filled space for future quest stats */
 };
 
+/*
+ * Persistent per-National-Dex passive unlock EXP table appended at the tail of
+ * struct CustomSaveData (v7+). Each entry holds a 6-bit saturating EXP value
+ * [0..63] indexed by (natDexNum - 1) across 1..CUSTOM_PASSIVE_DEX_COUNT.
+ * Trailing 3 bytes [769..771] stay zero-filled for 4-byte alignment and safe
+ * 16-bit unaligned-byte-pair access on the final species.
+ */
+struct CustomPassiveUnlockSaveData
+{
+    /*0x000*/ u8 packedExp[CUSTOM_PASSIVE_EXP_PACKED_BYTES];
+};
+
 struct CustomSaveData
 {
     /*0x000*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
     /*0x004*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
-    /*0x006*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v6) */
+    /*0x006*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v7) */
     /*0x008*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
     /*0x018*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3+: 896) */
     /*0x088*/ struct CustomBattleTeamRegistry battleTeams;       /* 6x6 persistent battle team presets with held-item overrides (v4+) */
     /*0x11C*/ struct CustomColosseumSaveData colosseum;          /* Poketopia Colosseum BP, unlocks, and 8-slot cup records (v5+) */
     /*0x190*/ struct CustomQuestSaveData quest;                  /* Poketopia Quest completion, claims, and challenge counters (v6+) */
+    /*0x210*/ struct CustomPassiveUnlockSaveData passiveUnlock;  /* 1,025-species 6-bit passive unlock EXP table (v7+) */
 };
 
 #ifdef STATIC_ASSERT
@@ -210,7 +234,8 @@ STATIC_ASSERT(sizeof(struct CustomBattleTeamRegistry) == 148, CustomBattleTeamRe
 STATIC_ASSERT(sizeof(struct CustomColosseumCupRecord) == 12, CustomColosseumCupRecordAbiSize);
 STATIC_ASSERT(sizeof(struct CustomColosseumSaveData) == 116, CustomColosseumSaveDataAbiSize);
 STATIC_ASSERT(sizeof(struct CustomQuestSaveData) == 128, CustomQuestSaveDataAbiSize);
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 528, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomPassiveUnlockSaveData) == 772, CustomPassiveUnlockSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 1300, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
 
@@ -233,9 +258,9 @@ void CustomSave_InitDefaults(void);
  *   - Keeps loaded fields intact when magic == CUSTOM_SAVE_MAGIC and
  *     version == CUSTOM_SAVE_VERSION (clamping out-of-range cached UI selectors
  *     and BP safely).
- *   - Migrates v1..v5 -> v6 in place:
- *     v5 -> v6 preserves customFlags, ownedItemFlags, battleTeams, and colosseum
- *     while initializing the appended quest payload with pinnedQuestId = 0xFF.
+ *   - Migrates v1..v6 -> v7 in place:
+ *     v6 -> v7 preserves customFlags, ownedItemFlags, battleTeams, colosseum,
+ *     and quest while zero-initializing the appended passiveUnlock EXP table.
  *   - Resets to clean defaults via CustomSave_InitDefaults() when magic does not
  *     match, when version == 0, or when version exceeds CUSTOM_SAVE_VERSION.
  * Preconditions:

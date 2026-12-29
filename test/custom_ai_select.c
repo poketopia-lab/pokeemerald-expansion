@@ -560,6 +560,7 @@ TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter,
     SeedMon(&selfParty[0], SPECIES_ARCANINE, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     SeedMon(&selfParty[1], SPECIES_RAICHU, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
     count = CustomAiTeamSelect_ApplyToParty(selfParty, 2, oppParty, 1, FALSE, 1, 0u, FALSE, NULL);
     EXPECT_EQ(count, 1u);
     EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_RAICHU);
@@ -582,11 +583,13 @@ TEST("CustomAiTeamSelect ROM fallback boosts passive powerhouse, weather setter,
     SeedMon(&selfParty[1], SPECIES_LEDIAN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     SeedMon(&selfParty[2], SPECIES_SUNKERN, ITEM_NONE, MOVE_BODY_SLAM, MOVE_SWIFT, MOVE_QUICK_ATTACK, MOVE_PROTECT);
     CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
     count = CustomAiTeamSelect_ApplyToParty(selfParty, 3, oppParty, 1, FALSE, 2, 0u, FALSE, NULL);
     EXPECT_EQ(count, 2u);
     EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_SPECIES), SPECIES_LEDIAN);
     EXPECT_EQ(GetMonData(&selfParty[1], MON_DATA_SPECIES), SPECIES_SUNKERN);
 
+    CustomPassive_SetAllUnlockedMode(FALSE);
     CustomPassive_SetEnabled(FALSE);
     gSaveBlock3Ptr->custom = savedCustom;
 }
@@ -771,3 +774,36 @@ TEST("CustomAiTeamSelect ROM fallback ChooseIndicesWithVariety varies close lead
     CustomAiTeamSelect_ResetBattlePlan();
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+#if CUSTOM_MGBA_EXT && CUSTOM_PASSIVE_ABILITY
+TEST("CustomAiTeamSelect stamps explicit HPTB passive eligibility masks for player unlock state")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon selfParty[PARTY_SIZE];
+    struct Pokemon oppParty[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    memset(selfParty, 0, sizeof(selfParty));
+    memset(oppParty, 0, sizeof(oppParty));
+    SeedMon(&selfParty[0], SPECIES_RAICHU, ITEM_NONE, MOVE_THUNDERBOLT, MOVE_PROTECT, MOVE_QUICK_ATTACK, MOVE_SWIFT);
+    SeedMon(&oppParty[0], SPECIES_RAICHU, ITEM_NONE, MOVE_THUNDERBOLT, MOVE_PROTECT, MOVE_QUICK_ATTACK, MOVE_SWIFT);
+    SeedMon(&oppParty[1], SPECIES_CHARIZARD, ITEM_NONE, MOVE_FLAMETHROWER, MOVE_PROTECT, MOVE_AIR_SLASH, MOVE_SWIFT);
+
+    // Bit 29 ON, individual mode, only opp slot 1 (Charizard) unlocked -> opp mask = 0x80 | (1<<1).
+    CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetSpeciesExp(SPECIES_CHARIZARD, CustomPassive_GetRequiredExp(SPECIES_CHARIZARD));
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 2, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.selfPassiveEligibleMask, (u8)CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT);
+    EXPECT_EQ(pkt.oppPassiveEligibleMask, (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | (1u << 1)));
+
+    // All-unlocked mode enables both AI and player slots.
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfParty, 1, oppParty, 2, FALSE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.selfPassiveEligibleMask, (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | 0x3Fu));
+    EXPECT_EQ(pkt.oppPassiveEligibleMask, (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | 0x03u));
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif

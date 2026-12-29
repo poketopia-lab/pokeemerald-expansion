@@ -23,6 +23,13 @@ static enum BattlerId CustomAbilitiesTest_BattlerIdFromMon(const struct BattlePo
 {
     return (enum BattlerId)(mon - gBattleMons);
 }
+
+static void CustomAbilitiesTest_SetPassiveEnabled(bool32 enabled)
+{
+    CustomPassive_SetEnabled(enabled);
+    CustomPassive_SetAllUnlockedMode(enabled);
+}
+#define CustomPassive_SetEnabled(on) CustomAbilitiesTest_SetPassiveEnabled(on)
 #endif
 
 TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated species passives")
@@ -43,8 +50,8 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(ABILITIES_COUNT, 330);
 
     // ABI stability guards.
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304u);
 
     // Verify breakable flags and aiRating metadata.
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_FROST_AURA].breakable, FALSE);

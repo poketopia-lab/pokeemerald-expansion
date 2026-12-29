@@ -59,9 +59,9 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
 
     EXPECT_EQ(CUSTOM_BALANCE, TRUE);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532u);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 528u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304u);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1300u);
 
     // Fresh defaults leave bits 24..29 clear (Balance OFF) and bit 31 clear (Champions Mode ON).
     CustomSave_InitDefaults();
@@ -744,7 +744,7 @@ TEST("CustomBalance IsDisallowedBonusMove and CustomBattleRules non-destructive 
 
 TEST("CustomBalance locks disallowed bonus moves non-destructively in battle checks and HPT8")
 {
-    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomSaveData *savedCustom = Alloc(sizeof(*savedCustom));
     struct BattleStruct *savedBattleStruct = gBattleStruct;
     struct BattleResources *savedBattleResources = gBattleResources;
     u32 savedBattleTypeFlags = gBattleTypeFlags;
@@ -768,6 +768,8 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
     u32 i;
 
     // Save/restore global battle state so tests never leak mutations into sibling tests.
+    EXPECT(savedCustom != NULL);
+    *savedCustom = gSaveBlock3Ptr->custom;
     savedLastMove = gLastMoves[B_BATTLER_0];
     memcpy(savedPositions, gBattlerPositions, sizeof(savedPositions));
     memcpy(savedPartyIndexes, gBattlerPartyIndexes, sizeof(savedPartyIndexes));
@@ -881,7 +883,8 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
     gBattleTypeFlags = savedBattleTypeFlags;
     gBattlersCount = savedBattlersCount;
     gAbsentBattlerFlags = savedAbsentFlags;
-    gSaveBlock3Ptr->custom = savedCustom;
+    gSaveBlock3Ptr->custom = *savedCustom;
+    Free(savedCustom);
 }
 
 SINGLE_BATTLE_TEST("CustomBalance locks lone disallowed bonus move to Struggle when OFF")

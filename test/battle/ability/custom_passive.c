@@ -46,8 +46,17 @@ static enum BattlerId PassiveEngine_BattlerIdFromMon(const struct BattlePokemon 
 static void PassiveEngine_CleanupToggle(void)
 {
     CustomPassive_ClearBattleStartPassiveOverridesForTest();
+    CustomPassive_SetAllUnlockedMode(FALSE);
     CustomPassive_SetEnabled(FALSE);
 }
+
+/* Engine mechanics tests exercise active 2-ability behavior independently of EXP unlocking. */
+static void PassiveEngine_SetEnabledAndAllUnlocked(bool32 enabled)
+{
+    CustomPassive_SetEnabled(enabled);
+    CustomPassive_SetAllUnlockedMode(enabled);
+}
+#define CustomPassive_SetEnabled(on) PassiveEngine_SetEnabledAndAllUnlocked(on)
 
 /* ============================================================================
  * 1. Vanilla OFF Parity on Curated Species (OFF vs ON)

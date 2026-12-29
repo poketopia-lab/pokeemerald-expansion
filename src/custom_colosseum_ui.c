@@ -30,6 +30,7 @@
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
+#include "custom/passive.h"
 #include "custom/party_picker_ui.h"
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
@@ -247,7 +248,7 @@ static void RefreshLobbyPreviewAndEligibility(void)
     if (cup == NULL)
         return;
 
-    // Enforce strict facility entry split while preserving separate own-party and rental picks.
+    // Factory forces Rental; all other 7 cups allow own Party, Battle Team, or rule-fitting Rental.
     if (cup->rentalOnly)
     {
         if (sUiState.entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
@@ -256,6 +257,7 @@ static void RefreshLobbyPreviewAndEligibility(void)
             sUiState.ownEntryIndex = sUiState.entryIndex;
             sUiState.entrySource = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
             sUiState.entryIndex = sUiState.rentalEntryIndex;
+            sUiState.autoSwitchedToFactoryRental = TRUE;
         }
         else
         {
@@ -266,18 +268,30 @@ static void RefreshLobbyPreviewAndEligibility(void)
     {
         if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         {
-            sUiState.rentalEntryIndex = sUiState.entryIndex;
-            sUiState.entrySource = (sUiState.ownEntrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-                ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
-                : CUSTOM_COLOSSEUM_ENTRY_PARTY;
-            sUiState.entryIndex = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-                ? sUiState.ownEntryIndex
-                : 0u;
+            // Restore remembered own Party/BT if Factory auto-switched to Rental, or if the rental fails cup rules.
+            if (sUiState.autoSwitchedToFactoryRental
+             || !CustomColosseum_IsRentalUnlocked(sUiState.entryIndex)
+             || !CustomColosseum_IsRentalEligibleForCup(sUiState.entryIndex, (enum CustomColosseumId)sUiState.selectedCup))
+            {
+                sUiState.rentalEntryIndex = sUiState.entryIndex;
+                sUiState.entrySource = (sUiState.ownEntrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+                    ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
+                    : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+                sUiState.entryIndex = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+                    ? sUiState.ownEntryIndex
+                    : 0u;
+                sUiState.autoSwitchedToFactoryRental = FALSE;
+            }
+            else
+            {
+                sUiState.rentalEntryIndex = sUiState.entryIndex;
+            }
         }
         else
         {
             sUiState.ownEntrySource = sUiState.entrySource;
             sUiState.ownEntryIndex = sUiState.entryIndex;
+            sUiState.autoSwitchedToFactoryRental = FALSE;
         }
     }
 
@@ -576,18 +590,15 @@ static bool32 CycleEligibleEntryForCurrentCup(s8 delta)
         }
     }
 
-    // Collect only unlocked Rental teams on rental-only cups (Factory).
-    if (cup->rentalOnly)
+    // Collect unlocked rule-fitting Rental teams across all 8 cups.
+    for (i = 0; i < CUSTOM_COLOSSEUM_RENTAL_COUNT; i++)
     {
-        for (i = 0; i < CUSTOM_COLOSSEUM_RENTAL_COUNT; i++)
+        if (CustomColosseum_IsRentalUnlocked((u8)i)
+         && CustomColosseum_IsRentalEligibleForCup((u8)i, (enum CustomColosseumId)sUiState.selectedCup))
         {
-            if (CustomColosseum_IsRentalUnlocked((u8)i)
-             && CustomColosseum_IsRentalEligibleForCup((u8)i, (enum CustomColosseumId)sUiState.selectedCup))
-            {
-                cands[candCount].source = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
-                cands[candCount].index = (u8)i;
-                candCount++;
-            }
+            cands[candCount].source = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+            cands[candCount].index = (u8)i;
+            candCount++;
         }
     }
 
@@ -1931,6 +1942,55 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
 #endif
     outPkt->entryValid = sUiState.entryValid;
     outPkt->entryViolation = sUiState.entryViolation;
+
+    // Populate HPT7 setup passive preview flags (offset 0x037).
+    {
+        const struct CustomColosseumCupDef *selCup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
+        u8 pflags = 0u;
+
+        if (CustomPassive_IsEnabled())
+        {
+            u8 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_NONE;
+            u8 activeCauldron = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.cauldronLevel
+                : run->cauldronLevel;
+            u8 activeCupId = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.selectedCup
+                : run->colosseumId;
+            u8 activeRank = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.selectedRank
+                : run->rank;
+            u8 activeEntrySrc = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.entrySource
+                : run->entrySource;
+
+            pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_ENABLED;
+            if (CustomPassive_IsAllUnlockedMode())
+                pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_ALL_UNLOCKED;
+            else if (selCup != NULL && !selCup->rentalOnly && activeEntrySrc != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+                pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_EXP_ELIGIBLE;
+
+            if (activeCauldron >= 4u)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_ALL;
+            else if (activeCauldron == 3u)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV3;
+            else if (activeCauldron == 2u)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV2;
+            else if (activeCauldron == 1u)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV1;
+            else if (activeCupId == CUSTOM_COLOSSEUM_STARVIEW && activeRank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_ALL;
+            else if (activeRank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV2;
+            else
+                tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LEADER1;
+
+            if (tier != CUSTOM_MGBA_COLOSSEUM_PAS_TIER_NONE)
+                pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_OPP_ACTIVE;
+            pflags |= (u8)((tier << CUSTOM_MGBA_COLOSSEUM_PAS_TIER_SHIFT) & CUSTOM_MGBA_COLOSSEUM_PAS_TIER_MASK);
+        }
+        outPkt->passivePreviewFlags = pflags;
+    }
 
     outPkt->battlePoints = save->battlePoints;
     outPkt->totalWins = save->totalWins;

@@ -2909,7 +2909,7 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
             if (CUSTOM_PASSIVE_IS_MAYBE_ON())
             {
                 if (isOmniscient || isAbilityOmni)
-                    pubPassive = CustomPassive_GetEffectiveSpeciesPassive(sp, pubAb);
+                    pubPassive = CustomPassive_GetPartySlotPassive(sampleFoe, (u8)i, sp, pubAb);
                 else
                     pubPassive = CustomPassive_GetPublicOppPartyPassive(oppTrainer, i, sp, pubAb);
             }
@@ -2924,7 +2924,7 @@ static void ScanOppBenchForContext(enum BattlerId battler, struct DoublesBoardCo
                 pubAb = GetMonAbility(&oppParty[i]);
             }
             if (CUSTOM_PASSIVE_IS_MAYBE_ON())
-                pubPassive = CustomPassive_GetEffectiveSpeciesPassive(sp, pubAb);
+                pubPassive = CustomPassive_GetPartySlotPassive(sampleFoe, (u8)i, sp, pubAb);
         }
         else if (previewPublic || rec->species != SPECIES_NONE)
         {

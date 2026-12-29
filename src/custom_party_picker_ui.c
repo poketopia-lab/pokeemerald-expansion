@@ -456,24 +456,26 @@ void CustomPartyPickerUi_Init(
         ? activeIndex
         : 0u;
 
-    // Force Rental tab on Factory; enforce own-party tabs on all other 7 cups.
+    // Force Rental tab on Factory; allow all 3 tabs (Party / Battle Team / Rental) on all other 7 cups.
     if (cup != NULL && cup->rentalOnly)
     {
         sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
         sPickerState.listCursor = sPickerState.lastRentalCursor;
     }
+    else if (activeSource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+    {
+        sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_RENTAL;
+        sPickerState.listCursor = sPickerState.lastRentalCursor;
+    }
+    else if (activeSource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+    {
+        sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM;
+        sPickerState.listCursor = sPickerState.lastTeamCursor;
+    }
     else
     {
-        if (activeSource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
-        {
-            sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM;
-            sPickerState.listCursor = sPickerState.lastTeamCursor;
-        }
-        else
-        {
-            sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_PARTY;
-            sPickerState.listCursor = 0;
-        }
+        sPickerState.category = CUSTOM_COLOSSEUM_ENTRY_PARTY;
+        sPickerState.listCursor = 0;
     }
 
     // Auto-open the mandatory one-time FAQ guide on first visit for this save.
@@ -583,14 +585,20 @@ enum CustomPartyPickerAction CustomPartyPickerUi_StepInput(u16 gbaNewKeys, u16 n
 
         if (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
             sPickerState.lastTeamCursor = sPickerState.listCursor;
+        else if (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+            sPickerState.lastRentalCursor = sPickerState.listCursor;
 
-        // Non-Factory cups allow only own Pokemon: toggle cleanly between Party and Battle Team.
-        sPickerState.category = (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_PARTY)
-            ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
-            : CUSTOM_COLOSSEUM_ENTRY_PARTY;
-        sPickerState.listCursor = (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_PARTY)
-            ? 0u
-            : sPickerState.lastTeamCursor;
+        // Non-Factory cups allow all 3 categories: Party -> Battle Team -> Rental.
+        {
+            s8 dir = (gbaNewKeys & (R_BUTTON | DPAD_RIGHT)) ? 1 : -1;
+            sPickerState.category = (u8)((sPickerState.category + CUSTOM_COLOSSEUM_ENTRY_COUNT + dir) % CUSTOM_COLOSSEUM_ENTRY_COUNT);
+        }
+        if (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_PARTY)
+            sPickerState.listCursor = 0u;
+        else if (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
+            sPickerState.listCursor = sPickerState.lastTeamCursor;
+        else
+            sPickerState.listCursor = sPickerState.lastRentalCursor;
 
         RefreshFocusedSummary();
         SetPickerStatus("");
@@ -947,10 +955,9 @@ void CustomPartyPickerUi_BuildPacket(struct CustomMgbaPartyPickerPacket *outPkt)
     }
 
     // Populate action capability flags for dynamic footer chip guidance.
+    // Only Factory locks tabs to Rental-only; all other 7 cups allow own + rule-fitting Rentals.
     if (cup != NULL && cup->rentalOnly)
         outPkt->flags |= CUSTOM_MGBA_PICKER_FLAG_RENTAL_ONLY;
-    else
-        outPkt->flags |= CUSTOM_MGBA_PICKER_FLAG_OWN_ONLY;
     if (focusedCount > 0)
         outPkt->flags |= CUSTOM_MGBA_PICKER_FLAG_CAN_INSPECT;
     if (sPickerState.fromHomeHub

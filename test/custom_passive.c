@@ -196,8 +196,8 @@ TEST("CustomPassive table lookup covers F..EX curated species, bounds, and zero 
     u32 activeCount = 0;
 
     EXPECT_EQ(CUSTOM_PASSIVE_ABILITY, TRUE);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 6u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 532u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1304u);
 
     // Out-of-range and sentinel species must return ABILITY_NONE cleanly.
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_NONE), ABILITY_NONE);
@@ -286,6 +286,14 @@ TEST("CustomPassive toggle bit 29, balanceModeMask bit 5, and duplicate suppress
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+/* Engine mechanics tests below exercise active 2-ability behavior directly; unlock tests follow after #undef. */
+static void PassiveTest_SetEnabledAndAllUnlocked(bool32 enabled)
+{
+    CustomPassive_SetEnabled(enabled);
+    CustomPassive_SetAllUnlockedMode(enabled);
+}
+#define CustomPassive_SetEnabled(on) PassiveTest_SetEnabledAndAllUnlocked(on)
 
 TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplicate rules")
 {
@@ -4439,4 +4447,175 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI C-3 Final Fix 3 IsUnnerveBlockedInternal
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
+}
+
+#undef CustomPassive_SetEnabled
+
+TEST("CustomPassive 6-bit National Dex EXP packing, 80:20 effective cost, and EXP table invariants")
+{
+    struct CustomSaveData *savedCustom = Alloc(sizeof(*savedCustom));
+    struct Pokemon partyA[PARTY_SIZE];
+    struct Pokemon partyB[PARTY_SIZE];
+    u32 i;
+    bool32 unlockedNow = FALSE;
+
+    EXPECT(savedCustom != NULL);
+    *savedCustom = gSaveBlock3Ptr->custom;
+    CustomSave_InitDefaults();
+    EXPECT_EQ(CustomPassive_IsAllUnlockedMode(), FALSE);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED), FALSE);
+
+    // 6-bit EXP packing at boundaries (Bulbasaur dex=1, Ivysaur dex=2, Terapagos dex=1024, Pecharunt dex=1025) without neighbor bleed.
+    {
+        u8 prevExp = 0u;
+        u8 newExp = 0u;
+        u8 req = CustomPassive_GetRequiredExp(SPECIES_BULBASAUR);
+
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_BULBASAUR), 0u);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_IVYSAUR), 0u);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_PECHARUNT), 0u);
+
+        EXPECT_EQ(CustomPassive_AddSpeciesExp(SPECIES_BULBASAUR, 3u, &prevExp, &newExp, &unlockedNow), TRUE);
+        EXPECT_EQ(prevExp, 0u);
+        EXPECT_EQ(newExp, 3u);
+        EXPECT_EQ(unlockedNow, FALSE);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_IVYSAUR), 0u);
+
+        // Crossing tier threshold triggers unlockedNow once; further EXP saturates cleanly at 63.
+        EXPECT(req >= 4u && req <= 60u);
+        EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_BULBASAUR), FALSE);
+        EXPECT_EQ(CustomPassive_AddSpeciesExp(SPECIES_BULBASAUR, req, &prevExp, &newExp, &unlockedNow), TRUE);
+        EXPECT_EQ(unlockedNow, TRUE);
+        EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_BULBASAUR), TRUE);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_IVYSAUR), 0u);
+
+        // Second gain after already unlocked never re-fires unlockedNow and clamps at 63.
+        EXPECT_EQ(CustomPassive_AddSpeciesExp(SPECIES_BULBASAUR, 63u, &prevExp, &newExp, &unlockedNow), TRUE);
+        EXPECT_EQ(newExp, 63u);
+        EXPECT_EQ(unlockedNow, FALSE);
+        EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_IVYSAUR), 0u);
+    }
+
+    // Upper National Dex boundary (1024 & 1025) packs independently without corruption.
+    CustomPassive_SetSpeciesExp(SPECIES_TERAPAGOS_NORMAL, 41u);
+    CustomPassive_SetSpeciesExp(SPECIES_PECHARUNT, 55u);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_TERAPAGOS_NORMAL), 41u);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_PECHARUNT), 55u);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_BULBASAUR), 63u);
+
+    // Out-of-range/Egg species fail closed cleanly.
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_NONE), 0u);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_EGG), 0u);
+    EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_NONE), FALSE);
+
+    // 80:20 effective party cost: 5x F (cost 1.0 = 4q) + 1x EX (cost 10.0 = 40q) vs 6x F.
+    memset(partyA, 0, sizeof(partyA));
+    memset(partyB, 0, sizeof(partyB));
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        CreateMon(&partyA[i], SPECIES_MAGIKARP, 50, 0x100u + i, OTID_STRUCT_PLAYER_ID);
+        CreateMon(&partyB[i], (i == 5u) ? SPECIES_ARCEUS_NORMAL : SPECIES_MAGIKARP, 50, 0x200u + i, OTID_STRUCT_PLAYER_ID);
+    }
+    EXPECT_GT(CustomPassive_CalcPartyEffCostX5(partyB, PARTY_SIZE),
+              CustomPassive_CalcPartyEffCostX5(partyA, PARTY_SIZE));
+
+    // EXP formula: anti-farm (diff <= -60 -> 0), even match Cauldron Lv.0..4 multQ {4, 5, 6, 8, 10} -> {2, 2, 3, 4, 5}.
+    EXPECT_EQ(CustomPassive_CalcExpGain(200, 140, 4), 0u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(200, 140, 10), 0u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 100, 4), 2u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 100, 6), 3u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 100, 8), 4u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 100, 10), 5u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 180, 4), 6u);
+    EXPECT_EQ(CustomPassive_CalcExpGain(100, 180, 10), 15u);
+
+    // Option All-Unlocked (bit 32) and Sandbox (bit 11) unlock every species without mutating stored EXP.
+    EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_RAICHU), FALSE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_RAICHU), TRUE);
+    EXPECT_EQ(CustomPassive_GetSpeciesExp(SPECIES_RAICHU), 0u);
+    CustomPassive_SetAllUnlockedMode(FALSE);
+    EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_RAICHU), FALSE);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    EXPECT_EQ(CustomPassive_IsAllUnlockedMode(), TRUE);
+    EXPECT_EQ(CustomPassive_IsSpeciesUnlocked(SPECIES_RAICHU), TRUE);
+
+    gSaveBlock3Ptr->custom = *savedCustom;
+    Free(savedCustom);
+}
+
+TEST("CustomPassive opponent Cauldron/Leader/Starview masks and locked vs unlocked battle gating")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct PassiveBattleFixture *fx = AllocZeroed(sizeof(*fx));
+    struct Pokemon oppParty[PARTY_SIZE];
+    u8 mask;
+
+    EXPECT(fx != NULL);
+    BeginPassiveBattleFixture(fx, FALSE);
+
+    // Build heterogeneous opponent party: slot 0 = Magikarp (cheapest F), slots 1..4 = mid, slot 5 = Arceus (EX).
+    memset(oppParty, 0, sizeof(oppParty));
+    CreateMon(&oppParty[0], SPECIES_MAGIKARP, 50, 1, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&oppParty[1], SPECIES_BUTTERFREE, 50, 2, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&oppParty[2], SPECIES_RAICHU, 50, 3, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&oppParty[3], SPECIES_CHARIZARD, 50, 4, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&oppParty[4], SPECIES_GARCHOMP, 50, 5, OTID_STRUCT_PLAYER_ID);
+    CreateMon(&oppParty[5], SPECIES_ARCEUS_NORMAL, 50, 6, OTID_STRUCT_PLAYER_ID);
+
+    // Bit 29 OFF forces 0/6 everywhere, even Starview Master Leader at Cauldron Lv.4.
+    CustomPassive_SetEnabled(FALSE);
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, TRUE, TRUE, TRUE), 0u);
+
+    // Bit 29 ON (individual mode):
+    CustomPassive_SetEnabled(TRUE);
+    // Normal battle Cauldron Lv.0 -> 0/6.
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, FALSE, FALSE, FALSE), 0u);
+    // Standard Leader Cauldron Lv.0 -> cheapest 1 slot (Magikarp = bit 0).
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, TRUE, FALSE, FALSE), (1u << 0));
+    // Normal battle Cauldron Lv.1 -> min 1 cheapest guaranteed (bit 0 set, EX slot 5 excluded).
+    mask = CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 1, FALSE, FALSE, FALSE);
+    EXPECT_NE(mask & (1u << 0), 0u);
+    EXPECT_EQ(mask & (1u << 5), 0u);
+    // Cauldron Lv.4 -> all 6 ON.
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, FALSE, FALSE, FALSE), 0x3Fu);
+    // Starview Master Leader -> ALL 6 ON even at Cauldron Lv.0!
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, TRUE, TRUE, TRUE), 0x3Fu);
+
+    // Locked player Raichu gets NO passive in battle; after unlocking Raichu by EXP, passive activates!
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_RAICHU, 0x3333u, ITEM_NONE, ABILITY_STATIC);
+    SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_GENGAR, 0x4444u, ITEM_NONE, ABILITY_CURSED_BODY);
+    CustomPassive_SetBattleOppEligibleMask(0x00u, TRUE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
+    EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), ABILITY_NONE);
+    EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_1), FALSE);
+
+    // Unlock Raichu + enable enemy slot 0 in Colosseum mask -> both activate cleanly.
+    CustomPassive_SetSpeciesExp(SPECIES_RAICHU, CustomPassive_GetRequiredExp(SPECIES_RAICHU));
+    CustomPassive_SetBattleOppEligibleMask(0x01u, TRUE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_0), TRUE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), CustomPassive_GetSpeciesPassive(SPECIES_GENGAR));
+    EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_1), TRUE);
+
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD && CUSTOM_BATTLE_HD_UI
+    {
+        struct CustomMgbaBattleHudPacket pkt5;
+        struct CustomMgbaBattleUiPacket pkt8;
+        CustomBattleHud_BuildPacket(&pkt5);
+        CustomBattleUi_BuildPacket(&pkt8, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
+        EXPECT_EQ(pkt5.passiveEligibleMask, (u8)(CUSTOM_MGBA_PASSIVE_ELIG_VALID | (1u << 0) | (1u << 2)));
+        EXPECT_EQ(pkt8.passiveEligibleMask, (u8)(CUSTOM_MGBA_PASSIVE_ELIG_VALID | (1u << 0) | (1u << 2)));
+    }
+#endif
+
+    CustomPassive_ClearBattleOppEligibleMask();
+    EndPassiveBattleFixture(fx);
+    Free(fx);
+    gSaveBlock3Ptr->custom = savedCustom;
 }

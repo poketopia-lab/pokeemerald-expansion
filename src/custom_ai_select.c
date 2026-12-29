@@ -368,6 +368,39 @@ static s32 ScoreSelfPassiveTraitBonus(enum Ability passive)
 }
 
 /*
+ * Resolves 6-bit passive eligibility masks for AI's own roster (`selfMask`) and
+ * the player's public roster (`oppMask`) under bit 29, Colosseum Cauldron/Leader
+ * rules, and player per-species unlock state.
+ */
+static void ResolveSelectionPassiveMasks(const struct Pokemon *oppRoster,
+                                         u8 oppCount,
+                                         u8 *outSelfMask,
+                                         u8 *outOppMask)
+{
+    u8 selfMask = 0u;
+    u8 oppMask = 0u;
+
+    if (CustomPassive_IsEnabled())
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+
+        // In active Colosseum runs use the exact Cauldron/Leader opponent mask; outside follow all-unlocked mode.
+        if (run != NULL && run->runActive)
+            selfMask = run->oppPassiveEligibleMask;
+        else if (CustomPassive_IsAllUnlockedMode())
+            selfMask = 0x3Fu;
+
+        if (oppRoster != NULL && oppCount > 0u)
+            oppMask = CustomPassive_ComputePlayerEligibleMask(oppRoster, oppCount);
+    }
+
+    if (outSelfMask != NULL)
+        *outSelfMask = selfMask;
+    if (outOppMask != NULL)
+        *outOppMask = oppMask;
+}
+
+/*
  * Scores one AI candidate on ROM using strictly public opponent preview types
  * (fallback path when running on stock mGBA or real GBA hardware).
  */
@@ -377,7 +410,8 @@ static s32 ScoreSelfCandidateFallback(
     const struct Pokemon *oppRoster,
     u8 oppCount,
     bool32 isDoubles,
-    u8 allowedGimmickMask)
+    u8 allowedGimmickMask,
+    bool32 selfPassiveEligible)
 {
     struct Pokemon selfCopy;
     enum Species selfSpecies;
@@ -410,8 +444,8 @@ static s32 ScoreSelfCandidateFallback(
     selfType1 = GetSpeciesType(selfSpecies, 0);
     selfType2 = GetSpeciesType(selfSpecies, 1);
 
-    // Factor effective species passive only when Passive Ability mode is ON (OFF stays 100% vanilla).
-    if (CustomPassive_IsEnabled())
+    // Factor effective species passive only when Passive Ability mode is ON AND this slot is eligible.
+    if (CustomPassive_IsEnabled() && selfPassiveEligible)
     {
         selfPassive = CustomPassive_GetEffectiveSpeciesPassive(selfSpecies, GetMonAbility(&selfCopy));
         if (selfPassive != ABILITY_NONE)
@@ -596,6 +630,7 @@ static u8 SelectIndicesFallbackRom(
     u8 hintCoreMask,
     bool32 aceReserveLast,
     u8 allowedGimmickMask,
+    u8 selfPassiveMask,
     u8 selectionContext,
     u32 selectionSeed,
     u8 *outIndices,
@@ -622,7 +657,8 @@ static u8 SelectIndicesFallbackRom(
 
     memset(picked, 0, sizeof(picked));
     for (i = 0; i < selfCount; i++)
-        scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask);
+        scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask,
+            (selfPassiveMask & (1u << i)) != 0u);
 
     // Preserve explicit opening core hints in Doubles when running on stock mGBA fallback.
     if (isDoubles && hintCoreMask != 0u)
@@ -880,6 +916,13 @@ bool32 CustomAiTeamSelect_BuildPacket(
     if (CustomPassive_IsEnabled())
         outPkt->balanceModeMask |= (1u << 5);
 #endif
+    {
+        u8 selfPassiveMask = 0u;
+        u8 oppPassiveMask = 0u;
+        ResolveSelectionPassiveMasks(oppRoster, clampedOpp, &selfPassiveMask, &oppPassiveMask);
+        outPkt->selfPassiveEligibleMask = (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | (selfPassiveMask & 0x3Fu));
+        outPkt->oppPassiveEligibleMask = (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | (oppPassiveMask & 0x3Fu));
+    }
 
     // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).
     for (i = 0; i < clampedSelf; i++)
@@ -956,6 +999,59 @@ bool32 CustomAiTeamSelect_BuildPacketWithVariety(
 }
 #endif
 
+/*
+ * Guarantees at least 1 passive-eligible AI mon enters the selected battle slice
+ * whenever selfPassiveMask != 0, replacing only the trailing bench slot with the
+ * highest-scoring eligible candidate so opening lead/core pairs stay intact.
+ */
+static bool32 EnforceMinOneEligiblePassive(
+    const struct Pokemon *selfRoster,
+    u8 selfCount,
+    const struct Pokemon *oppRoster,
+    u8 oppCount,
+    bool32 isDoubles,
+    u8 allowedGimmickMask,
+    u8 selfPassiveMask,
+    u8 *outIndices,
+    u8 pickCount)
+{
+    u8 i;
+    u8 bestSlot = PARTY_SIZE;
+    s32 bestScore = -100000;
+
+    if (selfPassiveMask == 0u || outIndices == NULL || pickCount == 0u)
+        return FALSE;
+
+    // Already satisfied if any selected index carries an eligible passive.
+    for (i = 0; i < pickCount; i++)
+    {
+        if (outIndices[i] < selfCount && (selfPassiveMask & (1u << outIndices[i])) != 0u)
+            return FALSE;
+    }
+
+    // Pick the highest-scoring eligible candidate not yet selected.
+    for (i = 0; i < selfCount; i++)
+    {
+        s32 score;
+
+        if ((selfPassiveMask & (1u << i)) == 0u)
+            continue;
+        score = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask, TRUE);
+        if (bestSlot == PARTY_SIZE || score > bestScore)
+        {
+            bestSlot = i;
+            bestScore = score;
+        }
+    }
+
+    if (bestSlot < selfCount)
+    {
+        outIndices[pickCount - 1u] = bestSlot;
+        return TRUE;
+    }
+    return FALSE;
+}
+
 u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     const struct Pokemon *selfRoster,
     u8 selfCount,
@@ -977,6 +1073,8 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     u8 fallbackRank = 0u;
     u8 fallbackVariants = 1u;
     u8 allowedGimmickMask;
+    u8 selfPassiveMask = 0u;
+    u8 oppPassiveMask = 0u;
 
     if (outDiag != NULL)
         memset(outDiag, 0, sizeof(*outDiag));
@@ -988,6 +1086,7 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
 
     allowedGimmickMask = ComputeActiveAllowedGimmickMask();
     clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
+    ResolveSelectionPassiveMasks(oppRoster, (oppCount > PARTY_SIZE) ? PARTY_SIZE : oppCount, &selfPassiveMask, &oppPassiveMask);
     targetPick = (pickCount > 0u) ? pickCount : (isDoubles ? 4u : 3u);
     if (targetPick > clampedSelf)
         targetPick = clampedSelf;
@@ -1022,17 +1121,28 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
             if (resp != NULL
              && CustomAiTeamSelect_ValidateIndices(resp->outIndices, resp->outCount, targetPick, clampedSelf))
             {
+                bool32 swappedPassive;
                 memcpy(outIndices, resp->outIndices, targetPick);
-                sActiveBattlePlan.valid = TRUE;
-                sActiveBattlePlan.allowedGimmickMask = sAiSelectReqPkt.allowedGimmickMask;
-                sActiveBattlePlan.activeComboMask = resp->outDetectedSelfCombo;
-                if (resp->outExtFlags & CUSTOM_MGBA_AI_EXT_FLAG_GIMMICK_PLAN)
+                swappedPassive = EnforceMinOneEligiblePassive(selfRoster, clampedSelf, oppRoster, oppCount,
+                    isDoubles, allowedGimmickMask, selfPassiveMask, outIndices, targetPick);
+                if (swappedPassive)
                 {
-                    sActiveBattlePlan.recMegaSlot = resp->outGimmickPlan.recMegaSlot;
-                    sActiveBattlePlan.recDmaxSlot = resp->outGimmickPlan.recDmaxSlot;
-                    sActiveBattlePlan.recTeraSlot = resp->outGimmickPlan.recTeraSlot;
-                    sActiveBattlePlan.recZSlot = resp->outGimmickPlan.recZSlot;
-                    sActiveBattlePlan.recTeraIntent = resp->outGimmickPlan.recTeraIntent;
+                    PopulateFallbackBattlePlan(selfRoster, outIndices, targetPick, allowedGimmickMask);
+                    sActiveBattlePlan.activeComboMask = resp->outDetectedSelfCombo;
+                }
+                else
+                {
+                    sActiveBattlePlan.valid = TRUE;
+                    sActiveBattlePlan.allowedGimmickMask = sAiSelectReqPkt.allowedGimmickMask;
+                    sActiveBattlePlan.activeComboMask = resp->outDetectedSelfCombo;
+                    if (resp->outExtFlags & CUSTOM_MGBA_AI_EXT_FLAG_GIMMICK_PLAN)
+                    {
+                        sActiveBattlePlan.recMegaSlot = resp->outGimmickPlan.recMegaSlot;
+                        sActiveBattlePlan.recDmaxSlot = resp->outGimmickPlan.recDmaxSlot;
+                        sActiveBattlePlan.recTeraSlot = resp->outGimmickPlan.recTeraSlot;
+                        sActiveBattlePlan.recZSlot = resp->outGimmickPlan.recZSlot;
+                        sActiveBattlePlan.recTeraIntent = resp->outGimmickPlan.recTeraIntent;
+                    }
                 }
                 if (outDiag != NULL)
                 {
@@ -1056,8 +1166,10 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     fallbackCount = SelectIndicesFallbackRom(
         selfRoster, clampedSelf, oppRoster, oppCount,
         isDoubles, targetPick, hintCoreMask, aceReserveLast,
-        allowedGimmickMask, selectionContext, selectionSeed,
+        allowedGimmickMask, selfPassiveMask, selectionContext, selectionSeed,
         outIndices, &fallbackRank, &fallbackVariants);
+    EnforceMinOneEligiblePassive(selfRoster, clampedSelf, oppRoster, oppCount,
+        isDoubles, allowedGimmickMask, selfPassiveMask, outIndices, fallbackCount);
     PopulateFallbackBattlePlan(selfRoster, outIndices, fallbackCount, allowedGimmickMask);
     if (outDiag != NULL)
     {
