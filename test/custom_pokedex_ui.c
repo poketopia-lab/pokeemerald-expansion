@@ -662,4 +662,60 @@ TEST("CustomPokedexUi: [ZL] gimmick filtering hides ineligible forms and Unown p
     CustomPokedexUi_CloseImmediate();
 }
 
+TEST("CustomPokedexUi: Balance Abilities marks Standard/Zen Darmanitan modified without flagging Galarian")
+{
+    struct CustomMgbaPokedexPacket pkt;
+    u32 i;
+    bool32 seenStd = FALSE;
+    bool32 seenZen = FALSE;
+    bool32 seenGalarStd = FALSE;
+    bool32 seenGalarZen = FALSE;
+
+    ResetPokedexTestEnv();
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_DARMANITAN_STANDARD, FALSE, FALSE, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(L_BUTTON, 0), TRUE); /* Tab 2: Evo/Forms */
+
+    /* Balance Abilities OFF: none of the 4 Darmanitan forms carry the Balance badge. */
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.tab.evoForms.formListTotal, 4u);
+    for (i = 0; i < pkt.tab.evoForms.formListCount; i++)
+        EXPECT_EQ(pkt.tab.evoForms.forms[i].formFlags & CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD, 0u);
+
+    /* Balance Abilities ON: only Standard and Zen carry CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD. */
+    CustomBalance_SetAbilitiesEnabled(TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    for (i = 0; i < pkt.tab.evoForms.formListCount; i++)
+    {
+        const struct CustomMgbaPokedexFormEntry *ent = &pkt.tab.evoForms.forms[i];
+        if (ent->species == SPECIES_DARMANITAN_STANDARD)
+        {
+            seenStd = TRUE;
+            EXPECT_NE(ent->formFlags & CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD, 0u);
+        }
+        else if (ent->species == SPECIES_DARMANITAN_ZEN)
+        {
+            seenZen = TRUE;
+            EXPECT_EQ(ent->formKind, CUSTOM_POKEDEX_FORM_BATTLE);
+            EXPECT_NE(ent->formFlags & CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD, 0u);
+        }
+        else if (ent->species == SPECIES_DARMANITAN_GALAR_STANDARD)
+        {
+            seenGalarStd = TRUE;
+            EXPECT_EQ(ent->formFlags & CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD, 0u);
+        }
+        else if (ent->species == SPECIES_DARMANITAN_GALAR_ZEN)
+        {
+            seenGalarZen = TRUE;
+            EXPECT_EQ(ent->formFlags & CUSTOM_POKEDEX_FORM_FLAG_BALANCE_MOD, 0u);
+        }
+    }
+    EXPECT_EQ(seenStd, TRUE);
+    EXPECT_EQ(seenZen, TRUE);
+    EXPECT_EQ(seenGalarStd, TRUE);
+    EXPECT_EQ(seenGalarZen, TRUE);
+
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    CustomPokedexUi_CloseImmediate();
+}
+
 #endif // CUSTOM_POKEDEX_HD_UI && CUSTOM_MGBA_EXT

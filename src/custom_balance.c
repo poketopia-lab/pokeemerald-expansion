@@ -1192,6 +1192,38 @@ uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 u
     return (uq4_12_t)(UQ_4_12(1.0) + ((4096u * boostPercent + 50u) / 100u));
 }
 
+#if P_FAMILY_DARUMAKA
+/*
+ * Balance Abilities form-change table for Standard Darmanitan only.
+ * Enters Zen Mode immediately on send-out at any HP (<= 100%) and retains it
+ * across healing and switches, reverting cleanly on faint or battle end.
+ */
+static const struct FormChange sCustomBalanceDarmanitanFormChangeTable[] =
+{
+    {FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT, SPECIES_DARMANITAN_ZEN,      ABILITY_ZEN_MODE, HP_LOWER_EQ_THAN, 100},
+    {FORM_CHANGE_FAINT,                      SPECIES_DARMANITAN_STANDARD},
+    {FORM_CHANGE_END_BATTLE,                 SPECIES_DARMANITAN_STANDARD},
+    {FORM_CHANGE_TERMINATOR},
+};
+#endif // P_FAMILY_DARUMAKA
+
+const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species species,
+                                                             const struct FormChange *vanillaFormChanges)
+{
+    // Fast path: preserve vanilla form-change tables when Balance Abilities is OFF.
+    if (!CustomBalance_IsAbilitiesActiveFast())
+        return vanillaFormChanges;
+
+#if P_FAMILY_DARUMAKA
+    // Standard Darmanitan only; Galarian Darmanitan keeps its vanilla HP <= 50% rule.
+    if (species == SPECIES_DARMANITAN_STANDARD || species == SPECIES_DARMANITAN_ZEN)
+        return sCustomBalanceDarmanitanFormChangeTable;
+#endif
+
+    // Leave all other species' form-change tables untouched.
+    return vanillaFormChanges;
+}
+
 #else // !CUSTOM_BALANCE
 
 bool32 CustomBalance_IsStatsTypesActive(void)
@@ -1453,6 +1485,13 @@ uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 u
     (void)species;
     (void)usesDefStat;
     return UQ_4_12(1.0);
+}
+
+const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species species,
+                                                             const struct FormChange *vanillaFormChanges)
+{
+    (void)species;
+    return vanillaFormChanges;
 }
 
 #endif // CUSTOM_BALANCE

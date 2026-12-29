@@ -818,4 +818,27 @@ uq4_12_t CustomBalance_GetDeepSeaToothAtkModifier(enum Species species, enum Mov
  */
 uq4_12_t CustomBalance_GetDeepSeaScaleDefModifier(enum Species species, bool32 usesDefStat);
 
+/*
+ * Resolves the active form-change table for `species` with Balance Abilities
+ * overrides applied.
+ *
+ * When Balance Abilities mode is active, Standard Darmanitan
+ * (SPECIES_DARMANITAN_STANDARD / SPECIES_DARMANITAN_ZEN) uses an alternate
+ * Zen Mode table that transforms immediately on send-out regardless of HP and
+ * retains Zen Mode across healing and switches until fainting or battle end.
+ * Galarian Darmanitan and all other species keep `vanillaFormChanges`, and
+ * Balance Abilities OFF always returns `vanillaFormChanges` unchanged.
+ *
+ * Preconditions:
+ *   `species` is sanitized by the caller (e.g. via SanitizeSpeciesId).
+ * Params:
+ *   species            - Sanitized species ID whose form-change table is queried.
+ *   vanillaFormChanges - Vanilla `gSpeciesInfo[species].formChangeTable` pointer.
+ * Returns:
+ *   Balance override table for Standard Darmanitan when Balance Abilities mode
+ *   is active; `vanillaFormChanges` otherwise.
+ */
+const struct FormChange *CustomBalance_GetSpeciesFormChanges(enum Species species,
+                                                             const struct FormChange *vanillaFormChanges);
+
 #endif // GUARD_CUSTOM_BALANCE_H
