@@ -2816,3 +2816,61 @@ TEST("CustomBalance Wave 7 B- finals, Polteageist x2, Eeveelutions/Rotom sync, c
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+TEST("CustomBalance Wave 8 B+ restrained polish, Sinistcha x2, canonical 570/580/590/600/670 guards, and OFF parity")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla parity across Wave 8 B+ finals, Sinistcha x2, and canonical legends. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SINISTCHA_MASTERPIECE), 71);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HAXORUS, 0), ABILITY_RIVALRY);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 10);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_AZUMARILL), 50);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MAROWAK_ALOLA), 80);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MEW, MOVE_MOONBLAST), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TYRANITAR, MOVE_ACCELEROCK), TRUE);
+
+    /* ON: Wave 8 restrained B+ polish, Sinistcha x2 propagation, and strict canonical BST guards. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SINISTCHA_MASTERPIECE), 76);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SINISTCHA_MASTERPIECE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_AURA_SPHERE);
+
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HAXORUS, 0), ABILITY_SHARPNESS);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 20);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_AZUMARILL), 50);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_AZUMARILL), 105);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MAROWAK_ALOLA), 80);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAROWAK_ALOLA), 80);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_TINKATON), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DARMANITAN_STANDARD), 105);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DARMANITAN_STANDARD, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DARMANITAN_ZEN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+
+    /* Canonical BST strictly preserved on 570/580/590/600/670 species while bonus moves activate. */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SLAKING), 160);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_SLAKING, 0), ABILITY_TRUANT);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MEW, MOVE_MOONBLAST), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_TYRANITAR, MOVE_ACCELEROCK), FALSE);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_TAPU_BULU, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_PLAY_ROUGH);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_TERRAKION, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(movesOut[0], MOVE_ACCELEROCK);
+
+    /* OFF again: verify exact restoration. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SINISTCHA_MASTERPIECE), 71);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_HAXORUS, 0), ABILITY_RIVALRY);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 10);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_MEW, MOVE_MOONBLAST), TRUE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}

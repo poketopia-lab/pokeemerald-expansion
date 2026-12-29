@@ -454,3 +454,69 @@ SPECIES_CHANDELURE	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	MOVE_RECO
 SPECIES_FLOETTE_ETERNAL	MOVE_MYSTICAL_FIRE	MOVE_EARTH_POWER	MOVE_RECOVER	MOVE_AURA_SPHERE	Ancient eternal flower spirit ancient flame, fertile earth power, timeless recovery, and pure aura sphere
 SPECIES_GLASTRIER	MOVE_ICE_SHARD	MOVE_SLACK_OFF	MOVE_HEADLONG_RUSH	MOVE_DRAIN_PUNCH	Belligerent frost-hoof steed keeps canonical 580 BST and Chilling Neigh with priority frost, rest, and charge
 SPECIES_RAIKOU	MOVE_EARTH_POWER	MOVE_NASTY_PLOT	MOVE_HYPER_VOICE	MOVE_VACUUM_WAVE	Ground-shaking thunder beast seismic shockwave, sharp cunning, booming thunder roar, and lightning wave
+# Wave 8: All 64 remaining B+ final/single-stage species (+ Darmanitan-Zen sync, Sinistcha x2 form group)
+SPECIES_SLAKING	MOVE_CLOSE_COMBAT	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_PARTING_SHOT	Patient orchard titan keeps canonical 670 BST and Truant with decisive strike-and-retreat tools
+SPECIES_MAROWAK_ALOLA	MOVE_SHADOW_SNEAK	MOVE_HEAD_SMASH	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	Ghost-flame bone dancer spirit shadow lunge, Rock Head skull bash, martial clash, and ritual rest
+SPECIES_TYPHLOSION_HISUI	MOVE_AURA_SPHERE	MOVE_EARTH_POWER	MOVE_NASTY_PLOT	MOVE_PARTING_SHOT	Mt. Coronet spirit-guiding flame mystic aura sphere, geothermal tremor, solemn focus, and spectral retreat
+SPECIES_WEEZING	MOVE_RECOVER	MOVE_DEFOG	MOVE_PARTING_SHOT	MOVE_EARTH_POWER	Garbage-gas distiller smog coalescing recovery, clearing draft, noxious pivot, and polluted tremor
+SPECIES_SINISTCHA_UNREMARKABLE	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_DEFOG	Steaming matcha phantom pure spirit orb, hearth kettle flame, mischievous spill pivot, and steam clear
+SPECIES_ARMAROUGE	MOVE_NASTY_PLOT	MOVE_EARTH_POWER	MOVE_RECOVER	MOVE_VACUUM_WAVE	Distinguished armored knight tactical focus, molten earth burst, knightly recovery, and swift energy wave
+SPECIES_DIANCIE	MOVE_RECOVER	MOVE_WIDE_GUARD	MOVE_AURA_SPHERE	MOVE_SHORE_UP	Diamond-creating jewel mythical keeps canonical 600 BST and Clear Body with crystalline self-repair
+SPECIES_HOUNDSTONE	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_PARTING_SHOT	Devoted graveyard hound gravestone nap, playful bone swipe, fierce guard charge, and mournful howl pivot
+SPECIES_WO_CHIEN	MOVE_RECOVER	MOVE_STRENGTH_SAP	MOVE_TOXIC	MOVE_EARTH_POWER	Wooden-tablet ruin snail keeps canonical 570 BST and Tablets of Ruin with dead-leaf drain and sustain
+SPECIES_ALOMOMOLA	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	MOVE_HAZE	MOVE_DEFOG	Compassionate membrane healer ally-shielding Follow Me, soothing ocean dew, calming haze, and tide sweep
+SPECIES_BLISSEY	MOVE_MISTY_TERRAIN	MOVE_FOLLOW_ME	MOVE_MOONBLAST	MOVE_ENCORE	Sadness-sensing compassionate nurse calming misty aura, gentle Follow Me shield, soothing moonbeam, and encore
+SPECIES_MANDIBUZZ	MOVE_BODY_PRESS	MOVE_PARTING_SHOT	MOVE_SLUDGE_BOMB	MOVE_TOXIC_SPIKES	Bone-armored scavenging vulture sturdy defense press, cawing exit pivot, carrion toxin, and bone spikes
+SPECIES_ARCANINE_HISUI	MOVE_ACCELEROCK	MOVE_EARTHQUAKE	MOVE_BULK_UP	MOVE_PARTING_SHOT	Deftly feinting volcanic guardian swift stone dart, seismic stomp, hardy stance, and feinting retreat
+SPECIES_BLAZIKEN	MOVE_MACH_PUNCH	MOVE_HIGH_HORSEPOWER	MOVE_IRON_HEAD	MOVE_ROOST	Blazing martial falcon swift fiery jab, explosive leg stride, diving headbutt, and roosting recovery
+SPECIES_BRELOOM	MOVE_KNOCK_OFF	MOVE_GRASSY_GLIDE	MOVE_U_TURN	MOVE_LEECH_LIFE	Forest-dwelling spore boxer disarming stretch punch, agile woodland retreat, and quick bounding step
+SPECIES_CLODSIRE	MOVE_FLIP_TURN	MOVE_CLEAR_SMOG	MOVE_WIDE_GUARD	MOVE_MORTAL_SPIN	Placid mire salamander lazy mud pivot, toxic haze, wide mud shield, and defensive spine spin
+SPECIES_GRENINJA	MOVE_AURA_SPHERE	MOVE_AQUA_CUTTER	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	Swift water shinobi focused aura sphere, pressurized water blade, smoke-bomb pivot, and disarming strike
+SPECIES_HAWLUCHA	MOVE_KNOCK_OFF	MOVE_MACH_PUNCH	MOVE_TRIPLE_AXEL	MOVE_PARTING_SHOT	Showboating sky luchador swift ring chop, acrobatic triple kick, dramatic tag-out pivot, and disarm
+SPECIES_QUAQUAVAL	MOVE_MACH_PUNCH	MOVE_HIGH_JUMP_KICK	MOVE_PARTING_SHOT	MOVE_DEFOG	Exotic leg-dancing carnival duck crisp kick jab, soaring dance kick, showtime exit, and plume sweep
+SPECIES_REGISTEEL	MOVE_RECOVER	MOVE_SHORE_UP	MOVE_DRAIN_PUNCH	MOVE_GYRO_BALL	Flexible mysterious-metal titan keeps canonical 580 BST with metallic self-mending and crushing spin
+SPECIES_SCIZOR	MOVE_FIRST_IMPRESSION	MOVE_LEECH_LIFE	MOVE_MACH_PUNCH	MOVE_BODY_PRESS	Steel-hard scissor mantis sudden pincer strike, sustaining claw drain, swift iron jab, and armored press
+SPECIES_SLOWKING	MOVE_FLIP_TURN	MOVE_RECOVER	MOVE_LIFE_DEW	MOVE_AURA_SPHERE	Scholarly oceanic sage tide-current pivot, meditative recovery, soothing sea dew, and focused aura orb
+SPECIES_ALAKAZAM	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Super-intelligent telekinetic sage reliable aura/lunar spheres, mental flame, and telepathic disengage
+SPECIES_DEOXYS_DEFENSE	MOVE_PARTING_SHOT	MOVE_BODY_PRESS	MOVE_FOUL_PLAY	MOVE_ENCORE	Attack-absorbing cellular alien keeps canonical 600 BST with armored press and tactical disruption
+SPECIES_EMPOLEON	MOVE_CALM_MIND	MOVE_AURA_SPHERE	MOVE_FREEZE_DRY	MOVE_WIDE_GUARD	Noble oceanic emperor tranquil focus, dignified aura orb, arctic sea chill, and protective steel wings
+SPECIES_GYARADOS	MOVE_FLIP_TURN	MOVE_WAVE_CRASH	MOVE_BRAVE_BIRD	MOVE_KNOCK_OFF	Rampaging storm serpent tidal retreat, crashing deluge, sky-leaping dive, and tail-lash disarm
+SPECIES_HAXORUS	MOVE_SACRED_SWORD	MOVE_LEAF_BLADE	MOVE_AQUA_CUTTER	MOVE_ACCELEROCK	Steel-beam-slicing axe dragon Sharpness noble/leaf/aqua tusk slashes and chipped stone shard
+SPECIES_MAGNEZONE	MOVE_AURA_SPHERE	MOVE_RECOVER	MOVE_OVERHEAT	MOVE_EARTH_POWER	Electromagnetic sky saucer focused plasma orb, magnetic self-repair, overheated coil, and geomagnetic pulse
+SPECIES_MANAPHY	MOVE_RECOVER	MOVE_FREEZE_DRY	MOVE_AURA_SPHERE	MOVE_LIFE_DEW	Water-bodied sea prince keeps iconic all-100 600 BST with oceanic renewal, cold current, and soothing dew
+SPECIES_NIHILEGO	MOVE_RECOVER	MOVE_EARTH_POWER	MOVE_ENERGY_BALL	MOVE_MORTAL_SPIN	Parasitic glass jellyfish Ultra Beast keeps canonical 570 BST with gelatinous mend and neurotoxin spin
+SPECIES_PORYGON_Z	MOVE_AURA_SPHERE	MOVE_ENERGY_BALL	MOVE_FLAMETHROWER	MOVE_FOCUS_BLAST	Glitched high-spec cyber bird pure energy sphere, glowing energy orb, overheated CPU blast, and focused debug cannon
+SPECIES_TINKATON	MOVE_CLOSE_COMBAT	MOVE_HIGH_HORSEPOWER	MOVE_BULLET_PUNCH	MOVE_PARTING_SHOT	Mischievous giant-hammer smith fearless heavy clash, smashing stride, fast steel tap, and cheeky getaway
+SPECIES_DARMANITAN_STANDARD	MOVE_CLOSE_COMBAT	MOVE_CALM_MIND	MOVE_PSYSHOCK	MOVE_SLACK_OFF	Fierce-and-meditative daruma ape keeps vanilla stats for Zen Mode parity while boosting both Sheer Force and Zen sets
+SPECIES_DARMANITAN_ZEN	MOVE_CLOSE_COMBAT	MOVE_CALM_MIND	MOVE_PSYSHOCK	MOVE_SLACK_OFF	Meditative stone-statue Zen form synced bonus moves with Standard Darmanitan
+SPECIES_GARGANACL	MOVE_SHORE_UP	MOVE_ACCELEROCK	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	Healing-salt rock giant mineral salt repair, crystalline shard, protective pillar decoy, and curative brine
+SPECIES_GLIMMORA	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_CLEAR_SMOG	MOVE_CALM_MIND	Crystallized-poison flower mineral crystal repair, refracted energy sphere, toxic mist, and calm gleam
+SPECIES_KLEAVOR	MOVE_ACCELEROCK	MOVE_SACRED_SWORD	MOVE_LEAF_BLADE	MOVE_AQUA_CUTTER	Wild stone-axe logger priority chipped stone and Sharpness-boosted broad axe cleaves
+SPECIES_MUNKIDORI	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_RECOVER	MOVE_MOONBLAST	Clever chain-enhanced monkey focused mental orbs, eerie toxic flame, and self-soothing recovery
+SPECIES_ZOROARK_HISUI	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_VACUUM_WAVE	Spiteful Hisuian phantom spectral aura/lunar blasts, haunting grudge exit, and swift shadow wave
+SPECIES_MEW	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_WISH	MOVE_FOLLOW_ME	All-gene ancestor mythical keeps iconic all-100 600 BST and Colosseum Synchronize with graceful support moves
+SPECIES_SLITHER_WING	MOVE_KNOCK_OFF	MOVE_ROOST	MOVE_SUCKER_PUNCH	MOVE_SWORDS_DANCE	Ancient winged moth Paradox keeps canonical 570 BST and Protosynthesis with aerial rest and martial poise
+SPECIES_STAKATAKA	MOVE_SHORE_UP	MOVE_ACCELEROCK	MOVE_EXPLOSION	MOVE_CURSE	Stacked stone-wall Ultra Beast keeps canonical all-prime 570 BST with masonry repair and stone priority
+SPECIES_SCREAM_TAIL	MOVE_MOONBLAST	MOVE_FOLLOW_ME	MOVE_PARTING_SHOT	MOVE_HEAL_BELL	Ancient howling fairy Paradox keeps canonical 570 BST with lunar howl, ally redirection, and loud exit
+SPECIES_ARTICUNO_GALAR	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Psychic-blade Galarian legend keeps canonical 580 BST with concentrated psychic-aura blasts and icy exit
+SPECIES_IRON_JUGULIS	MOVE_NASTY_PLOT	MOVE_ROOST	MOVE_AURA_SPHERE	MOVE_DEFOG	Cybernetic three-headed flyer keeps canonical 570 BST with airborne perch, turbine defog, and focus
+SPECIES_SKARMORY	MOVE_U_TURN	MOVE_KNOCK_OFF	MOVE_WIDE_GUARD	MOVE_BULLET_PUNCH	Blade-feathered steel raptor sweeping aerial pivot, sharp-wing disarm, armored shield, and swift steel tap
+SPECIES_SLOWKING_GALAR	MOVE_RECOVER	MOVE_CLEAR_SMOG	MOVE_CORROSIVE_GAS	MOVE_LIFE_DEW	Alchemical Shellder mastermind tonic recovery, purifying smog, acid vial gas, and herbal dew
+SPECIES_FEZANDIPITI	MOVE_KNOCK_OFF	MOVE_DEFOG	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	Smooth-voiced feathered trickster disarming wing swipe, clearing draft, theatrical exit, and talon rush
+SPECIES_HIPPOWDON	MOVE_SHORE_UP	MOVE_WIDE_GUARD	MOVE_HEADLONG_RUSH	MOVE_ACCELEROCK	Sandstorm-spewing desert hippo desert sand recovery, bulky guard, raging charge, and kicked desert gravel
+SPECIES_HYDREIGON	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_SHADOW_BALL	Six-winged three-headed dragon keeps canonical 600 BST and Colosseum Levitate with aura blast and fierce pivot
+SPECIES_ESPATHRA	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Vicious hypnotic ostrich focused mental spheres, desert mirage flame, and haughty dash pivot
+SPECIES_GALLADE	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_BULLET_PUNCH	MOVE_PARTING_SHOT	Chivalrous mind-reading duelist quick hilt strikes, disciplined footwork pivot, and courteous disengage
+SPECIES_IRON_BOULDER	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_HIGH_HORSEPOWER	Metallic horned future guardian keeps canonical 590 BST with priority rock shard, disarm, and agile charge
+SPECIES_KOMMO_O	MOVE_MACH_PUNCH	MOVE_HIGH_HORSEPOWER	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	Clanging armored dragon keeps canonical 600 BST and Colosseum Soundproof with martial punch, heavy charge, and warrior rest
+SPECIES_MAMOSWINE	MOVE_HEADLONG_RUSH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_ACCELEROCK	Ancient glacial mammoth full-weight tusk rush, tundra rest, heavy clash, and flung permafrost stone
+SPECIES_AZUMARILL	MOVE_FLIP_TURN	MOVE_WAVE_CRASH	MOVE_DRAIN_PUNCH	MOVE_WISH	All-day swimming water rabbit fluid dive pivot, heavy tidal splash, rebounding punch, and gentle wish
+SPECIES_NECROZMA	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_FLAMETHROWER	MOVE_RECOVER	Light-seeking prism entity keeps canonical 600 BST with refracted beam coverage and crystal mend
+SPECIES_OKIDOGI	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	Burly toxic-chain brawler quick jab, roughhouse ambush, heavy rest, and growling retreat
+SPECIES_SANDY_SHOCKS	MOVE_ICE_BEAM	MOVE_AURA_SPHERE	MOVE_RECOVER	MOVE_SHORE_UP	Ancient magnetic desert anomaly keeps canonical 570 BST with sand-iron mend and focused pulse
+SPECIES_TAPU_BULU	MOVE_PLAY_ROUGH	MOVE_KNOCK_OFF	MOVE_BODY_PRESS	MOVE_HEADLONG_RUSH	Tree-uprooting Ula-ula guardian keeps canonical 570 BST with long-missing Play Rough and heavy tree swat
+SPECIES_TERRAKION	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_BULK_UP	MOVE_HEADLONG_RUSH	Castle-shattering legendary knight keeps canonical 580 BST with priority rock shard, knight buildup, and charge
+SPECIES_ZERAORA	MOVE_TRIPLE_AXEL	MOVE_U_TURN	MOVE_MACH_PUNCH	MOVE_EXTREME_SPEED	Lightning-speed claw mythical keeps canonical 600 BST and Colosseum Volt Absorb with blinding martial combo
+SPECIES_MELOETTA_ARIA	MOVE_ENCORE	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_RECOVER	Song-inspiring melodic mythical keeps canonical 600 BST with graceful encore, lunar aria, spirit orb, and serene rest
+SPECIES_MOLTRES_GALAR	MOVE_CALM_MIND	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Sinister spirit-burning dark bird keeps canonical 580 BST with eerie perched rest and fiery aura
+SPECIES_TYRANITAR	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_PARTING_SHOT	MOVE_SUCKER_PUNCH	Mountain-toppling apex kaiju keeps canonical 600 BST and Colosseum Sand Stream with desert repair and priority rock
