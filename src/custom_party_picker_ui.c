@@ -387,7 +387,7 @@ static void RefreshFocusedSummary(void)
 static const char *DescribePickerRejection(u8 category, u8 violation)
 {
     if (violation == CUSTOM_PARTY_PICKER_VIOLATION_LOCKED_RENTAL)
-        return "未解放です（[Y]でBP交換タブへ移動）";
+        return "未解放です（[Y]でBP交換を開く）";
     if (violation == CUSTOM_PARTY_PICKER_VIOLATION_INELIGIBLE_RENTAL)
         return "このカップでは使用不可（上位カップ対応）";
     if (category == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM && sPickerState.focusedMonCount == 0)
@@ -505,6 +505,23 @@ void CustomPartyPickerUi_Init(
         }
     }
     SetPickerStatus("");
+}
+
+void CustomPartyPickerUi_ResumeFromShop(void)
+{
+    bool32 wasLockedRental = (sPickerState.category == CUSTOM_COLOSSEUM_ENTRY_RENTAL
+                           && sPickerState.shopJumpCursor != CUSTOM_PARTY_PICKER_SHOP_NONE);
+
+    // Re-activate preserved picker cursor and recompute unlock/rule status after BP Shop.
+    sPickerState.active = TRUE;
+    sPickerState.faqOpen = FALSE;
+    sPickerState.faqFirstTime = FALSE;
+    RefreshFocusedSummary();
+    if (wasLockedRental && sPickerState.focusedValid)
+        SetPickerStatus("レンタル構築を解放しました！ [A]で選択できます");
+    else
+        SetPickerStatus("");
+    sPickerState.dirty = TRUE;
 }
 
 enum CustomPartyPickerAction CustomPartyPickerUi_StepInput(u16 gbaNewKeys, u16 newVkeys)

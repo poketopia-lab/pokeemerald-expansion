@@ -804,32 +804,36 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         return TRUE;
     }
 
-    // L / R switch between Lobby tabs (Cups / Setup / BP Shop / Records).
-    if (gbaNewKeys & L_BUTTON)
+    // L / R switch between Lobby tabs only in full Colosseum mode.
+    // Direct BP Shop / Records launches and HPTJ [Y] jumps stay locked to their view.
+    if (!sUiState.standaloneTabMode && !sUiState.shopReturnToPicker)
     {
-        sUiState.activeTab = (u8)((sUiState.activeTab + CUSTOM_MGBA_COLOSSEUM_TAB_COUNT - 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
-        if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+        if (gbaNewKeys & L_BUTTON)
         {
-            sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
-            MaybeAutoOpenPartyFaqOnFirstSetup();
+            sUiState.activeTab = (u8)((sUiState.activeTab + CUSTOM_MGBA_COLOSSEUM_TAB_COUNT - 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
+            if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+            {
+                sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+                MaybeAutoOpenPartyFaqOnFirstSetup();
+            }
+            SetStatusText("");
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+            return TRUE;
         }
-        SetStatusText("");
-        PlaySE(SE_SELECT);
-        sUiState.dirty = TRUE;
-        return TRUE;
-    }
-    if (gbaNewKeys & R_BUTTON)
-    {
-        sUiState.activeTab = (u8)((sUiState.activeTab + 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
-        if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+        if (gbaNewKeys & R_BUTTON)
         {
-            sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
-            MaybeAutoOpenPartyFaqOnFirstSetup();
+            sUiState.activeTab = (u8)((sUiState.activeTab + 1u) % CUSTOM_MGBA_COLOSSEUM_TAB_COUNT);
+            if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SETUP)
+            {
+                sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
+                MaybeAutoOpenPartyFaqOnFirstSetup();
+            }
+            SetStatusText("");
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+            return TRUE;
         }
-        SetStatusText("");
-        PlaySE(SE_SELECT);
-        sUiState.dirty = TRUE;
-        return TRUE;
     }
 
     switch (sUiState.activeTab)
@@ -1087,6 +1091,27 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         }
         else if (gbaNewKeys & B_BUTTON)
         {
+            if (sUiState.shopReturnToPicker)
+            {
+                // Return directly to HPTJ Party Picker on the focused rental with refreshed unlock state.
+                sUiState.shopReturnToPicker = FALSE;
+                sUiState.activeTab = sUiState.shopReturnTab;
+                RefreshLobbyPreviewAndEligibility();
+                CustomPartyPickerUi_ResumeFromShop();
+                sUiState.inPartyPicker = TRUE;
+                sUiState.dirty = FALSE;
+                CustomPartyPickerUi_Publish();
+                PlaySE(SE_PC_OFF);
+                return TRUE;
+            }
+            if (sUiState.standaloneTabMode)
+            {
+                // Exit directly back to the caller (Home Hub Prep -> BP Shop or PoketopiaLobby counter).
+                sUiState.active = FALSE;
+                CustomMgbaExt_HideOverlay();
+                PlaySE(SE_PC_OFF);
+                return FALSE;
+            }
             sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
             SetStatusText("");
             PlaySE(SE_PC_OFF);
@@ -1112,6 +1137,14 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         }
         else if (gbaNewKeys & B_BUTTON)
         {
+            if (sUiState.standaloneTabMode)
+            {
+                // Exit directly back to the caller (Home Hub Other -> Records or PoketopiaLobby counter).
+                sUiState.active = FALSE;
+                CustomMgbaExt_HideOverlay();
+                PlaySE(SE_PC_OFF);
+                return FALSE;
+            }
             sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
             SetStatusText("");
             PlaySE(SE_PC_OFF);
@@ -1704,10 +1737,12 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
             return FALSE;
         case CUSTOM_PARTY_PICKER_ACTION_JUMP_SHOP:
             sUiState.inPartyPicker = FALSE;
+            sUiState.shopReturnTab = sUiState.activeTab;
+            sUiState.shopReturnToPicker = TRUE;
             sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SHOP;
             if (shopIdx < CUSTOM_COLOSSEUM_SHOP_COUNT)
                 sUiState.shopCursor = shopIdx;
-            SetStatusText("BP交換でこのレンタル構築を解放できます");
+            SetStatusText("BP交換でこのレンタル構築を解放できます（Bでパーティ一覧へ）");
             CustomColosseumUi_Publish();
             sUiState.dirty = FALSE;
             return TRUE;
@@ -2008,6 +2043,13 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
             outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_OPEN;
             if (sUiState.faqFirstTime)
                 outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_FAQ_FIRST_TIME;
+        }
+        if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY
+         && (sUiState.standaloneTabMode || sUiState.shopReturnToPicker))
+        {
+            outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB;
+            if (sUiState.shopReturnToPicker)
+                outPkt->phaseCFlags |= CUSTOM_MGBA_COLOSSEUM_PFLAG_RETURN_TO_PICKER;
         }
     }
 }
@@ -2517,6 +2559,12 @@ void CustomColosseumUi_InitOnTab(u8 initialTab)
     // Clamp invalid tab indices back to Tab 0 (Cups) so scripts never emit bad tab IDs.
     if (initialTab < CUSTOM_MGBA_COLOSSEUM_TAB_COUNT)
         sUiState.activeTab = initialTab;
+
+    // Direct entry to BP Shop or Records runs standalone so [B] returns to caller, not Colosseum.
+    sUiState.standaloneTabMode = (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SHOP
+                               || sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS)
+        ? TRUE
+        : FALSE;
 
     // Match the footer status prompt to the tab opened by the lobby counter.
     switch (sUiState.activeTab)

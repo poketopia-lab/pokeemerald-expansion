@@ -140,13 +140,18 @@ TEST("CustomColosseumLobby InitOnTab, summary buffer, and NoSeed launchers behav
     EXPECT_EQ(StringCompare(gStringVar2, expectedWins), 0);
 
 #if CUSTOM_MGBA_EXT
-    // Direct tab initialization selects each Lobby tab cleanly and clamps out-of-range indices.
+    // Direct tab initialization selects each Lobby tab cleanly, enables standalone exit for Shop/Records, and clamps out-of-range indices.
     CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), FALSE);
     CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), FALSE);
     CustomColosseumUi_InitOnTab(99u);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, FALSE);
 #endif
 
     // Verify PoketopiaLobby map header resolves cleanly with 2 MAP_DYNAMIC exit warps and MAPSEC_POKETOPIA_COLOSSEUM.

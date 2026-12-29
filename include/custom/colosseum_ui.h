@@ -41,6 +41,8 @@ struct CustomColosseumUiState
     bool8 inPartyPicker;
     bool8 inSummaryInspect;
     bool8 summaryReturnToPicker;
+    bool8 standaloneTabMode; /* TRUE when opened directly on BP Shop or Records (no L/R, [B] exits) */
+    bool8 shopReturnToPicker;/* TRUE when BP Shop opened from HPTJ [Y] (no L/R, [B] returns to HPTJ) */
     bool8 faqOpen;
     bool8 faqFirstTime;
     bool8 retireConfirm;
@@ -53,6 +55,7 @@ struct CustomColosseumUiState
     bool8 lastRunClawedBackCauldron;
     u8 screenMode;           /* enum CustomMgbaColosseumMode */
     u8 activeTab;            /* enum CustomMgbaColosseumTab */
+    u8 shopReturnTab;        /* HPT7 Lobby tab restored behind HPTJ after JUMP_SHOP */
     u8 selectedCup;          /* enum CustomColosseumId (0..7) */
     u8 selectedFormat;       /* enum CustomColosseumFormat (0..1) */
     u8 selectedRank;         /* enum CustomColosseumRank (0..1) */
@@ -164,6 +167,8 @@ const struct CustomColosseumUiState *CustomColosseumUi_GetState(void);
 /*
  * Initializes the Colosseum UI on a specific Lobby tab (0=Cups, 1=Setup,
  * 2=BP Shop, 3=Records). Out-of-range tab indices fall back to Cups (0).
+ * Direct launches on BP Shop (2) or Records (3) enable standaloneTabMode so
+ * [L]/[R] tab switching is disabled and [B] exits directly to the caller.
  *
  * Params:
  *   initialTab - Target CUSTOM_MGBA_COLOSSEUM_TAB_* index.
