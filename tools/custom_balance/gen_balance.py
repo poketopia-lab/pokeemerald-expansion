@@ -80,6 +80,7 @@ FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool], ...] = (
     ("SPECIES_ORICORIO_BAILE", "sOricorioFormSpeciesIdTable", 4, True),
     ("SPECIES_SQUAWKABILLY_GREEN", "sSquawkabillyFormSpeciesIdTable", 4, True),
     ("SPECIES_SAWSBUCK_SPRING", "sSawsbuckFormSpeciesIdTable", 4, True),
+    ("SPECIES_FURFROU_NATURAL", "sFurfrouFormSpeciesIdTable", 10, True),
 )
 
 # Upstream test/battle/ uses Wobbuffet and Wynaut as move-agnostic dummies.

@@ -229,3 +229,15 @@ SPECIES_TOEDSCRUEL	85	70	78	95	122	100						Wave 4 forest-colony mushroom keepin
 SPECIES_KLAWF	85	112	120	35	70	83						Wave 4 cliff-ambush crustacean Anger Shell / Regenerator bruiser
 SPECIES_SCOVILLAIN	80	115	75	115	75	85						Wave 4 spicy-brained dual-head rampaging Chlorophyll mixed attacker
 SPECIES_BOMBIRDIER	80	115	90	60	90	95						Wave 4 loud rock-dropping apron stork Rocky Payload striker
+# Wave 5A: User-flagged calibrated minors (7) + remaining non-Mega D+ final evolutions (4)
+SPECIES_STOUTLAND	95	118	95	45	95	87						Wave 5A blizzard-rescue watchdog sturdy bulk and offense (keeps Intimidate/Sand Rush/Scrappy)
+SPECIES_MABOSSTIFF	95	125	95	55	85	85						Wave 5A family-protecting boss mastiff bulk and heavy jaw offense
+SPECIES_BOLTUND	75	110	70	90	70	125			ABILITY_STRONG_JAW	ABILITY_MOTOR_DRIVE	ABILITY_COMPETITIVE	Wave 5A nonstop three-day electric runner (Motor Drive channels electricity to legs)
+SPECIES_GRAPPLOCT	95	122	100	70	95	48	TYPE_FIGHTING	TYPE_WATER	ABILITY_LIMBER	ABILITY_IRON_FIST	ABILITY_TECHNICIAN	Wave 5A marine octopus jujitsu grappler gains Water STAB and Iron Fist/muscle bulk
+SPECIES_FURFROU_NATURAL	85	95	70	65	100	110			ABILITY_FUR_COAT	ABILITY_NONE	ABILITY_GUARD_DOG	Wave 5A royal guardian poodle swiftness/bulk and Guard Dog HA (propagated across 10 trims)
+SPECIES_PYROAR	90	68	78	118	76	110			ABILITY_INTIMIDATE	ABILITY_SOLAR_POWER	ABILITY_COMPETITIVE	Wave 5A pride-leading fiery lion threatening challengers (Intimidate/Solar Power/Competitive; Mega untouched)
+SPECIES_KLINKLANG	70	110	115	70	85	90			ABILITY_LEVITATE	ABILITY_MOTOR_DRIVE	ABILITY_CLEAR_BODY	Wave 5A floating high-speed electromagnetic gear core (Levitate/Motor Drive)
+SPECIES_MUK	115	112	90	65	105	48			ABILITY_CORROSION	ABILITY_STICKY_HOLD	ABILITY_POISON_TOUCH	Wave 5A intensifying toxic sludge corrosion replaces Stench (Sticky Hold/Poison Touch kept)
+SPECIES_SPIRITOMB	75	98	113	98	113	35			ABILITY_PRESSURE	ABILITY_INTIMIDATE	ABILITY_INFILTRATOR	Wave 5A 108-spirit keystone malice (Intimidate) and survivable HP floor
+SPECIES_LYCANROC_MIDNIGHT	95	122	85	55	85	90			ABILITY_SHARPNESS	ABILITY_VITAL_SPIRIT	ABILITY_NO_GUARD	Wave 5A rocky-mane slashing berserker wolf (Sharpness replaces Keen Eye; No Guard kept)
+SPECIES_ARBOLIVA	92	69	98	130	115	36						Wave 5A boulder-smashing rich-oil olive tree bulky Seed Sower/Harvest anchor

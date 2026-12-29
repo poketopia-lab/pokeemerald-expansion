@@ -213,3 +213,15 @@ SPECIES_KLAWF	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	MOVE_SHORE_UP	MOVE_BULK_UP	C
 SPECIES_SCOVILLAIN	MOVE_EARTH_POWER	MOVE_SLUDGE_BOMB	MOVE_MORNING_SUN	MOVE_WEATHER_BALL	Spicy dual-head rampager volcanic heat coverage and solar sustain
 SPECIES_BOMBIRDIER	MOVE_CLOSE_COMBAT	MOVE_ACCELEROCK	MOVE_SPIKES	MOVE_DEFOG	Rock-dropping noisy stork Rocky Payload priority pebbles and wing hazards
 SPECIES_GLALIE	MOVE_BOOMBURST	MOVE_HYPER_VOICE			Shattered-jaw Mega Glalie blizzard blast (Boomburst) and Doubles-safe Hyper Voice
+# Wave 5A: User-flagged calibrated minors (7) + remaining non-Mega D+ final evolutions (4)
+SPECIES_STOUTLAND	MOVE_PARTING_SHOT	MOVE_EXTREME_SPEED	MOVE_FOLLOW_ME	MOVE_CLOSE_COMBAT	Blizzard rescue dog ally shielding (Follow Me), swift rescue dash, intimidating bark pivot, and heavy charge
+SPECIES_MABOSSTIFF	MOVE_PARTING_SHOT	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	Boss mastiff intimidating glare pivot, Stakeout ambush strike, family-dog nap, and fierce rush
+SPECIES_BOLTUND	MOVE_ICE_FANG	MOVE_JAW_LOCK	MOVE_SUPERCELL_SLAM	MOVE_EXTREME_SPEED	Electrified hunting hound completing Strong Jaw fangs, trapping bite, charged leg slam, and sprint
+SPECIES_GRAPPLOCT	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_RECOVER	MOVE_DARKEST_LARIAT	Marine octopus jet-propelled Technician strike, aquatic retreat, cephalopod regeneration, and grappling lariat
+SPECIES_FURFROU_NATURAL	MOVE_FOLLOW_ME	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_PLAY_ROUGH	Royal guardian poodle king-shielding Follow Me, pampered rest, warning pivot, and playful strike (10 trims)
+SPECIES_PYROAR	MOVE_NASTY_PLOT	MOVE_SCORCHING_SANDS	MOVE_PARTING_SHOT	MOVE_MORNING_SUN	Pride-leading savannah lion intimidating roar pivot, scorching desert sand, fierce ambition, and sunlit rest
+SPECIES_KLINKLANG	MOVE_HIGH_HORSEPOWER	MOVE_SUPERCELL_SLAM	MOVE_RAPID_SPIN	MOVE_BODY_PRESS	High-torque spinning gear mechanical horsepower, overcharged electric slam, rapid rotation, and iron press
+SPECIES_MUK	MOVE_RECOVER	MOVE_EARTHQUAKE	MOVE_SUCKER_PUNCH	MOVE_CLEAR_SMOG	Toxic sludge coalescing recovery, heavy mire quake, sneaky sludge ambush, and smog cloud
+SPECIES_SPIRITOMB	MOVE_STRENGTH_SAP	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	108-spirit keystone vitality drain, eerie spirit flame, spiteful curse pivot, and mischievous swipe
+SPECIES_LYCANROC_MIDNIGHT	MOVE_HEAD_SMASH	MOVE_NIGHT_SLASH	MOVE_X_SCISSOR	MOVE_PARTING_SHOT	Rebellious midnight wolf No Guard skull bash, Sharpness rocky-mane slashes, and fierce snarl pivot
+SPECIES_ARBOLIVA	MOVE_CALM_MIND	MOVE_TRICK_ROOM	MOVE_LIFE_DEW	MOVE_FOCUS_BLAST	Serene ancient olive tree composure, slow Trick Room control, nourishing oil sharing (Life Dew), and boulder-smashing blast
