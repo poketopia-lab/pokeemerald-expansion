@@ -417,28 +417,32 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     CustomColosseum_AddBp(100);
     EXPECT_EQ(CustomColosseum_GetBp(), 104);
 
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* Choice & Offense Pack (15 BP) */
-    EXPECT_EQ(CustomColosseum_GetBp(), 89);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* Item Tier 1 Pack (8 BP) */
+    EXPECT_EQ(CustomColosseum_GetBp(), 96);
     EXPECT_EQ(CustomColosseum_IsShopItemPurchased(0), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHOICE_BAND), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHOICE_SCARF), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SHED_SHELL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_DESTINY_KNOT), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BERSERK_GENE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BUG_MEMORY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BURN_DRIVE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), FALSE);
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED);
 
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(12), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(16), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 69);
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
 
     /* ITEM_PACK_FREE (bit 19) zeroes Item Pack BP cost without affecting Rentals/Passes */
-    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 15);
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 12);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
     EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(1), 0);
-    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(4), 0);   /* Mega Tier 1 also free */
-    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(11), 0);  /* Z Tier 3 also free */
-    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(13), 0);  /* Rental still costs BP */
-    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(14), 0);  /* Castle Pass still costs BP */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack -> 0 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 69);
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(7), 0);   /* Mega Tier 1 also free */
+    EXPECT_EQ(CustomColosseum_GetShopEffectiveCostBp(15), 0);  /* Legendary Gear also free */
+    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(17), 0);  /* Rental still costs BP */
+    EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(18), 0);  /* Castle Pass still costs BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Item Tier 2 Pack -> 0 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
     EXPECT_EQ(CustomColosseum_IsShopItemPurchased(1), TRUE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
@@ -451,7 +455,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), TRUE);
     EXPECT_EQ(CustomColosseum_IsRankUnlocked(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER), TRUE);
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(5), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 69);
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
 
     /* Disabling Sandbox restores earned unlock state cleanly */
     CustomColosseum_SetSandboxUnlocked(FALSE);
@@ -678,135 +682,191 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
         EXPECT_NE(indices[0], indices[2]);
     }
 
-    /* 5. Verify expanded BP shop packs grant new Mega Stones, Z-Crystals & Light Clay */
-    CustomColosseum_AddBp(150);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* Defense Pack */
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LIGHT_CLAY), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* Mega Pack 1 (no gate) */
+    /* 5. Verify ranked BP shop packs grant Mega Stones, Light Clay, and Legendary Gear behind gates */
+    CustomColosseum_AddBp(200);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK); /* Mega Pack 1 (no gate) */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AUDINITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SABLENITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EXCADRITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), FALSE);
-    /* Clear 3 base cups to unlock Mega Packs 4 and 5 */
+    /* Clear 3 base cups including Castle to unlock Item 3, Mega 4/5, and Legendary Gear */
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank = 1;
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK); /* Mega Pack 4 */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(2), CUSTOM_COLOSSEUM_OK);  /* Item Tier 3 (Light Clay) */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LIGHT_CLAY), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(10), CUSTOM_COLOSSEUM_OK); /* Mega Pack 4 */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GENGARITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAMENCITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TYRANITARITE), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(8), CUSTOM_COLOSSEUM_OK); /* Mega Pack 5 + Legendaries */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(15), CUSTOM_COLOSSEUM_OK); /* Legendary Gear */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HEARTHFLAME_MASK), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CORNERSTONE_MASK), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RED_ORB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BLUE_ORB), TRUE);
 
     ResetColosseumTestEnv();
 }
 
-TEST("CustomColosseum phased Mega and Z packs enforce progression gates and cover all 92 Mega Stones and 35 Z-Crystals")
+TEST("CustomColosseum ranked item, berry, Mega, Z, and Legendary packs enforce progression gates and cover all 352 battle items")
 {
     u32 item;
     u32 megaOwned = 0;
     u32 zOwned = 0;
+    u32 totalOwned = 0;
 
     ResetColosseumTestEnv();
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
-    CustomColosseum_AddBp(500);
+    CustomColosseum_AddBp(600);
 
-    /* Fresh save: Mega 1/2 and Z-1 are unlocked; Mega 3/4/5 and Z-2/3 are gated */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(4), TRUE);   /* MEGA_1 */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(5), TRUE);   /* MEGA_2 */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), FALSE);  /* MEGA_3 (Clear 1) */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), FALSE);  /* MEGA_4 (Clear 2) */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);  /* MEGA_5 (Castle or 3) */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(9), TRUE);   /* Z_1 */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), FALSE); /* Z_2 (Clear 1) */
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE); /* Z_3 (Clear 2) */
+    /* Verify rank-tier & pack-ID lookup APIs */
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_STICKY_BARB), CUSTOM_ITEM_RANK_D);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_BUG_MEMORY), CUSTOM_ITEM_RANK_D);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_BURN_DRIVE), CUSTOM_ITEM_RANK_D);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_MICLE_BERRY), CUSTOM_ITEM_RANK_D);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_FOCUS_SASH), CUSTOM_ITEM_RANK_A);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_SITRUS_BERRY), CUSTOM_ITEM_RANK_A);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_RED_ORB), CUSTOM_ITEM_RANK_EX);
+    EXPECT_EQ(CustomColosseum_GetItemRankTier(ITEM_AMULET_COIN), CUSTOM_ITEM_RANK_NONE);
+    EXPECT_EQ(CustomColosseum_GetItemPackId(ITEM_FOCUS_SASH), 3u);
+    EXPECT_EQ(CustomColosseum_GetItemPackId(ITEM_RED_ORB), 15u);
+    EXPECT_EQ(CustomColosseum_GetItemPackId(ITEM_AMULET_COIN), CUSTOM_COLOSSEUM_ITEM_PACK_NONE);
+
+    /* Fresh save: Tier 1/2 packs open; Clear-1 / Clear-2 / Castle-or-3 / Castle-Clear gated */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(0), TRUE);   /* ITEM_1 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(1), TRUE);   /* ITEM_2 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(2), FALSE);  /* ITEM_3 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(3), FALSE);  /* ITEM_4 (Clear 2: Sash/Choice) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(4), TRUE);   /* BERRY_1 (Micle/Oran) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(5), FALSE);  /* BERRY_2 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), FALSE);  /* BERRY_3 (Clear 2: Sitrus/Lum) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), TRUE);   /* MEGA_1 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), TRUE);   /* MEGA_2 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(9), FALSE);  /* MEGA_3 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), FALSE); /* MEGA_4 (Clear 2) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE); /* MEGA_5 (Castle or 3) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(12), TRUE);  /* Z_1 */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(13), FALSE); /* Z_2 (Clear 1) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(14), FALSE); /* Z_3 (Clear 2) */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), FALSE); /* LEGEND_GEAR (Castle clear) */
 
     /* Locked shop purchase fails without spending BP; ITEM_PACK_FREE does not bypass gate */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
-    EXPECT_EQ(CustomColosseum_GetBp(), 500);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(3), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(9), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(15), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_GetBp(), 600);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(3), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(15), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
-    /* Tier 1 early unlocks: underused & high opportunity-cost stones/Z */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* MEGA_1: 10 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK); /* MEGA_2: 15 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(9), CUSTOM_COLOSSEUM_OK); /* Z_1: 10 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 465);
+    /* Early unlocks: niche items, memories, drives, Micle Berry, Mega 1/2, Z-1 */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK);  /* ITEM_1: 8 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK);  /* ITEM_2: 12 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK);  /* BERRY_1: 6 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK);  /* MEGA_1: 10 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(8), CUSTOM_COLOSSEUM_OK);  /* MEGA_2: 15 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(12), CUSTOM_COLOSSEUM_OK); /* Z_1: 10 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 539);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SHED_SHELL), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_DESTINY_KNOT), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BERSERK_GENE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIRE_MEMORY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SHOCK_DRIVE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SILK_SCARF), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BRIGHT_POWDER), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MICLE_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AUDINITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SABLENITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EXCADRITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_GARCHOMPITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_INCINIUM_Z), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_X), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), FALSE);
 
-    /* Clearing 1 base cup unlocks MEGA_3 (Charizard X) and Z_2, while MEGA_4 (Charizard Y) & Z_3 stay locked */
+    /* Clearing 1 base cup unlocks ITEM_3, BERRY_2, MEGA_3 (Charizard X), Z_2 */
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), TRUE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), TRUE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), FALSE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_OK);  /* MEGA_3: 22 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(10), CUSTOM_COLOSSEUM_OK); /* Z_2: 20 BP */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(2), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(5), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(9), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(13), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(3), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(14), FALSE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(2), CUSTOM_COLOSSEUM_OK);  /* ITEM_3: 18 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK);  /* BERRY_2: 12 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(9), CUSTOM_COLOSSEUM_OK);  /* MEGA_3: 22 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(13), CUSTOM_COLOSSEUM_OK); /* Z_2: 20 BP */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIRE_GEM), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EJECT_BUTTON), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_YACHE_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_X), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_NORMALIUM_Z), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), FALSE);
 
-    /* Clearing 2 base cups unlocks MEGA_4 (Charizard Y / Salamence / Tyranitar / WCS tops) & Z_3 (Mimikium Z) */
+    /* Clearing 2 base cups unlocks ITEM_4 (Sash/Choice), BERRY_3 (Sitrus/Lum), MEGA_4, Z_3 */
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].doublesClearRank = 1;
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(7), TRUE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), TRUE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(7), CUSTOM_COLOSSEUM_OK);  /* MEGA_4: 30 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(11), CUSTOM_COLOSSEUM_OK); /* Z_3: 30 BP */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(3), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(6), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(10), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(14), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), FALSE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(3), CUSTOM_COLOSSEUM_OK);  /* ITEM_4: 26 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_OK);  /* BERRY_3: 18 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(10), CUSTOM_COLOSSEUM_OK); /* MEGA_4: 30 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(14), CUSTOM_COLOSSEUM_OK); /* Z_3: 30 BP */
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHOICE_BAND), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LUM_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHARIZARDITE_Y), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAMENCITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TYRANITARITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FLOETTITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STARAPTITE), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FROSLASSITE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIMIKIUM_Z), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_KOMMONIUM_Z), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ULTRANECROZIUM_Z), TRUE);
 
-    /* Clearing Castle unlocks MEGA_5 (legendary Megas + signature items); Sandbox also bypasses */
-    CustomColosseum_SetSandboxUnlocked(TRUE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), TRUE);
-    CustomColosseum_SetSandboxUnlocked(FALSE);
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), FALSE);
-    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
-    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(8), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(8), CUSTOM_COLOSSEUM_OK); /* MEGA_5: 40 BP */
+    /* Clearing 3 non-Castle base cups unlocks MEGA_5 (CASTLE_OR_3) but NOT LEGEND_GEAR (CASTLE_CLEAR)! */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_FACTORY].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(11), TRUE);  /* MEGA_5 unlocked by 3 base clears */
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), FALSE); /* LEGEND_GEAR requires Castle specifically */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(11), CUSTOM_COLOSSEUM_OK); /* MEGA_5: 40 BP */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MEWTWONITE_Y), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RED_ORB), FALSE);
+
+    /* Sandbox bypasses CASTLE_CLEAR; disabling it restores lock; clearing Castle unlocks LEGEND_GEAR */
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), TRUE);
+    CustomColosseum_SetSandboxUnlocked(FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), FALSE);
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsShopItemUnlocked(15), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(15), CUSTOM_COLOSSEUM_OK); /* LEGEND_GEAR: 45 BP */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RUSTED_SWORD), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CORNERSTONE_MASK), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_RED_ORB), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BLUE_ORB), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ADAMANT_CRYSTAL), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SOUL_DEW), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_DRACO_PLATE), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_PIXIE_PLATE), TRUE);
 
-    /* Verify expanded competitive general held items across Choice / Defense / Field packs */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* CHOICE */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(1), CUSTOM_COLOSSEUM_OK); /* DEFENSE */
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(3), CUSTOM_COLOSSEUM_OK); /* FIELD */
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_PUNCHING_GLOVE), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_WIDE_LENS), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BLACK_SLUDGE), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_ABILITY_SHIELD), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TOXIC_ORB), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_WHITE_HERB), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EJECT_BUTTON), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_TERRAIN_EXTENDER), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MIRROR_HERB), TRUE);
-
-    /* Exhaustive check: every HOLD_EFFECT_MEGA_STONE (92) and HOLD_EFFECT_Z_CRYSTAL (35) is now owned */
+    /* Exhaustive check: all 352 ranked battle items (92 Mega, 35 Z) owned; excluded non-battle items not owned */
     for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
     {
         enum HoldEffect he = GetItemHoldEffect((enum Item)item);
+        if (CustomOwnedItems_HasItem((enum Item)item))
+            totalOwned++;
         if (he == HOLD_EFFECT_MEGA_STONE)
         {
             EXPECT_EQ(CustomOwnedItems_HasItem((enum Item)item), TRUE);
@@ -820,34 +880,39 @@ TEST("CustomColosseum phased Mega and Z packs enforce progression gates and cove
     }
     EXPECT_EQ(megaOwned, 92u);
     EXPECT_EQ(zOwned, 35u);
+    EXPECT_EQ(totalOwned, 352u);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_AMULET_COIN), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_LUCKY_EGG), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_EVERSTONE), FALSE);
 
     ResetColosseumTestEnv();
 }
 
-TEST("CustomColosseum Berry Pack unlocks all 47 battle-effect berries and backfills prior saves")
+TEST("CustomColosseum phased Berry Packs (1..3) cover all 47 battle-effect berries and backfill unlocked saves")
 {
     u32 item;
     u32 battleBerryCount = 0;
     struct Pokemon party[2];
+    u32 allBerryBits = CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_1
+                     | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_2
+                     | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_3;
 
     ResetColosseumTestEnv();
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
 
-    /* Simulate a legacy save that bought the old 5-berry pack before expansion. */
-    gSaveBlock3Ptr->custom.colosseum.unlockFlags = CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES;
+    /* Simulate a save with all 3 berry pack bits set but only partial items owned. */
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags = allBerryBits;
     gSaveBlock3Ptr->custom.colosseum.battlePoints = 7;
     CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
     CustomOwnedItems_GrantItem(ITEM_LUM_BERRY);
-    CustomOwnedItems_GrantItem(ITEM_YACHE_BERRY);
-    CustomOwnedItems_GrantItem(ITEM_SHUCA_BERRY);
-    CustomOwnedItems_GrantItem(ITEM_AGUAV_BERRY);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), FALSE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MICLE_BERRY), FALSE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SALAC_BERRY), FALSE);
 
-    /* Sync must backfill all battle-effect berries without changing BP or unlockFlags. */
+    /* Sync must backfill all 47 battle-effect berries without changing BP or unlockFlags. */
     CustomColosseum_SyncUnlockedItemPacks();
     EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.battlePoints, 7);
-    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.unlockFlags, allBerryBits);
 
     for (item = ITEM_NONE + 1; item < ITEMS_COUNT; item++)
     {
@@ -875,15 +940,28 @@ TEST("CustomColosseum Berry Pack unlocks all 47 battle-effect berries and backfi
     EXPECT_EQ(GetMonData(&party[0], MON_DATA_HELD_ITEM), ITEM_FIGY_BERRY);
     EXPECT_EQ(GetMonData(&party[1], MON_DATA_HELD_ITEM), ITEM_FIGY_BERRY);
 
-    /* Fresh purchase path also grants all 47 berries for 12 BP. */
+    /* Fresh purchase path: BERRY_1 open (6 BP, Micle/Oran); BERRY_2/3 gated behind Clear 1/2. */
     ResetColosseumTestEnv();
-    CustomColosseum_AddBp(20);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(2), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(CustomColosseum_GetBp(), 8);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), TRUE);
+    CustomColosseum_AddBp(40);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(4), CUSTOM_COLOSSEUM_OK); /* BERRY_1: 6 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 34);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MICLE_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), FALSE);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
+
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(5), CUSTOM_COLOSSEUM_OK); /* BERRY_2: 12 BP */
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_HABAN_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CUSTAP_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MARANGA_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), FALSE);
+
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(6), CUSTOM_COLOSSEUM_OK); /* BERRY_3: 18 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 4);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), TRUE);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), TRUE);
 
     ResetColosseumTestEnv();
 }
