@@ -546,3 +546,69 @@ TEST("CustomColosseumUi emits diagnostic events on rejected start, run start, an
 
     ResetColosseumUiTestEnv();
 }
+
+TEST("CustomColosseumUi standalone BP Shop and Records lock L/R and exit directly on B")
+{
+    struct CustomMgbaColosseumPacket pkt;
+
+    ResetColosseumUiTestEnv();
+    CustomColosseum_AddBp(20);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+
+    /* Direct launch on BP Shop sets standaloneTabMode, hides tab switching, and exits directly on B. */
+    CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnToPicker, FALSE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
+    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_RETURN_TO_PICKER, 0u);
+
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+
+    /* Purchasing an item pack still works normally in standalone BP Shop. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 5u);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_CHOICE_BAND), TRUE);
+
+    /* Single [B] exits immediately back to caller instead of jumping to Colosseum Cups. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->active, FALSE);
+
+    /* Direct launch on Records also locks L/R and exits directly on B. */
+    CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
+    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_RETURN_TO_PICKER, 0u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->active, FALSE);
+
+    /* Direct launch on Setup remains in full Colosseum mode so [B] still returns to Cups. */
+    CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, FALSE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+
+    /* Entering BP Shop via [R] from Colosseum Cups preserves normal [B] -> Cups return. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE); /* Setup */
+    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE); /* Shop */
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, FALSE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+
+    ResetColosseumUiTestEnv();
+}

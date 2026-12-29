@@ -88,6 +88,19 @@ void CustomPartyPickerUi_Init(
     bool32 fromHomeHub);
 
 /*
+ * Re-activates the Party Picker on the previously focused entry after returning
+ * from a BP Exchange jump ([Y] on a locked rental), refreshing unlock status
+ * and rule validity so a newly purchased rental can be confirmed immediately.
+ *
+ * Preconditions:
+ *   CustomPartyPickerUi_Init() was previously called in this HPT7 session.
+ * Postconditions:
+ *   State is active again on the same category/cursor, focusedValid/shopJumpCursor
+ *   reflect live SaveBlock3 unlocks, and dirty == TRUE.
+ */
+void CustomPartyPickerUi_ResumeFromShop(void);
+
+/*
  * Advances the Party Picker state machine by one frame of newly pressed GBA
  * keys and virtual buttons.
  *
