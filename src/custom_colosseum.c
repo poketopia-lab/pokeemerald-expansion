@@ -1044,7 +1044,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
  * BP Exchange Catalog (Ranked Item Packs, Berries, Phased Mega/Z Tiers,
  * Legendary Gear, Rentals, Cup Passes)
  *
- * All 352 competitive held items are defined in tools/custom_item_rank/item_rank.tsv
+ * All 353 competitive held items are defined in tools/custom_item_rank/item_rank.tsv
  * and generated into data/custom/generated_item_packs.h. Mega Stones (92) use
  * max(BASE_S_NORMAL, BASE_D_NORMAL) from generated_species_rank.h plus curated
  * hybrid overrides; staples (Focus Sash, Choice, Sitrus) and Legendary Gear
@@ -1068,7 +1068,7 @@ static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT
     { 12, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1,         COLOSSEUM_ITEM_PACK_Z_1,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "Zクリスタル①: 開拓専用Z", "ガオガエンZ/カビゴンZ/ジュナイパーZ/カプZ等7種" },
     { 13, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 20, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2,         COLOSSEUM_ITEM_PACK_Z_2,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "Zクリスタル②: 汎用＋中堅","汎用18タイプZ＋アシレーヌZ/ルガルガンZ等22種" },
     { 14, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3,         COLOSSEUM_ITEM_PACK_Z_3,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "Zクリスタル③: 上位・禁伝","ミミッキュZ/ジャラランガZ/ネクロZ/マーシャドーZ等6種" },
-    { 15, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 45, CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR, COLOSSEUM_ITEM_PACK_LEGEND_GEAR, CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR, "伝説専用道具パック",       "べに・あいいろの玉/くちた剣盾/オリジン玉/お面/プレート31種" },
+    { 15, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 45, CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR, COLOSSEUM_ITEM_PACK_LEGEND_GEAR, CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR, "伝説専用道具パック",       "べに・あいいろの玉/くちた剣盾/オリジン玉/お面/プレート32種" },
     { 16, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,         3,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: ハイパー攻め",   "サーフゴー＋カイリュー＋オーガポン構築を解放" },
     { 17, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,         5,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: オールスター",   "全ギミック対応ファクトリー構築を解放" },
     { 18, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,      CUSTOM_COLOSSEUM_CASTLE,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "キャッスル招待状",         "GSルール・キャッスルコロシアムを即時解放" },

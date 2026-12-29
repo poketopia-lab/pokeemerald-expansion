@@ -1,11 +1,11 @@
-# Poketopia Competitive Held Item Rank & BP Pack Single Source of Truth (352 items).
+# Poketopia Competitive Held Item Rank & BP Pack Single Source of Truth (353 items).
 # Validated and compiled into src/data/custom/generated_item_packs.h by tools/custom_item_rank/gen_item_rank.py.
 #
 # General item packs (ITEM_1..ITEM_4, 147 items): D/C/B/A competitive tiers; includes Silvally Memories (17) & Genesect Drives (4) early in ITEM_1.
 # Berry packs (BERRY_1..BERRY_3, 47 items): D niche/single-status -> B resist/pinch -> A Sitrus/Lum/Figy staples.
 # Mega Stone packs (MEGA_1..MEGA_5, 92 items): AUTO_MEGA_SD_MAX uses max(BASE_S_NORMAL, BASE_D_NORMAL) from generated_species_rank.h + curated hybrid overrides.
 # Z-Crystal packs (Z_1..Z_3, 35 items): niche signature -> generic 18 + mid signature -> top/restricted signature.
-# Legendary/Mythical signature pack (LEGEND_GEAR, 31 items): Red/Blue Orbs, Origin Orbs, Rusted Sword/Shield, Ogerpon Masks, Soul Dew, 17 Plates (CASTLE_CLEAR gate).
+# Legendary/Mythical signature pack (LEGEND_GEAR, 32 items): Red/Blue Orbs, Origin Orbs, Rusted Sword/Shield, Ogerpon Masks, Soul Dew, 18 Plates (CASTLE_CLEAR gate).
 item	category	rank_tier	pack_id	gate	bp_override	rank_source	note
 ITEM_ABSORB_BULB	GENERAL	D	ITEM_1	NONE		MANUAL	Water hit SpA boost (+2 in Balance Mode)
 ITEM_BERRY_JUICE	GENERAL	D	ITEM_1	NONE		MANUAL	Restores 20 HP at <= 50% HP (niche flat heal)
@@ -343,6 +343,7 @@ ITEM_HEARTHFLAME_MASK	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Ogerpon He
 ITEM_ICICLE_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
 ITEM_INSECT_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
 ITEM_IRON_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_LEGEND_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus Legend Plate (4-step super-effective Judgment, form shift, 1.2x Plate boost)
 ITEM_LUSTROUS_GLOBE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Palkia Origin signature item
 ITEM_LUSTROUS_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Palkia signature Water/Dragon boost
 ITEM_MEADOW_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)

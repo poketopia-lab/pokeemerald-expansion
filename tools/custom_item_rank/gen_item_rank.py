@@ -6,7 +6,7 @@ Inputs:
     (item, category, rank_tier, pack_id, gate, bp_override, rank_source, note)
   - src/data/items.h
     (verifies item existence, zero Key/Mail/non-battle leakage, and 100% coverage
-     of all 352 competitive held items including 92 Mega Stones, 35 Z-Crystals,
+     of all 353 competitive held items including 92 Mega Stones, 35 Z-Crystals,
      and 47 battle-effect Berries)
   - src/data/pokemon/form_change_tables.h
     (resolves each Mega Stone to its battle Mega Evolution target species)
@@ -377,7 +377,7 @@ def validate_rows(
     mega_targets: dict[str, str],
     species_sd_max: dict[str, int],
 ) -> tuple[dict[str, list[ItemRankRow]], int, int, int]:
-    """Validate full 352-item coverage, category rules, and AUTO_MEGA_SD_MAX alignment.
+    """Validate full 353-item coverage, category rules, and AUTO_MEGA_SD_MAX alignment.
 
     Args:
       rows: Parsed ItemRankRow entries from item_rank.tsv.
@@ -659,7 +659,7 @@ def _run_self_test(repo_root: pathlib.Path, tsv_path: pathlib.Path) -> None:
     rows = _read_item_rank_tsv(tsv_path)
     packs, mega_c, z_c, berry_c = validate_rows(rows, items_meta, mega_targets, species_sd_max)
     total_c = sum(len(v) for v in packs.values())
-    assert total_c == 352, f"Expected 352 total items, got {total_c}"
+    assert total_c == 353, f"Expected 353 total items, got {total_c}"
     assert mega_c == 92, f"Expected 92 Mega Stones, got {mega_c}"
     assert z_c == 35, f"Expected 35 Z-Crystals, got {z_c}"
     assert berry_c == 47, f"Expected 47 Battle Berries, got {berry_c}"
