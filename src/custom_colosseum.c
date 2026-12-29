@@ -19,6 +19,7 @@
 #include "constants/species.h"
 #include "constants/trainers.h"
 #include "custom/ai_team_select.h"
+#include "custom/balance.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
@@ -1037,6 +1038,7 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
 };
 
 #include "data/custom/generated_opponent_variants.h"
+#include "data/custom/generated_colosseum_rosters.h"
 
 /* =========================================================================
  * BP Exchange Catalog (Item Packs, Phased Mega/Z Tiers, Rentals, Cup Passes)
@@ -1171,25 +1173,70 @@ static const struct CustomColosseumOpponentDef *PickCrossCupMasterLeader(enum Cu
     return &sMasterLeaderOpponents[others[(base + offset) % otherCount]];
 }
 
+/*
+ * Converts Champions ability points [0..32] (sum <= 66) into legal Lv50 Vanilla
+ * EVs (0 -> 0, 1 -> 4, p >= 2 -> p*8 - 4, max 252 per stat, total <= 510).
+ *
+ * Allocates stats in descending order of Champions points (tie-breaking by
+ * Spe -> Atk -> SpA -> HP -> Def -> SpD) so any 510-EV total clamp trims the
+ * smallest auxiliary stat rather than truncating primary 32-point stats.
+ *
+ * Params:
+ *   points - Input 6-stat Champions points in UI order [HP, Atk, Def, SpA, SpD, Spe].
+ *   outEvs - Output 6-stat Vanilla EVs in matching UI order.
+ * Preconditions:
+ *   points != NULL && outEvs != NULL.
+ * Postconditions:
+ *   Every outEvs[i] <= MAX_PER_STAT_EVS (252) and sum(outEvs[0..5]) <= MAX_TOTAL_EVS (510).
+ */
 static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
 {
-    u32 i;
+    static const u8 sTieBreakOrder[6] = { 5u, 1u, 3u, 0u, 2u, 4u }; /* Spe, Atk, SpA, HP, Def, SpD */
+    u8 order[6];
+    u8 clampedPts[6];
     u16 remaining = MAX_TOTAL_EVS;
+    u32 i;
+    u32 j;
 
-    // Convert Champions ability points [0..32] (sum <= 66) into legal Lv50 Vanilla EVs
-    // (0 -> 0, 1 -> 4, p >= 2 -> p*8 - 4 clamped to 252 and total <= 510).
-    for (i = 0; i < 6; i++)
+    // Seed tie-break priority order and clamp raw points to [0..32].
+    for (i = 0; i < 6u; i++)
     {
-        u16 ev;
-        u8 pt = points[i];
+        u8 stat = sTieBreakOrder[i];
+        u8 pt = points[stat];
 
         if (pt > CUSTOM_STATE_EDITOR_MAX_STAT_POINTS)
             pt = CUSTOM_STATE_EDITOR_MAX_STAT_POINTS;
+        order[i] = stat;
+        clampedPts[stat] = pt;
+        outEvs[stat] = 0u;
+    }
 
-        if (pt == 0)
-            ev = 0;
-        else if (pt == 1)
-            ev = 4;
+    // Stable insertion sort by descending points so primary 32-pt investments allocate first.
+    for (i = 1u; i < 6u; i++)
+    {
+        u8 keyStat = order[i];
+        u8 keyPt = clampedPts[keyStat];
+
+        j = i;
+        while (j > 0u && clampedPts[order[j - 1u]] < keyPt)
+        {
+            order[j] = order[j - 1u];
+            j--;
+        }
+        order[j] = keyStat;
+    }
+
+    // Convert each stat into legal Vanilla EVs while enforcing 252 per-stat and 510 total caps.
+    for (i = 0; i < 6u; i++)
+    {
+        u8 stat = order[i];
+        u8 pt = clampedPts[stat];
+        u16 ev;
+
+        if (pt == 0u)
+            ev = 0u;
+        else if (pt == 1u)
+            ev = 4u;
         else
             ev = (u16)(pt * 8u - 4u);
 
@@ -1198,9 +1245,201 @@ static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
         if (ev > remaining)
             ev = remaining;
 
-        outEvs[i] = (u8)ev;
+        outEvs[stat] = (u8)ev;
         remaining = (u16)(remaining - ev);
     }
+}
+
+/*
+ * Resets EWRAM 3-layer synthesized roster state to idle defaults.
+ *
+ * Preconditions:
+ *   Called whenever a run starts, advances rounds, ends, or before re-preparing a round.
+ * Postconditions:
+ *   activeSynthOppValid == FALSE, activeRosterPoolIdx == CUSTOM_COLOSSEUM_ROSTER_POOL_NONE,
+ *   and battle-core/decoy/combo masks are zeroed.
+ */
+static void ClearActiveSynthState(void)
+{
+    sRunState.activeSynthOppValid = FALSE;
+    sRunState.activeBattleCoreMask = 0u;
+    sRunState.activeDecoyMask = 0u;
+    sRunState.activeRosterPoolIdx = CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
+    sRunState.activeRosterComboMask = 0u;
+}
+
+/*
+ * Maps a Colosseum cup ID to its 3-layer pool group enum, or COLOSSEUM_POOL_GROUP_COUNT
+ * for cups that currently use legacy/rental-driven tables (Factory).
+ *
+ * Params:
+ *   colosseumId - Active facility enum.
+ * Returns:
+ *   Matching enum CustomColosseumPoolGroup, or COLOSSEUM_POOL_GROUP_COUNT if unmapped.
+ */
+static u8 GetPoolGroupForColosseum(enum CustomColosseumId colosseumId)
+{
+    switch (colosseumId)
+    {
+    case CUSTOM_COLOSSEUM_GATE:
+        return COLOSSEUM_POOL_GROUP_GATE_STD;
+    case CUSTOM_COLOSSEUM_SUNSET:
+        return COLOSSEUM_POOL_GROUP_SUNSET_NO_GIMMICK;
+    case CUSTOM_COLOSSEUM_REVERSE:
+        return COLOSSEUM_POOL_GROUP_REVERSE_INVERSE;
+    case CUSTOM_COLOSSEUM_CASTLE:
+        return COLOSSEUM_POOL_GROUP_CASTLE_GS;
+    case CUSTOM_COLOSSEUM_STARVIEW:
+        return COLOSSEUM_POOL_GROUP_STARVIEW_ALL;
+    case CUSTOM_COLOSSEUM_SURVIVAL:
+        return COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE;
+    case CUSTOM_COLOSSEUM_NEON:
+        return COLOSSEUM_POOL_GROUP_NEON_TRADE;
+    default:
+        return COLOSSEUM_POOL_GROUP_COUNT;
+    }
+}
+
+/*
+ * Computes the active 16-bit rule condition bitmask (COLOSSEUM_ROSTER_COND_*)
+ * from the active gimmick bitmask and SaveBlock3 Balance/Bonus/Passive/Champions modes.
+ *
+ * Params:
+ *   gimmickMask - Active allowed gimmick bitmask for the current battle.
+ * Returns:
+ *   Bitmask of COLOSSEUM_ROSTER_COND_* flags (excluding PASSIVE_SLOT_ACTIVE,
+ *   which is added per-slot during Pass 2 overlay application).
+ */
+static u16 ComputeActiveRosterCondFlags(u8 gimmickMask)
+{
+    u16 flags = 0u;
+    u8 balMask = CustomBalance_GetActiveModeMask();
+
+    // Classify facility gimmick environment cleanly into NONE / ALL / TERA.
+    if (gimmickMask == CUSTOM_COLOSSEUM_GIMMICKS_NONE)
+        flags |= COLOSSEUM_ROSTER_COND_GIMMICK_NONE;
+    else if ((gimmickMask & CUSTOM_COLOSSEUM_GIMMICKS_ALL) == CUSTOM_COLOSSEUM_GIMMICKS_ALL)
+        flags |= COLOSSEUM_ROSTER_COND_GIMMICK_ALL;
+    else if ((gimmickMask & CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_GIMMICK_TERA;
+
+    // Mirror active Balance / Bonus / Passive / Champions bits from CustomBalance.
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_CHAMPIONS) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_CHAMPIONS;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_STATS_TYPES) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_BAL_STATS;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_ABILITIES) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_BAL_ABILITY;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_ITEMS) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_BAL_ITEM;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_MOVES) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_BAL_MOVE;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_BONUS;
+    if ((balMask & CUSTOM_BALANCE_MODE_MASK_PASSIVE) != 0u)
+        flags |= COLOSSEUM_ROSTER_COND_PASSIVE;
+
+    return flags;
+}
+
+/*
+ * Evaluates a generated roster/overlay condition predicate against active runtime flags.
+ *
+ * Params:
+ *   cond          - Predicate to test (returns FALSE if NULL).
+ *   activeFlags   - Active COLOSSEUM_ROSTER_COND_* bitmask.
+ *   cauldronLevel - Current Fiend's Cauldron level [0..4].
+ * Returns:
+ *   TRUE when all required flags are set, all forbidden flags are clear, and cauldron >= minCauldron.
+ */
+static bool32 RosterCondMatches(const struct CustomColosseumRosterCond *cond, u16 activeFlags, u8 cauldronLevel)
+{
+    if (cond == NULL)
+        return FALSE;
+
+    return (activeFlags & cond->reqFlags) == cond->reqFlags
+        && (activeFlags & cond->forbidFlags) == 0u
+        && cauldronLevel >= cond->minCauldron;
+}
+
+/*
+ * Projects the 6 unique values in sRunState.opponentOrder[0..5] (sampled from [0..9])
+ * onto a uniform permutation of [0..5] via order-statistic rank, guaranteeing that
+ * aligned EARLY and MID_LATE trainer slots never repeat a trainer across Rounds 1..6.
+ *
+ * Params:
+ *   battleIndex - Regular round index in [0, CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP).
+ * Returns:
+ *   Unique aligned trainer slot index in [0..5].
+ */
+static u8 GetAlignedRegularTrainerIndex(u8 battleIndex)
+{
+    u8 rank = 0u;
+    u8 target;
+    u32 i;
+
+    // Guard out-of-range round index safely.
+    if (battleIndex >= CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP)
+        return 0u;
+
+    target = sRunState.opponentOrder[battleIndex];
+    for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
+    {
+        if (sRunState.opponentOrder[i] < target)
+            rank++;
+    }
+    return rank;
+}
+
+/*
+ * Applies a single matching conditional overlay onto a mutable member spec and
+ * its battle-core / decoy flags according to ovl->fieldMask.
+ *
+ * Params:
+ *   ovl         - Source overlay descriptor (no-op if NULL).
+ *   ioSpec      - Target member spec mutated in place (no-op if NULL).
+ *   ioCoreFlag  - Target battle-core flag mutated when OVL_FIELD_BATTLE_CORE is set.
+ *   ioDecoyFlag - Target decoy flag mutated when OVL_FIELD_DECOY_FLAG is set.
+ */
+static void ApplyRosterOverlayToSlot(
+    const struct CustomColosseumRosterOverlay *ovl,
+    struct CustomColosseumMonSpec *ioSpec,
+    bool8 *ioCoreFlag,
+    bool8 *ioDecoyFlag)
+{
+    u16 mask;
+
+    // Guard NULL pointers.
+    if (ovl == NULL || ioSpec == NULL)
+        return;
+
+    mask = ovl->fieldMask;
+    if ((mask & COLOSSEUM_OVL_FIELD_SPECIES) != 0u)
+        ioSpec->species = ovl->spec.species;
+    if ((mask & COLOSSEUM_OVL_FIELD_ITEM) != 0u)
+        ioSpec->heldItem = ovl->spec.heldItem;
+    if ((mask & COLOSSEUM_OVL_FIELD_ABILITY_SLOT) != 0u)
+        ioSpec->abilitySlot = ovl->spec.abilitySlot;
+    if ((mask & COLOSSEUM_OVL_FIELD_NATURE) != 0u)
+        ioSpec->nature = ovl->spec.nature;
+    if ((mask & COLOSSEUM_OVL_FIELD_TERA_TYPE) != 0u)
+        ioSpec->teraType = ovl->spec.teraType;
+    if ((mask & COLOSSEUM_OVL_FIELD_IV_SPEED_ZERO) != 0u)
+        ioSpec->ivSpeedZero = ovl->spec.ivSpeedZero;
+    if ((mask & COLOSSEUM_OVL_FIELD_DMAX_LEVEL) != 0u)
+        ioSpec->dynamaxLevel = ovl->spec.dynamaxLevel;
+    if ((mask & COLOSSEUM_OVL_FIELD_GMAX_FACTOR) != 0u)
+        ioSpec->gmaxFactor = ovl->spec.gmaxFactor;
+    if ((mask & COLOSSEUM_OVL_FIELD_IS_SHINY) != 0u)
+        ioSpec->isShiny = ovl->spec.isShiny;
+    if ((mask & COLOSSEUM_OVL_FIELD_POINTS) != 0u)
+        memcpy(ioSpec->points, ovl->spec.points, sizeof(ioSpec->points));
+    if ((mask & COLOSSEUM_OVL_FIELD_MOVES) != 0u)
+        memcpy(ioSpec->moves, ovl->spec.moves, sizeof(ioSpec->moves));
+    if ((mask & COLOSSEUM_OVL_FIELD_BATTLE_CORE) != 0u && ioCoreFlag != NULL)
+        *ioCoreFlag = ovl->battleCore;
+    if ((mask & COLOSSEUM_OVL_FIELD_DECOY_FLAG) != 0u && ioDecoyFlag != NULL)
+        *ioDecoyFlag = ovl->decoyFlag;
 }
 
 static void GrantItemPack(u8 packId)
@@ -1822,6 +2061,10 @@ u8 CustomColosseum_GetActiveVariantIndex(void)
     if (!sRunState.runActive || sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
         return 0u;
 
+    // 3-layer synthesized rosters store their resolved archetype index directly.
+    if (sRunState.activeSynthOppValid)
+        return sRunState.activeVariantIndex;
+
     // Clamp fixed opponents strictly to Pattern 0 regardless of pre-rolled slot value.
     baseOpp = GetCurrentRoundOpponentDef();
     if (baseOpp == NULL || CustomColosseum_GetOpponentVariantCount(baseOpp) <= 1u)
@@ -1834,6 +2077,40 @@ u8 CustomColosseum_GetActiveVariantIndex(void)
     return vIdx;
 }
 
+u8 CustomColosseum_GetActiveDecoyMask(void)
+{
+    // Return 0 when idle or running on legacy opponent tables.
+    if (!sRunState.runActive || !sRunState.activeSynthOppValid)
+        return 0u;
+
+    return (u8)(sRunState.activeDecoyMask & 0x3Fu);
+}
+
+u8 CustomColosseum_GetActiveBattleCoreMask(void)
+{
+    // Return 0 when idle or running on legacy opponent tables.
+    if (!sRunState.runActive || !sRunState.activeSynthOppValid)
+        return 0u;
+
+    return (u8)(sRunState.activeBattleCoreMask & 0x3Fu);
+}
+
+u16 CustomColosseum_GetActiveRosterPoolIndex(void)
+{
+    if (!sRunState.runActive || !sRunState.activeSynthOppValid)
+        return CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
+
+    return sRunState.activeRosterPoolIdx;
+}
+
+u16 CustomColosseum_GetActiveRosterComboMask(void)
+{
+    if (!sRunState.runActive || !sRunState.activeSynthOppValid)
+        return 0u;
+
+    return sRunState.activeRosterComboMask;
+}
+
 const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVariantDef(void)
 {
     const struct CustomColosseumOpponentDef *baseOpp;
@@ -1843,6 +2120,10 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVarian
     // Return NULL when idle or no valid opponent exists for the active round.
     if (!sRunState.runActive)
         return NULL;
+
+    // Prefer synthesized 3-layer opponent descriptor when active for this round.
+    if (sRunState.activeSynthOppValid)
+        return &sRunState.activeSynthOppDef;
 
     baseOpp = GetCurrentRoundOpponentDef();
     if (baseOpp == NULL)
@@ -2645,6 +2926,7 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         ? CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex)
         : cup->allowedGimmickMask;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    ClearActiveSynthState();
     ShuffleOpponentOrder(sRunState.opponentOrder);
     AssignRunOpponentVariants();
 
@@ -2674,6 +2956,7 @@ enum CustomColosseumResult CustomColosseum_StartOpeningExhibition(void)
     sRunState.playerRosterCount = candidateCount;
     sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    ClearActiveSynthState();
     return CUSTOM_COLOSSEUM_OK;
 }
 
@@ -2705,9 +2988,382 @@ enum CustomColosseumResult CustomColosseum_StartSparringBattle(enum CustomColoss
     sRunState.playerRosterCount = candidateCount;
     sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL;
     memcpy(sRunState.playerRoster, candidateParty, sizeof(sRunState.playerRoster));
+    ClearActiveSynthState();
     ShuffleOpponentOrder(sRunState.opponentOrder);
     AssignRunOpponentVariants();
     return CUSTOM_COLOSSEUM_OK;
+}
+
+/*
+ * Reports whether the active Colosseum run represents the player's first-ever
+ * attempt at this (cup, format) without losing or clearing yet.
+ *
+ * Preconditions:
+ *   sRunState.runActive == TRUE && sRunState.colosseumId < CUSTOM_COLOSSEUM_COUNT.
+ * Returns:
+ *   TRUE during a fresh first-meeting run (keeps canonical archetype 0 and combo 0);
+ *   FALSE on retries after defeat/retire or post-clear rematches.
+ */
+static bool32 IsCurrentRunFirstMeeting(void)
+{
+    const struct CustomColosseumSaveData *save;
+    const struct CustomColosseumCupRecord *rec;
+    bool32 isDoubles;
+    u16 clears;
+    u8 attempts;
+    u8 lostFlag;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+    rec = &save->cups[sRunState.colosseumId];
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    clears = isDoubles ? rec->doublesClears : rec->singlesClears;
+    attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+    lostFlag = isDoubles
+        ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST
+        : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+
+    // Account for attempts incremented on earlier wins within the same first-ever run.
+    return clears == 0u
+        && (rec->flags & lostFlag) == 0u
+        && attempts <= sRunState.battlesWonInRun;
+}
+
+/*
+ * Resolves a matching 3-layer generated roster pool and pre-validated 6-Pokemon
+ * combo bitmask for the current Colosseum round.
+ *
+ * Params:
+ *   activeFlags  - Active COLOSSEUM_ROSTER_COND_* bitmask for this battle.
+ *   cauldron     - Clamped Fiend's Cauldron level [0..4].
+ *   variantRoll  - Pre-rolled round variant index [0..2].
+ *   outPoolIdx   - Output index into sGeneratedRosterPools[].
+ *   outComboMask - Output 6-bit-popcount slot bitmask inside the chosen pool.
+ * Returns:
+ *   TRUE when a generated pool matches (cup, format, band, trainer, unlockCond);
+ *   FALSE when the round belongs to legacy tables, special battles, or cross-cup bosses.
+ */
+static bool32 SelectGeneratedRosterPool(
+    u16 activeFlags,
+    u8 cauldron,
+    u8 variantRoll,
+    u16 *outPoolIdx,
+    u16 *outComboMask)
+{
+    u8 poolGroup;
+    u8 roundBand;
+    u8 trainerIndex;
+    u16 specialIdxs[8];
+    u16 normalIdxs[8];
+    u8 specialCount = 0u;
+    u8 normalCount = 0u;
+    u16 chosenPoolIdx;
+    u16 comboIdx;
+    const struct CustomColosseumRosterPool *pool;
+    u32 i;
+
+    // Guard invalid outputs, special single battles, and out-of-range round index.
+    if (outPoolIdx == NULL || outComboMask == NULL)
+        return FALSE;
+    if (sRunState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        return FALSE;
+    if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
+        return FALSE;
+
+    // Preserve Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) cross-cup Master Leader boss rush.
+    if ((cauldron == 3u && sRunState.battleIndex == 5u)
+     || (cauldron >= 4u && sRunState.battleIndex >= 3u && sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX))
+        return FALSE;
+
+    poolGroup = GetPoolGroupForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+    if (poolGroup >= COLOSSEUM_POOL_GROUP_COUNT)
+        return FALSE;
+
+    // Map current round and rank into (roundBand, aligned trainerIndex).
+    if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+    {
+        roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldron >= 3u)
+            ? COLOSSEUM_ROSTER_BAND_LEADER_MST
+            : COLOSSEUM_ROSTER_BAND_LEADER_STD;
+        trainerIndex = 0u;
+    }
+    else if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
+          && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
+          && cauldron == 0u
+          && sRunState.battleIndex < 2u)
+    {
+        roundBand = COLOSSEUM_ROSTER_BAND_WARMUP;
+        trainerIndex = sRunState.battleIndex;
+    }
+    else if (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+    {
+        roundBand = COLOSSEUM_ROSTER_BAND_MASTER;
+        trainerIndex = GetAlignedRegularTrainerIndex(sRunState.battleIndex);
+    }
+    else
+    {
+        roundBand = (sRunState.battleIndex < 3u)
+            ? COLOSSEUM_ROSTER_BAND_EARLY
+            : COLOSSEUM_ROSTER_BAND_MID_LATE;
+        trainerIndex = GetAlignedRegularTrainerIndex(sRunState.battleIndex);
+    }
+
+    // Collect all eligible normal and mode-exclusive pools for this slot.
+    for (i = 0; i < CUSTOM_COLOSSEUM_GENERATED_POOL_COUNT; i++)
+    {
+        const struct CustomColosseumRosterPool *cand = &sGeneratedRosterPools[i];
+        bool32 isSpecial;
+
+        if (cand->poolGroup != poolGroup
+         || cand->format != sRunState.format
+         || cand->roundBand != roundBand
+         || cand->trainerIndex != trainerIndex)
+            continue;
+        if (!RosterCondMatches(&cand->unlockCond, activeFlags, cauldron))
+            continue;
+
+        isSpecial = (cand->unlockCond.reqFlags != 0u
+                  || cand->unlockCond.forbidFlags != 0u
+                  || cand->unlockCond.minCauldron > 0u);
+        if (isSpecial)
+        {
+            if (specialCount < ARRAY_COUNT(specialIdxs))
+                specialIdxs[specialCount++] = (u16)i;
+        }
+        else
+        {
+            if (normalCount < ARRAY_COUNT(normalIdxs))
+                normalIdxs[normalCount++] = (u16)i;
+        }
+    }
+
+    if (specialCount == 0u && normalCount == 0u)
+        return FALSE;
+
+    // Prioritize mode-exclusive pools when unlocked so special builds appear reliably under their mode.
+    if (specialCount > 0u)
+    {
+        chosenPoolIdx = specialIdxs[variantRoll % specialCount];
+    }
+    else if (normalCount == 1u || sGeneratedRosterPools[normalIdxs[0]].isLeader)
+    {
+        chosenPoolIdx = normalIdxs[0];
+    }
+    else
+    {
+        chosenPoolIdx = normalIdxs[variantRoll % normalCount];
+    }
+
+    pool = &sGeneratedRosterPools[chosenPoolIdx];
+    if (pool->comboCount == 0u)
+        return FALSE;
+
+    // Leaders, single-combo pools, and first-ever runs deterministically select combo 0.
+    if (pool->isLeader || pool->comboCount == 1u || IsCurrentRunFirstMeeting())
+    {
+        comboIdx = 0u;
+    }
+    else
+    {
+        u8 orderSalt = (sRunState.battleIndex < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP)
+            ? sRunState.opponentOrder[sRunState.battleIndex]
+            : 0u;
+        u32 h = MixVariantHash(
+            ((u32)sRunState.colosseumId << 24)
+          ^ ((u32)sRunState.format << 20)
+          ^ ((u32)sRunState.rank << 16)
+          ^ ((u32)sRunState.battleIndex << 12)
+          ^ ((u32)orderSalt << 8)
+          ^ ((u32)variantRoll << 4)
+          ^ (sColosseumVariantSeq * 0x9E3779B9u));
+
+        comboIdx = (u16)(h % pool->comboCount);
+    }
+
+    *outPoolIdx = chosenPoolIdx;
+    *outComboMask = sGeneratedRosterCombos[pool->comboOffset + comboIdx];
+    return TRUE;
+}
+
+/*
+ * Synthesizes a 6-Pokemon opponent roster from sGeneratedRosterPools[] using a
+ * 2-pass overlay pipeline:
+ *   Pass 1: Unpack comboMask slots, apply non-PASSIVE_SLOT_ACTIVE overlays, and
+ *           materialize sRunState.currentOpponentRoster[0..5].
+ *   Pass 2: Compute sRunState.oppPassiveEligibleMask, then apply PASSIVE_SLOT_ACTIVE
+ *           overlays onto passive-eligible slots and rebuild only modified slots.
+ *
+ * Params:
+ *   activeFlags - Active COLOSSEUM_ROSTER_COND_* bitmask (excluding PASSIVE_SLOT_ACTIVE).
+ *   variantRoll - Pre-rolled round variant index [0..2].
+ * Preconditions:
+ *   sRunState.runActive == TRUE and sRunState.activeGimmickMask is already resolved.
+ * Postconditions:
+ *   On TRUE, sRunState.activeSynthOppDef, currentOpponentRoster, oppPassiveEligibleMask,
+ *   activeBattleCoreMask, activeDecoyMask, activeRosterPoolIdx, and activeRosterComboMask
+ *   are fully populated. On FALSE, activeSynthOppValid remains FALSE.
+ * Returns:
+ *   TRUE if a 3-layer roster was synthesized; FALSE to fall back to legacy tables.
+ */
+static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
+{
+    u8 cauldron = sRunState.cauldronLevel;
+    u16 poolIdx = CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
+    u16 comboMask = 0u;
+    const struct CustomColosseumRosterPool *pool;
+    u8 chosenSlots[PARTY_SIZE];
+    u8 chosenCount = 0u;
+    u8 coreMask = 0u;
+    u8 decoyMask = 0u;
+    u8 coreBits = 0u;
+    bool32 isLeader;
+    bool32 isMaster;
+    bool32 isStarviewFinal;
+    u32 i;
+    u32 p;
+
+    if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    if (!SelectGeneratedRosterPool(activeFlags, cauldron, variantRoll, &poolIdx, &comboMask))
+        return FALSE;
+
+    pool = &sGeneratedRosterPools[poolIdx];
+
+    // Unpack exactly 6 member slot IDs from the pre-validated combo bitmask.
+    for (i = 0; i < pool->memberCount && chosenCount < PARTY_SIZE; i++)
+    {
+        if ((comboMask & (1u << i)) != 0u)
+            chosenSlots[chosenCount++] = (u8)i;
+    }
+    if (chosenCount != PARTY_SIZE)
+        return FALSE;
+
+    // Populate opponent descriptor header from pool metadata.
+    memset(&sRunState.activeSynthOppDef, 0, sizeof(sRunState.activeSynthOppDef));
+    sRunState.activeSynthOppDef.nameUtf8 = pool->nameUtf8;
+    sRunState.activeSynthOppDef.archetypeUtf8 = pool->archetypeUtf8;
+    sRunState.activeSynthOppDef.gbaName = pool->gbaName;
+    sRunState.activeSynthOppDef.trainerClass = pool->trainerClass;
+    sRunState.activeSynthOppDef.trainerPic = pool->trainerPic;
+    sRunState.activeSynthOppDef.isLeader = pool->isLeader;
+    sRunState.activeSynthOppDef.rosterPolicy = pool->isLeader
+        ? CUSTOM_COLOSSEUM_ROSTER_FIXED
+        : CUSTOM_COLOSSEUM_ROSTER_AUTO;
+    sRunState.activeSynthOppDef.aiStyle = pool->aiStyle;
+
+    // Pass 1: apply base member specs + all matching non-PASSIVE_SLOT_ACTIVE overlays.
+    memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
+    for (p = 0; p < PARTY_SIZE; p++)
+    {
+        u8 slotId = chosenSlots[p];
+        const struct CustomColosseumRosterMember *mem = &sGeneratedRosterMembers[pool->memberOffset + slotId];
+        struct CustomColosseumMonSpec spec = mem->spec;
+        bool8 battleCore = mem->battleCore;
+        bool8 decoyFlag = mem->decoyFlag;
+
+        for (i = 0; i < pool->overlayCount; i++)
+        {
+            const struct CustomColosseumRosterOverlay *ovl = &sGeneratedRosterOverlays[pool->overlayOffset + i];
+
+            if (ovl->slotId != slotId)
+                continue;
+            if ((ovl->cond.reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u)
+                continue;
+            if (!RosterCondMatches(&ovl->cond, activeFlags, cauldron))
+                continue;
+            ApplyRosterOverlayToSlot(ovl, &spec, &battleCore, &decoyFlag);
+        }
+
+        sRunState.activeSynthOppDef.members[p] = spec;
+        if (battleCore)
+            coreMask |= (u8)(1u << p);
+        if (decoyFlag)
+            decoyMask |= (u8)(1u << p);
+
+        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[p],
+                                         &sRunState.activeSynthOppDef.members[p],
+                                         sRunState.activeGimmickMask);
+    }
+
+    // Compute per-slot opponent passive eligibility mask before running Pass 2 overlays.
+    isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || pool->isLeader;
+    isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+        || (pool->isLeader && cauldron >= 3u);
+    isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
+                    && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
+                    && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+
+    sRunState.oppPassiveEligibleMask = CustomPassive_ComputeOppEligibleMask(
+        sRunState.currentOpponentRoster,
+        PARTY_SIZE,
+        cauldron,
+        isLeader,
+        isMaster,
+        isStarviewFinal);
+
+    // Pass 2: apply PASSIVE_SLOT_ACTIVE overlays exclusively onto passive-eligible party slots.
+    if (sRunState.oppPassiveEligibleMask != 0u && pool->overlayCount > 0u)
+    {
+        u16 pass2Flags = (u16)(activeFlags | COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE);
+
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            u8 slotId = chosenSlots[p];
+            bool8 battleCore = ((coreMask & (1u << p)) != 0u) ? TRUE : FALSE;
+            bool8 decoyFlag = ((decoyMask & (1u << p)) != 0u) ? TRUE : FALSE;
+            bool32 changed = FALSE;
+
+            if ((sRunState.oppPassiveEligibleMask & (1u << p)) == 0u)
+                continue;
+
+            for (i = 0; i < pool->overlayCount; i++)
+            {
+                const struct CustomColosseumRosterOverlay *ovl = &sGeneratedRosterOverlays[pool->overlayOffset + i];
+
+                if (ovl->slotId != slotId)
+                    continue;
+                if ((ovl->cond.reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) == 0u)
+                    continue;
+                if (!RosterCondMatches(&ovl->cond, pass2Flags, cauldron))
+                    continue;
+                ApplyRosterOverlayToSlot(ovl, &sRunState.activeSynthOppDef.members[p], &battleCore, &decoyFlag);
+                changed = TRUE;
+            }
+
+            if (changed)
+            {
+                if (battleCore)
+                    coreMask |= (u8)(1u << p);
+                else
+                    coreMask &= (u8)(~(1u << p));
+
+                if (decoyFlag)
+                    decoyMask |= (u8)(1u << p);
+                else
+                    decoyMask &= (u8)(~(1u << p));
+
+                CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[p],
+                                                 &sRunState.activeSynthOppDef.members[p],
+                                                 sRunState.activeGimmickMask);
+            }
+        }
+    }
+
+    // Derive legacy doublesCoreCount summary [1..2] alongside exact 6-bit battle-core/decoy masks.
+    for (p = 0; p < PARTY_SIZE; p++)
+    {
+        if ((coreMask & (1u << p)) != 0u)
+            coreBits++;
+    }
+    sRunState.activeSynthOppDef.doublesCoreCount = (coreBits >= 2u) ? 2u : 1u;
+    sRunState.activeBattleCoreMask = coreMask;
+    sRunState.activeDecoyMask = decoyMask;
+    sRunState.activeRosterPoolIdx = poolIdx;
+    sRunState.activeRosterComboMask = comboMask;
+    sRunState.activeVariantIndex = pool->archetypeIdx;
+    sRunState.activeSynthOppValid = TRUE;
+    return TRUE;
 }
 
 const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
@@ -2717,33 +3373,99 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     const struct CustomColosseumOpponentDef *baseOpp;
     const struct CustomColosseumOpponentDef *activeOpp;
     const struct CustomColosseumCupDef *cup;
-    u8 activeVariant;
+    u8 variantRoll;
+    u16 activeFlags;
+    bool32 synthesized;
     u32 i;
 
     if (outOpponentCount != NULL)
         *outOpponentCount = 0;
+
+    ClearActiveSynthState();
 
     // Guard idle run or out-of-range round.
     baseOpp = GetCurrentRoundOpponentDef();
     if (baseOpp == NULL)
         return NULL;
 
-    // Resolve active Pattern A/B/C roster while keeping baseOpp as the returned identity pointer.
-    activeVariant = CustomColosseum_GetActiveVariantIndex();
-    sRunState.activeVariantIndex = activeVariant;
-    activeOpp = CustomColosseum_GetOpponentVariantDef(baseOpp, activeVariant);
-    if (activeOpp == NULL)
-        activeOpp = baseOpp;
-
+    // Resolve effective gimmick mask before evaluating 3-layer roster conditions.
     cup = &sCupDefs[sRunState.colosseumId];
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
     {
         sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY;
-        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForOpening();
     }
     else if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
     {
         sRunState.activeGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL;
+    }
+    else
+    {
+        sRunState.activeGimmickMask = (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
+                                    && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+            ? CustomColosseum_GetRentalEffectiveGimmickMask(sRunState.entryIndex)
+            : cup->allowedGimmickMask;
+    }
+
+    variantRoll = (sRunState.battleIndex < CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
+        ? sRunState.opponentVariants[sRunState.battleIndex]
+        : 0u;
+    if (variantRoll >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
+        variantRoll = 0u;
+
+    // Attempt 3-layer generated roster synthesis first; fall back cleanly to legacy tables when unmigrated.
+    activeFlags = ComputeActiveRosterCondFlags(sRunState.activeGimmickMask);
+    synthesized = TrySynthesizeGeneratedRoster(activeFlags, variantRoll);
+    if (synthesized)
+    {
+        activeOpp = &sRunState.activeSynthOppDef;
+    }
+    else
+    {
+        u8 activeVariant = CustomColosseum_GetActiveVariantIndex();
+
+        sRunState.activeVariantIndex = activeVariant;
+        activeOpp = CustomColosseum_GetOpponentVariantDef(baseOpp, activeVariant);
+        if (activeOpp == NULL)
+            activeOpp = baseOpp;
+
+        // Materialize active legacy variant's 6-Pokemon roster respecting active EV mode and gimmick mask.
+        memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
+        for (i = 0; i < PARTY_SIZE; i++)
+            CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &activeOpp->members[i], sRunState.activeGimmickMask);
+
+        // Compute 6-mon opponent passive eligibility mask from Cauldron Lv.0..4 and Leader/Starview Master rules.
+        if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        {
+            bool32 isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || activeOpp->isLeader;
+            bool32 isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                || (activeOpp->isLeader && sRunState.cauldronLevel >= 3u);
+            bool32 isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
+                                   && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
+                                   && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+
+            sRunState.oppPassiveEligibleMask = CustomPassive_ComputeOppEligibleMask(
+                sRunState.currentOpponentRoster,
+                PARTY_SIZE,
+                sRunState.cauldronLevel,
+                isLeader,
+                isMaster,
+                isStarviewFinal);
+        }
+        else
+        {
+            sRunState.oppPassiveEligibleMask = 0u;
+        }
+    }
+
+    sRunState.battleOppPassiveMask = sRunState.oppPassiveEligibleMask;
+
+    // Resolve AI flags using the active (synthesized or legacy) opponent's archetype style.
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
+    {
+        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForOpening();
+    }
+    else if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
+    {
         sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
             (enum CustomColosseumFormat)sRunState.format,
             CUSTOM_COLOSSEUM_RANK_STANDARD,
@@ -2761,10 +3483,6 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
         }
-        sRunState.activeGimmickMask = (sRunState.colosseumId == CUSTOM_COLOSSEUM_FACTORY
-                                    && sRunState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
-            ? CustomColosseum_GetRentalEffectiveGimmickMask(sRunState.entryIndex)
-            : cup->allowedGimmickMask;
         if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
          && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
          && sRunState.cauldronLevel == 0u
@@ -2783,35 +3501,6 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
                 (enum CustomColosseumAiStyle)activeOpp->aiStyle);
         }
     }
-
-    // Materialize active variant's 6-Pokemon roster respecting active EV mode and effective gimmick mask.
-    memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
-    for (i = 0; i < PARTY_SIZE; i++)
-        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &activeOpp->members[i], sRunState.activeGimmickMask);
-
-    // Compute 6-mon opponent passive eligibility mask from Cauldron Lv.0..4 and Leader/Starview Master rules.
-    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
-    {
-        bool32 isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || activeOpp->isLeader;
-        bool32 isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
-            || (activeOpp->isLeader && sRunState.cauldronLevel >= 3u);
-        bool32 isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
-                               && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
-                               && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
-
-        sRunState.oppPassiveEligibleMask = CustomPassive_ComputeOppEligibleMask(
-            sRunState.currentOpponentRoster,
-            PARTY_SIZE,
-            sRunState.cauldronLevel,
-            isLeader,
-            isMaster,
-            isStarviewFinal);
-    }
-    else
-    {
-        sRunState.oppPassiveEligibleMask = 0u;
-    }
-    sRunState.battleOppPassiveMask = sRunState.oppPassiveEligibleMask;
 
     // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
     memset(&sRunState.activeTrainer, 0, sizeof(sRunState.activeTrainer));
@@ -2930,7 +3619,12 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
 
     opp = CustomColosseum_GetActiveOpponentVariantDef();
     if (isDoubles)
-        hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
+    {
+        if (sRunState.activeSynthOppValid && sRunState.activeBattleCoreMask != 0u)
+            hintCoreMask = (u8)(sRunState.activeBattleCoreMask & 0x3Fu);
+        else
+            hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
+    }
 
     aceReserveLast = (!isDoubles && (sRunState.activeAiFlags & AI_FLAG_ACE_POKEMON) != 0);
     CustomColosseum_ResolveSelectionVariety(&selCtx, &selSeed);
@@ -3226,6 +3920,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             sRunState.neonTradeAvailable = FALSE;
             sRunState.runActive = FALSE;
             sRunState.runCleared = TRUE;
+            ClearActiveSynthState();
             CustomAiTeamSelect_ResetBattlePlan();
 #if CUSTOM_QUEST
             if (sRunState.cauldronLevel >= 3u)
@@ -3286,6 +3981,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
         }
 
         sRunState.battleIndex++;
+        ClearActiveSynthState();
 #if CUSTOM_QUEST
         if (CustomQuest_BattleFinish(B_OUTCOME_WON) == 0)
             CustomQuest_EvaluateAndNotify();
@@ -3345,6 +4041,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     sRunState.neonTradeAvailable = FALSE;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
+    ClearActiveSynthState();
     CustomAiTeamSelect_ResetBattlePlan();
 #if CUSTOM_QUEST
     CustomQuest_BattleFinish(battleOutcome);
@@ -3395,6 +4092,7 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
     sRunState.neonTradeAvailable = FALSE;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
+    ClearActiveSynthState();
     CustomAiTeamSelect_ResetBattlePlan();
     return CUSTOM_COLOSSEUM_OK;
 }
@@ -3405,6 +4103,7 @@ void CustomColosseum_AbortRun(void)
     FlagClear(B_FLAG_INVERSE_BATTLE);
     CustomPassive_ClearBattleOppEligibleMask();
     memset(&sRunState, 0, sizeof(sRunState));
+    ClearActiveSynthState();
     CustomAiTeamSelect_ResetBattlePlan();
 }
 
@@ -3457,6 +4156,10 @@ const char *CustomColosseum_GetActiveTrainerNameUtf8(void)
     // Return NULL outside active Colosseum battles so vanilla Hoenn trainers use GBA names.
     if (!CustomColosseum_IsBattleActive())
         return NULL;
+
+    // Prefer synthesized 3-layer opponent identity when active.
+    if (sRunState.activeSynthOppValid)
+        return sRunState.activeSynthOppDef.nameUtf8;
 
     opp = GetCurrentRoundOpponentDef();
     if (opp == NULL)

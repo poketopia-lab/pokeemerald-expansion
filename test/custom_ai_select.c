@@ -807,3 +807,114 @@ TEST("CustomAiTeamSelect stamps explicit HPTB passive eligibility masks for play
     gSaveBlock3Ptr->custom = savedCustom;
 }
 #endif
+
+#if CUSTOM_MGBA_EXT
+TEST("CustomAiTeamSelect stamps HPTB 0x130 selfDecoyMask and applies soft ROM fallback decoy penalty")
+{
+    struct Pokemon selfBuf[PARTY_SIZE];
+    struct Pokemon oppBuf[PARTY_SIZE];
+    struct CustomMgbaAiSelectPacket pkt;
+    u8 indices[PARTY_SIZE];
+    u8 decoyMask = 0u;
+    u8 decoySlot = PARTY_SIZE;
+    bool32 foundDecoyPool = FALSE;
+    u32 tries;
+    u32 r;
+    u32 i;
+
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+
+    // Idle BuildPacket must set EXPLICIT bit (0x80) with zero decoy bits.
+    memset(oppBuf, 0, sizeof(oppBuf));
+    SeedMon(&oppBuf[0], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_PROTECT, MOVE_NONE);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(oppBuf, 1, oppBuf, 1, TRUE, 1, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.selfDecoyMask, (u8)CUSTOM_MGBA_AI_DECOY_MASK_EXPLICIT);
+
+    // Build Rental 0 directly into gParties[B_TRAINER_PLAYER] to keep GBA test stack compact.
+    EXPECT_EQ(CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]), PARTY_SIZE);
+
+    for (tries = 0; tries < 24u && !foundDecoyPool; tries++)
+    {
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            decoyMask = CustomColosseum_GetActiveDecoyMask();
+            if (decoyMask != 0u)
+            {
+                foundDecoyPool = TRUE;
+                break;
+            }
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        if (!foundDecoyPool)
+            CustomColosseum_AbortRun();
+    }
+    EXPECT_EQ(foundDecoyPool, TRUE);
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if ((decoyMask & (1u << i)) != 0u)
+        {
+            decoySlot = (u8)i;
+            break;
+        }
+    }
+    EXPECT_LT(decoySlot, PARTY_SIZE);
+
+    // HPTB 0x130 must carry EXPLICIT | activeDecoyMask.
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        EXPECT_EQ(CustomAiTeamSelect_BuildPacket(
+            run->currentOpponentRoster, PARTY_SIZE,
+            run->playerRoster, run->playerRosterCount,
+            TRUE, 4, CustomColosseum_GetActiveBattleCoreMask(), FALSE, &pkt), TRUE);
+        EXPECT_EQ(pkt.selfDecoyMask, (u8)(CUSTOM_MGBA_AI_DECOY_MASK_EXPLICIT | (decoyMask & 0x3Fu)));
+    }
+
+    // Verify ROM fallback soft decoy penalty: identical 6-mon roster where decoySlot is flagged as decoy
+    // drops decoySlot on a neutral matchup, while an overwhelmingly favored counter slot STILL gets picked!
+    {
+        bool32 pickedNeutral = FALSE;
+        bool32 pickedCounter = FALSE;
+
+        memset(selfBuf, 0, sizeof(selfBuf));
+        memset(oppBuf, 0, sizeof(oppBuf));
+        for (i = 0; i < PARTY_SIZE; i++)
+            SeedMon(&selfBuf[i], SPECIES_ARCANINE, ITEM_NONE, MOVE_FLAMETHROWER, MOVE_CRUNCH, MOVE_EXTREME_SPEED, MOVE_PROTECT);
+
+        for (i = 0; i < 4u; i++)
+            SeedMon(&oppBuf[i], SPECIES_SNORLAX, ITEM_NONE, MOVE_BODY_SLAM, MOVE_EARTHQUAKE, MOVE_PROTECT, MOVE_NONE);
+
+        // Against neutral Snorlax, decoySlot suffers -28 soft penalty and is left off the 4-mon slice.
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndices(selfBuf, PARTY_SIZE, oppBuf, 4, TRUE, 4, 0u, FALSE, indices, PARTY_SIZE, NULL), 4u);
+        for (i = 0; i < 4u; i++)
+        {
+            if (indices[i] == decoySlot)
+                pickedNeutral = TRUE;
+        }
+        EXPECT_EQ(pickedNeutral, FALSE);
+
+        // Replace decoySlot with a Water/Ground Gastrodon against 4x-weak Magcargo opponents:
+        // massive type advantage overcomes the -28 soft penalty, so decoySlot IS picked (never 0% banned!).
+        SeedMon(&selfBuf[decoySlot], SPECIES_GASTRODON_WEST, ITEM_NONE, MOVE_EARTH_POWER, MOVE_SCALD, MOVE_ICE_BEAM, MOVE_PROTECT);
+        for (i = 0; i < 4u; i++)
+            SeedMon(&oppBuf[i], SPECIES_MAGCARGO, ITEM_NONE, MOVE_FLAMETHROWER, MOVE_ROCK_SLIDE, MOVE_PROTECT, MOVE_NONE);
+
+        EXPECT_EQ(CustomAiTeamSelect_ChooseIndices(selfBuf, PARTY_SIZE, oppBuf, 4, TRUE, 4, 0u, FALSE, indices, PARTY_SIZE, NULL), 4u);
+        for (i = 0; i < 4u; i++)
+        {
+            if (indices[i] == decoySlot)
+                pickedCounter = TRUE;
+        }
+        EXPECT_EQ(pickedCounter, TRUE);
+    }
+
+    CustomColosseum_AbortRun();
+    ZeroPlayerPartyMons();
+    CustomSave_InitDefaults();
+}
+#endif

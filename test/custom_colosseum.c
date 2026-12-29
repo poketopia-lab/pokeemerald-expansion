@@ -21,12 +21,14 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "constants/trainers.h"
+#include "custom/balance.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/economy.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "test/test.h"
@@ -2162,3 +2164,301 @@ TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Ren
     ResetColosseumTestEnv();
 }
 #endif
+
+TEST("CustomColosseum Plan B Vanilla EV conversion preserves primary 252 EVs across specs and all 8 rentals")
+{
+    static const struct CustomColosseumMonSpec sFastSpecialSpec = {
+        .species = SPECIES_FLUTTER_MANE,
+        .heldItem = ITEM_FOCUS_SASH,
+        .abilitySlot = 0,
+        .nature = NATURE_TIMID,
+        .teraType = TYPE_FAIRY,
+        .ivSpeedZero = FALSE,
+        .dynamaxLevel = 0,
+        .gmaxFactor = FALSE,
+        .isShiny = FALSE,
+        .points = { 2, 0, 0, 32, 0, 32 },
+        .moves = { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT },
+    };
+    struct Pokemon mon;
+    struct Pokemon rentalParty[PARTY_SIZE];
+    u32 r;
+    u32 m;
+
+    ResetColosseumTestEnv();
+    CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
+
+    // {2,0,0,32,0,32} must allocate SpA=252 and Spe=252 first, trimming HP to 6 (total 510).
+    CustomColosseum_BuildMonFromSpec(&mon, &sFastSpecialSpec, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_SPATK_EV), 252u);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_SPEED_EV), 252u);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_HP_EV), 6u);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_ATK_EV), 0u);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_DEF_EV), 0u);
+    EXPECT_EQ(GetMonData(&mon, MON_DATA_SPDEF_EV), 0u);
+
+    // Every 32-point primary investment across all 8 curated rentals must reach 252 EV under Vanilla mode.
+    for (r = 0; r < CUSTOM_COLOSSEUM_RENTAL_COUNT; r++)
+    {
+        const struct CustomColosseumRentalDef *rental = CustomColosseum_GetRentalDef((u8)r);
+
+        EXPECT_EQ(CustomColosseum_BuildRentalTeam((u8)r, CUSTOM_COLOSSEUM_GIMMICKS_ALL, rentalParty), PARTY_SIZE);
+        for (m = 0; m < PARTY_SIZE; m++)
+        {
+            u32 evs[6] = {
+                GetMonData(&rentalParty[m], MON_DATA_HP_EV),
+                GetMonData(&rentalParty[m], MON_DATA_ATK_EV),
+                GetMonData(&rentalParty[m], MON_DATA_DEF_EV),
+                GetMonData(&rentalParty[m], MON_DATA_SPATK_EV),
+                GetMonData(&rentalParty[m], MON_DATA_SPDEF_EV),
+                GetMonData(&rentalParty[m], MON_DATA_SPEED_EV),
+            };
+            u32 sum = evs[0] + evs[1] + evs[2] + evs[3] + evs[4] + evs[5];
+            u32 s;
+
+            EXPECT_LE(sum, MAX_TOTAL_EVS);
+            for (s = 0; s < 6u; s++)
+            {
+                if (rental->members[m].points[s] == 32u)
+                    EXPECT_EQ(evs[s], 252u);
+            }
+        }
+    }
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, retry variation, fixed leaders, and overlays")
+{
+    static const enum CustomColosseumId sPriorityCups[3] = {
+        CUSTOM_COLOSSEUM_GATE,
+        CUSTOM_COLOSSEUM_SUNSET,
+        CUSTOM_COLOSSEUM_REVERSE,
+    };
+    struct Pokemon rosterA[PARTY_SIZE];
+    struct Pokemon rosterB[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    struct CustomBattleRuleResult ruleRes;
+    u8 oppCount = 0;
+    u32 c;
+    u32 r;
+    u32 prev;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+
+    // 1. All 3 Priority Doubles cups (Standard & Master): 6 distinct trainers in R1..6, valid clauses, fixed R7 Leaders.
+    for (c = 0; c < ARRAY_COUNT(sPriorityCups); c++)
+    {
+        enum CustomColosseumId cupId = sPriorityCups[c];
+        const char *seenNames[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP];
+
+        EXPECT_EQ(CustomColosseum_BuildBattleRules(cupId, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules), TRUE);
+        EXPECT_EQ(CustomColosseum_StartRun(cupId, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+
+        for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+        {
+            const struct CustomColosseumOpponentDef *baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+            const struct CustomColosseumOpponentDef *activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+            u16 poolIdx = CustomColosseum_GetActiveRosterPoolIndex();
+            u16 comboMask = CustomColosseum_GetActiveRosterComboMask();
+
+            EXPECT_NE(baseOpp, NULL);
+            EXPECT_NE(activeOpp, NULL);
+            EXPECT_EQ(oppCount, PARTY_SIZE);
+            EXPECT_NE(poolIdx, CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+            EXPECT_NE(comboMask, 0u);
+            EXPECT_EQ(CustomBattleRules_ValidateParty(rosterA, PARTY_SIZE, &rules, &ruleRes), TRUE);
+            EXPECT_EQ(ruleRes.violation, CUSTOM_RULE_OK);
+
+            // Idempotency: re-preparing the same round must yield identical pool, combo, and species.
+            EXPECT_EQ(CustomColosseum_PrepareCurrentBattle(rosterB, &oppCount), baseOpp);
+            EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), poolIdx);
+            EXPECT_EQ(CustomColosseum_GetActiveRosterComboMask(), comboMask);
+            EXPECT_EQ(GetMonData(&rosterB[0], MON_DATA_SPECIES), GetMonData(&rosterA[0], MON_DATA_SPECIES));
+
+            if (r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP)
+            {
+                EXPECT_EQ(activeOpp->isLeader, FALSE);
+                for (prev = 0; prev < r; prev++)
+                    EXPECT(strcmp(seenNames[prev], activeOpp->nameUtf8) != 0);
+                seenNames[r] = activeOpp->nameUtf8;
+            }
+            else
+            {
+                EXPECT_EQ(activeOpp->isLeader, TRUE);
+                EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+            }
+
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+    }
+
+    // 2. Retries/rematches rotate archetypes & combos for Sunset Doubles regular trainers while keeping Leader Brock fixed.
+    {
+        u16 firstCombo = 0u;
+        u8 variantMask = 0u;
+        bool32 sawDistinctCombo = FALSE;
+        enum Species leaderSpecies0 = SPECIES_NONE;
+        u32 runIdx;
+
+        for (runIdx = 0; runIdx < 18u; runIdx++)
+        {
+            u16 comboMask;
+            u8 vIdx;
+
+            EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+            CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+            comboMask = CustomColosseum_GetActiveRosterComboMask();
+            vIdx = CustomColosseum_GetActiveVariantIndex();
+            variantMask |= (u8)(1u << vIdx);
+            if (runIdx == 0u)
+                firstCombo = comboMask;
+            else if (comboMask != firstCombo)
+                sawDistinctCombo = TRUE;
+
+            if (runIdx < 4u)
+            {
+                for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+                {
+                    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+                    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+                }
+                CustomColosseum_PrepareCurrentBattle(rosterB, &oppCount);
+                EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef()->isLeader, TRUE);
+                EXPECT_EQ(CustomColosseum_GetActiveRosterComboMask(), 0x003Fu);
+                if (leaderSpecies0 == SPECIES_NONE)
+                    leaderSpecies0 = (enum Species)GetMonData(&rosterB[0], MON_DATA_SPECIES);
+                else
+                    EXPECT_EQ((enum Species)GetMonData(&rosterB[0], MON_DATA_SPECIES), leaderSpecies0);
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+            }
+            else
+            {
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+            }
+        }
+        EXPECT_EQ(variantMask, 0x07u);
+        EXPECT_EQ(sawDistinctCombo, TRUE);
+    }
+
+    // 3. Conditional overlays on Reverse Standard Leader (Sabrina's Regice slot 3):
+    //    Base -> BAL_ABILITY (abilitySlot 1: Filter) -> BONUS (Freeze-Dry + Recover).
+    {
+        const struct CustomColosseumOpponentDef *sabrinaBase;
+        const struct CustomColosseumOpponentDef *sabrinaBal;
+        const struct CustomColosseumOpponentDef *sabrinaBonus;
+
+        CustomBalance_SetBalanceModeEnabled(FALSE);
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+
+        // Base (Balance OFF, Bonus OFF): Regice uses abilitySlot 0 and standard moves.
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        sabrinaBase = CustomColosseum_GetActiveOpponentVariantDef();
+        EXPECT_EQ(sabrinaBase->members[3].species, SPECIES_REGICE);
+        EXPECT_EQ(sabrinaBase->members[3].abilitySlot, 0u);
+        EXPECT_NE(GetMonData(&rosterA[3], MON_DATA_MOVE2), MOVE_RECOVER);
+
+        // Enable BAL_ABILITY: Regice switches to abilitySlot 1 (Filter).
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        sabrinaBal = CustomColosseum_GetActiveOpponentVariantDef();
+        EXPECT_EQ(sabrinaBal->members[3].species, SPECIES_REGICE);
+        EXPECT_EQ(sabrinaBal->members[3].abilitySlot, 1u);
+        EXPECT_NE(GetMonData(&rosterA[3], MON_DATA_MOVE2), MOVE_RECOVER);
+
+        // Also enable BONUS: Regice gains Freeze-Dry + Recover while keeping Filter.
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        sabrinaBonus = CustomColosseum_GetActiveOpponentVariantDef();
+        EXPECT_EQ(sabrinaBonus->members[3].abilitySlot, 1u);
+        EXPECT_EQ(GetMonData(&rosterA[3], MON_DATA_MOVE1), MOVE_FREEZE_DRY);
+        EXPECT_EQ(GetMonData(&rosterA[3], MON_DATA_MOVE2), MOVE_RECOVER);
+        CustomColosseum_AbortRun();
+    }
+
+#if CUSTOM_PASSIVE_ABILITY
+    // 4. Mode-exclusive PASSIVE&CAULDRON>=3 pool & Pass-2 PASSIVE_SLOT_ACTIVE overlay on Gate Doubles Early Misty.
+    {
+        bool32 sawPassiveSpecialPool = FALSE;
+        bool32 sawPass2BasculinOverlay = FALSE;
+        u32 tries;
+
+        // First verify PASSIVE&CAULDRON>=3 unlocks Misty's mode-exclusive Drizzle Basculin pool.
+        ResetColosseumTestEnv();
+        CustomColosseum_SetSandboxUnlocked(TRUE);
+        SeedValidHandParty();
+        CustomPassive_SetEnabled(TRUE);
+        for (tries = 0; tries < 24u && !sawPassiveSpecialPool; tries++)
+        {
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3u, NULL), CUSTOM_COLOSSEUM_OK);
+            for (r = 0; r < 3u; r++)
+            {
+                const struct CustomColosseumOpponentDef *activeOpp;
+
+                CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+                activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                 && activeOpp->members[0].species == SPECIES_BASCULIN_RED_STRIPED)
+                {
+                    sawPassiveSpecialPool = TRUE;
+                    break;
+                }
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+            }
+            CustomColosseum_AbortRun();
+        }
+        EXPECT_EQ(sawPassiveSpecialPool, TRUE);
+
+        // Next verify Pass-2 PASSIVE_SLOT_ACTIVE overlay on gate_d_early_misty_a (Cauldron Lv.2, FIRST_MEETING -> archetype 0).
+        for (tries = 0; tries < 24u && !sawPass2BasculinOverlay; tries++)
+        {
+            ResetColosseumTestEnv();
+            CustomColosseum_SetSandboxUnlocked(TRUE);
+            SeedValidHandParty();
+            CustomPassive_SetEnabled(TRUE);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 2u, NULL), CUSTOM_COLOSSEUM_OK);
+            for (r = 0; r < 3u; r++)
+            {
+                const struct CustomColosseumOpponentDef *activeOpp;
+
+                CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+                activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                 && activeOpp->members[1].species == SPECIES_BASCULIN_RED_STRIPED
+                 && (CustomColosseum_GetRunState()->oppPassiveEligibleMask & (1u << 1)) != 0u)
+                {
+                    // Pass 2 fired: Basculin swapped from Choice Band -> Mystic Water + Protect!
+                    EXPECT_EQ(GetMonData(&rosterA[1], MON_DATA_HELD_ITEM), ITEM_MYSTIC_WATER);
+                    EXPECT_EQ(GetMonData(&rosterA[1], MON_DATA_MOVE4), MOVE_PROTECT);
+
+                    // Turning Passive OFF and re-preparing reverts cleanly to Pass 1 Choice Band set!
+                    CustomPassive_SetEnabled(FALSE);
+                    CustomColosseum_PrepareCurrentBattle(rosterB, &oppCount);
+                    EXPECT_EQ(GetMonData(&rosterB[1], MON_DATA_HELD_ITEM), ITEM_CHOICE_BAND);
+                    EXPECT_EQ(GetMonData(&rosterB[1], MON_DATA_MOVE4), MOVE_FLIP_TURN);
+                    sawPass2BasculinOverlay = TRUE;
+                    break;
+                }
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+            }
+            CustomColosseum_AbortRun();
+        }
+        EXPECT_EQ(sawPass2BasculinOverlay, TRUE);
+    }
+#endif
+
+    ResetColosseumTestEnv();
+}

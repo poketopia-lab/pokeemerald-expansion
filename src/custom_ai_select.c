@@ -401,6 +401,15 @@ static void ResolveSelectionPassiveMasks(const struct Pokemon *oppRoster,
 }
 
 /*
+ * Resolves the 6-bit bluff/decoy slot mask for the active Colosseum opponent
+ * roster (0 outside an active 3-layer synthesized Colosseum battle).
+ */
+static u8 ResolveSelectionDecoyMask(void)
+{
+    return (u8)(CustomColosseum_GetActiveDecoyMask() & 0x3Fu);
+}
+
+/*
  * Scores one AI candidate on ROM using strictly public opponent preview types
  * (fallback path when running on stock mGBA or real GBA hardware).
  */
@@ -411,7 +420,8 @@ static s32 ScoreSelfCandidateFallback(
     u8 oppCount,
     bool32 isDoubles,
     u8 allowedGimmickMask,
-    bool32 selfPassiveEligible)
+    bool32 selfPassiveEligible,
+    bool32 selfDecoy)
 {
     struct Pokemon selfCopy;
     enum Species selfSpecies;
@@ -597,6 +607,10 @@ static s32 ScoreSelfCandidateFallback(
         }
     }
 
+    // Soft bluff/decoy penalty: bench decoy slots on neutral matchups while still allowing extreme counters.
+    if (selfDecoy)
+        score -= 28;
+
     return score;
 }
 
@@ -631,6 +645,7 @@ static u8 SelectIndicesFallbackRom(
     bool32 aceReserveLast,
     u8 allowedGimmickMask,
     u8 selfPassiveMask,
+    u8 selfDecoyMask,
     u8 selectionContext,
     u32 selectionSeed,
     u8 *outIndices,
@@ -658,7 +673,7 @@ static u8 SelectIndicesFallbackRom(
     memset(picked, 0, sizeof(picked));
     for (i = 0; i < selfCount; i++)
         scores[i] = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask,
-            (selfPassiveMask & (1u << i)) != 0u);
+            (selfPassiveMask & (1u << i)) != 0u, (selfDecoyMask & (1u << i)) != 0u);
 
     // Preserve explicit opening core hints in Doubles when running on stock mGBA fallback.
     if (isDoubles && hintCoreMask != 0u)
@@ -919,9 +934,11 @@ bool32 CustomAiTeamSelect_BuildPacket(
     {
         u8 selfPassiveMask = 0u;
         u8 oppPassiveMask = 0u;
+        u8 selfDecoyMask = ResolveSelectionDecoyMask();
         ResolveSelectionPassiveMasks(oppRoster, clampedOpp, &selfPassiveMask, &oppPassiveMask);
         outPkt->selfPassiveEligibleMask = (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | (selfPassiveMask & 0x3Fu));
         outPkt->oppPassiveEligibleMask = (u8)(CUSTOM_MGBA_AI_PASSIVE_MASK_EXPLICIT | (oppPassiveMask & 0x3Fu));
+        outPkt->selfDecoyMask = (u8)(CUSTOM_MGBA_AI_DECOY_MASK_EXPLICIT | (selfDecoyMask & 0x3Fu));
     }
 
     // Serialize AI's own full roster (runtime moves, ability, item, Tera, stats).
@@ -1036,7 +1053,8 @@ static bool32 EnforceMinOneEligiblePassive(
 
         if ((selfPassiveMask & (1u << i)) == 0u)
             continue;
-        score = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask, TRUE);
+        score = ScoreSelfCandidateFallback(&selfRoster[i], i, oppRoster, oppCount, isDoubles, allowedGimmickMask,
+            TRUE, (ResolveSelectionDecoyMask() & (1u << i)) != 0u);
         if (bestSlot == PARTY_SIZE || score > bestScore)
         {
             bestSlot = i;
@@ -1075,6 +1093,7 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     u8 allowedGimmickMask;
     u8 selfPassiveMask = 0u;
     u8 oppPassiveMask = 0u;
+    u8 selfDecoyMask = 0u;
 
     if (outDiag != NULL)
         memset(outDiag, 0, sizeof(*outDiag));
@@ -1087,6 +1106,7 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     allowedGimmickMask = ComputeActiveAllowedGimmickMask();
     clampedSelf = (selfCount > PARTY_SIZE) ? PARTY_SIZE : selfCount;
     ResolveSelectionPassiveMasks(oppRoster, (oppCount > PARTY_SIZE) ? PARTY_SIZE : oppCount, &selfPassiveMask, &oppPassiveMask);
+    selfDecoyMask = ResolveSelectionDecoyMask();
     targetPick = (pickCount > 0u) ? pickCount : (isDoubles ? 4u : 3u);
     if (targetPick > clampedSelf)
         targetPick = clampedSelf;
@@ -1166,7 +1186,7 @@ u8 CustomAiTeamSelect_ChooseIndicesWithVariety(
     fallbackCount = SelectIndicesFallbackRom(
         selfRoster, clampedSelf, oppRoster, oppCount,
         isDoubles, targetPick, hintCoreMask, aceReserveLast,
-        allowedGimmickMask, selfPassiveMask, selectionContext, selectionSeed,
+        allowedGimmickMask, selfPassiveMask, selfDecoyMask, selectionContext, selectionSeed,
         outIndices, &fallbackRank, &fallbackVariants);
     EnforceMinOneEligiblePassive(selfRoster, clampedSelf, oppRoster, oppCount,
         isDoubles, allowedGimmickMask, selfPassiveMask, outIndices, fallbackCount);
