@@ -1,0 +1,361 @@
+# Poketopia Competitive Held Item Rank & BP Pack Single Source of Truth (352 items).
+# Validated and compiled into src/data/custom/generated_item_packs.h by tools/custom_item_rank/gen_item_rank.py.
+#
+# General item packs (ITEM_1..ITEM_4, 147 items): D/C/B/A competitive tiers; includes Silvally Memories (17) & Genesect Drives (4) early in ITEM_1.
+# Berry packs (BERRY_1..BERRY_3, 47 items): D niche/single-status -> B resist/pinch -> A Sitrus/Lum/Figy staples.
+# Mega Stone packs (MEGA_1..MEGA_5, 92 items): AUTO_MEGA_SD_MAX uses max(BASE_S_NORMAL, BASE_D_NORMAL) from generated_species_rank.h + curated hybrid overrides.
+# Z-Crystal packs (Z_1..Z_3, 35 items): niche signature -> generic 18 + mid signature -> top/restricted signature.
+# Legendary/Mythical signature pack (LEGEND_GEAR, 31 items): Red/Blue Orbs, Origin Orbs, Rusted Sword/Shield, Ogerpon Masks, Soul Dew, 17 Plates (CASTLE_CLEAR gate).
+item	category	rank_tier	pack_id	gate	bp_override	rank_source	note
+ITEM_ABSORB_BULB	GENERAL	D	ITEM_1	NONE		MANUAL	Water hit SpA boost (+2 in Balance Mode)
+ITEM_BERRY_JUICE	GENERAL	D	ITEM_1	NONE		MANUAL	Restores 20 HP at <= 50% HP (niche flat heal)
+ITEM_BERSERK_GENE	GENERAL	D	ITEM_1	NONE		MANUAL	Switch-in +2 Atk and confusion (2-5 turns in Balance Mode)
+ITEM_BIG_ROOT	GENERAL	D	ITEM_1	NONE		MANUAL	Boosts draining move recovery [Balance Mode adjusted]
+ITEM_BINDING_BAND	GENERAL	D	ITEM_1	NONE		MANUAL	1/6 trapping damage (+20% trap move power in Balance Mode)
+ITEM_BUG_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_BURN_DRIVE	GENERAL	D	ITEM_1	NONE		MANUAL	Genesect Techno Blast Drive (early unlock)
+ITEM_CELL_BATTERY	GENERAL	D	ITEM_1	NONE		MANUAL	Electric hit Atk boost (+2 in Balance Mode)
+ITEM_CHILL_DRIVE	GENERAL	D	ITEM_1	NONE		MANUAL	Genesect Techno Blast Drive (early unlock)
+ITEM_DARK_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_DEEP_SEA_SCALE	GENERAL	D	ITEM_1	NONE		MANUAL	Clamperl 2x SpD / Gorebyss 1.5x SpD (Balance Mode) signature item
+ITEM_DEEP_SEA_TOOTH	GENERAL	D	ITEM_1	NONE		MANUAL	Clamperl 2x SpA / Huntail 1.3x Atk (Balance Mode) signature item
+ITEM_DESTINY_KNOT	GENERAL	D	ITEM_1	NONE		MANUAL	Mirrors infatuation to attacker
+ITEM_DOUSE_DRIVE	GENERAL	D	ITEM_1	NONE		MANUAL	Genesect Techno Blast Drive (early unlock)
+ITEM_DRAGON_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_ELECTRIC_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_FAIRY_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_FIGHTING_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_FIRE_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_FLOAT_STONE	GENERAL	D	ITEM_1	NONE		MANUAL	Halves holder weight (+10% Speed in Balance Mode)
+ITEM_FLYING_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_FULL_INCENSE	GENERAL	D	ITEM_1	NONE		MANUAL	Moves last within priority bracket (duplicate of Lagging Tail)
+ITEM_GHOST_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_GRASS_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_GRIP_CLAW	GENERAL	D	ITEM_1	NONE		MANUAL	7-turn trapping duration (+20% trap move accuracy in Balance Mode)
+ITEM_GROUND_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_ICE_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_IRON_BALL	GENERAL	D	ITEM_1	NONE		MANUAL	Halves Speed and grounds holder (Trick/Fling/Gyro Ball)
+ITEM_LAGGING_TAIL	GENERAL	D	ITEM_1	NONE		MANUAL	Moves last within priority bracket (Trick tech)
+ITEM_LUCKY_PUNCH	GENERAL	D	ITEM_1	NONE		MANUAL	Chansey +2 crit stage signature item
+ITEM_LUMINOUS_MOSS	GENERAL	D	ITEM_1	NONE		MANUAL	Water hit SpD boost (+2 in Balance Mode)
+ITEM_METAL_POWDER	GENERAL	D	ITEM_1	NONE		MANUAL	Ditto Def boost signature item (pre-Transform niche)
+ITEM_POISON_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_PSYCHIC_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_QUICK_POWDER	GENERAL	D	ITEM_1	NONE		MANUAL	Ditto Spe boost signature item (pre-Transform niche)
+ITEM_RING_TARGET	GENERAL	D	ITEM_1	NONE		MANUAL	Negates type immunities (also offensive pierce in Balance Mode)
+ITEM_ROCK_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_SHED_SHELL	GENERAL	D	ITEM_1	NONE		MANUAL	Guaranteed switch out of trapping
+ITEM_SHOCK_DRIVE	GENERAL	D	ITEM_1	NONE		MANUAL	Genesect Techno Blast Drive (early unlock)
+ITEM_SNOWBALL	GENERAL	D	ITEM_1	NONE		MANUAL	Ice hit Atk boost (+2 in Balance Mode)
+ITEM_STEEL_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_STICKY_BARB	GENERAL	D	ITEM_1	NONE		MANUAL	1/8 end-turn chip and contact transfer
+ITEM_WATER_MEMORY	GENERAL	D	ITEM_1	NONE		MANUAL	Silvally RKS System Memory (early unlock)
+ITEM_BLACK_BELT	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_BLACK_GLASSES	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_BLACK_SLUDGE	GENERAL	C	ITEM_2	NONE		MANUAL	Poison-type recovery / Trick tech
+ITEM_BRIGHT_POWDER	GENERAL	C	ITEM_2	NONE		MANUAL	Evasion boost (nerfed to 5% in Balance Mode)
+ITEM_CHARCOAL	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_DAMP_ROCK	GENERAL	C	ITEM_2	NONE		MANUAL	Rain extender
+ITEM_DRAGON_FANG	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_ELECTRIC_SEED	GENERAL	C	ITEM_2	NONE		MANUAL	Electric Terrain +1 Def
+ITEM_FAIRY_FEATHER	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_FOCUS_BAND	GENERAL	C	ITEM_2	NONE		MANUAL	Random 1 HP survival chance (15% in Balance Mode)
+ITEM_GRASSY_SEED	GENERAL	C	ITEM_2	NONE		MANUAL	Grassy Terrain +1 Def
+ITEM_HARD_STONE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_HEAT_ROCK	GENERAL	C	ITEM_2	NONE		MANUAL	Sun extender
+ITEM_ICY_ROCK	GENERAL	C	ITEM_2	NONE		MANUAL	Snow extender
+ITEM_KINGS_ROCK	GENERAL	C	ITEM_2	NONE		MANUAL	Flinch chance on damaging moves (nerfed to 5% in Balance Mode)
+ITEM_LAX_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	Evasion boost (duplicate of Bright Powder; nerfed to 5% in Balance Mode)
+ITEM_MAGNET	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_METAL_COAT	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_METRONOME	GENERAL	C	ITEM_2	NONE		MANUAL	Consecutive move multiplier
+ITEM_MIRACLE_SEED	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_MISTY_SEED	GENERAL	C	ITEM_2	NONE		MANUAL	Misty Terrain +1 SpD
+ITEM_MUSCLE_BAND	GENERAL	C	ITEM_2	NONE		MANUAL	Flexible physical boost (no move lock) [Balance Mode adjusted]
+ITEM_MYSTIC_WATER	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_NEVER_MELT_ICE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_ODD_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_POISON_BARB	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_PROTECTIVE_PADS	GENERAL	C	ITEM_2	NONE		MANUAL	Negates contact recoil/effects [Balance Mode adjusted]
+ITEM_PSYCHIC_SEED	GENERAL	C	ITEM_2	NONE		MANUAL	Psychic Terrain +1 SpD
+ITEM_QUICK_CLAW	GENERAL	C	ITEM_2	NONE		MANUAL	Random move-first chance (nerfed to 15% in Balance Mode)
+ITEM_RAZOR_CLAW	GENERAL	C	ITEM_2	NONE		MANUAL	Critical hit stage +1 (duplicate of Scope Lens)
+ITEM_RAZOR_FANG	GENERAL	C	ITEM_2	NONE		MANUAL	Flinch chance (duplicate of King's Rock; nerfed to 5% in Balance Mode)
+ITEM_ROCK_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_ROOM_SERVICE	GENERAL	C	ITEM_2	NONE		MANUAL	Trick Room -1 Spe activator
+ITEM_ROSE_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SCOPE_LENS	GENERAL	C	ITEM_2	NONE		MANUAL	Critical hit stage +1
+ITEM_SEA_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SHARP_BEAK	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SHELL_BELL	GENERAL	C	ITEM_2	NONE		MANUAL	Damage-drain recovery [Balance Mode adjusted]
+ITEM_SILK_SCARF	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SILVER_POWDER	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SMOOTH_ROCK	GENERAL	C	ITEM_2	NONE		MANUAL	Sand extender
+ITEM_SOFT_SAND	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_SPELL_TAG	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_TERRAIN_EXTENDER	GENERAL	C	ITEM_2	NONE		MANUAL	Terrain 8-turn extender
+ITEM_TWISTED_SPOON	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_UTILITY_UMBRELLA	GENERAL	C	ITEM_2	NONE		MANUAL	Negates Sun/Rain modifiers
+ITEM_WAVE_INCENSE	GENERAL	C	ITEM_2	NONE		MANUAL	1.2x single-type move power booster
+ITEM_WIDE_LENS	GENERAL	C	ITEM_2	NONE		MANUAL	Accuracy boost [Balance Mode adjusted]
+ITEM_WISE_GLASSES	GENERAL	C	ITEM_2	NONE		MANUAL	Flexible special boost (no move lock) [Balance Mode adjusted]
+ITEM_ZOOM_LENS	GENERAL	C	ITEM_2	NONE		MANUAL	Slower-user accuracy boost [Balance Mode adjusted]
+ITEM_ABILITY_SHIELD	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Protects ability from suppression/overwrite
+ITEM_ADRENALINE_ORB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Intimidate Spe boost (also negates Intimidate Atk drop in Balance Mode)
+ITEM_AIR_BALLOON	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Temporary Ground immunity
+ITEM_BLUNDER_POLICY	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	+2 Spe on miss
+ITEM_BUG_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_CLEAR_AMULET	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Stat drop immunity
+ITEM_COVERT_CLOAK	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Secondary effect immunity
+ITEM_DARK_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_DRAGON_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_EJECT_BUTTON	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Pivot switch on hit
+ITEM_EJECT_PACK	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Pivot switch on stat drop
+ITEM_ELECTRIC_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_EXPERT_BELT	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Super-effective 1.2x boost
+ITEM_FAIRY_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_FIGHTING_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_FIRE_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_FLAME_ORB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Burn activator (Guts/Facade)
+ITEM_FLYING_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_GHOST_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_GRASS_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_GROUND_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_ICE_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_LEEK	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Farfetch'd/Sirfetch'd +2 crit signature item
+ITEM_LIGHT_BALL	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Pikachu 2x Atk/SpA signature item
+ITEM_LIGHT_CLAY	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Screen extender
+ITEM_LOADED_DICE	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Multi-hit consistency
+ITEM_MENTAL_HERB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Taunt/Encore cure
+ITEM_MIRROR_HERB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Copies foe stat boosts once
+ITEM_NORMAL_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_POISON_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_POWER_HERB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Skip charge turn
+ITEM_PSYCHIC_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_PUNCHING_GLOVE	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Punching move boost and contact protection [Balance Mode adjusted]
+ITEM_RED_CARD	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Forces attacker switch on hit
+ITEM_ROCK_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_SAFETY_GOGGLES	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Powder & weather immunity
+ITEM_STEEL_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_THICK_CLUB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Marowak 2x Atk signature item
+ITEM_THROAT_SPRAY	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Sound move +1 SpA
+ITEM_TOXIC_ORB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Bad-poison activator (Poison Heal / Toxic Boost)
+ITEM_WATER_GEM	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	One-time single-type damage booster (Unburden/Acrobatics synergy)
+ITEM_WEAKNESS_POLICY	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Super-effective +2 Atk/SpA
+ITEM_WHITE_HERB	GENERAL	B	ITEM_3	CLEAR_1		MANUAL	Restores lowered stats (Shell Smash / Overheat)
+ITEM_ASSAULT_VEST	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core special defense item
+ITEM_BOOSTER_ENERGY	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Paradox protosynthesis/quark drive
+ITEM_CHOICE_BAND	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core physical choice item
+ITEM_CHOICE_SCARF	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core speed choice item
+ITEM_CHOICE_SPECS	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core special choice item
+ITEM_EVIOLITE	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	NFE bulk staple
+ITEM_FOCUS_SASH	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core survival item
+ITEM_HEAVY_DUTY_BOOTS	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Hazard immunity
+ITEM_LEFTOVERS	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core recovery item
+ITEM_LIFE_ORB	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Core offensive item
+ITEM_ROCKY_HELMET	GENERAL	A	ITEM_4	CLEAR_2		MANUAL	Contact punishment
+ITEM_ASPEAR_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Status cure (freeze)
+ITEM_CHERI_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Status cure (paralysis)
+ITEM_CHESTO_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Status cure (sleep)
+ITEM_ENIGMA_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Super-effective HP heal
+ITEM_JABOCA_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Physical recoil chip
+ITEM_LANSAT_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Pinch +2 crit stage
+ITEM_LEPPA_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	PP recovery
+ITEM_MICLE_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Pinch accuracy boost
+ITEM_ORAN_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Flat HP recovery
+ITEM_PECHA_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Status cure (poison)
+ITEM_PERSIM_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Confusion cure
+ITEM_RAWST_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Status cure (burn)
+ITEM_ROWAP_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Special recoil chip
+ITEM_STARF_BERRY	BERRY	D	BERRY_1	NONE		MANUAL	Pinch +2 random stat
+ITEM_APICOT_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch +1 SpD
+ITEM_BABIRI_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Steel resist
+ITEM_CHARTI_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Rock resist
+ITEM_CHILAN_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Normal resist
+ITEM_CHOPLE_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Fighting resist
+ITEM_COBA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Flying resist
+ITEM_COLBUR_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Dark resist
+ITEM_CUSTAP_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch move-first
+ITEM_GANLON_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch +1 Def
+ITEM_HABAN_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Dragon resist
+ITEM_KASIB_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Ghost resist
+ITEM_KEBIA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Poison resist
+ITEM_KEE_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Physical hit +1 Def
+ITEM_LIECHI_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch +1 Atk
+ITEM_MARANGA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Special hit +1 SpD
+ITEM_OCCA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Fire resist
+ITEM_PASSHO_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Water resist
+ITEM_PAYAPA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Psychic resist
+ITEM_PETAYA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch +1 SpA
+ITEM_RINDO_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Grass resist
+ITEM_ROSELI_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Fairy resist
+ITEM_SALAC_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Pinch +1 Spe
+ITEM_SHUCA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Ground resist
+ITEM_TANGA_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Bug resist
+ITEM_WACAN_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Electric resist
+ITEM_YACHE_BERRY	BERRY	B	BERRY_2	CLEAR_1		MANUAL	Ice resist
+ITEM_AGUAV_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	33% pinch heal (bitter)
+ITEM_FIGY_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	33% pinch heal (spicy)
+ITEM_IAPAPA_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	33% pinch heal (sour)
+ITEM_LUM_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	Full status cure
+ITEM_MAGO_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	33% pinch heal (sweet)
+ITEM_SITRUS_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	25% HP recovery
+ITEM_WIKI_BERRY	BERRY	A	BERRY_3	CLEAR_2		MANUAL	33% pinch heal (dry)
+ITEM_ABOMASITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_ABOMASNOW_MEGA S12/D13 max=13u; 7 weaknesses / slow (Smogon D)
+ITEM_ABSOLITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_ABSOL_MEGA S13/D12 max=13u; Magic Bounce glass cannon
+ITEM_AUDINITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_AUDINO_MEGA S10/D11 max=11u; Low usage (Smogon D); passive support outclassed
+ITEM_CAMERUPTITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_CAMERUPT_MEGA S13/D13 max=13u; 4x Water weakness; strict Trick Room dependency
+ITEM_EELEKTROSSITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_EELEKTROSS_MEGA S14/D13 max=14u; Provisional: Eelevate mixed pivot (ROM Spe 80)
+ITEM_EXCADRITE	MEGA	D	MEGA_1	NONE		OVERRIDE	SPECIES_EXCADRILL_MEGA S20/D19 max=20u; Hybrid override: base Sand Rush/Mold Breaker opportunity cost; Piercing Drill misses Earthquake
+ITEM_FALINKSITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_FALINKS_MEGA S13/D14 max=14u; Provisional: low usage tier (ROM Battle Armor / Defiant)
+ITEM_GARCHOMPITE	MEGA	D	MEGA_1	NONE		OVERRIDE	SPECIES_GARCHOMP_MEGA S17/D16 max=17u; Hybrid override: Spe drop 102->92 and Rough Skin loss vs base Garchomp
+ITEM_GLALITITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_GLALIE_MEGA S12/D12 max=12u; Fragile mono-Ice (Smogon D)
+ITEM_MALAMARITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_MALAMAR_MEGA S12/D11 max=12u; Provisional: modest stats (ROM Atk 102 / Spe 88)
+ITEM_MEOWSTICITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_MEOWSTIC_M_MEGA S13/D13 max=13u; Provisional: Trace special attacker; base Prankster competition
+ITEM_PIDGEOTITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_PIDGEOT_MEGA S14/D13 max=14u; Low output (Smogon D)
+ITEM_SABLENITE	MEGA	D	MEGA_1	NONE		OVERRIDE	SPECIES_SABLEYE_MEGA S20/D16 max=20u; Hybrid override: base Prankster opportunity cost; Spe 20 stall niche
+ITEM_SCEPTILITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_SCEPTILE_MEGA S14/D14 max=14u; Fast special Grass/Dragon; coverage limits
+ITEM_SCOLIPITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_SCOLIPEDE_MEGA S12/D12 max=12u; Provisional: loses Speed Boost (ROM Spe 62 / Shell Armor)
+ITEM_SCOVILLAINITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_SCOVILLAIN_MEGA S12/D12 max=12u; Provisional: Spicy Spray mixed attacker (ROM Spe 75)
+ITEM_SLOWBRONITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_SLOWBRO_MEGA S14/D14 max=14u; Physical tank; loses Regenerator on Mega
+ITEM_VICTREEBELITE	MEGA	D	MEGA_1	NONE		AUTO_MEGA_SD_MAX	SPECIES_VICTREEBEL_MEGA S12/D10 max=12u; Provisional: Innards Out trade gimmick (ROM Spe 70)
+ITEM_ALTARIANITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_ALTARIA_MEGA S17/D15 max=17u; Mid-tier Pixilate Dragon/Fairy
+ITEM_AMPHAROSITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_AMPHAROS_MEGA S15/D15 max=15u; Speed drop; overshadowed Dragon/Electric
+ITEM_BANETTITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_BANETTE_MEGA S15/D16 max=16u; Low bulk/speed; fringe usage
+ITEM_BEEDRILLITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_BEEDRILL_MEGA S17/D16 max=17u; Extreme frailty; hazard/priority weak
+ITEM_CHESNAUGHTITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_CHESNAUGHT_MEGA S16/D15 max=16u; Provisional: Bulletproof physical tank (ROM Atk 137)
+ITEM_CHIMECHITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_CHIMECHO_MEGA S16/D16 max=16u; Provisional: slow niche support (ROM Spe 65 / Levitate)
+ITEM_CLEFABLITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_CLEFABLE_MEGA S15/D14 max=15u; Provisional: Magic Bounce Fairy/Flying (ROM SpA 135)
+ITEM_CRABOMINITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_CRABOMINABLE_MEGA S16/D17 max=17u; Provisional: Trick Room Iron Fist striker (ROM Spe 33)
+ITEM_DRAGALGITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_DRAGALGE_MEGA S15/D15 max=15u; Provisional: bulky Regenerator pivot (ROM Spe 44)
+ITEM_DRAMPANITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_DRAMPA_MEGA S15/D16 max=16u; Provisional: Trick Room Berserk nuke (ROM Spe 36)
+ITEM_EMBOARITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_EMBOAR_MEGA S15/D14 max=15u; Provisional: slow Mold Breaker wallbreaker (ROM Spe 75)
+ITEM_GALLADITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_GALLADE_MEGA S17/D16 max=17u; Competes with Lopunny/Medicham (Smogon C)
+ITEM_GLIMMORANITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_GLIMMORA_MEGA S17/D16 max=17u; Provisional: Adaptability SpA 150 breaker
+ITEM_GOLURKITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_GOLURK_MEGA S16/D14 max=16u; Provisional: Unseen Fist Atk 159 breaker
+ITEM_GRENINJITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_GRENINJA_MEGA S17/D16 max=17u; Provisional: Protean S142 sweeper
+ITEM_HOUNDOOMINITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_HOUNDOOM_MEGA S15/D15 max=15u; Sun-dependent glass cannon (Smogon C)
+ITEM_MANECTITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_MANECTRIC_MEGA S15/D14 max=15u; Doubles Intimidate/Lightning Rod pivot niche
+ITEM_MEGANIUMITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_MEGANIUM_MEGA S16/D17 max=17u; Provisional: bulky Grass/Fairy pivot (ROM Mega Sol)
+ITEM_SCRAFTINITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_SCRAFTY_MEGA S16/D17 max=17u; Provisional: Intimidate bulk; base Assault Vest competition
+ITEM_SHARPEDONITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_SHARPEDO_MEGA S15/D13 max=15u; Very frail; vulnerable to priority
+ITEM_SKARMORITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_SKARMORY_MEGA S17/D15 max=17u; Provisional: Stalwart offensive Steel/Flying (ROM Atk 140 / Spe 110)
+ITEM_STEELIXITE	MEGA	C	MEGA_2	NONE		AUTO_MEGA_SD_MAX	SPECIES_STEELIX_MEGA S17/D17 max=17u; Special frailty; Trick Room niche
+ITEM_ABSOLITE_Z	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_ABSOL_MEGA_Z S20/D18 max=20u; Provisional: Sharpness Atk 154 / Spe 151 sweeper
+ITEM_AERODACTYLITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_AERODACTYL_MEGA S19/D17 max=19u; Fast Tough Claws; frail (Smogon C)
+ITEM_AGGRONITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_AGGRON_MEGA S18/D17 max=18u; Pure Steel physical wall; special frailty
+ITEM_BARBARACITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_BARBARACLE_MEGA S20/D18 max=20u; Provisional: Tough Claws Shell Smash sweeper
+ITEM_BLASTOISINITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_BLASTOISE_MEGA S21/D21 max=21u; Strong but competes with other Water Megas (Smogon C)
+ITEM_CHANDELURITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_CHANDELURE_MEGA S18/D19 max=19u; Provisional: Infiltrator SpA 175 breaker
+ITEM_CHARIZARDITE_X	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_CHARIZARD_MEGA_X S21/D19 max=21u; Unlocked before Charizard Y; Tough Claws physical setup
+ITEM_DELPHOXITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_DELPHOX_MEGA S20/D19 max=20u; Provisional: fast Levitate special sweeper (ROM SpA 159 / Spe 134)
+ITEM_FERALIGITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_FERALIGATR_MEGA S18/D17 max=18u; Provisional: Dragonize physical nuke (ROM Atk 160)
+ITEM_FROSLASSITE	MEGA	B	MEGA_3	CLEAR_1		OVERRIDE	SPECIES_FROSLASS_MEGA S17/D17 max=17u; Hybrid override: Champions Reg M-D high usage (Snow Warning Spe 120)
+ITEM_GARDEVOIRITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_GARDEVOIR_MEGA S20/D21 max=21u; Pixilate Hyper Voice breaker
+ITEM_GOLISOPITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_GOLISOPOD_MEGA S19/D18 max=19u; Champions Reg M-C SS / M-D A-tier (Tough Claws Bug/Steel)
+ITEM_GYARADOSITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_GYARADOS_MEGA S19/D17 max=19u; Mold Breaker Dragon Dance staple (USUM top)
+ITEM_HAWLUCHANITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_HAWLUCHA_MEGA S18/D17 max=18u; Provisional: No Guard; base Unburden Seed competition
+ITEM_HERACRONITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_HERACROSS_MEGA S19/D18 max=19u; Skill Link wallbreaker held back by speed (Smogon C)
+ITEM_LOPUNNITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_LOPUNNY_MEGA S20/D18 max=20u; Scrappy S135 pivot/cleaner (Smogon A / Champions S)
+ITEM_MEDICHAMITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_MEDICHAM_MEGA S20/D18 max=20u; Pure Power wallbreaker (Smogon A)
+ITEM_PINSIRITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_PINSIR_MEGA S19/D18 max=19u; Aerilate Swords Dance breaker (Smogon A)
+ITEM_PYROARITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_PYROAR_MEGA S20/D19 max=20u; Provisional: fast Fire Mane special attacker (ROM Spe 126)
+ITEM_RAICHUNITE_X	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_RAICHU_MEGA_X S19/D18 max=19u; Champions Reg M-D B-tier (separated from S-tier Raichu Y)
+ITEM_SCIZORITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_SCIZOR_MEGA S20/D17 max=20u; Reliable Technician pivot & setup sweeper
+ITEM_SWAMPERTITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_SWAMPERT_MEGA S20/D20 max=20u; Premier Swift Swim rain sweeper
+ITEM_TATSUGIRINITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_TATSUGIRI_CURLY_MEGA S17/D18 max=18u; Provisional: loses Commander in Doubles (ROM Storm Drain)
+ITEM_VENUSAURITE	MEGA	B	MEGA_3	CLEAR_1		AUTO_MEGA_SD_MAX	SPECIES_VENUSAUR_MEGA S19/D16 max=19u; Thick Fat bulky pivot
+ITEM_ALAKAZITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_ALAKAZAM_MEGA S22/D20 max=22u; Fast Trace cleaner (Smogon S-A)
+ITEM_BAXCALIBRITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_BAXCALIBUR_MEGA S23/D22 max=23u; Provisional: Thermal Exchange Atk 175 powerhouse
+ITEM_BLAZIKENITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_BLAZIKEN_MEGA S23/D20 max=23u; Speed Boost sweeper (base item competition keeps below MEGA_4)
+ITEM_CHARIZARDITE_Y	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_CHARIZARD_MEGA_Y S22/D24 max=24u; Unlocked after X; 2026 WCS #1 Mega (42-45% usage) & USUM staple
+ITEM_DRAGONINITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_DRAGONITE_MEGA S24/D24 max=24u; Champions S-tier Multiscale special breaker (ROM SpA 145)
+ITEM_FLOETTITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_FLOETTE_MEGA S23/D23 max=23u; 2026 WCS 27-28% usage (Fairy Aura S-tier)
+ITEM_GARCHOMPITE_Z	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_GARCHOMP_MEGA_Z S24/D23 max=24u; Champions S-tier (Levitate Spe 151)
+ITEM_GENGARITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_GENGAR_MEGA S26/D26 max=26u; Shadow Tag trapper (Champions SS / USUM & WCS 2019 A+)
+ITEM_KANGASKHANITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_KANGASKHAN_MEGA S24/D25 max=25u; Parental Bond iconic VGC/Singles staple
+ITEM_LUCARIONITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_LUCARIO_MEGA S23/D22 max=23u; Adaptability sweeper (Z form placed in MEGA_4)
+ITEM_LUCARIONITE_Z	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_LUCARIO_MEGA_Z S23/D22 max=23u; Champions S-tier (Aura Guard SpA 164 / Spe 151)
+ITEM_MAWILITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_MAWILE_MEGA S22/D23 max=23u; Huge Power staple (USUM / VGC 2019 A+)
+ITEM_METAGROSSITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_METAGROSS_MEGA S24/D24 max=24u; Tough Claws S110 staple (Champions SS / Smogon S)
+ITEM_RAICHUNITE_Y	MEGA	A	MEGA_4	CLEAR_2		OVERRIDE	SPECIES_RAICHU_MEGA_Y S16/D16 max=16u; Hybrid override: Champions Reg M-D S-tier (No Guard SpA 160 / Spe 130)
+ITEM_SALAMENCITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_SALAMENCE_MEGA S25/D25 max=25u; Aerilate metagame king (Champions SS / USUM & WCS 2019 A+)
+ITEM_STARAPTITE	MEGA	A	MEGA_4	CLEAR_2		OVERRIDE	SPECIES_STARAPTOR_MEGA S18/D17 max=18u; Hybrid override: 2026 WCS Phase 2 26.3% usage (Contrary Fighting/Flying)
+ITEM_STARMINITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_STARMIE_MEGA S23/D22 max=23u; Champions Singles high tier (ROM Huge Power / Spe 120)
+ITEM_TYRANITARITE	MEGA	A	MEGA_4	CLEAR_2		AUTO_MEGA_SD_MAX	SPECIES_TYRANITAR_MEGA S22/D20 max=22u; High-usage Sand Stream powerhouse (Champions A)
+ITEM_DARKRANITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_DARKRAI_MEGA S16/D16 max=16u; Hybrid override: Mythical Mega Stone gated in Tier 5
+ITEM_DIANCITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_DIANCIE_MEGA S21/D21 max=21u; Hybrid override: Mythical Mega Stone gated in Tier 5
+ITEM_HEATRANITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_HEATRAN_MEGA S20/D20 max=20u; Hybrid override: Sub-legendary Mega Stone gated in Tier 5
+ITEM_LATIASITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_LATIAS_MEGA S20/D19 max=20u; Hybrid override: Sub-legendary Mega Stone gated in Tier 5
+ITEM_LATIOSITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_LATIOS_MEGA S21/D19 max=21u; Hybrid override: Sub-legendary Mega Stone gated in Tier 5
+ITEM_MAGEARNITE	MEGA	S	MEGA_5	CASTLE_OR_3		AUTO_MEGA_SD_MAX	SPECIES_MAGEARNA_MEGA S28/D29 max=29u; Mythical Soul-Heart Mega (ROM SpA 170)
+ITEM_MEWTWONITE_X	MEGA	S	MEGA_5	CASTLE_OR_3		AUTO_MEGA_SD_MAX	SPECIES_MEWTWO_MEGA_X S34/D33 max=34u; Restricted Legendary Mega (BST 780)
+ITEM_MEWTWONITE_Y	MEGA	S	MEGA_5	CASTLE_OR_3		AUTO_MEGA_SD_MAX	SPECIES_MEWTWO_MEGA_Y S35/D34 max=35u; Restricted Legendary Mega (BST 780)
+ITEM_ZERAORITE	MEGA	S	MEGA_5	CASTLE_OR_3		OVERRIDE	SPECIES_ZERAORA_MEGA S22/D21 max=22u; Hybrid override: Mythical Mega Stone gated in Tier 5
+ITEM_ZYGARDITE	MEGA	S	MEGA_5	CASTLE_OR_3		AUTO_MEGA_SD_MAX	SPECIES_ZYGARDE_MEGA S37/D37 max=37u; Restricted Legendary Mega (ROM SpA 216)
+ITEM_ALORAICHIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Outclassed by Specs/Orb/Sash on Alolan Raichu
+ITEM_DECIDIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Loses Spirit Shackle trapping effect on Z-Move
+ITEM_INCINIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Base Incineroar strongly prefers Sitrus/Figy/Assault Vest
+ITEM_PIKANIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Light Ball / Sash strongly preferred
+ITEM_PIKASHUNIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Cap Pikachu niche; low bulk
+ITEM_SNORLIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Base Snorlax strongly prefers pinch berry / Leftovers
+ITEM_TAPUNIUM_Z	Z_CRYSTAL	D	Z_1	NONE		MANUAL	Cannot KO at 1 HP; Tapus prefer Specs/Scarf/Sash/Leftovers
+ITEM_BUGINIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Bug Z-Crystal
+ITEM_DARKINIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Dark Z-Crystal
+ITEM_DRAGONIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Dragon Z-Crystal
+ITEM_EEVIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Extreme Evoboost baton archetype (high-risk niche)
+ITEM_ELECTRIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Electric Z-Crystal
+ITEM_FAIRIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Fairy Z-Crystal
+ITEM_FIGHTINIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Fighting Z-Crystal
+ITEM_FIRIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Fire Z-Crystal
+ITEM_FLYINIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Flying Z-Crystal
+ITEM_GHOSTIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Ghost Z-Crystal
+ITEM_GRASSIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Grass Z-Crystal
+ITEM_GROUNDIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Ground Z-Crystal
+ITEM_ICIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Ice Z-Crystal
+ITEM_LYCANIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Viable Rock nuke + hazard clear on Lycanroc-Dusk
+ITEM_MEWNIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Niche Psychic Terrain nuke; Mew usually runs utility items
+ITEM_NORMALIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Normal Z-Crystal
+ITEM_POISONIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Poison Z-Crystal
+ITEM_PRIMARIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Strong nuke but competes with Vest/Specs
+ITEM_PSYCHIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Psychic Z-Crystal
+ITEM_ROCKIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Rock Z-Crystal
+ITEM_STEELIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Steel Z-Crystal
+ITEM_WATERIUM_Z	Z_CRYSTAL	B	Z_2	CLEAR_1		MANUAL	Generic Water Z-Crystal
+ITEM_KOMMONIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	WCS 2019 / USUM premier omni-boost Z-Move
+ITEM_LUNALIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	Ubers ability-ignoring Ghost Z-Move
+ITEM_MARSHADIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	Ubers staple stat-stealing Z-Move
+ITEM_MIMIKIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	USUM Singles top staple (Let's Snuggle Forever)
+ITEM_SOLGANIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	Ubers ability-ignoring Steel Z-Move
+ITEM_ULTRANECROZIUM_Z	Z_CRYSTAL	S	Z_3	CLEAR_2		MANUAL	Ryuo-sen / USUM restricted signature burst
+ITEM_ADAMANT_CRYSTAL	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Dialga Origin signature item
+ITEM_ADAMANT_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Dialga signature Steel/Dragon boost
+ITEM_BLUE_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Primal Kyogre signature orb
+ITEM_CORNERSTONE_MASK	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Ogerpon Cornerstone signature mask
+ITEM_DRACO_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_DREAD_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_EARTH_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_FIST_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_FLAME_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_GRISEOUS_CORE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Giratina Origin signature item
+ITEM_GRISEOUS_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Giratina signature Ghost/Dragon boost
+ITEM_HEARTHFLAME_MASK	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Ogerpon Hearthflame signature mask
+ITEM_ICICLE_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_INSECT_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_IRON_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_LUSTROUS_GLOBE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Palkia Origin signature item
+ITEM_LUSTROUS_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Palkia signature Water/Dragon boost
+ITEM_MEADOW_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_MIND_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_PIXIE_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus Fairy signature plate
+ITEM_RED_ORB	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Primal Groudon signature orb
+ITEM_RUSTED_SHIELD	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Zamazenta Crowned signature item
+ITEM_RUSTED_SWORD	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Zacian Crowned signature item
+ITEM_SKY_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_SOUL_DEW	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Latias/Latios signature Dragon/Psychic boost
+ITEM_SPLASH_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_SPOOKY_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_STONE_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_TOXIC_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)
+ITEM_WELLSPRING_MASK	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Ogerpon Wellspring signature mask
+ITEM_ZAP_PLATE	LEGEND_GEAR	EX	LEGEND_GEAR	CASTLE_CLEAR		MANUAL	Arceus type-change Plate (1.2x type boost, un-Knock-Offable on Arceus)

@@ -516,7 +516,7 @@ static const struct CustomQuestDef sQuestDefs[CUSTOM_QUEST_ACTIVE_COUNT] =
         .rewardMoneyHundred = 100,
         .rewardUnlockBit = 0,
         .nameUtf8 = "道具コレクター",
-        .conditionUtf8 = "BP 交換の対戦道具パック全 12 種をすべて解放する",
+        .conditionUtf8 = "BP 交換の対戦道具パック全 16 種をすべて解放する",
         .rewardNoteUtf8 = "¥10,000 / 40 BP",
     },
     {

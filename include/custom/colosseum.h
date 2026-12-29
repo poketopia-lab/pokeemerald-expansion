@@ -35,8 +35,9 @@
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
 #define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
 #define CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT   3u
-#define CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT   12u
-#define CUSTOM_COLOSSEUM_SHOP_COUNT             16u
+#define CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT   16u
+#define CUSTOM_COLOSSEUM_SHOP_COUNT             20u
+#define CUSTOM_COLOSSEUM_ITEM_PACK_NONE         0xFFu
 #define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
@@ -79,29 +80,38 @@
                                                     | (1u << GIMMICK_DYNAMAX) \
                                                     | (1u << GIMMICK_TERA)))
 
-/* Unlock bitflags persisted in CustomColosseumSaveData.unlockFlags (u32). */
+/* Unlock bitflags persisted in CustomColosseumSaveData.unlockFlags (u32).
+ * Bits 0..3 remain stable for Rentals and Cup Passes so debug/reset helpers
+ * clearing CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK never disturb passes. */
 #define CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3        (1u << 0)
 #define CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5        (1u << 1)
 #define CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE     (1u << 2)
 #define CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW   (1u << 3)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE     (1u << 4)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE    (1u << 5)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES    (1u << 6)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD      (1u << 7)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1     (1u << 8)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2     (1u << 9)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3     (1u << 10)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4     (1u << 11)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5     (1u << 12)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1        (1u << 13)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2        (1u << 14)
-#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3        (1u << 15)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1     (1u << 4)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_2     (1u << 5)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_3     (1u << 6)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_4     (1u << 7)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_1    (1u << 8)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_2    (1u << 9)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_3    (1u << 10)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1     (1u << 11)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2     (1u << 12)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3     (1u << 13)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4     (1u << 14)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5     (1u << 15)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1        (1u << 16)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2        (1u << 17)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3        (1u << 18)
+#define CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR (1u << 19)
 
 #define CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK \
-    (CUSTOM_COLOSSEUM_UNLOCK_PACK_CHOICE \
-   | CUSTOM_COLOSSEUM_UNLOCK_PACK_DEFENSE \
-   | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRIES \
-   | CUSTOM_COLOSSEUM_UNLOCK_PACK_FIELD \
+    (CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_2 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_3 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_4 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_1 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_2 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_3 \
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1 \
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2 \
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3 \
@@ -109,7 +119,8 @@
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5 \
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1 \
    | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2 \
-   | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3)
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3 \
+   | CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR)
 
 enum CustomColosseumId
 {
@@ -175,10 +186,26 @@ enum CustomColosseumShopKind
  */
 enum CustomColosseumShopGate
 {
-    CUSTOM_COLOSSEUM_SHOP_GATE_NONE = 0,        /* Purchasable from a fresh save */
-    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1 = 1,     /* >= 1 base cup (cups[0..4]) cleared */
-    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2 = 2,     /* >= 2 base cups (cups[0..4]) cleared */
-    CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3 = 3, /* Castle cleared OR >= 3 base cups cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_NONE = 0,         /* Purchasable from a fresh save */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1 = 1,      /* >= 1 base cup (cups[0..4]) cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2 = 2,      /* >= 2 base cups (cups[0..4]) cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3 = 3,  /* Castle cleared OR >= 3 base cups cleared */
+    CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR = 4, /* Castle Colosseum (GS rules) cleared */
+};
+
+/*
+ * Competitive held-item rank tier derived from tools/custom_item_rank/item_rank.tsv.
+ * Zero represents non-pack / non-competitive items.
+ */
+enum CustomItemRankTier
+{
+    CUSTOM_ITEM_RANK_NONE = 0,
+    CUSTOM_ITEM_RANK_D = 1,
+    CUSTOM_ITEM_RANK_C = 2,
+    CUSTOM_ITEM_RANK_B = 3,
+    CUSTOM_ITEM_RANK_A = 4,
+    CUSTOM_ITEM_RANK_S = 5,
+    CUSTOM_ITEM_RANK_EX = 6,
 };
 
 enum CustomColosseumAiStyle
@@ -483,6 +510,28 @@ const struct CustomColosseumRentalDef *CustomColosseum_GetRentalDef(u8 rentalId)
  * or NULL if out of range.
  */
 const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId);
+
+/*
+ * Returns the competitive rank tier [D..EX] for item from generated_item_packs.h,
+ * or CUSTOM_ITEM_RANK_NONE when item is out of range or not a ranked battle item.
+ *
+ * Params:
+ *   item - Upstream enum Item ID.
+ * Returns:
+ *   enum CustomItemRankTier in [CUSTOM_ITEM_RANK_NONE..CUSTOM_ITEM_RANK_EX].
+ */
+enum CustomItemRankTier CustomColosseum_GetItemRankTier(enum Item item);
+
+/*
+ * Returns the zero-based BP item pack index [0..CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT-1]
+ * that grants item, or CUSTOM_COLOSSEUM_ITEM_PACK_NONE (0xFF) if unranked/out of range.
+ *
+ * Params:
+ *   item - Upstream enum Item ID.
+ * Returns:
+ *   Pack index [0..15] on match, or CUSTOM_COLOSSEUM_ITEM_PACK_NONE.
+ */
+u8 CustomColosseum_GetItemPackId(enum Item item);
 
 /*
  * Returns the static opponent roster definition for a regular pool tier
