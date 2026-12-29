@@ -2699,11 +2699,17 @@ static enum CancelerResult CancelerAccuracyCheck(struct BattleCalcValues *cv)
             }
             else if (IsBattlerMoveResultSet(cv->battlerDef, MOVE_RESULT_ONE_HIT_KO_STURDY))
             {
-                gLastUsedAbility = ABILITY_STURDY;
+                enum Ability sturdyAb = ABILITY_STURDY;
+#if CUSTOM_ABILITIES
+                if (!CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_STURDY)
+                 && CustomPassive_HasAbility(cv->battlerDef, cv->abilities[cv->battlerDef], ABILITY_CUSTOM_LAST_SPARK))
+                    sturdyAb = ABILITY_CUSTOM_LAST_SPARK;
+#endif
+                gLastUsedAbility = sturdyAb;
                 gBattlerAbility = cv->battlerDef;
 #if CUSTOM_PASSIVE_ABILITY
-                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, ABILITY_STURDY))
-                    gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+                if (CustomPassive_IsPassiveTrigger(cv->battlerDef, sturdyAb))
+                    gBattleScripting.abilityPopupOverwrite = sturdyAb;
 #endif
                 BattleScriptCall(BattleScript_SturdyPreventsOHKO);
             }
@@ -3918,10 +3924,17 @@ static bool32 ShouldPrintEndureHitMessage(enum BattlerId battler)
 
     if (*moveResultFlags & MOVE_RESULT_STURDIED)
     {
+#if CUSTOM_PASSIVE_ABILITY
+        enum Ability sturdyAb = ABILITY_STURDY;
+#if CUSTOM_ABILITIES
+        if (gLastUsedAbility == ABILITY_CUSTOM_LAST_SPARK)
+            sturdyAb = ABILITY_CUSTOM_LAST_SPARK;
+#endif
+#endif
         gBattleScripting.battler = gBattlerAbility = battler;
 #if CUSTOM_PASSIVE_ABILITY
-        if (CustomPassive_IsPassiveTrigger(battler, ABILITY_STURDY))
-            gBattleScripting.abilityPopupOverwrite = ABILITY_STURDY;
+        if (CustomPassive_IsPassiveTrigger(battler, sturdyAb))
+            gBattleScripting.abilityPopupOverwrite = sturdyAb;
 #endif
         *moveResultFlags &= ~(MOVE_RESULT_STURDIED | MOVE_RESULT_FOE_ENDURED | MOVE_RESULT_FOE_HUNG_ON);
         BattleScriptCall(BattleScript_SturdiedMsg);

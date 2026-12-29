@@ -1149,3 +1149,54 @@ enum CustomStateEditorResult CustomStateEditor_ToggleGender(struct Pokemon *mon)
     targetGender = (GetMonGender(mon) == MON_MALE) ? MON_FEMALE : MON_MALE;
     return CustomStateEditor_SetGender(mon, targetGender);
 }
+
+bool32 CustomStateEditor_CanEditCapForm(enum Species species)
+{
+    species = SanitizeSpeciesId(species);
+
+    // Only the 8 contiguous Ash Cap Pikachu forms support free cap switching.
+    return (species >= SPECIES_PIKACHU_ORIGINAL && species <= SPECIES_PIKACHU_WORLD);
+}
+
+enum Species CustomStateEditor_GetNextCapForm(enum Species currentSpecies, s8 delta)
+{
+    const s32 capCount = (s32)(SPECIES_PIKACHU_WORLD - SPECIES_PIKACHU_ORIGINAL + 1);
+    s32 idx;
+
+    // Normalize non-Cap species defensively to the first Cap form.
+    if (!CustomStateEditor_CanEditCapForm(currentSpecies))
+        return SPECIES_PIKACHU_ORIGINAL;
+
+    idx = (s32)(currentSpecies - SPECIES_PIKACHU_ORIGINAL);
+    if (delta == 0)
+        return (enum Species)(SPECIES_PIKACHU_ORIGINAL + idx);
+
+    idx = (idx + ((delta > 0) ? 1 : -1) + capCount) % capCount;
+    return (enum Species)(SPECIES_PIKACHU_ORIGINAL + idx);
+}
+
+enum CustomStateEditorResult CustomStateEditor_SetCapForm(struct Pokemon *mon, enum Species targetSpecies)
+{
+    enum Species curSpecies;
+    u16 species16;
+
+    // Guard invalid target Pokemon.
+    if (!IsEditableMon(mon, &curSpecies))
+        return CUSTOM_STATE_EDIT_ERR_INVALID_MON;
+
+    // Restrict cap switching strictly to Ash Cap Pikachu forms.
+    if (!CustomStateEditor_CanEditCapForm(curSpecies))
+        return CUSTOM_STATE_EDIT_ERR_LOCKED_BY_SPECIES;
+
+    // Reject destination species outside the 8 Cap Pikachu forms.
+    if (!CustomStateEditor_CanEditCapForm(targetSpecies))
+        return CUSTOM_STATE_EDIT_ERR_INVALID_VALUE;
+
+    // Apply species ID swap while preserving all other mon fields and recalculating stats.
+    species16 = (u16)targetSpecies;
+    SetMonData(mon, MON_DATA_SPECIES, &species16);
+    CalculateMonStats(mon);
+
+    // Cap form updated cleanly.
+    return CUSTOM_STATE_EDIT_OK;
+}

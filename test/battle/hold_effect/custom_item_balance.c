@@ -416,4 +416,36 @@ SINGLE_BATTLE_TEST("CustomBalanceItem Deep Sea Scale keeps Clamperl 2x SpD and i
     }
 }
 
+SINGLE_BATTLE_TEST("CustomBalanceItem Light Ball boosts regular Pikachu but excludes Partner Pikachu and Cap Pikachu when ON", s16 damage)
+{
+    enum Species species;
+    enum Item item;
+    bool32 balanceItems;
+
+    PARAMETRIZE { species = SPECIES_PIKACHU;          item = ITEM_NONE;       balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU;          item = ITEM_LIGHT_BALL; balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_STARTER;  item = ITEM_NONE;       balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_STARTER;  item = ITEM_LIGHT_BALL; balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_ORIGINAL; item = ITEM_NONE;       balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_ORIGINAL; item = ITEM_LIGHT_BALL; balanceItems = TRUE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_ORIGINAL; item = ITEM_NONE;       balanceItems = FALSE; }
+    PARAMETRIZE { species = SPECIES_PIKACHU_ORIGINAL; item = ITEM_LIGHT_BALL; balanceItems = FALSE; }
+
+    GIVEN {
+        ItemBalanceTest_SetItemsEnabled(balanceItems);
+        PLAYER(species) { Item(item); Moves(MOVE_THUNDERSHOCK); }
+        OPPONENT(SPECIES_WOBBUFFET) { MaxHP(400); HP(400); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_THUNDERSHOCK); }
+    } SCENE {
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+    } FINALLY {
+        ItemBalanceTest_Cleanup();
+        EXPECT_MUL_EQ(results[0].damage, Q_4_12(2.0), results[1].damage);
+        EXPECT_EQ(results[2].damage, results[3].damage);
+        EXPECT_EQ(results[4].damage, results[5].damage);
+        EXPECT_MUL_EQ(results[6].damage, Q_4_12(2.0), results[7].damage);
+    }
+}
+
 #endif // CUSTOM_BALANCE

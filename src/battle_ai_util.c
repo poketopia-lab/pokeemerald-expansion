@@ -1808,7 +1808,7 @@ bool32 CanEndureHit(enum BattlerId battler, enum BattlerId battlerTarget, enum M
      || gAiLogicData->holdEffects[battlerTarget] == HOLD_EFFECT_ABILITY_SHIELD)
     {
         if (GetConfig(B_STURDY) >= GEN_5
-         && CustomPassive_AiHasAbility(battlerTarget, gAiLogicData->abilities[battlerTarget], ABILITY_STURDY))
+         && CustomAbilities_AiHasSturdy(battlerTarget, gAiLogicData->abilities[battlerTarget]))
             return TRUE;
         if (IsMimikyuDisguised(battlerTarget))
             return TRUE;
@@ -2636,8 +2636,17 @@ bool32 ShouldTryOHKO(enum BattlerId battlerAtk, enum BattlerId battlerDef, enum 
     else if (holdEffect == HOLD_EFFECT_FOCUS_SASH && IsBattlerAtMaxHp(battlerDef))
         return FALSE;
 
-    if ((!DoesBattlerIgnoreAbilityChecks(battlerAtk, atkAbility, move) && defAbility == ABILITY_STURDY)
-     || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_STURDY))
+    if ((!DoesBattlerIgnoreAbilityChecks(battlerAtk, atkAbility, move)
+      && (defAbility == ABILITY_STURDY
+      #if CUSTOM_ABILITIES
+       || defAbility == ABILITY_CUSTOM_LAST_SPARK
+      #endif
+      ))
+     || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_STURDY)
+    #if CUSTOM_ABILITIES
+     || AI_HasSanitizedAbility(battlerAtk, battlerDef, move, ABILITY_CUSTOM_LAST_SPARK)
+    #endif
+    )
         return FALSE;
 
     bool32 sureHit = (gBattleMons[battlerAtk].volatiles.battlerWithSureHit == battlerDef + 1)
@@ -4089,7 +4098,8 @@ bool32 BattlerHasMaxHPProtection(enum BattlerId battler)
         return FALSE;
     if (gAiLogicData->holdEffects[battler] == HOLD_EFFECT_FOCUS_SASH)
         return TRUE;
-    if (GetConfig(B_STURDY) >= GEN_5 && AI_HasAbility(battler, ABILITY_STURDY))
+    if (GetConfig(B_STURDY) >= GEN_5
+     && CustomAbilities_AiHasSturdy(battler, gAiLogicData->abilities[battler]))
         return TRUE;
     if (AI_HasAbility(battler, ABILITY_MULTISCALE) || AI_HasAbility(battler, ABILITY_SHADOW_SHIELD))
         return TRUE;

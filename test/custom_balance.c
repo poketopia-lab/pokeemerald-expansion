@@ -2996,8 +2996,10 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_WYNAUT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_EEVEE_STARTER, 0), ABILITY_FRIEND_GUARD);
 
-    /* Pikachu x15 (excl. GMax/Starter) & Pichu x2 form-group propagation. */
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 100);
+    /* Pikachu x7 (Regular + Cosplay), Ash Cap x8 (60/95/60/105/70/115 Static-only), & Pichu x2 form-group propagation. */
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 115);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_WORLD, 0), ABILITY_STATIC);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_WORLD, 2), ABILITY_NONE);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_LIBRE), 100);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PIKACHU_WORLD, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 32);

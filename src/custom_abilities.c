@@ -57,6 +57,46 @@ uq4_12_t CustomAbilities_GetAttackerStatModifier(enum Ability ability,
     return UQ_4_12(1.0);
 }
 
+uq4_12_t CustomAbilities_GetPinchAttackerModifier(enum Ability ability,
+                                                  enum Type moveType,
+                                                  u32 curHp,
+                                                  u32 maxHp)
+{
+    // Last Spark boosts Electric moves by 1.5x when HP is at or below 1/3 maxHP.
+    if (ability == ABILITY_CUSTOM_LAST_SPARK
+     && moveType == TYPE_ELECTRIC
+     && maxHp > 0u
+     && curHp <= (maxHp / 3u))
+    {
+        return UQ_4_12(1.5);
+    }
+
+    // Return neutral 1.0x modifier when threshold or type condition is not met.
+    return UQ_4_12(1.0);
+}
+
+bool32 CustomAbilities_AiHasSturdy(enum BattlerId battler, enum Ability normalAbility)
+{
+    // Direct normal ability check first (handles both Sturdy and Last Spark).
+    if (normalAbility == ABILITY_STURDY || normalAbility == ABILITY_CUSTOM_LAST_SPARK)
+        return TRUE;
+
+#if CUSTOM_PASSIVE_ABILITY
+    // Single fair-play AI passive lookup avoids duplicating inline checks in AI_CalcDamage.
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON())
+    {
+        enum Ability passive = CustomPassive_AiGetPassive(battler);
+        if (passive == ABILITY_STURDY || passive == ABILITY_CUSTOM_LAST_SPARK)
+            return TRUE;
+    }
+#else
+    (void)battler;
+#endif
+
+    // Neither normal nor AI-visible passive grants Sturdy-equivalent protection.
+    return FALSE;
+}
+
 uq4_12_t CustomAbilities_GetDefenderStatModifier(enum Ability ability,
                                                  enum Type moveType)
 {
@@ -242,6 +282,7 @@ s32 CustomAbilities_GetTeamSelectPassiveBonus(enum Ability passive)
     case ABILITY_CUSTOM_TEMPEST_VEIL:
     case ABILITY_CUSTOM_ARCANE_LENS:
     case ABILITY_CUSTOM_MYSTIC_CHORUS:
+    case ABILITY_CUSTOM_LAST_SPARK:
         return 9;
     case ABILITY_CUSTOM_FROST_AURA:
     case ABILITY_CUSTOM_LUNAR_GUARD:

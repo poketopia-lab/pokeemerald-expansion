@@ -87,3 +87,11 @@
         .aiRating = 7,
         .breakable = FALSE,
     },
+
+    [ABILITY_CUSTOM_LAST_SPARK] =
+    {
+        .name = _("Last Spark"),
+        .description = COMPOUND_STRING("Sturdy; 1.5x Electric at low HP."),
+        .aiRating = 8,
+        .breakable = TRUE,
+    },

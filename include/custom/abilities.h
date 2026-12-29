@@ -147,6 +147,53 @@ static inline bool32 CustomAbilities_AbsorbsPoison(enum Ability ability)
 }
 
 /*
+ * Reports whether `ability` grants Sturdy-equivalent survival at full HP and
+ * one-hit KO move immunity (subject to Mold Breaker via .breakable = TRUE).
+ *
+ * Params:
+ *   ability - Ability enum to check.
+ * Returns:
+ *   TRUE for ABILITY_CUSTOM_LAST_SPARK; FALSE otherwise.
+ */
+static inline bool32 CustomAbilities_HasSturdy(enum Ability ability)
+{
+    return (ability == ABILITY_CUSTOM_LAST_SPARK);
+}
+
+/*
+ * Computes the pinch-threshold attacker Attack / Sp. Atk UQ4.12 multiplier
+ * for Poketopia original abilities (Last Spark: 1.5x Electric moves when
+ * curHp <= maxHp / 3). Pure stateless helper (0 B EWRAM).
+ *
+ * Params:
+ *   ability  - Attacker's evaluated ability (Normal pass 0 or Passive pass 1).
+ *   moveType - Resolved move type for the current damage calculation.
+ *   curHp    - Attacker's current HP.
+ *   maxHp    - Attacker's maximum HP.
+ * Returns:
+ *   UQ_4_12(1.5) when Last Spark is active on an Electric move at <= 1/3 HP;
+ *   UQ_4_12(1.0) otherwise.
+ */
+uq4_12_t CustomAbilities_GetPinchAttackerModifier(enum Ability ability,
+                                                  enum Type moveType,
+                                                  u32 curHp,
+                                                  u32 maxHp);
+
+/*
+ * Reports whether `battler` has Sturdy-equivalent protection (ABILITY_STURDY or
+ * ABILITY_CUSTOM_LAST_SPARK) across its normal ability and revealed/own AI
+ * passive slot. Kept out-of-line so hot AI callers (e.g. AI_CalcDamage) keep
+ * minimal stack frame size inside the 1024-byte battle test stack.
+ *
+ * Params:
+ *   battler       - Battler slot being evaluated by AI.
+ *   normalAbility - AI-known normal ability for `battler`.
+ * Returns:
+ *   TRUE when battler has Sturdy or Last Spark; FALSE otherwise.
+ */
+bool32 CustomAbilities_AiHasSturdy(enum BattlerId battler, enum Ability normalAbility);
+
+/*
  * Computes the attacker Attack / Sp. Atk UQ4.12 modifier for Poketopia
  * original abilities (Frost Aura 1.3x Ice, Iron Will 1.3x Steel, Arcane Lens
  * 1.15x Special). Pure stateless helper (0 B EWRAM).
@@ -526,6 +573,41 @@ static inline bool32 CustomAbilities_TryFastEaterSwitchIn(enum BattlerId battler
 static inline bool32 CustomAbilities_TryFastEaterOnRecycle(enum BattlerId battler)
 {
     (void)battler;
+    return FALSE;
+}
+
+static inline bool32 CustomAbilities_HasSturdy(enum Ability ability)
+{
+    (void)ability;
+    return FALSE;
+}
+
+static inline uq4_12_t CustomAbilities_GetPinchAttackerModifier(enum Ability ability,
+                                                                enum Type moveType,
+                                                                u32 curHp,
+                                                                u32 maxHp)
+{
+    (void)ability;
+    (void)moveType;
+    (void)curHp;
+    (void)maxHp;
+    return UQ_4_12(1.0);
+}
+
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
+
+static inline bool32 CustomAbilities_AiHasSturdy(enum BattlerId battler, enum Ability normalAbility)
+{
+    if (normalAbility == ABILITY_STURDY)
+        return TRUE;
+#if CUSTOM_PASSIVE_ABILITY
+    if (CUSTOM_PASSIVE_IS_MAYBE_ON() && CustomPassive_AiGetPassive(battler) == ABILITY_STURDY)
+        return TRUE;
+#else
+    (void)battler;
+#endif
     return FALSE;
 }
 

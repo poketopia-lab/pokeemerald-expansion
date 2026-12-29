@@ -346,6 +346,9 @@ static s32 ScoreSelfPassiveTraitBonus(enum Ability passive)
     case ABILITY_FILTER:
     case ABILITY_SOLID_ROCK:
     case ABILITY_STURDY:
+#if CUSTOM_ABILITIES
+    case ABILITY_CUSTOM_LAST_SPARK:
+#endif
         return 6;
     case ABILITY_DROUGHT:
     case ABILITY_DRIZZLE:

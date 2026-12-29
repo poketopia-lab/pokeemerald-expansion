@@ -348,15 +348,12 @@ RAW_CHAMPIONS_DELTAS: dict[str, tuple[float, float]] = {
 EXPLICIT_EXCLUDED_SPECIES: frozenset[str] = frozenset({
     "SPECIES_ETERNATUS_ETERNAMAX",
     "SPECIES_PICHU_SPIKY_EARED",
-    "SPECIES_PIKACHU_STARTER",
-    "SPECIES_EEVEE_STARTER",
     "SPECIES_PIKACHU_COSPLAY",
     "SPECIES_PIKACHU_ROCK_STAR",
     "SPECIES_PIKACHU_BELLE",
     "SPECIES_PIKACHU_POP_STAR",
     "SPECIES_PIKACHU_PHD",
     "SPECIES_PIKACHU_LIBRE",
-    "SPECIES_PIKACHU_ORIGINAL",
     "SPECIES_PIKACHU_HOENN",
     "SPECIES_PIKACHU_SINNOH",
     "SPECIES_PIKACHU_UNOVA",
@@ -366,6 +363,19 @@ EXPLICIT_EXCLUDED_SPECIES: frozenset[str] = frozenset({
     "SPECIES_PIKACHU_WORLD",
     "SPECIES_GRENINJA_ASH",
     "SPECIES_ZYGARDE_COMPLETE",
+})
+
+# Pikachu forms excluded from Light Ball's 2.0x offensive boost in Poketopia balance.
+_NO_LIGHT_BALL_PIKACHU: frozenset[str] = frozenset({
+    "SPECIES_PIKACHU_STARTER",
+    "SPECIES_PIKACHU_ORIGINAL",
+    "SPECIES_PIKACHU_HOENN",
+    "SPECIES_PIKACHU_SINNOH",
+    "SPECIES_PIKACHU_UNOVA",
+    "SPECIES_PIKACHU_KALOS",
+    "SPECIES_PIKACHU_ALOLA",
+    "SPECIES_PIKACHU_PARTNER",
+    "SPECIES_PIKACHU_WORLD",
 })
 
 # Multi-type Plate/Memory species where only the canonical Normal base form is Scout-eligible.
@@ -1796,7 +1806,7 @@ def _compute_combat_physics(
             eff_spe_phys = int(espe * 0.55)
     if rec.symbol in ("SPECIES_MAROWAK", "SPECIES_MAROWAK_ALOLA", "SPECIES_CUBONE"):
         atk50 *= 1.85
-    elif rec.symbol.startswith("SPECIES_PIKACHU"):
+    elif rec.symbol.startswith("SPECIES_PIKACHU") and rec.symbol not in _NO_LIGHT_BALL_PIKACHU:
         atk50 *= 1.80
         spa50 *= 1.80
     elif rec.symbol == "SPECIES_CLAMPERL":
@@ -2128,7 +2138,7 @@ def _compute_combat_physics(
     expected_off_lo = _lv50_max_off(off_ref_stat) * 80.0 * 1.5
     is_sig_item_doubler = (
         rec.symbol in ("SPECIES_MAROWAK", "SPECIES_MAROWAK_ALOLA", "SPECIES_CUBONE", "SPECIES_CLAMPERL")
-        or rec.symbol.startswith("SPECIES_PIKACHU")
+        or (rec.symbol.startswith("SPECIES_PIKACHU") and rec.symbol not in _NO_LIGHT_BALL_PIKACHU)
     )
     is_stat_doubler = ab in ("ABILITY_HUGE_POWER", "ABILITY_PURE_POWER") or is_sig_item_doubler
     if ab in ("ABILITY_HUGE_POWER", "ABILITY_PURE_POWER"):
@@ -3938,7 +3948,7 @@ def _effective_gimmick_offense(
     item_free_spa = ab_spa
     if rec.symbol.startswith("SPECIES_MAROWAK") or rec.symbol == "SPECIES_CUBONE":
         item_free_atk = min(230, int(ab_atk * 1.85 + 15))
-    elif rec.symbol.startswith("SPECIES_PIKACHU"):
+    elif rec.symbol.startswith("SPECIES_PIKACHU") and rec.symbol not in _NO_LIGHT_BALL_PIKACHU:
         item_free_atk = min(200, int(ab_atk * 1.80 + 15))
         item_free_spa = min(200, int(ab_spa * 1.80 + 15))
     elif rec.symbol == "SPECIES_CLAMPERL":
@@ -4059,7 +4069,7 @@ def _eval_single_ability_base(
     if rec.symbol in ("SPECIES_MAROWAK", "SPECIES_MAROWAK_ALOLA", "SPECIES_CUBONE"):
         atk = min(230, int(atk * 1.9 + 18))
         stat_tax -= 15.0
-    elif rec.symbol.startswith("SPECIES_PIKACHU"):
+    elif rec.symbol.startswith("SPECIES_PIKACHU") and rec.symbol not in _NO_LIGHT_BALL_PIKACHU:
         atk = min(200, int(atk * 1.85 + 15))
         spa = min(200, int(spa * 1.85 + 15))
         stat_tax -= 18.0
@@ -5728,7 +5738,7 @@ def _eval_single_ability_z(
 
         # Signature held-item users (Light Ball / Thick Club / Deep Sea Tooth) pay item-loss tax.
         if (
-            rec.symbol.startswith("SPECIES_PIKACHU")
+            (rec.symbol.startswith("SPECIES_PIKACHU") and rec.symbol not in _NO_LIGHT_BALL_PIKACHU)
             or rec.symbol.startswith("SPECIES_MAROWAK")
             or rec.symbol in ("SPECIES_CUBONE", "SPECIES_CLAMPERL")
         ):
@@ -5886,6 +5896,15 @@ def generate_ranks(
         if pm:
             porymoves_by_natdex.setdefault(rec.nat_dex_symbol, set()).update(pm.keys())
     gen9_level_sets = _parse_gen9_level_up_learnsets(repo_root)
+    form_special_moves: dict[str, set[str]] = {}
+    move_editor_path = repo_root / "src" / "custom_move_editor.c"
+    if move_editor_path.is_file():
+        me_text = move_editor_path.read_text(encoding="utf-8")
+        me_match = re.search(r"sCustomFormSpecialMoves\[\]\s*=\s*\{(.*?)\};", me_text, re.DOTALL)
+        if me_match:
+            for sp_sym, mv_sym in re.findall(r"\{\s*(SPECIES_[A-Z0-9_]+)\s*,\s*(MOVE_[A-Z0-9_]+)\s*\}", me_match.group(1)):
+                if mv_sym in move_order:
+                    form_special_moves.setdefault(sp_sym, set()).add(mv_sym)
 
     excluded_ids, cosmetic_base_by_variant = identify_excluded_and_cosmetic_bases(
         records, battle_only_targets, alias_map
@@ -5912,6 +5931,8 @@ def generate_ranks(
                     pool.add(mv)
         if not pm_direct and rec.nat_dex_symbol != "NATIONAL_DEX_NONE":
             pool.update(porymoves_by_natdex.get(rec.nat_dex_symbol, ()))
+        if rec.symbol in form_special_moves:
+            pool.update(form_special_moves[rec.symbol])
 
         m_s, m_d, mflags = _compute_movepool_scores(pool, rec, z_effects_by_kind)
         move_flags_by_id[sid] = mflags
@@ -6846,7 +6867,7 @@ def run_self_test(repo_root: pathlib.Path) -> int:
 
     # Verify Scout eligibility & Arceus/cosmetic/Tera propagation invariants.
     elig_count = sum(1 for r in results1 if r.flags & FLAG_SCOUT_ELIGIBLE)
-    assert elig_count == 675, f"Expected 675 Scout-eligible species, got {elig_count}"
+    assert elig_count == 678, f"Expected 678 Scout-eligible species, got {elig_count}"
     arceus_base = get_res("SPECIES_ARCEUS_NORMAL")
     assert arceus_base.cost_quarter >= 38 and arceus_base.tier == "EX"
     for r in results1:

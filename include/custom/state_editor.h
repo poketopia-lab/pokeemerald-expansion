@@ -745,4 +745,42 @@ enum CustomStateEditorResult CustomStateEditor_SetGender(struct Pokemon *mon, u8
  */
 enum CustomStateEditorResult CustomStateEditor_ToggleGender(struct Pokemon *mon);
 
+/*
+ * Reports whether `species` is one of the 8 Ash Cap Pikachu forms
+ * (SPECIES_PIKACHU_ORIGINAL..SPECIES_PIKACHU_WORLD) eligible for free
+ * cosmetic cap switching inside the Status Editor.
+ *
+ * Params:
+ *   species - Species ID to test.
+ * Returns:
+ *   TRUE for SPECIES_PIKACHU_ORIGINAL..SPECIES_PIKACHU_WORLD; FALSE otherwise.
+ */
+bool32 CustomStateEditor_CanEditCapForm(enum Species species);
+
+/*
+ * Cycles among the 8 Ash Cap Pikachu forms by `delta` steps (wrapping around).
+ *
+ * Params:
+ *   currentSpecies - Current Cap Pikachu species ID.
+ *   delta          - Positive steps forward, negative steps backward, 0 returns normalized current.
+ * Returns:
+ *   Target Cap Pikachu species ID in [SPECIES_PIKACHU_ORIGINAL..SPECIES_PIKACHU_WORLD].
+ */
+enum Species CustomStateEditor_GetNextCapForm(enum Species currentSpecies, s8 delta);
+
+/*
+ * Switches an Ash Cap Pikachu's species ID to another Cap Pikachu form while
+ * preserving stats, moves, item, EVs/IVs, Tera type, and friendship.
+ *
+ * Params:
+ *   mon           - Target Pokemon (must currently be a Cap Pikachu form).
+ *   targetSpecies - Destination Cap Pikachu form ID.
+ * Returns:
+ *   CUSTOM_STATE_EDIT_OK on success;
+ *   CUSTOM_STATE_EDIT_ERR_LOCKED_BY_SPECIES if mon is not a Cap Pikachu form;
+ *   CUSTOM_STATE_EDIT_ERR_INVALID_VALUE if targetSpecies is not a Cap Pikachu form;
+ *   CUSTOM_STATE_EDIT_ERR_INVALID_MON if mon is NULL, empty, an Egg, or a Bad Egg.
+ */
+enum CustomStateEditorResult CustomStateEditor_SetCapForm(struct Pokemon *mon, enum Species targetSpecies);
+
 #endif // GUARD_CUSTOM_STATE_EDITOR_H
