@@ -357,6 +357,16 @@ void CustomBattleUi_TickPopups(bool32 fixedPopup, u16 *outSeId);
 bool32 CustomBattleUi_HasActivePopups(void);
 
 /*
+ * Clears any pending surrender unwind, active phase cache, surrender dialog/hold
+ * state, and HPT8 overlay when the player battle timer expires on Action, Move,
+ * or Target input.
+ *
+ * Params:
+ *   battler - Active player battler whose timer expired.
+ */
+void CustomBattleUi_ResetInputForTimerExpiry(enum BattlerId battler);
+
+/*
  * Dirty-checked per-frame synchronizer called from BattleMainCB2().
  * Publishes active HPT8 snapshots during player command selection and immediately
  * publishes active=0 on animations, fades, HPT5 open, Bag/Party menus, or battle end.

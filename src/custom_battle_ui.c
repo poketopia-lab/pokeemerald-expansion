@@ -1826,6 +1826,16 @@ bool32 CustomBattleUi_TryHandleMoveOrTargetInput(enum BattlerId battler, enum Cu
     return FALSE;
 }
 
+void CustomBattleUi_ResetInputForTimerExpiry(enum BattlerId battler)
+{
+    if (battler < MAX_BATTLERS_COUNT)
+        sBattleUi.pendingSurrenderMask &= (u8)~(1u << battler);
+
+    sBattleUi.framePhase = CUSTOM_MGBA_BATTLE_UI_PHASE_NONE;
+    CustomBattleUi_CancelSurrenderHoldAndLatchKeys(MergeSelectIntoSurrenderVkeys(CustomMgbaExt_ReadVirtualKeys()));
+    PublishInactivePacketIfNeeded();
+}
+
 void CustomBattleUi_SyncOverlay(void)
 {
     struct CustomMgbaBattleUiPacket pkt;

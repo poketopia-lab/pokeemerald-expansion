@@ -1360,6 +1360,19 @@ void CustomPartyUi_LatchVkeys(u16 rawVkeys)
     sPartyUi.prevVkeys = rawVkeys;
 }
 
+void CustomPartyUi_DismissOverlaysForTimer(void)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
+#endif
+#if CUSTOM_BATTLE_HUD
+    for (u32 i = 0u; i < 2u && CustomBattleHud_IsOpen(); i++)
+        CustomBattleHud_StepInput(B_BUTTON, 0);
+#endif
+    CustomPartyUi_Hide();
+}
+
 u16 CustomPartyUi_ConsumeShortcutVkeys(u16 rawVkeys)
 {
     u16 rising;

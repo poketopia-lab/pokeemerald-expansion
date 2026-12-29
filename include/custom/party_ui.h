@@ -154,6 +154,12 @@ void CustomPartyUi_LatchVkeys(u16 rawVkeys);
 bool32 CustomPartyUi_OpenBattlePokedex(u16 rawVkeys, u8 focusSlot);
 
 /*
+ * Dismisses HPTK (battle-restricted Pokedex), HPT5 (Field HUD), and HPT9 overlays
+ * immediately when the in-battle party switch timer forces the party menu closed.
+ */
+void CustomPartyUi_DismissOverlaysForTimer(void);
+
+/*
  * Consumes rising-edge virtual shortcut keys ([X] Summary, [Y] Reorder) on HPT9.
  *
  * Params:

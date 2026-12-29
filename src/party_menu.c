@@ -84,6 +84,7 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 #include "custom/owned_items.h"
+#include "custom/battle_timer.h"
 #if CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT
 #include "custom/poketopia_home.h"
 #endif
@@ -643,6 +644,76 @@ static void RefreshPartyMenu(void) //Refreshes the party menu without restarting
     SetMainCallback2(CB2_ReloadPartyMenu);
 }
 
+static void HandleBattleSwitchTimerInPartyMenu(void)
+{
+    u8 alreadyChosenMask = 0;
+    u8 chosenPartyId;
+    bool32 needSwitchMon;
+    enum CustomBattleTimerEvent evt;
+
+    if (gPartyMenu.menuType != PARTY_MENU_TYPE_IN_BATTLE || gPaletteFade.active)
+        return;
+    if (FuncIsActiveTask(Task_ClosePartyMenuAndSetCB2))
+        return;
+    if (gPartyMenu.action != PARTY_ACTION_CHOOSE_MON
+     && gPartyMenu.action != PARTY_ACTION_SEND_OUT
+     && gPartyMenu.action != PARTY_ACTION_CANT_SWITCH
+     && gPartyMenu.action != PARTY_ACTION_ABILITY_PREVENTS)
+        return;
+    if (gBattlerInMenuId >= gBattlersCount || gBattlerInMenuId >= MAX_BATTLERS_COUNT)
+        return;
+
+    evt = CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_SWITCH, gBattlerInMenuId);
+    if (evt == CUSTOM_BTIMER_EVT_NONE)
+        return;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
+    CustomPartyUi_DismissOverlaysForTimer();
+#endif
+
+    needSwitchMon = (evt == CUSTOM_BTIMER_EVT_TURN_EXPIRED
+        && (gPartyMenu.action == PARTY_ACTION_CHOOSE_MON || gPartyMenu.action == PARTY_ACTION_SEND_OUT))
+        || (evt == CUSTOM_BTIMER_EVT_TOTAL_EXPIRED && gPartyMenu.action == PARTY_ACTION_SEND_OUT);
+
+    if (needSwitchMon)
+    {
+        if (gBattleStruct != NULL
+         && IsDoubleBattle()
+         && BattlersShareParty(gBattlerInMenuId, GetPartnerBattler(gBattlerInMenuId))
+         && gBattleStruct->prevSelectedPartySlot < PARTY_SIZE)
+            alreadyChosenMask |= (u8)(1u << gBattleStruct->prevSelectedPartySlot);
+
+        UpdatePartyToFieldOrder();
+        chosenPartyId = CustomBattleTimer_PickFirstSwitchPartySlot(gBattlerInMenuId, alreadyChosenMask);
+        UpdatePartyToBattleOrder();
+
+        if (chosenPartyId < PARTY_SIZE)
+        {
+            gPartyMenu.slotId = GetBattleSlotFromBattlePartyId(chosenPartyId);
+            if (!TrySwitchInPokemon())
+            {
+                gPartyMenuUseExitCallback = FALSE;
+                gPartyMenu.slotId = PARTY_SIZE + 1;
+            }
+        }
+        else
+        {
+            gPartyMenuUseExitCallback = FALSE;
+            gPartyMenu.slotId = PARTY_SIZE + 1;
+        }
+    }
+    else
+    {
+        gPartyMenuUseExitCallback = FALSE;
+        gPartyMenu.slotId = PARTY_SIZE + 1;
+    }
+
+    if (!MenuHelpers_IsLinkActive())
+        ResetTasks();
+    BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+    CreateTask(Task_ClosePartyMenuAndSetCB2, 0);
+}
+
 static void CB2_UpdatePartyMenu(void)
 {
     RunTasks();
@@ -653,6 +724,7 @@ static void CB2_UpdatePartyMenu(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
     SyncCustomPartyUiOverlay();
 #endif
+    HandleBattleSwitchTimerInPartyMenu();
 }
 
 static void VBlankCB_PartyMenu(void)
