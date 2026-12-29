@@ -3635,7 +3635,17 @@ u32 AbilityBattleEffects(enum AbilityEffect caseID, enum BattlerId battler, enum
             gBattleScripting.battler = battler;
             // To prevent the new form's ability from pop up
             gBattleScripting.abilityPopupOverwrite = ability;
-            BattleScriptCall(BattleScript_BattlerFormChange);
+#if CUSTOM_BALANCE
+            if (ability == ABILITY_ZEN_MODE)
+            {
+                gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_ZEN_MODE_TRIGGERED;
+                BattleScriptCall(BattleScript_ZenMode);
+            }
+            else
+#endif
+            {
+                BattleScriptCall(BattleScript_BattlerFormChange);
+            }
             effect++;
         }
         break;

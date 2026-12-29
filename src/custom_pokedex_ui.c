@@ -435,6 +435,9 @@ static bool32 HasActiveBalanceModification(enum Species species)
             if (GetSpeciesAbility(species, (u8)i) != gSpeciesInfo[species].abilities[i])
                 return TRUE;
         }
+        if (CustomBalance_GetSpeciesFormChanges(species, gSpeciesInfo[species].formChangeTable)
+         != gSpeciesInfo[species].formChangeTable)
+            return TRUE;
     }
 
     if (CustomBalance_IsBonusMovesActive() && CustomBalance_SpeciesHasBonusMovesFast(species))

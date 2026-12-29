@@ -3393,7 +3393,11 @@ const u16 *GetSpeciesFormTable(enum Species species)
 
 const struct FormChange *GetSpeciesFormChanges(enum Species species)
 {
-    const struct FormChange *formChanges = gSpeciesInfo[SanitizeSpeciesId(species)].formChangeTable;
+    enum Species sanitized = SanitizeSpeciesId(species);
+    const struct FormChange *formChanges = gSpeciesInfo[sanitized].formChangeTable;
+#if CUSTOM_BALANCE
+    formChanges = CustomBalance_GetSpeciesFormChanges(sanitized, formChanges);
+#endif
     if (formChanges == NULL)
         return gSpeciesInfo[SPECIES_NONE].formChangeTable;
     return formChanges;

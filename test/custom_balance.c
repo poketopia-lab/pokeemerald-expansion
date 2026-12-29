@@ -2120,3 +2120,208 @@ SINGLE_BATTLE_TEST("CustomBalance Champions Mode buffs Toxic Boost from 1.5x to 
         EXPECT_EQ(results[3].damage, results[4].damage);
     }
 }
+
+TEST("CustomBalance Standard Darmanitan Zen Mode form-change table gating")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+
+    CustomSave_InitDefaults();
+
+    /* Balance Abilities OFF (even with other balance layers ON): vanilla tables everywhere. */
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(GetSpeciesFormChanges(SPECIES_DARMANITAN_STANDARD),
+              gSpeciesInfo[SPECIES_DARMANITAN_STANDARD].formChangeTable);
+    EXPECT_EQ(GetSpeciesFormChanges(SPECIES_DARMANITAN_ZEN),
+              gSpeciesInfo[SPECIES_DARMANITAN_ZEN].formChangeTable);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT), FALSE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END), TRUE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_ZEN, FORM_CHANGE_BATTLE_SWITCH_OUT), TRUE);
+
+    /* Balance Abilities ON: Standard Darmanitan switches to immediate send-out Zen Mode; Galarian stays vanilla. */
+    CustomBalance_SetAbilitiesEnabled(TRUE);
+    EXPECT_NE(GetSpeciesFormChanges(SPECIES_DARMANITAN_STANDARD),
+              gSpeciesInfo[SPECIES_DARMANITAN_STANDARD].formChangeTable);
+    EXPECT_NE(GetSpeciesFormChanges(SPECIES_DARMANITAN_ZEN),
+              gSpeciesInfo[SPECIES_DARMANITAN_ZEN].formChangeTable);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT), TRUE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END), FALSE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_ZEN, FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END), FALSE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_ZEN, FORM_CHANGE_BATTLE_SWITCH_OUT), FALSE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_ZEN, FORM_CHANGE_FAINT), TRUE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_ZEN, FORM_CHANGE_END_BATTLE), TRUE);
+
+    EXPECT_EQ(GetSpeciesFormChanges(SPECIES_DARMANITAN_GALAR_STANDARD),
+              gSpeciesInfo[SPECIES_DARMANITAN_GALAR_STANDARD].formChangeTable);
+    EXPECT_EQ(GetSpeciesFormChanges(SPECIES_DARMANITAN_GALAR_ZEN),
+              gSpeciesInfo[SPECIES_DARMANITAN_GALAR_ZEN].formChangeTable);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_GALAR_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT), FALSE);
+    EXPECT_EQ(DoesSpeciesHaveFormChangeMethod(SPECIES_DARMANITAN_GALAR_STANDARD, FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END), TRUE);
+
+    /* OFF again: immediate restoration to vanilla table. */
+    CustomBalance_SetAbilitiesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesFormChanges(SPECIES_DARMANITAN_STANDARD),
+              gSpeciesInfo[SPECIES_DARMANITAN_STANDARD].formChangeTable);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Standard Darmanitan Zen Mode transforms on send-out and uses Zen SpA/STAB Turn 1", s16 damage)
+{
+    bool32 abilitiesOn;
+
+    PARAMETRIZE { abilitiesOn = FALSE; }
+    PARAMETRIZE { abilitiesOn = TRUE; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(abilitiesOn);
+        PLAYER(SPECIES_DARMANITAN_STANDARD) { Ability(ABILITY_ZEN_MODE); Moves(MOVE_PSYCHIC); }
+        OPPONENT(SPECIES_WOBBUFFET) { HP(500); MaxHP(500); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_PSYCHIC); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        if (abilitiesOn)
+        {
+            ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+            ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_FORM_CHANGE, player);
+            MESSAGE("Zen Mode triggered!");
+        }
+        else
+        {
+            NOT ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        }
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_PSYCHIC, player);
+        HP_BAR(opponent, captureDamage: &results[i].damage);
+        MESSAGE("The opposing Wobbuffet used Celebrate!");
+    } THEN {
+        EXPECT_EQ(gBattleScripting.abilityPopupOverwrite, ABILITY_NONE);
+        if (abilitiesOn)
+        {
+            EXPECT_EQ(player->species, SPECIES_DARMANITAN_ZEN);
+            EXPECT_EQ(player->types[0], TYPE_FIRE);
+            EXPECT_EQ(player->types[1], TYPE_PSYCHIC);
+            EXPECT_GT(player->spAttack, player->attack);
+        }
+        else
+        {
+            EXPECT_EQ(player->species, SPECIES_DARMANITAN_STANDARD);
+            EXPECT_EQ(player->types[0], TYPE_FIRE);
+            EXPECT_EQ(player->types[1], TYPE_FIRE);
+            EXPECT_GT(player->attack, player->spAttack);
+        }
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    } FINALLY {
+        /* Zen Mode 140 SpA + Psychic STAB deals vastly more damage than Standard 30 SpA non-STAB. */
+        EXPECT_GT(results[1].damage, results[0].damage * 4);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Standard Darmanitan Zen Mode persists across healing and switching")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_DARMANITAN_STANDARD)
+        {
+            Ability(ABILITY_ZEN_MODE);
+            HP(GetMonData(&PLAYER_PARTY[0], MON_DATA_MAX_HP) / 2);
+        }
+        PLAYER(SPECIES_WOBBUFFET);
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_HEAL_PULSE); }
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
+        TURN { SWITCH(player, 0); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        /* Initial send-out enters Zen Mode immediately. */
+        ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_FORM_CHANGE, player);
+        MESSAGE("Zen Mode triggered!");
+        /* Healing above 50% HP does NOT revert Standard Darmanitan out of Zen Mode. */
+        MESSAGE("Darmanitan used Celebrate!");
+        MESSAGE("The opposing Wobbuffet used Heal Pulse!");
+        HP_BAR(player);
+        NOT ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        /* Switching out and back in retains Zen Mode without replaying the transform popup. */
+        MESSAGE("Go! Wobbuffet!");
+        MESSAGE("The opposing Wobbuffet used Celebrate!");
+        MESSAGE("Go! Darmanitan!");
+        NOT ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        MESSAGE("The opposing Wobbuffet used Celebrate!");
+    } THEN {
+        EXPECT_GT(player->hp, player->maxHP / 2);
+        EXPECT_EQ(player->species, SPECIES_DARMANITAN_ZEN);
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Standard Darmanitan with Sheer Force does not enter Zen Mode when ON")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_DARMANITAN_STANDARD) { Ability(ABILITY_SHEER_FORCE); }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        NOT ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        MESSAGE("Darmanitan used Celebrate!");
+        MESSAGE("The opposing Wobbuffet used Celebrate!");
+    } THEN {
+        EXPECT_EQ(player->species, SPECIES_DARMANITAN_STANDARD);
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Galarian Darmanitan Zen Mode keeps vanilla HP <= 50% turn-end rule when ON")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_DARMANITAN_GALAR_STANDARD)
+        {
+            Ability(ABILITY_ZEN_MODE);
+            HP((GetMonData(&PLAYER_PARTY[0], MON_DATA_MAX_HP) / 2) + 1);
+        }
+        OPPONENT(SPECIES_WOBBUFFET);
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_SCRATCH); }
+    } SCENE {
+        /* Must NOT trigger on send-out above 50% HP. */
+        NOT ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        MESSAGE("Darmanitan used Celebrate!");
+        MESSAGE("The opposing Wobbuffet used Scratch!");
+        HP_BAR(player);
+        /* Still triggers at turn end once HP drops to 50% or below. */
+        ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_FORM_CHANGE, player);
+        MESSAGE("Zen Mode triggered!");
+    } THEN {
+        EXPECT_LE(player->hp, player->maxHP / 2);
+        EXPECT_EQ(player->species, SPECIES_DARMANITAN_GALAR_ZEN);
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Standard Darmanitan Zen Mode activates despite Neutralizing Gas")
+{
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetAbilitiesEnabled(TRUE);
+        PLAYER(SPECIES_DARMANITAN_STANDARD) { Ability(ABILITY_ZEN_MODE); }
+        OPPONENT(SPECIES_KOFFING) { Ability(ABILITY_NEUTRALIZING_GAS); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ABILITY_POPUP(opponent, ABILITY_NEUTRALIZING_GAS);
+        ABILITY_POPUP(player, ABILITY_ZEN_MODE);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_FORM_CHANGE, player);
+        MESSAGE("Zen Mode triggered!");
+    } THEN {
+        EXPECT_EQ(player->species, SPECIES_DARMANITAN_ZEN);
+        CustomBalance_SetAbilitiesEnabled(FALSE);
+    }
+}
