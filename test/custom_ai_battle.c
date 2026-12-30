@@ -619,13 +619,13 @@ TEST("CustomAiBattle: passive popup reveal emits HPTL flag, persists across swit
     EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_COMATOSE);
     gBattleMons[B_BATTLER_0].volatiles.gastroAcid = FALSE;
 
-    /* Transformed reveal may update active passive without corrupting oppRevealedPassive[partySlot]. */
+    /* Transformed reveal updates active passive without enqueuing HPTL OBSERVE or corrupting oppRevealedPassive[partySlot]. */
     CustomAiBattle_ResetHostBridgeForTest();
     CustomPassive_ResetBattleState();
     gBattleMons[B_BATTLER_0].volatiles.transformed = TRUE;
     CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_DROUGHT);
     CustomPassive_MarkBattlerRevealed(B_BATTLER_0);
-    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
     CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
     EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_DROUGHT);
 
@@ -740,5 +740,52 @@ TEST("CustomAiBattle: INIT, SYNC_SELF, and THINK snapshot Balance 0..4 + Passive
     TeardownAiBattleFixture(fx);
 }
 #endif // CUSTOM_PASSIVE_ABILITY
+
+TEST("CustomAiBattle: transient player ability reveals (Transform/overwritten/Gastro Acid) skip HPTL enqueue and party persistence")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+    enum Ability transientAbilities[] = { ABILITY_DROUGHT, ABILITY_MUMMY, ABILITY_STATIC };
+    u32 caseIdx;
+
+    for (caseIdx = 0u; caseIdx < 3u; caseIdx++)
+    {
+        CustomAiBattle_ResetHostBridgeForTest();
+        gBattleMons[B_BATTLER_0].volatiles.transformed = (caseIdx == 0u);
+        gBattleMons[B_BATTLER_0].volatiles.overwrittenAbility = (caseIdx == 1u) ? ABILITY_MUMMY : ABILITY_NONE;
+        gBattleMons[B_BATTLER_0].volatiles.gastroAcid = (caseIdx == 2u);
+
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_0, 0u, transientAbilities[caseIdx], 0u, 0u);
+        EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+        CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+        EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, transientAbilities[caseIdx]);
+
+        gBattleMons[B_BATTLER_0].volatiles.transformed = FALSE;
+        gBattleMons[B_BATTLER_0].volatiles.overwrittenAbility = ABILITY_NONE;
+        gBattleMons[B_BATTLER_0].volatiles.gastroAcid = FALSE;
+
+        gBattlerPartyIndexes[B_BATTLER_0] = 1u;
+        gBattleMons[B_BATTLER_0].species = SPECIES_ARCEUS_FIRE;
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 1u, SPECIES_ARCEUS_FIRE, 0u, 0u);
+        CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+        EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+
+        gBattlerPartyIndexes[B_BATTLER_0] = 0u;
+        gBattleMons[B_BATTLER_0].species = SPECIES_GARCHOMP;
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 0u, SPECIES_GARCHOMP, 0u, 0u);
+        CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+        EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+    }
+
+    /* ABILITY_NONE must never enqueue a bogus empty ABILITY_REVEALED event on either side. */
+    CustomAiBattle_ResetHostBridgeForTest();
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_0, 0u, ABILITY_NONE, 0u, 0u);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, B_BATTLER_1, 0u, ABILITY_NONE, 0u, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
 
 #endif // CUSTOM_MGBA_EXT

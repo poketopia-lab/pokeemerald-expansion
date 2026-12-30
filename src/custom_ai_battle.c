@@ -5441,15 +5441,18 @@ void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 p
     if (eventType == 0u || battler >= MAX_BATTLERS_COUNT)
         return;
 
-    if (eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED && (arg1 & 1u) != 0u)
+    if (eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED)
     {
         if (arg0 == ABILITY_NONE || arg0 >= ABILITIES_COUNT)
             return;
-        if (gBattleMons[battler].volatiles.gastroAcid
-         && (!gAbilitiesInfo[arg0].cantBeSuppressed
-          || (gBattleMons[battler].volatiles.transformed && arg0 == ABILITY_COMATOSE)))
-            return;
-        flags |= CUSTOM_AIB_EVENT_FLAG_PASSIVE;
+        if ((arg1 & 1u) != 0u)
+        {
+            if (gBattleMons[battler].volatiles.gastroAcid
+             && (!gAbilitiesInfo[arg0].cantBeSuppressed
+              || (gBattleMons[battler].volatiles.transformed && arg0 == ABILITY_COMATOSE)))
+                return;
+            flags |= CUSTOM_AIB_EVENT_FLAG_PASSIVE;
+        }
     }
 
     /* Update local non-peeking reveal state for player-side slots. */
@@ -5485,26 +5488,29 @@ void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 p
                 sHostAiBridge.oppPartySeenMask |= (u8)(1u << partySlot);
             break;
         case CUSTOM_AIB_EVT_ABILITY_REVEALED:
-            if (!illusionOn && arg0 != ABILITY_NONE)
+            if (!illusionOn)
             {
                 if (flags & CUSTOM_AIB_EVENT_FLAG_PASSIVE)
                 {
                     sHostAiBridge.oppActivePassive[flank] = arg0;
                     sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_PASSIVE;
-                    if (!gBattleMons[battler].volatiles.transformed && partySlot < PARTY_SIZE)
+                    /* Skip HPTL enqueue so transient transformed passives never corrupt host party beliefs. */
+                    if (gBattleMons[battler].volatiles.transformed)
+                        return;
+                    if (partySlot < PARTY_SIZE)
                         sHostAiBridge.oppRevealedPassive[partySlot] = arg0;
                 }
                 else
                 {
                     sHostAiBridge.oppActiveAbility[flank] = arg0;
                     sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ABILITY;
-                    if (!gBattleMons[battler].volatiles.transformed
-                     && !gBattleMons[battler].volatiles.gastroAcid
-                     && gBattleMons[battler].volatiles.overwrittenAbility == ABILITY_NONE
-                     && partySlot < PARTY_SIZE)
-                    {
+                    /* Skip HPTL enqueue so transformed, suppressed, or overwritten abilities stay transient. */
+                    if (gBattleMons[battler].volatiles.transformed
+                     || gBattleMons[battler].volatiles.gastroAcid
+                     || gBattleMons[battler].volatiles.overwrittenAbility != ABILITY_NONE)
+                        return;
+                    if (partySlot < PARTY_SIZE)
                         sHostAiBridge.oppRevealedAbility[partySlot] = arg0;
-                    }
                 }
             }
             break;
