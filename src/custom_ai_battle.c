@@ -3917,6 +3917,24 @@ static __attribute__((noinline)) s32 AdjustDoublesTacticalMoveScoreSlow(
                     return score + DECENT_EFFECT;
                 }
             }
+            else if (gBattleMons[battlerAtk].volatiles.consecutiveMoveUses == 1 && !hasSelfFastKillOnField)
+            {
+                // Conditional 2x Protect in ROM fallback: permit when stalling active opposing
+                // Tailwind / Trick Room / Weather / Terrain / Perish Song / toxic/burn chip,
+                // avoiding certain wipe, or preserving positioning while a critically low partner faints.
+                u32 oppSide = B_SIDE_PLAYER;
+                bool32 hasTimerOrChip = (gSideTimers[oppSide].tailwindTimer > 0)
+                    || (gFieldStatuses & STATUS_FIELD_TRICK_ROOM)
+                    || (gBattleWeather != 0)
+                    || (terrain != 0)
+                    || (gBattleMons[battlerAtk].volatiles.perishSong);
+                bool32 partnerFaintingSetup = ctx->partnerAlive
+                    && !ctx->partnerIsSwitching
+                    && (gBattleMons[ctx->partner].hp * 3u <= gBattleMons[ctx->partner].maxHP)
+                    && CountUsablePartyMons(battlerAtk) > 0;
+                if (hasTimerOrChip || partnerFaintingSetup)
+                    return score + DECENT_EFFECT;
+            }
         }
         return score;
     }
