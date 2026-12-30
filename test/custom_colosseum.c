@@ -2712,3 +2712,112 @@ TEST("CustomColosseum Phase 4 covers all 8 cups in Singles and Doubles, Factory 
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum weighted set_id selection varies across fresh saves while preserving Item Clause, idempotency, and fixed bosses")
+{
+    struct Pokemon rosterA[PARTY_SIZE];
+    struct Pokemon rosterB[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    struct CustomBattleRuleResult ruleRes;
+    u16 firstSetIds[PARTY_SIZE];
+    u16 leaderSetIds[PARTY_SIZE];
+    bool32 sawDistinctFreshSet = FALSE;
+    u8 oppCount = 0;
+    u32 runIdx;
+    u32 r;
+    u32 p;
+
+    // 1. Simulate 24 completely wiped fresh-save runs (FIRST_MEETING every time) in Castle Master Doubles.
+    //    Archetype stays canonical Pattern A (0), yet weighted set_id selection must still vary builds
+    //    while obeying Item Clause and staying strictly idempotent on repeated PrepareCurrentBattle calls.
+    EXPECT_EQ(CustomColosseum_BuildBattleRules(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules), TRUE);
+    for (runIdx = 0; runIdx < 24u; runIdx++)
+    {
+        u32 runSeed;
+        u16 runSetIds[PARTY_SIZE];
+
+        ResetColosseumTestEnv();
+        CustomColosseum_SetSandboxUnlocked(TRUE);
+        SeedValidHandParty();
+        // Vary trainer ID as a fresh New Game does on every save wipe.
+        gSaveBlock2Ptr->playerTrainerId[0] = (u8)(0x11u + runIdx * 7u);
+        gSaveBlock2Ptr->playerTrainerId[1] = (u8)(0x37u + runIdx * 13u);
+
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        runSeed = CustomColosseum_GetRunRosterSeed();
+        EXPECT_NE(runSeed, 0u);
+
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(rosterA, PARTY_SIZE, &rules, &ruleRes), TRUE);
+        EXPECT_EQ(ruleRes.violation, CUSTOM_RULE_OK);
+
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            runSetIds[p] = CustomColosseum_GetActiveRosterSetId((u8)p);
+            EXPECT_NE(runSetIds[p], CUSTOM_COLOSSEUM_ROSTER_SET_NONE);
+        }
+
+        // Mid-round idempotency: re-preparing the same round must produce identical setIds, items, and moves.
+        CustomColosseum_PrepareCurrentBattle(rosterB, &oppCount);
+        EXPECT_EQ(CustomColosseum_GetRunRosterSeed(), runSeed);
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            EXPECT_EQ(CustomColosseum_GetActiveRosterSetId((u8)p), runSetIds[p]);
+            EXPECT_EQ(GetMonData(&rosterB[p], MON_DATA_SPECIES), GetMonData(&rosterA[p], MON_DATA_SPECIES));
+            EXPECT_EQ(GetMonData(&rosterB[p], MON_DATA_HELD_ITEM), GetMonData(&rosterA[p], MON_DATA_HELD_ITEM));
+            EXPECT_EQ(GetMonData(&rosterB[p], MON_DATA_MOVE1), GetMonData(&rosterA[p], MON_DATA_MOVE1));
+            EXPECT_EQ(GetMonData(&rosterB[p], MON_DATA_MOVE4), GetMonData(&rosterA[p], MON_DATA_MOVE4));
+        }
+
+        if (runIdx == 0u)
+        {
+            memcpy(firstSetIds, runSetIds, sizeof(firstSetIds));
+        }
+        else
+        {
+            for (p = 0; p < PARTY_SIZE; p++)
+            {
+                if (runSetIds[p] != firstSetIds[p])
+                {
+                    sawDistinctFreshSet = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(sawDistinctFreshSet, TRUE);
+
+    // 2. Fixed Battle 7 Leader (Gate Standard Green) stays 100% identical across fresh saves.
+    for (runIdx = 0; runIdx < 6u; runIdx++)
+    {
+        ResetColosseumTestEnv();
+        CustomColosseum_SetSandboxUnlocked(TRUE);
+        SeedValidHandParty();
+        gSaveBlock2Ptr->playerTrainerId[0] = (u8)(0x55u + runIdx * 11u);
+
+        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+        {
+            CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef()->isLeader, TRUE);
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            u16 sid = CustomColosseum_GetActiveRosterSetId((u8)p);
+
+            EXPECT_NE(sid, CUSTOM_COLOSSEUM_ROSTER_SET_NONE);
+            if (runIdx == 0u)
+                leaderSetIds[p] = sid;
+            else
+                EXPECT_EQ(sid, leaderSetIds[p]);
+        }
+    }
+
+    ResetColosseumTestEnv();
+}

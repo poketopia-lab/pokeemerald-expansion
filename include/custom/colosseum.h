@@ -42,6 +42,11 @@
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
 #define CUSTOM_COLOSSEUM_ROSTER_POOL_NONE       0xFFFFu
+#define CUSTOM_COLOSSEUM_ROSTER_SET_NONE        0xFFFFu
+
+/* Bitflags stored in CustomColosseumRosterMember.flags. */
+#define COLOSSEUM_ROSTER_MEM_FLAG_BATTLE_CORE   (1u << 0)
+#define COLOSSEUM_ROSTER_MEM_FLAG_DECOY         (1u << 1)
 
 /* 3-layer generated roster condition flags (mirrored in gen_colosseum_rosters.py). */
 #define COLOSSEUM_ROSTER_COND_GIMMICK_NONE        (1u << 0)
@@ -386,13 +391,26 @@ struct CustomColosseumRosterCond
 };
 
 /*
- * Single member slot inside a 3-layer generated roster pool (6..12 entries).
+ * Weighted reference from a pool slot to one deduplicated build in
+ * sGeneratedRosterSets[].
+ */
+struct CustomColosseumRosterSetRef
+{
+    u16 setId;                   /* Index into sGeneratedRosterSets[] */
+    u8 weight;                   /* Relative draw weight [1..255] */
+    u8 pad;
+};
+
+/*
+ * Compact single member slot descriptor inside a 3-layer generated roster pool
+ * (6..12 entries). References 1..8 compatible weighted builds in
+ * sGeneratedRosterSetRefs[].
  */
 struct CustomColosseumRosterMember
 {
-    bool8 battleCore;            /* TRUE marks slot as opening synergy core hint */
-    bool8 decoyFlag;             /* TRUE marks slot as low-pick-weight team preview bluff */
-    struct CustomColosseumMonSpec spec;
+    u16 setRefOffset;            /* Offset into sGeneratedRosterSetRefs[] */
+    u8 setRefCount;              /* Number of compatible set variants [1..8] */
+    u8 flags;                    /* COLOSSEUM_ROSTER_MEM_FLAG_* bitmask */
 };
 
 /*
@@ -498,6 +516,8 @@ struct CustomColosseumRunState
     u8 activeDecoyMask;          /* Bits 0..5: bluff/decoy slot mask forwarded via HPTB 0x130 */
     u16 activeRosterPoolIdx;     /* Index into sGeneratedRosterPools[], or ROSTER_POOL_NONE */
     u16 activeRosterComboMask;   /* Selected 6-bit-popcount slot bitmask inside active pool */
+    u32 runRosterSeed;           /* Per-run entropy seed for weighted set_id selection (active from run 1) */
+    u16 activeRosterSetIds[PARTY_SIZE]; /* Selected setId per materialized party slot, or SET_NONE */
     struct CustomColosseumOpponentDef activeSynthOppDef; /* Synthesized 6-mon active opponent */
     struct Pokemon playerRoster[PARTY_SIZE];
     struct Pokemon currentOpponentRoster[PARTY_SIZE];
@@ -653,6 +673,27 @@ u16 CustomColosseum_GetActiveRosterPoolIndex(void);
  * (0 when idle or on the legacy path).
  */
 u16 CustomColosseum_GetActiveRosterComboMask(void);
+
+/*
+ * Returns the selected sGeneratedRosterSets[] index for opponent party slot
+ * `slotIndex` [0..PARTY_SIZE-1], or CUSTOM_COLOSSEUM_ROSTER_SET_NONE (0xFFFF)
+ * when idle, out of range, or running on legacy tables.
+ *
+ * Params:
+ *   slotIndex - Opponent party slot [0..5].
+ * Returns:
+ *   Active setId in [0, CUSTOM_COLOSSEUM_GENERATED_SET_COUNT), or SET_NONE.
+ */
+u16 CustomColosseum_GetActiveRosterSetId(u8 slotIndex);
+
+/*
+ * Returns the per-run roster RNG seed rolled at run start for weighted set_id
+ * selection (0 when no run is active).
+ *
+ * Returns:
+ *   Non-zero 32-bit seed while a Colosseum run is active; 0 when idle.
+ */
+u32 CustomColosseum_GetRunRosterSeed(void);
 
 /*
  * Populates outRules with the exact entry clauses (Species/Item/Egg clauses,
