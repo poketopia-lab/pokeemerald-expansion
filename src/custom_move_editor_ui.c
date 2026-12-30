@@ -2257,15 +2257,6 @@ static void Task_CustomMoveEditorUi(u8 taskId)
         }
         return;
     }
-
-    if (CustomEditorSession_NeedsCommitAutosave())
-    {
-        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"確定（オートセーブ中…）");
-        CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
-        CustomMoveEditorUi_Publish();
-        gTasks[taskId].data[1] = 2;
-        gTasks[taskId].data[2] = 1;
-    }
 }
 
 static void LaunchMoveEditorFromScript(struct ScriptContext *ctx, bool32 seedIfEmpty)

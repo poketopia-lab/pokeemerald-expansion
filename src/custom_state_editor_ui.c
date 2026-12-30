@@ -2071,9 +2071,11 @@ static void Task_CustomStateEditorUi(u8 taskId)
         inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomStateEditorUi_StepInput(inputKeys, vkeys))
     {
-        if (CustomEditorSession_NeedsAutosave())
+        // When launched standalone from an overworld script, flush batched Auto-Save once on exit.
+        // When launched from Home Hub (including the 2x3 party Training picker), defer Flash write
+        // until the player exits the Training batch / returns to Home Hub so editing 6 mons saves once.
+        if (!sUiState.launchedFromHome && CustomEditorSession_NeedsAutosave())
         {
-            // Keep screen visible briefly while flushing Training Auto-Save before returning.
             SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"オートセーブ中…");
             CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
             CustomStateEditorUi_Publish();
@@ -2095,19 +2097,6 @@ static void Task_CustomStateEditorUi(u8 taskId)
                 ScriptContext_Enable();
         }
         return;
-    }
-
-    // Flush immediate post-commit Auto-Save when player committed edits without exiting Training.
-    if (CustomEditorSession_NeedsCommitAutosave())
-    {
-        CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
-        if (!sUiState.editingMoves)
-        {
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"確定（オートセーブ中…）");
-            CustomStateEditorUi_Publish();
-        }
-        gTasks[taskId].data[1] = 2;
-        gTasks[taskId].data[2] = 1;
     }
 }
 

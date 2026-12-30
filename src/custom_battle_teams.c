@@ -112,6 +112,7 @@ bool32 CustomBattleTeams_TryRegister(u8 teamId, u8 teamPosition, u8 boxId, u8 bo
     registry->teams[teamId][teamPosition].boxPosition = boxPosition;
     registry->teams[teamId][teamPosition].heldItemOverride = ITEM_NONE;
     registry->lastViewedTeam = teamId;
+    CustomSave_MarkAutosaveDirty();
     return TRUE;
 }
 
@@ -128,6 +129,8 @@ bool32 CustomBattleTeams_TrySetHeldItemOverride(u8 teamId, u8 teamPosition, enum
     // ITEM_NONE clears the per-team override and reverts to the Box Pokemon's item.
     if (item == ITEM_NONE)
     {
+        if (savedSlot->heldItemOverride != ITEM_NONE)
+            CustomSave_MarkAutosaveDirty();
         savedSlot->heldItemOverride = ITEM_NONE;
         return TRUE;
     }
@@ -149,6 +152,7 @@ bool32 CustomBattleTeams_TrySetHeldItemOverride(u8 teamId, u8 teamPosition, enum
 
     savedSlot->heldItemOverride = (u16)item;
     GetRegistry()->lastViewedTeam = teamId;
+    CustomSave_MarkAutosaveDirty();
     return TRUE;
 }
 
@@ -159,6 +163,7 @@ void CustomBattleTeams_ClearSlot(u8 teamId, u8 teamPosition)
         return;
 
     ClearSlotRaw(&GetRegistry()->teams[teamId][teamPosition]);
+    CustomSave_MarkAutosaveDirty();
 }
 
 void CustomBattleTeams_ClearTeam(u8 teamId)
@@ -171,6 +176,7 @@ void CustomBattleTeams_ClearTeam(u8 teamId)
 
     for (pos = 0; pos < CUSTOM_BATTLE_TEAM_MEMBER_COUNT; pos++)
         ClearSlotRaw(&GetRegistry()->teams[teamId][pos]);
+    CustomSave_MarkAutosaveDirty();
 }
 
 void CustomBattleTeams_SwapSlots(u8 teamId, u8 firstPosition, u8 secondPosition)
@@ -190,6 +196,7 @@ void CustomBattleTeams_SwapSlots(u8 teamId, u8 firstPosition, u8 secondPosition)
     registry->teams[teamId][firstPosition] = registry->teams[teamId][secondPosition];
     registry->teams[teamId][secondPosition] = temp;
     registry->lastViewedTeam = teamId;
+    CustomSave_MarkAutosaveDirty();
 }
 
 u8 CustomBattleTeams_GetFirstInvalidPosition(u8 teamId)

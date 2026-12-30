@@ -144,18 +144,11 @@ static void SetIntensityStatusText(u8 step, u8 maxUnlocked, bool32 confirmPendin
     u32 cap = sizeof(sUiState.statusUtf8);
     u32 pos = 0;
     u16 pct = CustomColosseum_GetIntensityPercent(step);
-    const char *range = CustomColosseum_GetIntensityRankRangeUtf8(step);
+    u8 effTier = CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sUiState.selectedCup, step);
+    const char *range = CustomColosseum_GetIntensityRankRangeUtf8(effTier);
 
+    (void)confirmPending;
     dst[0] = 0;
-    if (confirmPending)
-    {
-        pos = AppendUtf8(dst, pos, cap, "本気度");
-        pos = AppendU32(dst, pos, cap, pct);
-        pos = AppendUtf8(dst, pos, cap, "%(目安:");
-        pos = AppendUtf8(dst, pos, cap, range);
-        pos = AppendUtf8(dst, pos, cap, ")で出撃。もう一度Aで開始/Bで調整");
-        return;
-    }
 
     pos = AppendUtf8(dst, pos, cap, "本気度");
     pos = AppendU32(dst, pos, cap, pct);
@@ -163,7 +156,7 @@ static void SetIntensityStatusText(u8 step, u8 maxUnlocked, bool32 confirmPendin
     pos = AppendUtf8(dst, pos, cap, range);
     if (step == 0u)
     {
-        pos = AppendUtf8(dst, pos, cap, " (報酬0・突破用)");
+        pos = AppendUtf8(dst, pos, cap, " (報酬・経験値0 / 突破用)");
     }
     else if (step == maxUnlocked && maxUnlocked < CUSTOM_COLOSSEUM_CAULDRON_MAX)
     {
@@ -991,11 +984,33 @@ static void ResolveTrainingJumpTarget(u8 *outKind, u8 *outBoxId, u8 *outSlot)
     }
 }
 
+static void ProceedStartValidSelectedCup(void)
+{
+    // Valid party (and 0% warning confirmed if applicable): auto-save when ON, or ask when OFF.
+    if (CustomSave_IsAutosaveEnabled())
+    {
+        sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_AUTOSAVE_WRITING;
+        sUiState.lobbyModalCursor = 0;
+        sUiState.pendingPreStartSave = TRUE;
+        SetStatusText("オートセーブ中… レポートに かきこんでいます");
+        PlaySE(SE_SELECT);
+        sUiState.dirty = TRUE;
+    }
+    else
+    {
+        sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_CONFIRM;
+        sUiState.lobbyModalCursor = 0;
+        SetStatusText("参加前にレポートを書きますか？（はい / いいえ / もどる）");
+        PlaySE(SE_SELECT);
+        sUiState.dirty = TRUE;
+    }
+}
+
 static void RequestStartSelectedCup(void)
 {
     bool32 isFacilityOrUnlockGate;
 
-    // Refresh live multi-slot audit before deciding between NG modal, save flow, or start.
+    // Refresh live multi-slot audit before deciding between NG modal, 0% confirm, save flow, or start.
     RefreshLobbyPreviewAndEligibility();
 
     if (!sUiState.entryValid)
@@ -1028,24 +1043,19 @@ static void RequestStartSelectedCup(void)
         return;
     }
 
-    // Valid party: auto-save directly when Autosave is ON, or ask "レポートを書きますか？" when OFF.
-    if (CustomSave_IsAutosaveEnabled())
+    // At 0% intensity, show an explicit confirmation modal warning that rewards & EXP are 0
+    // (safe default cursor 1 = "いいえ", cursor 0 = "はい" for intentional breakthrough runs).
+    if (sUiState.cauldronLevel == 0u)
     {
-        sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_AUTOSAVE_WRITING;
-        sUiState.lobbyModalCursor = 0;
-        sUiState.pendingPreStartSave = TRUE;
-        SetStatusText("オートセーブ中… レポートに かきこんでいます");
+        sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_ZERO_INTENSITY;
+        sUiState.lobbyModalCursor = 1u;
+        SetStatusText("本気度0%は賞金・BP・パッシブEXPが0（突破記録は残ります）");
         PlaySE(SE_SELECT);
         sUiState.dirty = TRUE;
+        return;
     }
-    else
-    {
-        sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_CONFIRM;
-        sUiState.lobbyModalCursor = 0;
-        SetStatusText("参加前にレポートを書きますか？（はい / いいえ / もどる）");
-        PlaySE(SE_SELECT);
-        sUiState.dirty = TRUE;
-    }
+
+    ProceedStartValidSelectedCup();
 }
 
 bool32 CustomColosseumUi_HasPendingPreStartSave(void)
@@ -1260,6 +1270,30 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             }
             return TRUE;
         }
+
+        case CUSTOM_MGBA_COLOSSEUM_MODAL_ZERO_INTENSITY:
+            if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+            {
+                sUiState.lobbyModalCursor ^= 1u;
+                PlaySE(SE_SELECT);
+                sUiState.dirty = TRUE;
+            }
+            else if ((gbaNewKeys & B_BUTTON)
+                  || ((gbaNewKeys & A_BUTTON) && sUiState.lobbyModalCursor != 0u))
+            {
+                sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_NONE;
+                sUiState.lobbyModalCursor = 0;
+                SetStatusText("本気度を調整してから挑戦できます");
+                PlaySE(SE_PC_OFF);
+                sUiState.dirty = TRUE;
+            }
+            else if (gbaNewKeys & A_BUTTON)
+            {
+                sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_NONE;
+                sUiState.lobbyModalCursor = 0;
+                ProceedStartValidSelectedCup();
+            }
+            return TRUE;
 
         default:
             sUiState.lobbyModalKind = CUSTOM_MGBA_COLOSSEUM_MODAL_NONE;
@@ -1522,21 +1556,8 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         else if ((gbaNewKeys & START_BUTTON)
               || ((gbaNewKeys & A_BUTTON) && sUiState.setupCursor == CUSTOM_COLOSSEUM_SETUP_ROW_START))
         {
-            if (sUiState.entryValid && !sUiState.intensityConfirmed)
-            {
-                u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
-                    (enum CustomColosseumId)sUiState.selectedCup,
-                    (enum CustomColosseumFormat)sUiState.selectedFormat);
-
-                sUiState.intensityConfirmed = TRUE;
-                SetIntensityStatusText(sUiState.cauldronLevel, maxUnlocked, TRUE);
-                PlaySE(SE_SELECT);
-                sUiState.dirty = TRUE;
-            }
-            else
-            {
-                RequestStartSelectedCup();
-            }
+            // Direct single-press start (0% intensity opens explicit zero-reward confirmation modal).
+            RequestStartSelectedCup();
         }
         else if (gbaNewKeys & A_BUTTON)
         {
@@ -2543,7 +2564,8 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
             pos = AppendUtf8(dst, pos, cap, "%→");
             pos = AppendU32(dst, pos, cap, CustomColosseum_GetIntensityPercent(spilledStep));
             pos = AppendUtf8(dst, pos, cap, "% 目安:");
-            pos = AppendUtf8(dst, pos, cap, CustomColosseum_GetIntensityRankRangeUtf8(spilledStep));
+            pos = AppendUtf8(dst, pos, cap, CustomColosseum_GetIntensityRankRangeUtf8(
+                CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)run->colosseumId, spilledStep)));
             pos = AppendUtf8(dst, pos, cap, ")");
         }
         else if (battleOutcome == B_OUTCOME_FORFEITED)

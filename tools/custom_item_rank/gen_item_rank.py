@@ -126,6 +126,287 @@ CATEGORY_TO_ENUM: dict[str, str] = {
     "LEGEND_GEAR": "CUSTOM_BATTLE_ITEM_CAT_LEGEND_GEAR",
 }
 
+# Effect-similarity sub-group ordering and C enum names matching
+# enum CustomBattleItemSubGroup in include/custom/colosseum.h.
+SUBGROUP_ORDER: dict[str, int] = {
+    "CORE_STAPLE": 1,
+    "CHOICE": 2,
+    "DEFENSE_GUARD": 3,
+    "SWITCH_DISRUPT": 4,
+    "STAT_TRIGGER": 5,
+    "MOVE_MOD": 6,
+    "FIELD_WEATHER": 7,
+    "TYPE_BOOST": 8,
+    "GEM": 9,
+    "SPECIES_SIG": 10,
+    "MEMORY": 11,
+    "DRIVE": 12,
+    "BERRY_HEAL": 13,
+    "BERRY_STATUS": 14,
+    "BERRY_RESIST": 15,
+    "BERRY_PINCH": 16,
+    "MEGA": 17,
+    "Z_GENERIC": 18,
+    "Z_SIGNATURE": 19,
+    "LEGEND_SIG": 20,
+    "PLATE": 21,
+}
+
+SUBGROUP_TO_ENUM: dict[str, str] = {
+    name: f"CUSTOM_ITEM_SUB_{name}" for name in SUBGROUP_ORDER
+}
+
+GENERAL_SUBGROUP_SETS: dict[str, frozenset[str]] = {
+    "CORE_STAPLE": frozenset({
+        "ITEM_LIFE_ORB",
+        "ITEM_ASSAULT_VEST",
+        "ITEM_LEFTOVERS",
+        "ITEM_ROCKY_HELMET",
+        "ITEM_FOCUS_SASH",
+        "ITEM_EVIOLITE",
+        "ITEM_HEAVY_DUTY_BOOTS",
+        "ITEM_BOOSTER_ENERGY",
+    }),
+    "CHOICE": frozenset({
+        "ITEM_CHOICE_BAND",
+        "ITEM_CHOICE_SPECS",
+        "ITEM_CHOICE_SCARF",
+    }),
+    "DEFENSE_GUARD": frozenset({
+        "ITEM_COVERT_CLOAK",
+        "ITEM_CLEAR_AMULET",
+        "ITEM_ABILITY_SHIELD",
+        "ITEM_SAFETY_GOGGLES",
+        "ITEM_PROTECTIVE_PADS",
+        "ITEM_AIR_BALLOON",
+        "ITEM_UTILITY_UMBRELLA",
+        "ITEM_FOCUS_BAND",
+        "ITEM_BRIGHT_POWDER",
+        "ITEM_LAX_INCENSE",
+        "ITEM_BLACK_SLUDGE",
+        "ITEM_SHELL_BELL",
+        "ITEM_BIG_ROOT",
+        "ITEM_BERRY_JUICE",
+    }),
+    "SWITCH_DISRUPT": frozenset({
+        "ITEM_EJECT_BUTTON",
+        "ITEM_EJECT_PACK",
+        "ITEM_RED_CARD",
+        "ITEM_SHED_SHELL",
+        "ITEM_IRON_BALL",
+        "ITEM_LAGGING_TAIL",
+        "ITEM_FULL_INCENSE",
+        "ITEM_RING_TARGET",
+        "ITEM_STICKY_BARB",
+        "ITEM_BINDING_BAND",
+        "ITEM_GRIP_CLAW",
+        "ITEM_DESTINY_KNOT",
+        "ITEM_FLOAT_STONE",
+    }),
+    "STAT_TRIGGER": frozenset({
+        "ITEM_WEAKNESS_POLICY",
+        "ITEM_WHITE_HERB",
+        "ITEM_POWER_HERB",
+        "ITEM_MENTAL_HERB",
+        "ITEM_MIRROR_HERB",
+        "ITEM_THROAT_SPRAY",
+        "ITEM_ADRENALINE_ORB",
+        "ITEM_BLUNDER_POLICY",
+        "ITEM_ROOM_SERVICE",
+        "ITEM_ABSORB_BULB",
+        "ITEM_CELL_BATTERY",
+        "ITEM_LUMINOUS_MOSS",
+        "ITEM_SNOWBALL",
+        "ITEM_FLAME_ORB",
+        "ITEM_TOXIC_ORB",
+        "ITEM_BERSERK_GENE",
+    }),
+    "MOVE_MOD": frozenset({
+        "ITEM_EXPERT_BELT",
+        "ITEM_MUSCLE_BAND",
+        "ITEM_WISE_GLASSES",
+        "ITEM_METRONOME",
+        "ITEM_LOADED_DICE",
+        "ITEM_PUNCHING_GLOVE",
+        "ITEM_WIDE_LENS",
+        "ITEM_ZOOM_LENS",
+        "ITEM_SCOPE_LENS",
+        "ITEM_RAZOR_CLAW",
+        "ITEM_KINGS_ROCK",
+        "ITEM_RAZOR_FANG",
+        "ITEM_QUICK_CLAW",
+    }),
+    "FIELD_WEATHER": frozenset({
+        "ITEM_HEAT_ROCK",
+        "ITEM_DAMP_ROCK",
+        "ITEM_SMOOTH_ROCK",
+        "ITEM_ICY_ROCK",
+        "ITEM_TERRAIN_EXTENDER",
+        "ITEM_LIGHT_CLAY",
+        "ITEM_ELECTRIC_SEED",
+        "ITEM_GRASSY_SEED",
+        "ITEM_MISTY_SEED",
+        "ITEM_PSYCHIC_SEED",
+    }),
+    "TYPE_BOOST": frozenset({
+        "ITEM_SILK_SCARF",
+        "ITEM_CHARCOAL",
+        "ITEM_MYSTIC_WATER",
+        "ITEM_MAGNET",
+        "ITEM_MIRACLE_SEED",
+        "ITEM_NEVER_MELT_ICE",
+        "ITEM_BLACK_BELT",
+        "ITEM_POISON_BARB",
+        "ITEM_SOFT_SAND",
+        "ITEM_SHARP_BEAK",
+        "ITEM_TWISTED_SPOON",
+        "ITEM_SILVER_POWDER",
+        "ITEM_HARD_STONE",
+        "ITEM_SPELL_TAG",
+        "ITEM_DRAGON_FANG",
+        "ITEM_BLACK_GLASSES",
+        "ITEM_METAL_COAT",
+        "ITEM_FAIRY_FEATHER",
+        "ITEM_ODD_INCENSE",
+        "ITEM_ROCK_INCENSE",
+        "ITEM_ROSE_INCENSE",
+        "ITEM_SEA_INCENSE",
+        "ITEM_WAVE_INCENSE",
+    }),
+    "SPECIES_SIG": frozenset({
+        "ITEM_LIGHT_BALL",
+        "ITEM_THICK_CLUB",
+        "ITEM_LEEK",
+        "ITEM_LUCKY_PUNCH",
+        "ITEM_DEEP_SEA_TOOTH",
+        "ITEM_DEEP_SEA_SCALE",
+        "ITEM_METAL_POWDER",
+        "ITEM_QUICK_POWDER",
+    }),
+}
+
+BERRY_HEAL_ITEMS: frozenset[str] = frozenset({
+    "ITEM_SITRUS_BERRY",
+    "ITEM_FIGY_BERRY",
+    "ITEM_WIKI_BERRY",
+    "ITEM_MAGO_BERRY",
+    "ITEM_AGUAV_BERRY",
+    "ITEM_IAPAPA_BERRY",
+    "ITEM_ORAN_BERRY",
+    "ITEM_ENIGMA_BERRY",
+    "ITEM_LEPPA_BERRY",
+})
+
+BERRY_STATUS_ITEMS: frozenset[str] = frozenset({
+    "ITEM_LUM_BERRY",
+    "ITEM_CHERI_BERRY",
+    "ITEM_CHESTO_BERRY",
+    "ITEM_PECHA_BERRY",
+    "ITEM_RAWST_BERRY",
+    "ITEM_ASPEAR_BERRY",
+    "ITEM_PERSIM_BERRY",
+})
+
+BERRY_RESIST_ITEMS: frozenset[str] = frozenset({
+    "ITEM_OCCA_BERRY",
+    "ITEM_PASSHO_BERRY",
+    "ITEM_WACAN_BERRY",
+    "ITEM_RINDO_BERRY",
+    "ITEM_YACHE_BERRY",
+    "ITEM_CHOPLE_BERRY",
+    "ITEM_KEBIA_BERRY",
+    "ITEM_SHUCA_BERRY",
+    "ITEM_COBA_BERRY",
+    "ITEM_PAYAPA_BERRY",
+    "ITEM_TANGA_BERRY",
+    "ITEM_CHARTI_BERRY",
+    "ITEM_KASIB_BERRY",
+    "ITEM_HABAN_BERRY",
+    "ITEM_COLBUR_BERRY",
+    "ITEM_BABIRI_BERRY",
+    "ITEM_CHILAN_BERRY",
+    "ITEM_ROSELI_BERRY",
+})
+
+BERRY_PINCH_ITEMS: frozenset[str] = frozenset({
+    "ITEM_LIECHI_BERRY",
+    "ITEM_GANLON_BERRY",
+    "ITEM_SALAC_BERRY",
+    "ITEM_PETAYA_BERRY",
+    "ITEM_APICOT_BERRY",
+    "ITEM_LANSAT_BERRY",
+    "ITEM_STARF_BERRY",
+    "ITEM_MICLE_BERRY",
+    "ITEM_CUSTAP_BERRY",
+    "ITEM_KEE_BERRY",
+    "ITEM_MARANGA_BERRY",
+    "ITEM_JABOCA_BERRY",
+    "ITEM_ROWAP_BERRY",
+})
+
+Z_GENERIC_ITEMS: frozenset[str] = frozenset({
+    "ITEM_NORMALIUM_Z",
+    "ITEM_FIRIUM_Z",
+    "ITEM_WATERIUM_Z",
+    "ITEM_ELECTRIUM_Z",
+    "ITEM_GRASSIUM_Z",
+    "ITEM_ICIUM_Z",
+    "ITEM_FIGHTINIUM_Z",
+    "ITEM_POISONIUM_Z",
+    "ITEM_GROUNDIUM_Z",
+    "ITEM_FLYINIUM_Z",
+    "ITEM_PSYCHIUM_Z",
+    "ITEM_BUGINIUM_Z",
+    "ITEM_ROCKIUM_Z",
+    "ITEM_GHOSTIUM_Z",
+    "ITEM_DRAGONIUM_Z",
+    "ITEM_DARKINIUM_Z",
+    "ITEM_STEELIUM_Z",
+    "ITEM_FAIRIUM_Z",
+})
+
+
+def resolve_item_subgroup(row: ItemRankRow) -> str:
+    """Resolve the effect-similarity sub-group key for a validated catalog item.
+
+    Args:
+      row: Validated ItemRankRow from item_rank.tsv.
+    Returns:
+      Sub-group key present in SUBGROUP_ORDER / SUBGROUP_TO_ENUM.
+    Raises:
+      ValueError: If an item is missing from explicit sub-group tables or mapped ambiguously.
+    """
+    if row.category == "MEGA":
+        return "MEGA"
+    if row.category == "Z_CRYSTAL":
+        return "Z_GENERIC" if row.item in Z_GENERIC_ITEMS else "Z_SIGNATURE"
+    if row.category == "LEGEND_GEAR":
+        return "PLATE" if row.item.endswith("_PLATE") else "LEGEND_SIG"
+    if row.category == "BERRY":
+        if row.item in BERRY_HEAL_ITEMS:
+            return "BERRY_HEAL"
+        if row.item in BERRY_STATUS_ITEMS:
+            return "BERRY_STATUS"
+        if row.item in BERRY_RESIST_ITEMS:
+            return "BERRY_RESIST"
+        if row.item in BERRY_PINCH_ITEMS:
+            return "BERRY_PINCH"
+        raise ValueError(f"Unclassified BERRY item '{row.item}'")
+    if row.category == "GENERAL":
+        if row.item.endswith("_GEM"):
+            return "GEM"
+        if row.item.endswith("_MEMORY"):
+            return "MEMORY"
+        if row.item.endswith("_DRIVE"):
+            return "DRIVE"
+        matched = [sg for sg, members in GENERAL_SUBGROUP_SETS.items() if row.item in members]
+        if len(matched) == 1:
+            return matched[0]
+        if len(matched) > 1:
+            raise ValueError(f"Ambiguous GENERAL sub-groups for '{row.item}': {matched}")
+        raise ValueError(f"Unclassified GENERAL item '{row.item}'")
+    raise ValueError(f"Unsupported category '{row.category}' for '{row.item}'")
+
 GATE_SORT_ORDER: dict[str, int] = {
     "NONE": 0,
     "CLEAR_1": 1,
@@ -582,14 +863,19 @@ def render_header(
     for pid in PACK_ORDER:
         all_rows.extend(packs[pid])
 
-    # Sort deterministically by (category, progression gate, rank tier, symbol) so
-    # unlocked early items appear at the top of each category in the BP shop.
+    # Validate that every single item maps cleanly to an effect-similarity sub-group.
+    for row in all_rows:
+        resolve_item_subgroup(row)
+
+    # Sort deterministically in default "分類順":
+    # (category, effect sub-group, rank tier descending, symbol) so similar-effect
+    # items stay grouped together with staples at the top of each group.
     catalog = sorted(
         all_rows,
         key=lambda r: (
             CATEGORY_SORT_ORDER[r.category],
-            GATE_SORT_ORDER[r.gate],
-            TIER_SORT_ORDER[r.rank_tier],
+            SUBGROUP_ORDER[resolve_item_subgroup(r)],
+            -TIER_SORT_ORDER[r.rank_tier],
             r.item,
         ),
     )
@@ -612,16 +898,17 @@ def render_header(
         f"#define CUSTOM_COLOSSEUM_Z_CRYSTAL_TOTAL         {z_count}u",
         f"#define CUSTOM_COLOSSEUM_BATTLE_BERRY_TOTAL      {berry_count}u",
         "",
-        "/* Individual BP shop catalog (353 competitive held items, no packs). */",
+        "/* Individual BP shop catalog (353 competitive held items, grouped by effect sub-group). */",
         "static const struct CustomColosseumBattleItemEntry sCustomColosseumBattleItems[CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT] =",
         "{",
     ]
 
     for row in catalog:
         cost_bp = resolve_item_cost_bp(row)
+        sub_enum = SUBGROUP_TO_ENUM[resolve_item_subgroup(row)]
         lines.append(
-            f"    {{ {row.item}, {CATEGORY_TO_ENUM[row.category]}, "
-            f"{TIER_TO_ENUM[row.rank_tier]}, {GATE_TO_ENUM[row.gate]}, {cost_bp}u }},"
+            f"    {{ {row.item}, {CATEGORY_TO_ENUM[row.category]}, {sub_enum}, "
+            f"{TIER_TO_ENUM[row.rank_tier]}, {GATE_TO_ENUM[row.gate]}, {cost_bp}u, 0u }},"
         )
 
     lines.extend([

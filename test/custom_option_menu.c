@@ -31,18 +31,23 @@ static void ResetOptionTestState(void)
     CustomSave_InitDefaults();
 }
 
-TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with trailing close row")
+TEST("CustomOptionMenu registry exposes GAME, UI, RULE, BOOST, and ALL categories with trailing close row")
 {
     u8 allCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_ALL);
     u8 gameCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_GAME);
-    u8 customCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_CUSTOM);
+    u8 uiCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_UI);
+    u8 ruleCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_RULE);
+    u8 boostCount = CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_BOOST);
     u8 i;
 
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(CUSTOM_OPT_COUNT, 33);
-    EXPECT_EQ(gameCount, 6);    /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
-    EXPECT_EQ(customCount, 28); /* 27 Poketopia QoL/rule/economy/assist/Champions/4-way balance/bonus/passive/all-unlocked/battle-timer/autosave options + SAVE & EXIT */
+    EXPECT_EQ(gameCount, 6);   /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
+    EXPECT_EQ(uiCount, 5);     /* 4 everyday Poketopia play/UI options + SAVE & EXIT */
+    EXPECT_EQ(ruleCount, 9);   /* 8 competitive regulation & balance options + SAVE & EXIT */
+    EXPECT_EQ(boostCount, 16); /* 15 boost/freebie/unlock/assist/convenience options + SAVE & EXIT */
+    EXPECT_EQ((u8)(gameCount - 1u + uiCount - 1u + ruleCount - 1u + boostCount - 1u + 1u), allCount);
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
     for (i = 0; i < allCount; i++)
@@ -55,7 +60,9 @@ TEST("CustomOptionMenu registry exposes ALL, GAME, and CUSTOM categories with tr
 
     EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_ALL, allCount - 1)->id, CUSTOM_OPT_CLOSE);
     EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_GAME, gameCount - 1)->id, CUSTOM_OPT_CLOSE);
-    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, customCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_UI, uiCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, ruleCount - 1)->id, CUSTOM_OPT_CLOSE);
+    EXPECT_EQ(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, boostCount - 1)->id, CUSTOM_OPT_CLOSE);
     EXPECT(CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_ALL, allCount) == NULL);
 }
 
@@ -359,52 +366,57 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     EXPECT_EQ(sizeof(struct SaveBlock3), 1352);
     EXPECT_EQ(sizeof(struct CustomSaveData), 1348);
 
-    /* Confirm the 3 rows sit in CUSTOM category ahead of SAVE & EXIT */
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 4);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_EV_MODE);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 5);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_IV_FIXED);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 6);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 7);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_COLOSSEUM_SANDBOX);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 8);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_HOME_FULL_MENU);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 10);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 11);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_SHIFT_ASSIST);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 17);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_CHAMPIONS_MODE);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 18);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_STATS_TYPES);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 19);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_ABILITIES);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 20);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_ITEMS);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 21);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_MOVES);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 22);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_BONUS_MOVES);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 23);
-    EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_PASSIVE_ABILITY);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_CUSTOM, 25);
+    /* Confirm separated UI / RULE / BOOST category placement ahead of SAVE & EXIT */
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_UI, 2);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_BATTLE_TIMER);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_UI, 3);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_AUTOSAVE);
+
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 0);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_EV_MODE);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 1);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_CHAMPIONS_MODE);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 2);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_STATS_TYPES);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 3);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_ABILITIES);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 4);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_ITEMS);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 5);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BALANCE_MOVES);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 6);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_BONUS_MOVES);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_RULE, 7);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_PASSIVE_ABILITY);
+
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 4);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_COLOSSEUM_SANDBOX);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 5);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_HOME_FULL_MENU);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 8);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_IV_FIXED);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 9);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 10);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 11);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_SHIFT_ASSIST);
 
     /* Mutate customFlags bits 8..10 directly via CustomStateEditor setters and verify LoadDraft */
     CustomStateEditor_SetEvMode(CUSTOM_EV_MODE_VANILLA);
@@ -507,39 +519,39 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0); /* ON */
 
-    /* ALL tab serializes all 32 entries with HD 8-row viewport and dirty flag. */
-    CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_ALL, 13, 6, &draft, TRUE);
+    /* ALL tab serializes all 33 entries grouped by GAME(5) -> UI(4) -> RULE(8) -> BOOST(15) -> CLOSE(1). */
+    CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_ALL, 22, 15, &draft, TRUE);
     EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_OPTION_MAGIC);
     EXPECT_EQ(pkt.version, CUSTOM_MGBA_EXT_ABI_VERSION);
     EXPECT_EQ(pkt.screenId, CUSTOM_MGBA_CMD_OPTION_MENU_V1);
     EXPECT_EQ(pkt.category, CUSTOM_OPTION_CAT_ALL);
     EXPECT_EQ(pkt.itemCount, CUSTOM_OPT_COUNT);
     EXPECT_EQ(pkt.visibleRows, CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS);
-    EXPECT_EQ(pkt.cursor, 13u);
-    EXPECT_EQ(pkt.scrollOffset, 6u);
+    EXPECT_EQ(pkt.cursor, 22u);
+    EXPECT_EQ(pkt.scrollOffset, 15u);
     EXPECT_EQ(pkt.flags, CUSTOM_MGBA_OPTION_FLAG_DIRTY);
     EXPECT_EQ(pkt.entryIds[0], CUSTOM_OPT_TEXT_SPEED);
     EXPECT_EQ(pkt.choices[0], OPTIONS_TEXT_SPEED_INSTANT);
     EXPECT_EQ(pkt.choiceCounts[0], 4u);
-    EXPECT_EQ(pkt.entryIds[13], CUSTOM_OPT_HOME_FULL_MENU);
-    EXPECT_EQ(pkt.choices[13], 0u);
-    EXPECT_EQ(pkt.entryIds[22], CUSTOM_OPT_CHAMPIONS_MODE);
+    EXPECT_EQ(pkt.entryIds[7], CUSTOM_OPT_BATTLE_TIMER);
+    EXPECT_EQ(pkt.choices[7], 0u);
+    EXPECT_EQ(pkt.choiceCounts[7], 2u);
+    EXPECT_EQ(pkt.entryIds[10], CUSTOM_OPT_CHAMPIONS_MODE);
+    EXPECT_EQ(pkt.choices[10], 0u);
+    EXPECT_EQ(pkt.choiceCounts[10], 2u);
+    EXPECT_EQ(pkt.entryIds[11], CUSTOM_OPT_BALANCE_STATS_TYPES);
+    EXPECT_EQ(pkt.entryIds[12], CUSTOM_OPT_BALANCE_ABILITIES);
+    EXPECT_EQ(pkt.entryIds[13], CUSTOM_OPT_BALANCE_ITEMS);
+    EXPECT_EQ(pkt.entryIds[14], CUSTOM_OPT_BALANCE_MOVES);
+    EXPECT_EQ(pkt.entryIds[15], CUSTOM_OPT_BONUS_MOVES);
+    EXPECT_EQ(pkt.entryIds[16], CUSTOM_OPT_PASSIVE_ABILITY);
+    EXPECT_EQ(pkt.choices[16], 1u);
+    EXPECT_EQ(pkt.choiceCounts[16], 2u);
+    EXPECT_EQ(pkt.entryIds[22], CUSTOM_OPT_HOME_FULL_MENU);
     EXPECT_EQ(pkt.choices[22], 0u);
-    EXPECT_EQ(pkt.choiceCounts[22], 2u);
-    EXPECT_EQ(pkt.entryIds[23], CUSTOM_OPT_BALANCE_STATS_TYPES);
-    EXPECT_EQ(pkt.entryIds[24], CUSTOM_OPT_BALANCE_ABILITIES);
-    EXPECT_EQ(pkt.entryIds[25], CUSTOM_OPT_BALANCE_ITEMS);
-    EXPECT_EQ(pkt.entryIds[26], CUSTOM_OPT_BALANCE_MOVES);
-    EXPECT_EQ(pkt.entryIds[27], CUSTOM_OPT_BONUS_MOVES);
-    EXPECT_EQ(pkt.entryIds[28], CUSTOM_OPT_PASSIVE_ABILITY);
-    EXPECT_EQ(pkt.choices[28], 1u);
-    EXPECT_EQ(pkt.choiceCounts[28], 2u);
-    EXPECT_EQ(pkt.entryIds[29], CUSTOM_OPT_PASSIVE_ALL_UNLOCKED);
-    EXPECT_EQ(pkt.choices[29], 1u);
-    EXPECT_EQ(pkt.choiceCounts[29], 2u);
-    EXPECT_EQ(pkt.entryIds[30], CUSTOM_OPT_BATTLE_TIMER);
-    EXPECT_EQ(pkt.choices[30], 0u);
-    EXPECT_EQ(pkt.choiceCounts[30], 2u);
+    EXPECT_EQ(pkt.entryIds[23], CUSTOM_OPT_PASSIVE_ALL_UNLOCKED);
+    EXPECT_EQ(pkt.choices[23], 1u);
+    EXPECT_EQ(pkt.choiceCounts[23], 2u);
     EXPECT_EQ(pkt.entryIds[CUSTOM_OPT_COUNT - 1], CUSTOM_OPT_CLOSE);
     EXPECT_EQ(pkt.choiceCounts[CUSTOM_OPT_COUNT - 1], 0u);
 

@@ -211,15 +211,55 @@ enum CustomBattleItemCategory
 };
 
 /*
+ * Effect-similarity sub-groups for competitive held items (353 items total).
+ * Used as the primary ordering key in HPTM default "分類順" and rendered as
+ * compact category chips so related items (Choice, Gems, Memories, Resist Berries,
+ * Plates, etc.) always appear together instead of scattered by English enum name.
+ */
+enum CustomBattleItemSubGroup
+{
+    CUSTOM_ITEM_SUB_NONE = 0,
+    /* GENERAL (147 items across 12 effect groups) */
+    CUSTOM_ITEM_SUB_CORE_STAPLE = 1,     /* 定番・汎用 (Life Orb, Leftovers, Sash, Vest, etc.) */
+    CUSTOM_ITEM_SUB_CHOICE = 2,          /* こだわり (Band, Specs, Scarf) */
+    CUSTOM_ITEM_SUB_DEFENSE_GUARD = 3,   /* 防御・回復 (Cloak, Amulet, Shield, Balloon, Sludge, etc.) */
+    CUSTOM_ITEM_SUB_SWITCH_DISRUPT = 4,  /* 交代・妨害 (Eject, Red Card, Shed Shell, Iron Ball, etc.) */
+    CUSTOM_ITEM_SUB_STAT_TRIGGER = 5,    /* 能力・ハーブ (Policy, Herbs, Spray, Orbs, etc.) */
+    CUSTOM_ITEM_SUB_MOVE_MOD = 6,        /* 技補正 (Expert Belt, Dice, Lenses, Claws, etc.) */
+    CUSTOM_ITEM_SUB_FIELD_WEATHER = 7,   /* 天候・場 (Rocks, Clay, Terrain Extender, Seeds) */
+    CUSTOM_ITEM_SUB_TYPE_BOOST = 8,      /* タイプ強化 (1.2x type items + type incenses) */
+    CUSTOM_ITEM_SUB_GEM = 9,             /* ジュエル (18 type Gems) */
+    CUSTOM_ITEM_SUB_SPECIES_SIG = 10,    /* 種族専用 (Light Ball, Thick Club, Leek, etc.) */
+    CUSTOM_ITEM_SUB_MEMORY = 11,         /* メモリ (17 Silvally Memories) */
+    CUSTOM_ITEM_SUB_DRIVE = 12,          /* カセット (4 Genesect Drives) */
+    /* BERRY (47 items across 4 effect groups) */
+    CUSTOM_ITEM_SUB_BERRY_HEAL = 13,     /* HP・PP回復 (Sitrus, 33% pinch berries, Oran, Enigma, Leppa) */
+    CUSTOM_ITEM_SUB_BERRY_STATUS = 14,   /* 状態異常 (Lum + 6 single-status berries) */
+    CUSTOM_ITEM_SUB_BERRY_RESIST = 15,   /* 半減きのみ (18 type-resist berries) */
+    CUSTOM_ITEM_SUB_BERRY_PINCH = 16,    /* ピンチ・反撃 (Liechi..Apicot, Custap, Kee, Maranga, etc.) */
+    /* MEGA (92 items) */
+    CUSTOM_ITEM_SUB_MEGA = 17,           /* メガ石 (92 Mega Stones) */
+    /* Z_CRYSTAL (35 items across 2 groups) */
+    CUSTOM_ITEM_SUB_Z_GENERIC = 18,      /* 汎用Z (18 type Z-Crystals) */
+    CUSTOM_ITEM_SUB_Z_SIGNATURE = 19,    /* 専用Z (17 signature Z-Crystals) */
+    /* LEGEND_GEAR (32 items across 2 groups) */
+    CUSTOM_ITEM_SUB_LEGEND_SIG = 20,     /* 伝説専用 (Primal/Origin Orbs, Sword/Shield, Masks, Soul Dew) */
+    CUSTOM_ITEM_SUB_PLATE = 21,          /* プレート (18 Arceus Plates incl. Legend Plate) */
+    CUSTOM_ITEM_SUB_COUNT = 22,
+};
+
+/*
  * Static ROM catalog row for one individually purchasable competitive held item.
  */
 struct CustomColosseumBattleItemEntry
 {
     u16 item;
     u8 category; /* enum CustomBattleItemCategory */
+    u8 subGroup; /* enum CustomBattleItemSubGroup */
     u8 rankTier; /* enum CustomItemRankTier */
     u8 gate;     /* enum CustomColosseumShopGate */
     u8 costBp;   /* Base individual BP price (before free flags) */
+    u8 pad0;     /* Explicit alignment padding */
 };
 
 /*
@@ -375,7 +415,8 @@ struct CustomColosseumCupDef
     u8 specialRule;              /* enum CustomColosseumSpecialRule */
     bool8 rentalOnly;            /* TRUE enforces CUSTOM_COLOSSEUM_ENTRY_RENTAL */
     bool8 defaultUnlocked;       /* TRUE when playable from a brand-new save */
-    u8 defaultIntensityStep;     /* Default Fiend's Cauldron 25% step [0..14] */
+    u8 defaultIntensityStep;     /* Default Fiend's Cauldron 25% step [0..14] (4 = 100% for all cups) */
+    u8 baseRankTier;             /* Baseline opponent rank tier [0..14] at 100% intensity (step 4) */
     u32 unlockPassBit;           /* Optional BP unlock pass bit in unlockFlags */
     u8 bpPerWinStandard;
     u8 bpPerWinMaster;
@@ -1323,7 +1364,8 @@ u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId);
 
 /*
  * Returns the default 25%-step Fiend's Cauldron intensity [0..14] for a cup
- * (e.g. Gate = step 2 / 50%, Sunset = step 4 / 100%, Starview = step 12 / 300%).
+ * (unified to step 4 = 100% across all 9 facilities so players start at 1.00x
+ * base reward and choose whether to lower or raise intensity).
  *
  * Params:
  *   colosseumId - Target Colosseum cup ID.
@@ -1332,6 +1374,23 @@ u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId);
  *   CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL when colosseumId is out of range.
  */
 u8 CustomColosseum_GetDefaultIntensityStep(enum CustomColosseumId colosseumId);
+
+/*
+ * Maps a (colosseumId, intensityStep) pair to its effective opponent rank tier
+ * [0..14] (0=F .. 14=EX):
+ *   - step 0 (0%)   -> always tier 0 (F, 0 reward breakthrough band)
+ *   - step 4 (100%) -> cup's calibrated baseRankTier (Gate=E, Sunset=D, Factory=C,
+ *                      Prism=B, Castle=B+..A-, Starview=A-..A+)
+ *   - step 1..3     -> smooth proportional reduction below 100%
+ *   - step 5..14    -> smooth escalation from baseRankTier up to 14 (EX at 350%)
+ *
+ * Params:
+ *   colosseumId   - Target Colosseum cup ID.
+ *   intensityStep - 25%-step intensity [0..14] (clamped on overflow).
+ * Returns:
+ *   Effective rank tier index in [0..CUSTOM_COLOSSEUM_CAULDRON_MAX].
+ */
+u8 CustomColosseum_GetCupIntensityRankTier(enum CustomColosseumId colosseumId, u8 intensityStep);
 
 /*
  * Converts a 25%-step intensity index [0..14] into a display percentage
