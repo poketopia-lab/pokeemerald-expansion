@@ -425,6 +425,7 @@ static void TryStartSelectedCup(void)
     sUiState.hadReverseBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE) ? TRUE : FALSE;
     sUiState.hadSurvivalBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL) ? TRUE : FALSE;
     sUiState.hadNeonBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON) ? TRUE : FALSE;
+    sUiState.hadPrismBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM) ? TRUE : FALSE;
     sUiState.newlyUnlockedMask = 0;
     sUiState.lastRunClawedBackCauldron = FALSE;
 
@@ -1891,6 +1892,8 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_SURVIVAL;
     if (!sUiState.hadNeonBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON))
         sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_NEON;
+    if (!sUiState.hadPrismBeforeRun && CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM))
+        sUiState.newlyUnlockedMask |= CUSTOM_MGBA_COLOSSEUM_NEW_PRISM;
 
     FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;

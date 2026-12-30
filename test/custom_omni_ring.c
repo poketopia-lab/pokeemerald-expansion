@@ -15,7 +15,8 @@
 
 #if CUSTOM_OMNI_RING
 
-static EWRAM_DATA struct BattleStruct sOmniRingBattleStruct = {0};
+/* Shared across sequential custom unit tests to avoid duplicate 1.3 KiB EWRAM BattleStructs in pokeemerald-test.elf. */
+EWRAM_DATA struct BattleStruct gCustomTestBattleStruct = {0};
 
 TEST("CustomOmniRing unlocks all 5 battle gimmicks and guards invalid inputs")
 {
@@ -84,8 +85,8 @@ TEST("CustomOmniRing pairs with always-charged Tera and once-per-battle Dynamax/
     EXPECT_EQ(IsTeraOrbCharged(), TRUE);
 
     // Simulate battle 1: both Tera and Dynamax start available.
-    memset(&sOmniRingBattleStruct, 0, sizeof(sOmniRingBattleStruct));
-    gBattleStruct = &sOmniRingBattleStruct;
+    memset(&gCustomTestBattleStruct, 0, sizeof(gCustomTestBattleStruct));
+    gBattleStruct = &gCustomTestBattleStruct;
     gBattleTypeFlags = BATTLE_TYPE_TRAINER;
     gBattlersCount = 2;
     gBattlerPositions[0] = B_POSITION_PLAYER_LEFT;
@@ -103,7 +104,7 @@ TEST("CustomOmniRing pairs with always-charged Tera and once-per-battle Dynamax/
     EXPECT_EQ(HasTrainerUsedGimmick(0, GIMMICK_DYNAMAX), TRUE);
 
     // Simulate battle 2 (fresh BattleStruct): both gimmicks are usable once again without healing.
-    memset(&sOmniRingBattleStruct, 0, sizeof(sOmniRingBattleStruct));
+    memset(&gCustomTestBattleStruct, 0, sizeof(gCustomTestBattleStruct));
     EXPECT_EQ(HasTrainerUsedGimmick(0, GIMMICK_TERA), FALSE);
     EXPECT_EQ(HasTrainerUsedGimmick(0, GIMMICK_DYNAMAX), FALSE);
     EXPECT_EQ(IsTeraOrbCharged(), TRUE);

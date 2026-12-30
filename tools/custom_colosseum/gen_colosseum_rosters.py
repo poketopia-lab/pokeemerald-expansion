@@ -34,7 +34,7 @@ import tempfile
 
 PARTY_SIZE = 6
 MAX_POOL_MEMBERS = 12
-MAX_MEMBER_SET_REFS = 8
+MAX_MEMBER_SET_REFS = 16
 MAX_SET_WEIGHT = 255
 MAX_STAT_POINTS = 32
 MAX_TOTAL_POINTS = 66
@@ -131,7 +131,68 @@ POOL_GROUP_MAP: dict[str, tuple[str, int]] = {
     "SURVIVAL_ENDURANCE": ("COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE", 5),
     "NEON_TRADE": ("COLOSSEUM_POOL_GROUP_NEON_TRADE", 6),
     "FACTORY_LEADER": ("COLOSSEUM_POOL_GROUP_FACTORY_LEADER", 7),
+    "GIMMICK_OPEN": ("COLOSSEUM_POOL_GROUP_GIMMICK_OPEN", 8),
 }
+
+DYNAMAX_LEGAL_POOL_GROUPS: frozenset[str] = frozenset({"GIMMICK_OPEN", "STARVIEW_ALL"})
+
+# Map Japanese item keywords in ev_rationale to their canonical ITEM_* ID to catch
+# stale copy-paste descriptions after Item Clause deduplication edits.
+EV_RATIONALE_ITEM_KEYWORDS: tuple[tuple[str, str], ...] = (
+    ("タスキ", "ITEM_FOCUS_SASH"),
+    ("襷", "ITEM_FOCUS_SASH"),
+    ("チョッキ", "ITEM_ASSAULT_VEST"),
+    ("スカーフ", "ITEM_CHOICE_SCARF"),
+    ("ハチマキ", "ITEM_CHOICE_BAND"),
+    ("鉢巻", "ITEM_CHOICE_BAND"),
+    ("メガネ", "ITEM_CHOICE_SPECS"),
+    ("眼鏡", "ITEM_CHOICE_SPECS"),
+    ("いのちのたま", "ITEM_LIFE_ORB"),
+    ("命の珠", "ITEM_LIFE_ORB"),
+    ("珠", "ITEM_LIFE_ORB"),
+    ("たべのこし", "ITEM_LEFTOVERS"),
+    ("残飯", "ITEM_LEFTOVERS"),
+    ("オボン", "ITEM_SITRUS_BERRY"),
+    ("ゴツメ", "ITEM_ROCKY_HELMET"),
+    ("おんみつマント", "ITEM_COVERT_CLOAK"),
+    ("隠密マント", "ITEM_COVERT_CLOAK"),
+    ("クリアチャーム", "ITEM_CLEAR_AMULET"),
+    ("ブーストエナジー", "ITEM_BOOSTER_ENERGY"),
+    ("ブースト", "ITEM_BOOSTER_ENERGY"),
+    ("いかさまダイス", "ITEM_LOADED_DICE"),
+    ("弱点保険", "ITEM_WEAKNESS_POLICY"),
+    ("メンタルハーブ", "ITEM_MENTAL_HERB"),
+    ("しろいハーブ", "ITEM_WHITE_HERB"),
+    ("白いハーブ", "ITEM_WHITE_HERB"),
+    ("パワフルハーブ", "ITEM_POWER_HERB"),
+    ("しんかのきせき", "ITEM_EVIOLITE"),
+    ("輝石", "ITEM_EVIOLITE"),
+    ("あつぞこブーツ", "ITEM_HEAVY_DUTY_BOOTS"),
+    ("厚底ブーツ", "ITEM_HEAVY_DUTY_BOOTS"),
+    ("だっしゅつパック", "ITEM_EJECT_PACK"),
+    ("脱出パック", "ITEM_EJECT_PACK"),
+    ("だっしゅつボタン", "ITEM_EJECT_BUTTON"),
+    ("脱出ボタン", "ITEM_EJECT_BUTTON"),
+    ("レッドカード", "ITEM_RED_CARD"),
+    ("かえんだま", "ITEM_FLAME_ORB"),
+    ("火炎玉", "ITEM_FLAME_ORB"),
+    ("どくどくだま", "ITEM_TOXIC_ORB"),
+    ("防塵ゴーグル", "ITEM_SAFETY_GOGGLES"),
+    ("ぼうじんゴーグル", "ITEM_SAFETY_GOGGLES"),
+    ("ひかりのねんど", "ITEM_LIGHT_CLAY"),
+    ("光の粘土", "ITEM_LIGHT_CLAY"),
+    ("サイコシード", "ITEM_PSYCHIC_SEED"),
+    ("エレキシード", "ITEM_ELECTRIC_SEED"),
+    ("グラスシード", "ITEM_GRASSY_SEED"),
+    ("ミストシード", "ITEM_MISTY_SEED"),
+    ("ルームサービス", "ITEM_ROOM_SERVICE"),
+    ("パンチグローブ", "ITEM_PUNCHING_GLOVE"),
+    ("パングロ", "ITEM_PUNCHING_GLOVE"),
+    ("とくせいガード", "ITEM_ABILITY_SHIELD"),
+    ("ふうせん", "ITEM_AIR_BALLOON"),
+    ("風船", "ITEM_AIR_BALLOON"),
+    ("のどスプレー", "ITEM_THROAT_SPRAY"),
+)
 
 FORMAT_MAP: dict[str, tuple[str, int]] = {
     "SINGLES": ("CUSTOM_COLOSSEUM_FORMAT_SINGLES", 0),
@@ -551,10 +612,36 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
     for hfile in sorted(sp_dir.glob("*.h")):
         txt = hfile.read_text(encoding="utf-8")
         macros: dict[str, tuple[str, tuple[str, str, str], bool, bool]] = {}
+        helper_info_macros: dict[str, tuple[str | None, tuple[str, str, str], bool, bool]] = {}
         file_lines = txt.splitlines()
         idx = 0
         while idx < len(file_lines):
             line = file_lines[idx]
+            hm = re.match(r"^\s*#define\s+([A-Z0-9_]+_(?:MISC|BASE|NORMAL)_INFO)\b", line)
+            if hm:
+                hname = hm.group(1)
+                hchunks = [line]
+                while hchunks[-1].rstrip().endswith("\\") and idx + 1 < len(file_lines):
+                    idx += 1
+                    hchunks.append(file_lines[idx])
+                hbody = "\n".join(hchunks)
+                hnat_m = re.search(r"\.natDexNum\s*=\s*(NATIONAL_DEX_[A-Z0-9_]+)", hbody)
+                hnat = hnat_m.group(1) if hnat_m else None
+                habs = _extract_abilities_from_body(hbody, ab_macros)
+                his_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", hbody))
+                his_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", hbody))
+                # Inherit from earlier helper macro when nested (e.g. FLOETTE_NORMAL_INFO -> FLOETTE_MISC_INFO)
+                for prev_h, (pnat, pabs, pis_r, pis_m) in helper_info_macros.items():
+                    if re.search(rf"\b{re.escape(prev_h)}\b", hbody):
+                        if hnat is None:
+                            hnat = pnat
+                        if habs[0] == "ABILITY_NONE":
+                            habs = pabs
+                        his_r = his_r or pis_r
+                        his_m = his_m or pis_m
+                helper_info_macros[hname] = (hnat, habs, his_r, his_m)
+                idx += 1
+                continue
             dm = re.match(r"^\s*#define\s+([A-Z0-9_]+_SPECIES_INFO)\b", line)
             if not dm:
                 idx += 1
@@ -566,25 +653,47 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                 chunks.append(file_lines[idx])
             macro_body = "\n".join(chunks)
             nat_m = re.search(r"\.natDexNum\s*=\s*(NATIONAL_DEX_[A-Z0-9_]+)", macro_body)
+            nat_val = nat_m.group(1) if nat_m else None
             is_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", macro_body))
             is_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", macro_body))
             abs_tuple = _extract_abilities_from_body(macro_body, ab_macros)
-            if nat_m:
-                macros[macro_name] = (nat_m.group(1), abs_tuple, is_r, is_m)
+            for hname, (hnat, habs, his_r, his_m) in helper_info_macros.items():
+                if re.search(rf"\b{re.escape(hname)}\b", macro_body):
+                    if nat_val is None:
+                        nat_val = hnat
+                    if abs_tuple[0] == "ABILITY_NONE":
+                        abs_tuple = habs
+                    is_r = is_r or his_r
+                    is_m = is_m or his_m
+            if nat_val:
+                macros[macro_name] = (nat_val, abs_tuple, is_r, is_m)
             idx += 1
 
         for m in re.finditer(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*\{", txt):
             sym = m.group(1)
             body, _ = _extract_brace_block(txt, m.end() - 1)
             nat_m = re.search(r"\.natDexNum\s*=\s*(NATIONAL_DEX_[A-Z0-9_]+)", body)
-            if not nat_m:
+            nat_val = nat_m.group(1) if nat_m else None
+            abs_tuple = _extract_abilities_from_body(body, ab_macros)
+            is_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", body))
+            is_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", body))
+            if nat_val is None or abs_tuple[0] == "ABILITY_NONE":
+                for hname, (hnat, habs, his_r, his_m) in helper_info_macros.items():
+                    if re.search(rf"\b{re.escape(hname)}\b", body):
+                        if nat_val is None:
+                            nat_val = hnat
+                        if abs_tuple[0] == "ABILITY_NONE":
+                            abs_tuple = habs
+                        is_r = is_r or his_r
+                        is_m = is_m or his_m
+            if not nat_val:
                 continue
             raw_info[sym] = SpeciesMeta(
                 canonical=sym,
-                nat_dex=nat_m.group(1),
-                abilities=_extract_abilities_from_body(body, ab_macros),
-                is_restricted=bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", body)),
-                is_mythical=bool(re.search(r"\.isMythical\s*=\s*TRUE", body)),
+                nat_dex=nat_val,
+                abilities=abs_tuple,
+                is_restricted=is_r,
+                is_mythical=is_m,
             )
 
         for m in re.finditer(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*([A-Z0-9_]+_SPECIES_INFO)\s*\(([^)]*)\)", txt):
@@ -855,6 +964,46 @@ def _read_pools_tsv(
     return pools
 
 
+def _check_ev_rationale_item_consistency(
+    set_id: str,
+    item: str,
+    ev_rationale: str,
+    loc: str,
+) -> None:
+    """Ensure ev_rationale does not reference a different held item than the set's item column.
+
+    Args:
+      set_id: Set identifier for diagnostic messages.
+      item: Canonical ITEM_* symbol on the set row.
+      ev_rationale: Japanese EV/build rationale string.
+      loc: Human-readable TSV location prefix.
+    Raises:
+      ValueError: If ev_rationale names a conflicting held item keyword.
+    """
+    for kw, expected in EV_RATIONALE_ITEM_KEYWORDS:
+        if kw not in ev_rationale or item == expected:
+            continue
+        if kw == "珠" and any(x in ev_rationale for x in ("真珠", "宝珠", "こんごうだま", "しらたま", "はっきんだま")):
+            continue
+        if kw == "眼鏡" and "黒い眼鏡" in ev_rationale:
+            continue
+        if kw == "スカーフ" and "シルクのスカーフ" in ev_rationale:
+            continue
+        if kw == "ハチマキ" and any(x in ev_rationale for x in ("力のハチマキ", "きあいのハチマキ")):
+            continue
+        if kw == "ブースト" and any(
+            x in ev_rationale
+            for x in ("ビーストブースト", "エボルブースト", "サイコブースト", "クォーク", "ブーストなし", "ブースト無し")
+        ):
+            continue
+        if kw == "ゴツメ" and any(x in ev_rationale for x in ("ゴツメ回避", "ゴツメ対策", "ゴツメ無効")):
+            continue
+        raise ValueError(
+            f"{loc}: set '{set_id}' item={item} conflicts with ev_rationale keyword '{kw}' "
+            f"(expected {expected}): {ev_rationale}"
+        )
+
+
 def _read_sets_tsv(
     path: pathlib.Path,
     species_catalog: dict[str, SpeciesMeta],
@@ -965,6 +1114,16 @@ def _read_sets_tsv(
         ev_rationale = row["ev_rationale"]
         if not ev_rationale:
             raise ValueError(f"{loc}: ev_rationale must be non-empty")
+
+        # Require dmax_level=10 on Dynamax-exclusive scoped sets (GIMMICK_OPEN / STARVIEW_ALL)
+        # so all 6 party slots remain situationally Dynamax-eligible.
+        if set(pool_scope).issubset(DYNAMAX_LEGAL_POOL_GROUPS) and dmax_level != 10:
+            raise ValueError(
+                f"{loc}: set '{set_id}' scoped to {pool_scope} must set dmax_level=10, got {dmax_level}"
+            )
+
+        # Prevent stale item mentions in ev_rationale after Item Clause edits.
+        _check_ev_rationale_item_consistency(set_id, item, ev_rationale, loc)
 
         srow = SetRow(
             set_id=set_id,
@@ -1392,7 +1551,14 @@ def _check_combo_team_constraints(
             if req_tag not in all_role_tags:
                 errors.append(f"{context_label}: slot {m.slot_id} ({m.species}) missing required tag '{req_tag}'")
 
-    if pool.pool_group in ("GATE_STD", "SUNSET_NO_GIMMICK", "REVERSE_INVERSE", "SURVIVAL_ENDURANCE", "FACTORY_LEADER"):
+    if pool.pool_group in (
+        "GATE_STD",
+        "SUNSET_NO_GIMMICK",
+        "REVERSE_INVERSE",
+        "SURVIVAL_ENDURANCE",
+        "FACTORY_LEADER",
+        "GIMMICK_OPEN",
+    ):
         if restricted_count > 0 or mythical_count > 0:
             errors.append(
                 f"{context_label}: {pool.pool_group} forbids Restricted ({restricted_count}) and Mythical ({mythical_count})"
@@ -1480,7 +1646,7 @@ def _default_gimmick_flag_for_group(pool_group: str) -> int:
     """Return canonical gimmick condition bit for a facility pool_group."""
     if pool_group == "SUNSET_NO_GIMMICK":
         return COND_FLAG_BITS["GIMMICK_NONE"][1]
-    if pool_group == "STARVIEW_ALL":
+    if pool_group in DYNAMAX_LEGAL_POOL_GROUPS:
         return COND_FLAG_BITS["GIMMICK_ALL"][1]
     return COND_FLAG_BITS["GIMMICK_TERA"][1]
 
@@ -2119,9 +2285,27 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
         )
         total_combos = sum(len(vp.valid_combos) for vp in v_prod)
         total_ovls = sum(len(vp.overlays) for vp in v_prod)
+        # Scale 2 production coverage invariants (92/92 Mega Stones, 35/35 Z-Crystals,
+        # 34/34 G-Max forms, and zero Inverse Dynamax).
+        all_megas = {k for k, v in items_meta.items() if v.hold_effect == "HOLD_EFFECT_MEGA_STONE"}
+        all_zcrys = {k for k, v in items_meta.items() if v.hold_effect == "HOLD_EFFECT_Z_CRYSTAL"}
+        used_megas = {s.item for s in s_list if s.item in all_megas}
+        used_zcrys = {s.item for s in s_list if s.item in all_zcrys}
+        gmax_forms = {s.species for s in s_list if s.gmax_factor}
+        inv_dmax_sets = [
+            s.set_id for s in s_list
+            if s.pool_scope == ("REVERSE_INVERSE",) and s.dmax_level > 0
+        ]
+        assert used_megas == all_megas, f"Missing Mega Stones: {sorted(all_megas - used_megas)}"
+        assert used_zcrys == all_zcrys, f"Missing Z-Crystals: {sorted(all_zcrys - used_zcrys)}"
+        assert len(gmax_forms) >= 34, f"Expected >=34 G-Max forms, got {len(gmax_forms)}"
+        assert not inv_dmax_sets, f"REVERSE_INVERSE must not have dmax_level>0: {inv_dmax_sets[:5]}"
+        prod_species = len({s.species for s in s_list})
         prod_summary = (
-            f"prod_pools={len(v_prod)}, prod_sets={len(s_list)}, "
-            f"prod_combos={total_combos}, prod_overlays={total_ovls}"
+            f"prod_pools={len(v_prod)}, prod_sets={len(s_list)}, prod_species={prod_species}, "
+            f"prod_combos={total_combos}, prod_overlays={total_ovls}, "
+            f"megas={len(used_megas)}/{len(all_megas)}, z={len(used_zcrys)}/{len(all_zcrys)}, "
+            f"gmax={len(gmax_forms)}"
         )
 
     # Synthetic positive fixture: 2 must + 5 candidates (7 total -> 1 combo after NatDex dup filter).
@@ -2356,7 +2540,28 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
     except ValueError as exc:
         assert "unreferenced" in str(exc)
 
-    print(f"gen_colosseum_rosters.py --self-test PASS (15 negative checks OK; {prod_summary})")
+    # Negative 16: Stale ev_rationale item keyword mismatch must fail.
+    try:
+        _check_ev_rationale_item_consistency(
+            "bad_item_rat", "ITEM_LIFE_ORB", "威嚇チョッキ総合耐久", "self-test"
+        )
+        raise AssertionError("Expected ev_rationale item mismatch to fail")
+    except ValueError as exc:
+        assert "ITEM_ASSAULT_VEST" in str(exc)
+
+    # Negative 17: GIMMICK_OPEN pool forbids Restricted Legendaries.
+    prism_pool = replace(base_pool, pool_group="GIMMICK_OPEN")
+    bad17_sets = dict(good_sets)
+    bad17_sets["set_peli"] = replace(good_sets["set_peli"], species="SPECIES_KYOGRE", ability_slot=0, dmax_level=10)
+    bad17_mem = list(good_members)
+    bad17_mem[0] = replace(bad17_mem[0], species="SPECIES_KYOGRE", requires_tags=())
+    try:
+        validate_and_compile_rosters([prism_pool], bad17_sets, {"test_pool": bad17_mem}, {"test_pool": []}, species_catalog, items_meta, bonus_by_sp, bal_abilities)
+        raise AssertionError("Expected Restricted Legendary in GIMMICK_OPEN to fail")
+    except ValueError as exc:
+        assert "GIMMICK_OPEN" in str(exc)
+
+    print(f"gen_colosseum_rosters.py --self-test PASS (17 negative checks OK; {prod_summary})")
 
 
 def main(argv: list[str] | None = None) -> int:

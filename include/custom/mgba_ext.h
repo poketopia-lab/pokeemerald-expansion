@@ -133,7 +133,7 @@ struct CustomMgbaDiagRecord
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
 #define CUSTOM_MGBA_COLOSSEUM_CUP_COUNT       5u
-#define CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT 3u
+#define CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT 4u
 #define CUSTOM_MGBA_COLOSSEUM_TOTAL_CUP_COUNT (CUSTOM_MGBA_COLOSSEUM_CUP_COUNT + CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT)
 #define CUSTOM_MGBA_COLOSSEUM_SHOP_COUNT      16u
 #define CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT 9u
@@ -859,6 +859,7 @@ enum CustomMgbaColosseumTab
 #define CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE  (1u << 3)
 #define CUSTOM_MGBA_COLOSSEUM_NEW_SURVIVAL (1u << 4)
 #define CUSTOM_MGBA_COLOSSEUM_NEW_NEON     (1u << 5)
+#define CUSTOM_MGBA_COLOSSEUM_NEW_PRISM    (1u << 6)
 
 /* HPT7 Phase C Intermission sub-modes (offset 0x1CB). */
 enum CustomMgbaColosseumIntermissionSubMode
@@ -968,19 +969,19 @@ struct CustomMgbaColosseumPacket
     /*0x038*/ struct CustomMgbaColosseumCupView cups[CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
     /*0x074*/ struct CustomMgbaColosseumMonSlot previewTeam[6];
     /*0x08C*/ struct CustomMgbaColosseumMonSlot oppPreview[6];
-    /*0x0A4*/ u8 opponentNameUtf8[32];  /* NUL-terminated UTF-8 name of leader / next opponent */
-    /*0x0C4*/ u8 opponentThemeUtf8[64]; /* NUL-terminated UTF-8 opponent archetype */
-    /*0x104*/ u8 teamLabelUtf8[48];     /* NUL-terminated UTF-8 entry team / rental title */
-    /*0x134*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
-    /*0x194*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
-    /*0x198*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
-    /*0x19C*/ u16 bonusMoneyAwarded;    /* Opening Exhibition win (+3000) or participation (+1000) yen */
-    /*0x19E*/ u16 bonusBpAwarded;       /* Opening Exhibition win (+10) or participation (+5) BP */
-    /*0x1A0*/ u8 specialBattleKind;     /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
-    /*0x1A1*/ u8 resultActionCursor;    /* Selected retry/result action [0..3] */
-    /*0x1A2*/ u8 resultActionCount;     /* 0=standard single OK, 2=Opening loss, 4=Cup defeat retry */
-    /*0x1A3*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
-    /*0x1A4*/ struct CustomMgbaColosseumCupView extraCups[CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT]; /* cups[5..7] */
+    /*0x0A4*/ u8 opponentNameUtf8[20];  /* NUL-terminated UTF-8 name of leader / next opponent */
+    /*0x0B8*/ u8 opponentThemeUtf8[64]; /* NUL-terminated UTF-8 opponent archetype */
+    /*0x0F8*/ u8 teamLabelUtf8[48];     /* NUL-terminated UTF-8 entry team / rental title */
+    /*0x128*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
+    /*0x188*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
+    /*0x18C*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
+    /*0x190*/ u16 bonusMoneyAwarded;    /* Opening Exhibition win (+3000) or participation (+1000) yen */
+    /*0x192*/ u16 bonusBpAwarded;       /* Opening Exhibition win (+10) or participation (+5) BP */
+    /*0x194*/ u8 specialBattleKind;     /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
+    /*0x195*/ u8 resultActionCursor;    /* Selected retry/result action [0..3] */
+    /*0x196*/ u8 resultActionCount;     /* 0=standard single OK, 2=Opening loss, 4=Cup defeat retry */
+    /*0x197*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
+    /*0x198*/ struct CustomMgbaColosseumCupView extraCups[CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT]; /* cups[5..8] */
     /*0x1C8*/ u8 specialRuleMode;       /* enum CustomColosseumSpecialRule (0..3) */
     /*0x1C9*/ u8 cauldronLevel;         /* Fiend's Cauldron level [0..4] */
     /*0x1CA*/ u8 survivalHealsLeft;     /* Remaining Survival supply uses [0..2] */
@@ -2129,7 +2130,10 @@ struct CustomMgbaHomePacket
     /*0x0D4*/ u8 subCursor;               /* Cursor index inside PREP [0..5] or OTHER [0..3] */
     /*0x0D5*/ u8 trainingPickActive;      /* 1 when PREP right-pane 2x3 Training target picker has focus */
     /*0x0D6*/ u8 trainingPickCursor;      /* Focused slot [0..5] inside PREP right-pane 2x3 grid */
-    /*0x0D7*/ u8 reserved[249];           /* Explicit zero-filled padding to exact 464 B */
+    /*0x0D7*/ u8 cupsUnlockedMaskHi;      /* bits 0..7: unlocked status for cups[8..15] */
+    /*0x0D8*/ u8 cupsClearedStdMaskHi;    /* bits 0..7: Standard+ cleared status for cups[8..15] */
+    /*0x0D9*/ u8 cupsClearedMasterMaskHi; /* bits 0..7: Master cleared status for cups[8..15] */
+    /*0x0DA*/ u8 reserved[246];           /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaHomeMonSlot) == 12, CustomMgbaHomeMonSlotAbiSize);
@@ -3283,6 +3287,7 @@ const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void);
 #define CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB    4u
 
 #define CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS (1u << 0)
+#define CUSTOM_MGBA_AIB_INIT_FLAG_INVERSE       (1u << 1)
 
 /* Host-side HPTL policy tiers carried in OP_INIT payload.init.difficultyTier (0x00A). */
 #define CUSTOM_MGBA_AIB_POLICY_AUTO_MAX         0u /* Legacy/unset -> treated as OPTIMAL on host */

@@ -32,12 +32,17 @@
  *   CustomSaveData grows from 528 B to 1,300 B and SaveBlock3 from 532 B to
  *   1,304 B (sectors 0..11), leaving 320 B free in total SaveBlock3 capacity
  *   (1,624 B). Fields past 580 B persist on SAVE_NORMAL (not partial SAVE_LINK).
+ * - v8 appends colosseumExtraCups[4] (48 B: 4 additional 12-byte Colosseum cup
+ *   record slots for cups[8..11], starting with Prism Colosseum at slot 8) at
+ *   the tail of struct CustomSaveData without shifting v1..v7 offsets.
+ *   CustomSaveData grows from 1,300 B to 1,348 B and SaveBlock3 from 1,304 B
+ *   to 1,352 B (sectors 0..11), leaving 272 B free in total SaveBlock3 capacity.
  * - Because v3+ uses direct enum Item bit indexing, any future upstream upgrade
  *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
  *   CustomSave_OnLoad().
  */
 #define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION             7u
+#define CUSTOM_SAVE_VERSION             8u
 
 #define CUSTOM_SAVE_FLAG_BYTES          16u
 #define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
@@ -93,7 +98,9 @@
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
 #define CUSTOM_BATTLE_TEAM_SLOT_NONE      0xFFu
 
-#define CUSTOM_COLOSSEUM_SAVE_SLOTS       8u
+#define CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS  8u
+#define CUSTOM_COLOSSEUM_EXTRA_SAVE_SLOTS 4u
+#define CUSTOM_COLOSSEUM_SAVE_SLOTS       (CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS + CUSTOM_COLOSSEUM_EXTRA_SAVE_SLOTS)
 #define CUSTOM_COLOSSEUM_MAX_BP           9999u
 #define CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST (1u << 0)
 #define CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST (1u << 1)
@@ -179,7 +186,7 @@ struct CustomColosseumSaveData
     /*0x11*/ u8 lastFormat;          /* 0=Singles 6->3, 1=Doubles 6->4 */
     /*0x12*/ u8 lastRank;            /* 0=Standard, 1=Master */
     /*0x13*/ u8 lastEntrySource;     /* 0=Party, 1=BattleTeam, 2=Rental */
-    /*0x14*/ struct CustomColosseumCupRecord cups[CUSTOM_COLOSSEUM_SAVE_SLOTS];
+    /*0x14*/ struct CustomColosseumCupRecord cups[CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS];
 };
 
 /*
@@ -227,6 +234,7 @@ struct CustomSaveData
     /*0x11C*/ struct CustomColosseumSaveData colosseum;          /* Poketopia Colosseum BP, unlocks, and 8-slot cup records (v5+) */
     /*0x190*/ struct CustomQuestSaveData quest;                  /* Poketopia Quest completion, claims, and challenge counters (v6+) */
     /*0x210*/ struct CustomPassiveUnlockSaveData passiveUnlock;  /* 1,025-species 6-bit passive unlock EXP table (v7+) */
+    /*0x514*/ struct CustomColosseumCupRecord colosseumExtraCups[CUSTOM_COLOSSEUM_EXTRA_SAVE_SLOTS]; /* cups[8..11] (v8+) */
 };
 
 #ifdef STATIC_ASSERT
@@ -236,9 +244,43 @@ STATIC_ASSERT(sizeof(struct CustomColosseumCupRecord) == 12, CustomColosseumCupR
 STATIC_ASSERT(sizeof(struct CustomColosseumSaveData) == 116, CustomColosseumSaveDataAbiSize);
 STATIC_ASSERT(sizeof(struct CustomQuestSaveData) == 128, CustomQuestSaveDataAbiSize);
 STATIC_ASSERT(sizeof(struct CustomPassiveUnlockSaveData) == 772, CustomPassiveUnlockSaveDataAbiSize);
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 1300, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 1348, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
+
+/*
+ * Returns a mutable pointer to persistent cup record slot cupId in [0, CUSTOM_COLOSSEUM_SAVE_SLOTS),
+ * bridging base cups[0..7] and v8 tail colosseumExtraCups[0..3], or NULL if out of range.
+ */
+static inline struct CustomColosseumCupRecord *CustomSave_GetColosseumCupRecordMut(
+    struct CustomSaveData *data,
+    u32 cupId)
+{
+    if (data == NULL)
+        return NULL;
+    if (cupId < CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS)
+        return &data->colosseum.cups[cupId];
+    if (cupId < CUSTOM_COLOSSEUM_SAVE_SLOTS)
+        return &data->colosseumExtraCups[cupId - CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS];
+    return NULL;
+}
+
+/*
+ * Returns a read-only pointer to persistent cup record slot cupId in [0, CUSTOM_COLOSSEUM_SAVE_SLOTS),
+ * bridging base cups[0..7] and v8 tail colosseumExtraCups[0..3], or NULL if out of range.
+ */
+static inline const struct CustomColosseumCupRecord *CustomSave_GetColosseumCupRecordConst(
+    const struct CustomSaveData *data,
+    u32 cupId)
+{
+    if (data == NULL)
+        return NULL;
+    if (cupId < CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS)
+        return &data->colosseum.cups[cupId];
+    if (cupId < CUSTOM_COLOSSEUM_SAVE_SLOTS)
+        return &data->colosseumExtraCups[cupId - CUSTOM_COLOSSEUM_BASE_SAVE_SLOTS];
+    return NULL;
+}
 
 /*
  * Resets gSaveBlock3Ptr->custom to clean defaults for CUSTOM_SAVE_VERSION.

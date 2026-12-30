@@ -1016,22 +1016,24 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
     ResetColosseumTestEnv();
 }
 
-TEST("CustomColosseum Phase C unlocks Reverse & Neon after 1 cup clear and Survival after 2 cup clears")
+TEST("CustomColosseum Phase C unlocks Reverse & Neon after 1 cup clear and Survival & Prism after 2 cup clears")
 {
     u32 round;
 
     ResetColosseumTestEnv();
 
-    /* Fresh save: Reverse [5], Survival [6], Neon [7] are all locked. */
-    EXPECT_EQ(CUSTOM_COLOSSEUM_COUNT, 8u);
+    /* Fresh save: Reverse [5], Survival [6], Neon [7], Prism [8] are all locked. */
+    EXPECT_EQ(CUSTOM_COLOSSEUM_COUNT, 9u);
     EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_REVERSE), CUSTOM_COLOSSEUM_RULE_REVERSE);
     EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_SURVIVAL), CUSTOM_COLOSSEUM_RULE_SURVIVAL);
     EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_NEON), CUSTOM_COLOSSEUM_RULE_NEON_TRADE);
+    EXPECT_EQ(CustomColosseum_GetSpecialRule(CUSTOM_COLOSSEUM_PRISM), CUSTOM_COLOSSEUM_RULE_NORMAL);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), FALSE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), FALSE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), FALSE);
 
-    /* Clear 1 existing cup (Gate) -> Reverse & Neon unlock; Survival remains locked. */
+    /* Clear 1 existing cup (Gate) -> Reverse & Neon unlock; Survival & Prism remain locked. */
     SeedValidHandParty();
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
@@ -1043,8 +1045,9 @@ TEST("CustomColosseum Phase C unlocks Reverse & Neon after 1 cup clear and Survi
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), FALSE);
 
-    /* Clear a 2nd distinct existing cup (Sunset) -> Survival unlocks too. */
+    /* Clear a 2nd distinct existing cup (Sunset) -> Survival & Prism unlock too. */
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
     for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
@@ -1053,13 +1056,28 @@ TEST("CustomColosseum Phase C unlocks Reverse & Neon after 1 cup clear and Survi
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     }
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), TRUE);
 
-    /* Sandbox unlocks all 8 cups immediately on a brand-new save. */
+    /* Verify Prism Colosseum allows all 4 gimmicks while enforcing non-restricted policy and persists clear in colosseumExtraCups[0]. */
+    EXPECT_EQ(CustomColosseum_GetCupDef(CUSTOM_COLOSSEUM_PRISM)->restrictedPolicy, CUSTOM_RESTRICTED_NONE);
+    EXPECT_EQ(CustomColosseum_GetCupDef(CUSTOM_COLOSSEUM_PRISM)->allowedGimmickMask, CUSTOM_COLOSSEUM_GIMMICKS_ALL);
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_PRISM)->singlesClearRank, 1u);
+    EXPECT_EQ(CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_PRISM)->singlesClears, 1u);
+
+    /* Sandbox unlocks all 9 cups immediately on a brand-new save. */
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), TRUE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), TRUE);
 
     ResetColosseumTestEnv();
 }
@@ -1460,6 +1478,7 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
     EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_REVERSE), MUS_RG_POKE_TOWER);
     EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_SURVIVAL), MUS_RG_ROCKET_HIDEOUT);
     EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_NEON), MUS_RG_GAME_CORNER);
+    EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_PRISM), MUS_RG_SEVII_45);
     EXPECT_EQ(CustomColosseum_GetIntermissionBgm(CUSTOM_COLOSSEUM_COUNT), MUS_RG_TRAINER_TOWER);
 
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_TRAINER);
@@ -1474,6 +1493,9 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_DEOXYS);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_GYM_LEADER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING), MUS_RG_VS_TRAINER);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING), MUS_RG_VS_TRAINER);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_COUNT, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_TRAINER);

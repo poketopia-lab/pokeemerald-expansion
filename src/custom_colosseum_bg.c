@@ -52,6 +52,11 @@ static const u32 sColosseumBgTilemap_Neon[] = INCGFX_U32("graphics/battle_enviro
 static const u16 sColosseumBgPal_Neon[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_neon/palette.pal", ".gbapal");
 static const u16 sColosseumBgPal_NeonLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_neon/leader.pal", ".gbapal");
 
+static const u32 sColosseumBgTiles_Prism[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_prism/tiles.png", ".4bpp.smol");
+static const u32 sColosseumBgTilemap_Prism[] = INCGFX_U32("graphics/battle_environment/custom_colosseum_prism/map.bin", ".smolTM");
+static const u16 sColosseumBgPal_Prism[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_prism/palette.pal", ".gbapal");
+static const u16 sColosseumBgPal_PrismLeader[] = INCGFX_U16("graphics/battle_environment/custom_colosseum_prism/leader.pal", ".gbapal");
+
 /*
  * Index [cup][0] = Regular round (Battles 1-6); [cup][1] = Leader round (Battle 7).
  */
@@ -151,6 +156,18 @@ static const struct CustomColosseumBattleBg sColosseumBattleBgs[CUSTOM_COLOSSEUM
             .tileset = sColosseumBgTiles_Neon,
             .tilemap = sColosseumBgTilemap_Neon,
             .palette = sColosseumBgPal_NeonLeader,
+        },
+    },
+    [CUSTOM_COLOSSEUM_PRISM] = {
+        {
+            .tileset = sColosseumBgTiles_Prism,
+            .tilemap = sColosseumBgTilemap_Prism,
+            .palette = sColosseumBgPal_Prism,
+        },
+        {
+            .tileset = sColosseumBgTiles_Prism,
+            .tilemap = sColosseumBgTilemap_Prism,
+            .palette = sColosseumBgPal_PrismLeader,
         },
     },
 };

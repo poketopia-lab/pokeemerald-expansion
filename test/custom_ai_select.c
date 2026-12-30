@@ -307,7 +307,7 @@ TEST("CustomAiTeamSelect ROM fallback penalizes passive support in Singles")
     EXPECT_EQ(GetMonData(&selfParty[0], MON_DATA_HELD_ITEM), ITEM_CHOICE_BAND);
 }
 
-static EWRAM_DATA struct BattleStruct sTestBattleStruct = {0};
+extern struct BattleStruct gCustomTestBattleStruct;
 
 TEST("CustomAffection: GetBattlerAffectionHearts is default-off and respects CUSTOM_SAVE_FLAG_AFFECTION_ASSIST_ON")
 {
@@ -320,8 +320,8 @@ TEST("CustomAffection: GetBattlerAffectionHearts is default-off and respects CUS
     struct Pokemon mon;
     u8 maxFriendship = MAX_FRIENDSHIP;
 
-    memset(&sTestBattleStruct, 0, sizeof(sTestBattleStruct));
-    gBattleStruct = &sTestBattleStruct;
+    memset(&gCustomTestBattleStruct, 0, sizeof(gCustomTestBattleStruct));
+    gBattleStruct = &gCustomTestBattleStruct;
     memset(&gSpecialStatuses[B_BATTLER_0], 0, sizeof(gSpecialStatuses[B_BATTLER_0]));
     memset(&gBattleMons[B_BATTLER_0], 0, sizeof(gBattleMons[B_BATTLER_0]));
     gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;

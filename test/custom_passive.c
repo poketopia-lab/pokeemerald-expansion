@@ -196,8 +196,8 @@ TEST("CustomPassive table lookup covers F..EX curated species, bounds, and zero 
     u32 activeCount = 0;
 
     EXPECT_EQ(CUSTOM_PASSIVE_ABILITY, TRUE);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 1304u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 8u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1352u);
 
     // Out-of-range and sentinel species must return ABILITY_NONE cleanly.
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_NONE), ABILITY_NONE);

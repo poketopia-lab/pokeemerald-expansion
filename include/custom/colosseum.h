@@ -137,7 +137,8 @@ enum CustomColosseumId
     CUSTOM_COLOSSEUM_REVERSE = 5,  /* Inverse Battle (type chart inverted, Tera) */
     CUSTOM_COLOSSEUM_SURVIVAL = 6, /* HP/PP/Status carry-over + 2 intermission supplies (Tera) */
     CUSTOM_COLOSSEUM_NEON = 7,     /* Neon Trade: swap 1 defeated opponent mon after wins (Tera) */
-    CUSTOM_COLOSSEUM_COUNT = 8,
+    CUSTOM_COLOSSEUM_PRISM = 8,    /* Non-restricted 4-Gimmicks Open (Mega/Z/Dmax/Tera, 0 Restricted/Mythical) */
+    CUSTOM_COLOSSEUM_COUNT = 9,
 };
 
 enum CustomColosseumSpecialRule
@@ -261,7 +262,8 @@ enum CustomColosseumPoolGroup
     COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE = 5,
     COLOSSEUM_POOL_GROUP_NEON_TRADE = 6,
     COLOSSEUM_POOL_GROUP_FACTORY_LEADER = 7,
-    COLOSSEUM_POOL_GROUP_COUNT = 8,
+    COLOSSEUM_POOL_GROUP_GIMMICK_OPEN = 8,
+    COLOSSEUM_POOL_GROUP_COUNT = 9,
 };
 
 /*

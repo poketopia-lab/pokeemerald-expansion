@@ -59,6 +59,7 @@ static const u8 sLeaderName_Red[]      = _("RED");
 static const u8 sLeaderName_Sabrina[]  = _("SABRINA");
 static const u8 sLeaderName_Koga[]     = _("KOGA");
 static const u8 sLeaderName_LtSurge[]  = _("LT. SURGE");
+static const u8 sLeaderName_Leaf[]     = _("LEAF");
 
 static const u8 sRegName_Misty[]  = _("MISTY");
 static const u8 sRegName_Blaine[] = _("BLAINE");
@@ -274,6 +275,29 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .moneyPerWinMaster = 3000,
         .moneyClearStandard = 9000,
         .moneyClearMaster = 18000,
+    },
+    [CUSTOM_COLOSSEUM_PRISM] = {
+        .id = CUSTOM_COLOSSEUM_PRISM,
+        .nameUtf8 = "プリズムコロシアム",
+        .subtitleUtf8 = "非伝説・4ギミック全解禁",
+        .leaderNameUtf8 = "リーフ",
+        .leaderGbaName = sLeaderName_Leaf,
+        .leaderClass = TRAINER_CLASS_CHAMPION_FRLG,
+        .leaderPic = TRAINER_PIC_LEAF,
+        .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_ALL,
+        .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
+        .rentalOnly = FALSE,
+        .defaultUnlocked = FALSE,
+        .unlockPassBit = 0,
+        .bpPerWinStandard = 3,
+        .bpPerWinMaster = 5,
+        .bpClearStandard = 38,
+        .bpClearMaster = 76,
+        .moneyPerWinStandard = 1800,
+        .moneyPerWinMaster = 3600,
+        .moneyClearStandard = 12000,
+        .moneyClearMaster = 24000,
     },
 };
 
@@ -926,6 +950,19 @@ static const struct CustomColosseumOpponentDef sLeaderOpponents[CUSTOM_COLOSSEUM
             { SPECIES_IRON_BUNDLE, ITEM_HEAVY_DUTY_BOOTS, 0, NATURE_TIMID, TYPE_ICE, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_ICY_WIND, MOVE_PROTECT } },
         },
     },
+    [CUSTOM_COLOSSEUM_PRISM] = {
+        .nameUtf8 = "リーフ", .archetypeUtf8 = "プリズムリーダー・非伝説4ギミック", .gbaName = sLeaderName_Leaf,
+        .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_LEAF, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_KANGASKHAN, ITEM_KANGASKHANITE, 1, NATURE_JOLLY, TYPE_NORMAL, FALSE, 10, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_FAKE_OUT, MOVE_DOUBLE_EDGE, MOVE_POWER_UP_PUNCH, MOVE_SUCKER_PUNCH } },
+            { SPECIES_CHARIZARD, ITEM_CHARCOAL, 2, NATURE_TIMID, TYPE_FIRE, FALSE, 10, TRUE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_AIR_SLASH, MOVE_SOLAR_BEAM, MOVE_PROTECT } },
+            { SPECIES_MIMIKYU, ITEM_MIMIKIUM_Z, 0, NATURE_JOLLY, TYPE_FAIRY, FALSE, 10, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_PLAY_ROUGH, MOVE_SHADOW_CLAW, MOVE_SHADOW_SNEAK, MOVE_SWORDS_DANCE } },
+            { SPECIES_MAMOSWINE, ITEM_WEAKNESS_POLICY, 2, NATURE_JOLLY, TYPE_ICE, FALSE, 10, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_ICICLE_SPEAR, MOVE_EARTHQUAKE, MOVE_PECK, MOVE_ICE_SHARD } },
+            { SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 0, NATURE_TIMID, TYPE_FAIRY, FALSE, 10, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT } },
+            { SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 2, NATURE_ADAMANT, TYPE_FIRE, FALSE, 10, FALSE, FALSE, { 32, 14, 20, 0, 0, 0 }, { MOVE_FAKE_OUT, MOVE_WOOD_HAMMER, MOVE_GRASSY_GLIDE, MOVE_U_TURN } },
+        },
+    },
 };
 
 static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COLOSSEUM_COUNT] =
@@ -1034,6 +1071,19 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
             { SPECIES_DRAGONITE, ITEM_CHOICE_BAND, 2, NATURE_ADAMANT, TYPE_NORMAL, FALSE, 0, FALSE, FALSE, { 32, 32, 0, 0, 0, 2 }, { MOVE_EXTREME_SPEED, MOVE_OUTRAGE, MOVE_EARTHQUAKE, MOVE_IRON_HEAD } },
             { SPECIES_OGERPON_HEARTHFLAME, ITEM_HEARTHFLAME_MASK, 0, NATURE_JOLLY, TYPE_FIRE, FALSE, 0, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_IVY_CUDGEL, MOVE_WOOD_HAMMER, MOVE_FOLLOW_ME, MOVE_SPIKY_SHIELD } },
             { SPECIES_CHI_YU, ITEM_FOCUS_SASH, 0, NATURE_TIMID, TYPE_GHOST, FALSE, 0, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_HEAT_WAVE, MOVE_DARK_PULSE, MOVE_SNARL, MOVE_PROTECT } },
+        },
+    },
+    [CUSTOM_COLOSSEUM_PRISM] = {
+        .nameUtf8 = "リーフ", .archetypeUtf8 = "プリズムマスター・4ギミック極致", .gbaName = sLeaderName_Leaf,
+        .trainerClass = TRAINER_CLASS_CHAMPION_FRLG, .trainerPic = TRAINER_PIC_LEAF, .isLeader = TRUE,
+        .aiStyle = CUSTOM_COLOSSEUM_AI_SETUP_SWEEP, .doublesCoreCount = 2,
+        .members = {
+            { SPECIES_SALAMENCE, ITEM_SALAMENCITE, 0, NATURE_JOLLY, TYPE_FLYING, FALSE, 10, FALSE, TRUE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DOUBLE_EDGE, MOVE_EARTHQUAKE, MOVE_DRAGON_DANCE, MOVE_PROTECT } },
+            { SPECIES_KOMMO_O, ITEM_KOMMONIUM_Z, 1, NATURE_TIMID, TYPE_STEEL, FALSE, 10, FALSE, FALSE, { 2, 0, 0, 32, 0, 32 }, { MOVE_CLANGING_SCALES, MOVE_FLAMETHROWER, MOVE_FLASH_CANNON, MOVE_PROTECT } },
+            { SPECIES_LAPRAS, ITEM_LIGHT_CLAY, 1, NATURE_MODEST, TYPE_WATER, FALSE, 10, TRUE, FALSE, { 32, 0, 0, 32, 2, 0 }, { MOVE_FREEZE_DRY, MOVE_HYDRO_PUMP, MOVE_THUNDER, MOVE_PROTECT } },
+            { SPECIES_DRAGAPULT, ITEM_WEAKNESS_POLICY, 0, NATURE_JOLLY, TYPE_GHOST, FALSE, 10, FALSE, FALSE, { 2, 32, 0, 0, 0, 32 }, { MOVE_DRAGON_DARTS, MOVE_PHANTOM_FORCE, MOVE_FLY, MOVE_PROTECT } },
+            { SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 2, NATURE_CAREFUL, TYPE_GRASS, FALSE, 10, FALSE, FALSE, { 32, 2, 16, 0, 16, 0 }, { MOVE_FAKE_OUT, MOVE_FLARE_BLITZ, MOVE_KNOCK_OFF, MOVE_PARTING_SHOT } },
+            { SPECIES_INDEEDEE_F, ITEM_PSYCHIC_SEED, 2, NATURE_BOLD, TYPE_FAIRY, FALSE, 10, FALSE, FALSE, { 32, 0, 32, 0, 2, 0 }, { MOVE_FOLLOW_ME, MOVE_HELPING_HAND, MOVE_TRICK_ROOM, MOVE_PSYCHIC } },
         },
     },
 };
@@ -1306,6 +1356,8 @@ static u8 GetPoolGroupForColosseum(enum CustomColosseumId colosseumId)
         return COLOSSEUM_POOL_GROUP_SURVIVAL_ENDURANCE;
     case CUSTOM_COLOSSEUM_NEON:
         return COLOSSEUM_POOL_GROUP_NEON_TRADE;
+    case CUSTOM_COLOSSEUM_PRISM:
+        return COLOSSEUM_POOL_GROUP_GIMMICK_OPEN;
     default:
         return COLOSSEUM_POOL_GROUP_COUNT;
     }
@@ -2039,16 +2091,16 @@ static void AssignRunOpponentVariants(void)
     // Standard 7-battle Colosseum run: inspect persistent cup history to distinguish first run vs retry/rematch.
     {
         const struct CustomColosseumSaveData *save = &gSaveBlock3Ptr->custom.colosseum;
-        const struct CustomColosseumCupRecord *rec = &save->cups[sRunState.colosseumId];
+        const struct CustomColosseumCupRecord *rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
         bool32 isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
-        u16 clears = isDoubles ? rec->doublesClears : rec->singlesClears;
-        u8 attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+        u16 clears = (rec != NULL) ? (isDoubles ? rec->doublesClears : rec->singlesClears) : 0u;
+        u8 attempts = (rec != NULL) ? (isDoubles ? rec->doublesAttempts : rec->singlesAttempts) : 0u;
         u8 lostFlag = isDoubles
             ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST
             : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
 
         // First-ever attempt in this cup/format presents canonical Pattern A rosters.
-        if (clears == 0u && attempts == 0u && (rec->flags & lostFlag) == 0u)
+        if (rec == NULL || (clears == 0u && attempts == 0u && (rec->flags & lostFlag) == 0u))
             return;
 
         baseSeed = (((u32)Random() << 16) ^ (u32)Random())
@@ -2400,9 +2452,14 @@ void CustomColosseum_BuildMonFromSpec(struct Pokemon *outMon, const struct Custo
         teraType = TYPE_MYSTERY;
     SetMonData(outMon, MON_DATA_TERA_TYPE, &teraType);
 
-    if ((allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0 && spec->dynamaxLevel > 0)
+    if ((allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0)
     {
-        dmaxLevel = (spec->dynamaxLevel > MAX_DYNAMAX_LEVEL) ? MAX_DYNAMAX_LEVEL : spec->dynamaxLevel;
+        // Keep all 6 party slots Dynamax-eligible (level 10) in Dynamax-legal cups
+        // even when reusing shared ALL-scope sets; Mega/Primal/Z-Crystal holders are
+        // gated naturally by CanDynamax().
+        dmaxLevel = (spec->dynamaxLevel > 0 && spec->dynamaxLevel <= MAX_DYNAMAX_LEVEL)
+            ? spec->dynamaxLevel
+            : MAX_DYNAMAX_LEVEL;
         gmax = spec->gmaxFactor ? 1u : 0u;
     }
     else
@@ -2538,7 +2595,7 @@ bool32 CustomColosseum_IsCupUnlocked(enum CustomColosseumId colosseumId)
     if (colosseumId == CUSTOM_COLOSSEUM_REVERSE || colosseumId == CUSTOM_COLOSSEUM_NEON)
         return CountClearedBaseCups() >= 1u;
 
-    if (colosseumId == CUSTOM_COLOSSEUM_SURVIVAL)
+    if (colosseumId == CUSTOM_COLOSSEUM_SURVIVAL || colosseumId == CUSTOM_COLOSSEUM_PRISM)
         return CountClearedBaseCups() >= 2u;
 
     return FALSE;
@@ -2561,8 +2618,8 @@ bool32 CustomColosseum_IsRankUnlocked(enum CustomColosseumId colosseumId, enum C
         return TRUE;
 
     // Master rank unlocks once Standard rank has been cleared in Singles or Doubles.
-    rec = &gSaveBlock3Ptr->custom.colosseum.cups[colosseumId];
-    return rec->singlesClearRank > 0 || rec->doublesClearRank > 0;
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, colosseumId);
+    return rec != NULL && (rec->singlesClearRank > 0 || rec->doublesClearRank > 0);
 }
 
 bool32 CustomColosseum_IsRentalUnlocked(u8 rentalId)
@@ -2711,12 +2768,12 @@ const struct CustomColosseumSaveData *CustomColosseum_GetSaveData(void)
 
 const struct CustomColosseumCupRecord *CustomColosseum_GetCupRecord(enum CustomColosseumId colosseumId)
 {
-    // Guard out-of-range cup indices against the 8-slot save array.
+    // Guard out-of-range cup indices against the persistent save slots [0..11].
     if (colosseumId >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
         return NULL;
 
     EnsureSaveReady();
-    return &gSaveBlock3Ptr->custom.colosseum.cups[colosseumId];
+    return CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, colosseumId);
 }
 
 bool32 CustomColosseum_IsShopItemPurchased(u8 shopId)
@@ -3071,10 +3128,11 @@ static bool32 IsCurrentRunFirstMeeting(void)
 
     EnsureSaveReady();
     save = &gSaveBlock3Ptr->custom.colosseum;
-    rec = &save->cups[sRunState.colosseumId];
+    (void)save;
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
     isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
-    clears = isDoubles ? rec->doublesClears : rec->singlesClears;
-    attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+    clears = (rec != NULL) ? (isDoubles ? rec->doublesClears : rec->singlesClears) : 0u;
+    attempts = (rec != NULL) ? (isDoubles ? rec->doublesAttempts : rec->singlesAttempts) : 0u;
     lostFlag = isDoubles
         ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST
         : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
@@ -3874,15 +3932,16 @@ void CustomColosseum_ResolveSelectionVariety(u8 *outContext, u32 *outSeed)
 
     EnsureSaveReady();
     save = &gSaveBlock3Ptr->custom.colosseum;
-    rec = &save->cups[sRunState.colosseumId];
+    (void)save;
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
     isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
-    clears = isDoubles ? rec->doublesClears : rec->singlesClears;
-    attempts = isDoubles ? rec->doublesAttempts : rec->singlesAttempts;
+    clears = (rec != NULL) ? (isDoubles ? rec->doublesClears : rec->singlesClears) : 0u;
+    attempts = (rec != NULL) ? (isDoubles ? rec->doublesAttempts : rec->singlesAttempts) : 0u;
     lostFlag = isDoubles ? CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST : CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
 
     if (clears > 0u)
         ctx = CUSTOM_MGBA_AI_SELECT_CTX_REMATCH_VARIETY;
-    else if ((rec->flags & lostFlag) != 0u || attempts > 0u)
+    else if ((rec != NULL && (rec->flags & lostFlag) != 0u) || attempts > 0u)
         ctx = CUSTOM_MGBA_AI_SELECT_CTX_LOSS_RETRY;
     else
         ctx = CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING;
@@ -4153,7 +4212,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     EnsureSaveReady();
     cup = &sCupDefs[sRunState.colosseumId];
     save = &gSaveBlock3Ptr->custom.colosseum;
-    rec = &save->cups[sRunState.colosseumId];
+    rec = CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
+    if (rec == NULL)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
     isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER);
     isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
     multQ = CustomColosseum_GetCauldronMultiplierQuarter(sRunState.cauldronLevel);
@@ -4376,13 +4437,13 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
     // of Cauldron-boosted BP and prize money already earned.
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
     {
-        struct CustomColosseumCupRecord *rec = &save->cups[sRunState.colosseumId];
+        struct CustomColosseumCupRecord *rec = CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
         bool32 isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
 
         if (save->totalLosses < 0xFFFFu)
             save->totalLosses++;
         save->currentStreak = 0;
-        if (isDoubles)
+        if (rec != NULL && isDoubles)
         {
             if (rec->doublesAttempts < 0xFFu)
                 rec->doublesAttempts++;
@@ -4920,6 +4981,12 @@ static const struct CustomColosseumBgmSpec sColosseumBgmTable[CUSTOM_COLOSSEUM_C
         .intermissionBgm = MUS_RG_GAME_CORNER,
         .normalBattleBgm = MUS_RG_VS_DEOXYS,
         .leaderBattleBgm = MUS_RG_VS_GYM_LEADER,
+        .masterLeaderBattleBgm = MUS_RG_VS_CHAMPION,
+    },
+    [CUSTOM_COLOSSEUM_PRISM] = {
+        .intermissionBgm = MUS_RG_SEVII_45,
+        .normalBattleBgm = MUS_RG_VS_GYM_LEADER,
+        .leaderBattleBgm = MUS_RG_VS_LEGEND,
         .masterLeaderBattleBgm = MUS_RG_VS_CHAMPION,
     },
 };

@@ -52,6 +52,7 @@ struct CustomColosseumUiState
     bool8 hadReverseBeforeRun;
     bool8 hadSurvivalBeforeRun;
     bool8 hadNeonBeforeRun;
+    bool8 hadPrismBeforeRun;
     bool8 lastRunClawedBackCauldron;
     u8 screenMode;           /* enum CustomMgbaColosseumMode */
     u8 activeTab;            /* enum CustomMgbaColosseumTab */
@@ -89,7 +90,7 @@ struct CustomColosseumUiState
     u16 prevVkeys;
     struct CustomMgbaColosseumMonSlot previewTeam[6];
     struct CustomMgbaColosseumMonSlot oppPreview[6];
-    u8 opponentNameUtf8[32];
+    u8 opponentNameUtf8[20];
     u8 opponentThemeUtf8[64];
     u8 teamLabelUtf8[48];
     u8 statusUtf8[96];

@@ -9,6 +9,7 @@
 #include "battle_terastal.h"
 #include "battle_util.h"
 #include "data.h"
+#include "event_data.h"
 #include "item.h"
 #include "pokemon.h"
 #include "random.h"
@@ -16,6 +17,7 @@
 #include "constants/abilities.h"
 #include "constants/battle_ai.h"
 #include "constants/battle_move_effects.h"
+#include "constants/flags.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
@@ -4911,6 +4913,8 @@ static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
 #endif
     outPkt->payload.init.policyFlags = CUSTOM_MGBA_AIB_POLICY_FLAG_NONE;
     outPkt->payload.init.initFlags = CustomMgbaExt_IsHeadlessSyncMode() ? CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS : 0u;
+    if (FlagGet(B_FLAG_INVERSE_BATTLE))
+        outPkt->payload.init.initFlags |= CUSTOM_MGBA_AIB_INIT_FLAG_INVERSE;
     outPkt->payload.init.trainerId = TRAINER_BATTLE_PARAM.opponentA;
     outPkt->payload.init.poolId = 0u;
     outPkt->payload.init.oppTrainerClass = 0u;
