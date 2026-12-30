@@ -8,7 +8,9 @@
 #include "custom/battle_teams.h"
 #include "custom/mgba_ext.h"
 
-#define CUSTOM_TEAM_PREVIEW_TEAM_NONE 0xFFu
+#define CUSTOM_TEAM_PREVIEW_TEAM_NONE        0xFFu
+#define CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES (120u * 60u) /* 2 minutes at 60 fps */
+#define CUSTOM_TEAM_PREVIEW_TIMER_WARN_FRAMES (15u * 60u) /* 15 seconds warning threshold */
 
 /*
  * Interactive Team Preview (6->4 / 6->3) state driving HPT1 packets on modified
@@ -34,6 +36,11 @@ struct CustomTeamPreviewState
     u8 detailTab;                  /* enum CustomMgbaDetailTab */
     u8 teamId;                     /* 0..5 or CUSTOM_TEAM_PREVIEW_TEAM_NONE */
     u16 prevVkeys;
+    u16 timerFrames;               /* Remaining Team Preview timer frames [0..7200] */
+    u16 lastPublishedTenths;       /* Cached 0.1s value to throttle timer HUD publishes */
+    bool8 timerEnabled;            /* TRUE when live 120s Team Preview countdown is active */
+    bool8 timerPauseAllowed;       /* TRUE when [ZL]/[L+R] pause with hidden screen is permitted */
+    bool8 timerPaused;             /* TRUE while timer is paused and preview board is hidden */
     bool8 allowCancel;             /* TRUE allows B at 0 picks to cancel; FALSE locks mandatory battles */
     bool8 active;
     bool8 confirmed;
@@ -112,6 +119,39 @@ const struct CustomTeamPreviewState *CustomTeamPreview_GetState(void);
 bool32 CustomTeamPreview_IsBattleAutoEnabled(void);
 void CustomTeamPreview_SetBattleAutoEnabled(bool32 enabled);
 bool32 CustomTeamPreview_ToggleBattleAutoEnabled(void);
+
+/*
+ * Runtime toggle controlling the 120-second Team Preview countdown clock
+ * (backed by inverted bit CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF, default ON).
+ */
+bool32 CustomTeamPreview_IsTimerEnabled(void);
+void CustomTeamPreview_SetTimerEnabled(bool32 enabled);
+
+/*
+ * Runtime toggle controlling whether pausing the Team Preview timer with a
+ * hidden board screen is permitted (backed by inverted bit
+ * CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE, default TRUE).
+ */
+bool32 CustomTeamPreview_IsTimerPauseAllowed(void);
+void CustomTeamPreview_SetTimerPauseAllowed(bool32 allowed);
+
+/*
+ * Captures the Team Preview timer HUD snapshot for HPT1 serialization.
+ *
+ * Params:
+ *   outTenths - Receives remaining time in 0.1s [0..1200] rounded up.
+ *   outFlags  - Receives CUSTOM_MGBA_PREVIEW_TIMER_* bitmask.
+ */
+void CustomTeamPreview_GetTimerHudSnapshot(u16 *outTenths, u8 *outFlags);
+
+/*
+ * Advances the active Team Preview timer by one frame and auto-completes
+ * remaining picks if the 120s budget reaches 0. Returns TRUE while preview stays open.
+ */
+bool32 CustomTeamPreview_StepTimerFrame(void);
+
+/* Test helpers to exercise Team Preview timer expiry and pause directly. */
+void CustomTeamPreview_SetTimerConfigForTest(bool32 enabled, bool32 pauseAllowed, u16 remainingFrames);
 
 /*
  * Evaluates whether the currently configured gBattleTypeFlags / party state is

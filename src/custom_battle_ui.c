@@ -104,6 +104,28 @@ void CustomBattleUi_SetSurrenderMode(enum CustomSurrenderMode mode)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_SURRENDER_MODE_HI);
 }
 
+enum BattlerId CustomBattleUi_GetDefaultDoublesTarget(enum BattlerId battler, enum MoveTarget moveTarget)
+{
+    enum BattlerId screenLeftFoe;
+    enum BattlerId screenRightFoe;
+
+    // Self / user-or-ally moves keep the acting player battler as initial target.
+    if (moveTarget == TARGET_USER || moveTarget == TARGET_USER_OR_ALLY)
+        return battler;
+
+    // In Doubles, B_POSITION_OPPONENT_RIGHT sits on the player's screen-left (slot 1),
+    // while B_POSITION_OPPONENT_LEFT sits on screen-right (slot 2).
+    screenLeftFoe = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+    screenRightFoe = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+    if (screenLeftFoe < gBattlersCount && IsBattlerAlive(screenLeftFoe))
+        return screenLeftFoe;
+    if (screenRightFoe < gBattlersCount && IsBattlerAlive(screenRightFoe))
+        return screenRightFoe;
+
+    // Fall back to screen-left foe when both slots are absent so cursor stays valid.
+    return (screenLeftFoe < MAX_BATTLERS_COUNT) ? screenLeftFoe : screenRightFoe;
+}
+
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 
 /* =========================================================================
@@ -719,7 +741,13 @@ static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, e
         out->hp = mon->hp;
         out->maxHp = mon->maxHP;
         out->heldItem = (u16)mon->item;
+#if CUSTOM_COLOSSEUM
+        out->teraType = (u8)((gBattleStruct != NULL && CustomColosseum_IsGimmickAllowed(GIMMICK_TERA))
+            ? GetBattlerTeraType(battler)
+            : TYPE_NONE);
+#else
         out->teraType = (u8)((gBattleStruct != NULL) ? GetBattlerTeraType(battler) : TYPE_NONE);
+#endif
     }
     else
     {

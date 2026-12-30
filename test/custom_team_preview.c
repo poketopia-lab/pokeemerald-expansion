@@ -673,3 +673,59 @@ TEST("CustomTeamPreview tracks overworld trainer selection variety across first 
     ClearTrainerFlag(trainerId);
     CustomTeamPreview_ResetTrainerVarietyHistory();
 }
+
+TEST("CustomTeamPreview 2-minute timer pauses cleanly and auto-fills remaining picks on expiry")
+{
+    struct Pokemon player[6];
+    struct Pokemon opp[6];
+    struct CustomBattleRules rules;
+    const struct CustomTeamPreviewState *st;
+    u16 tenths = 0;
+    u8 flags = 0;
+
+    memset(&rules, 0, sizeof(rules));
+    rules.allowDuplicateHeldItems = TRUE;
+    rules.allowDuplicateSpecies = TRUE;
+    rules.minPartySize = 4;
+    rules.maxPartySize = 4;
+
+    CreateAliveMon(&player[0], SPECIES_CHARIZARD, 50);
+    CreateAliveMon(&player[1], SPECIES_BLASTOISE, 50);
+    CreateAliveMon(&player[2], SPECIES_VENUSAUR, 50);
+    CreateAliveMon(&player[3], SPECIES_PIKACHU, 50);
+    CreateAliveMon(&player[4], SPECIES_SNORLAX, 50);
+    CreateAliveMon(&player[5], SPECIES_LAPRAS, 50);
+    CreateOpponentMon(&opp[0], SPECIES_GARCHOMP, ITEM_NONE);
+    CreateOpponentMon(&opp[1], SPECIES_TYRANITAR, ITEM_NONE);
+    CreateOpponentMon(&opp[2], SPECIES_METAGROSS, ITEM_NONE);
+    CreateOpponentMon(&opp[3], SPECIES_SALAMENCE, ITEM_NONE);
+
+    EXPECT(CustomTeamPreview_InitFromParties(player, 6, opp, 4, 4, &rules));
+    CustomTeamPreview_SetTimerConfigForTest(TRUE, TRUE, 3);
+    /* Pick slot 2 manually first so auto-fill preserves existing order and fills 0, 1, 3. */
+    EXPECT(CustomTeamPreview_TogglePick(2));
+
+    /* Pause with [ZL]: clock freezes and blocks normal cursor movement. */
+    EXPECT(CustomTeamPreview_StepInput(0, CUSTOM_MGBA_VKEY_ZL));
+    st = CustomTeamPreview_GetState();
+    EXPECT_EQ(st->timerPaused, TRUE);
+    EXPECT_EQ(st->timerFrames, 3u);
+    CustomTeamPreview_GetTimerHudSnapshot(&tenths, &flags);
+    EXPECT((flags & CUSTOM_MGBA_PREVIEW_TIMER_PAUSED) != 0u);
+    EXPECT(CustomTeamPreview_StepInput(DPAD_DOWN, 0));
+    EXPECT_EQ(st->focusSlot, 0u);
+    EXPECT_EQ(st->timerFrames, 3u);
+
+    /* Resume with [START], then tick down 3 frames to auto-confirm. */
+    EXPECT(CustomTeamPreview_StepInput(START_BUTTON, 0));
+    EXPECT_EQ(st->timerPaused, FALSE);
+    EXPECT(CustomTeamPreview_StepInput(0, 0));
+    EXPECT(CustomTeamPreview_StepInput(0, 0));
+    EXPECT(!CustomTeamPreview_StepInput(0, 0));
+    EXPECT_EQ(st->confirmed, TRUE);
+    EXPECT_EQ(st->builtEntryCount, 4u);
+    EXPECT_EQ(st->selectedSlots[0], 2u);
+    EXPECT_EQ(st->selectedSlots[1], 0u);
+    EXPECT_EQ(st->selectedSlots[2], 1u);
+    EXPECT_EQ(st->selectedSlots[3], 3u);
+}

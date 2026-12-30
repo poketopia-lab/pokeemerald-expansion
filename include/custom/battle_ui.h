@@ -81,6 +81,19 @@ enum CustomSurrenderMode CustomBattleUi_GetSurrenderMode(void);
  */
 void CustomBattleUi_SetSurrenderMode(enum CustomSurrenderMode mode);
 
+/*
+ * Resolves the initial Doubles target cursor so opponent targeting defaults to
+ * the player's screen-left foe (B_POSITION_OPPONENT_RIGHT) before falling back
+ * to screen-right (B_POSITION_OPPONENT_LEFT).
+ *
+ * Params:
+ *   battler    - Active player battler choosing a target.
+ *   moveTarget - Resolved enum MoveTarget for the chosen move.
+ * Returns:
+ *   Initial target enum BattlerId for gMultiUsePlayerCursor.
+ */
+enum BattlerId CustomBattleUi_GetDefaultDoublesTarget(enum BattlerId battler, enum MoveTarget moveTarget);
+
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 
 /*

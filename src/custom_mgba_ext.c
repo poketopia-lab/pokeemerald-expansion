@@ -11,6 +11,9 @@
 #endif
 #include "custom/mgba_ext.h"
 #include "custom/passive.h"
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+#include "custom/team_preview.h"
+#endif
 
 #if CUSTOM_MGBA_EXT
 
@@ -301,6 +304,21 @@ void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerPar
     sCustomMgbaExtPacket.detailTab = (u8)tab;
     sCustomMgbaExtPacket.pickCount = pickCount;
     CopyUtf8Bounded(sCustomMgbaExtPacket.titleUtf8, resolvedTitle, sizeof(sCustomMgbaExtPacket.titleUtf8));
+    sCustomMgbaExtPacket.allowedGimmickMask = 0u;
+    sCustomMgbaExtPacket.previewTimerFlags = 0u;
+    sCustomMgbaExtPacket.previewTimerTenths = 0u;
+    memset(sCustomMgbaExtPacket.reservedMeta, 0, sizeof(sCustomMgbaExtPacket.reservedMeta));
+
+#if CUSTOM_COLOSSEUM
+    {
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        if (run != NULL && run->runActive)
+            sCustomMgbaExtPacket.allowedGimmickMask = (u8)(CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT | (run->activeGimmickMask & 0x7Fu));
+    }
+#endif
+#if CUSTOM_BATTLE_TEAM_PREVIEW
+    CustomTeamPreview_GetTimerHudSnapshot(&sCustomMgbaExtPacket.previewTimerTenths, &sCustomMgbaExtPacket.previewTimerFlags);
+#endif
 
     {
         u8 playerPassiveMask = CustomPassive_ComputePlayerEligibleMask(playerParty, playerCount);
