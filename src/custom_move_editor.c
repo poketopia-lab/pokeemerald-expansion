@@ -340,12 +340,15 @@ static void PopulateSpeciesMoveScratch(enum Species species, bool32 includeBonus
         }
     }
 
-    /* Layer 6: active Balance Mode bonus egg moves (omitted for vanilla-only checks). */
+    /* Layer 6: active Balance Mode bonus moves (own + pre-evolution inherited; omitted for vanilla checks). */
 #if CUSTOM_BALANCE
     if (includeBonus && CustomBalance_IsBonusMovesActive())
     {
         u16 bonusMoves[CUSTOM_BALANCE_MAX_BONUS_MOVES];
         u8 bonusCount = CustomBalance_GetSpeciesBonusMoves(species, bonusMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES);
+        u16 inheritedMoves[CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES];
+        u8 inheritedCount = CustomBalance_GetSpeciesInheritedBonusMoves(
+            species, inheritedMoves, CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES);
         u8 i;
 
         for (i = 0; i < bonusCount && i < CUSTOM_BALANCE_MAX_BONUS_MOVES; i++)
@@ -353,6 +356,14 @@ static void PopulateSpeciesMoveScratch(enum Species species, bool32 includeBonus
             u16 move = bonusMoves[i];
             if (move > MOVE_NONE && move < MOVES_COUNT && GetMovePP(move) > 0)
                 sMoveSourceScratch[move] |= CUSTOM_MOVE_SRC_BONUS;
+        }
+
+        /* Merge pre-evolution bonus moves only when absent from vanilla and own-bonus layers. */
+        for (i = 0; i < inheritedCount && i < CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES; i++)
+        {
+            u16 move = inheritedMoves[i];
+            if (move > MOVE_NONE && move < MOVES_COUNT && GetMovePP(move) > 0 && sMoveSourceScratch[move] == 0u)
+                sMoveSourceScratch[move] |= (CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO);
         }
     }
 #else

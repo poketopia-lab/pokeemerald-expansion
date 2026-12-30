@@ -455,8 +455,8 @@ static u8 GetActiveBalanceModMask(enum Species species)
             mask |= CUSTOM_POKEDEX_MOD_FORM_CHANGE;
     }
 
-    // Bonus learnset additions are governed by the Bonus Moves toggle.
-    if (CustomBalance_IsBonusMovesActive() && CustomBalance_SpeciesHasBonusMovesFast(species))
+    // Bonus learnset additions (own or inherited from a pre-evolution) follow the Bonus Moves toggle.
+    if (CustomBalance_IsBonusMovesActive() && CustomBalance_SpeciesHasEffectiveBonusMovesFast(species))
         mask |= CUSTOM_POKEDEX_MOD_BONUS_MOVES;
 #else
     (void)i;

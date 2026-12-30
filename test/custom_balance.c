@@ -865,6 +865,30 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
     EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
 
+    // Case 3: own=0 evolved species (Solgaleo) locks inherited Cosmog/Cosmoem bonus move in battle & rules when OFF.
+    {
+        const u16 solgaleoMoves[MAX_MON_MOVES] = { MOVE_RECOVER, MOVE_SUNSTEEL_STRIKE, MOVE_NONE, MOVE_NONE };
+        const u8 solgaleoPps[MAX_MON_MOVES] = { 5, 5, 0, 0 };
+        struct CustomBattleRuleResult ruleRes;
+
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_SOLGALEO, 50, solgaleoMoves, solgaleoPps, 0x00);
+        PokemonToBattleMon(&gParties[B_TRAINER_PLAYER][0], &gBattleMons[B_BATTLER_0]);
+        gBattleResources->bufferB[B_BATTLER_0][2] = 0;
+        gSelectionBattleScripts[B_BATTLER_0] = NULL;
+        gMoveSelectionCursor[B_BATTLER_0] = 0;
+        EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 1u);
+        EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 1u);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(&gParties[B_TRAINER_PLAYER][0], 1, NULL, &ruleRes), FALSE);
+        EXPECT_EQ(ruleRes.violation, CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE);
+        EXPECT_EQ(ruleRes.offendingMove, MOVE_RECOVER);
+
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 0u);
+        EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 0u);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(&gParties[B_TRAINER_PLAYER][0], 1, NULL, &ruleRes), TRUE);
+    }
+
     for (i = 0; i < MAX_BATTLERS_COUNT; i++)
     {
         gBattlerPositions[i] = savedPositions[i];
@@ -3249,6 +3273,93 @@ TEST("CustomBalance Paradox, Ruin, and Urshifu rebalance, vanilla restorations, 
     EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 570u);
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 60u);
     EXPECT(CustomBalance_IsDisallowedBonusMove(SPECIES_IRON_CROWN, MOVE_AURA_SPHERE));
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance pre-evolution bonus move inheritance, effective bitset, and OFF locks")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 ownMoves[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+    u16 inhMoves[CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES];
+    u8 count;
+
+    CustomSave_InitDefaults();
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // Own bonus-move queries remain strictly own-only (max 4, unchanged contract).
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ARCANINE, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_SINGLE_STRIKE, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SOLGALEO, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_URSHIFU_SINGLE_STRIKE), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_SOLGALEO), FALSE);
+
+    // Inherited queries expose non-vanilla ancestor bonus moves independently of toggle.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_EXTREME_SPEED), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_PARTING_SHOT), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_BEEDRILL, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_BEEDRILL, MOVE_BODY_PRESS), TRUE);
+
+    // All evolutions (including own=0 Solgaleo/Lunala and own=4 Urshifu) inherit ancestor bonus moves.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_URSHIFU_RAPID_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_WISH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_GRAVITY), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_LUNALA, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_LUNALA, MOVE_MOONBLAST), FALSE);
+
+    // Non-Mega/non-GMax battle/item form-change peers inherit from their evolved base line.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_AEGISLASH_BLADE, MOVE_LEAF_BLADE), TRUE);
+
+    // Evolution-condition species (Mantyke->Remoraid, Karrablast<->Shelmet) must not leak.
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_REMORAID, NULL, 0u), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SHELMET, NULL, 0u), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_KARRABLAST, NULL, 0u), 0u);
+
+    // Buffer truncation copies at most maxMoves while returning full count; NULL queries count only.
+    memset(inhMoves, 0xAA, sizeof(inhMoves));
+    count = CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SOLGALEO, inhMoves, 1u);
+    EXPECT_EQ(count, 5u);
+    EXPECT_NE(inhMoves[0], 0xAAAAu);
+    EXPECT_EQ(inhMoves[1], 0xAAAAu);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SOLGALEO, NULL, 0u), 5u);
+
+    // Out-of-range guards return 0 / FALSE safely.
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_NONE, inhMoves, CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves((enum Species)NUM_SPECIES, inhMoves, CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, (enum Move)MOVES_COUNT), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast((enum Species)NUM_SPECIES), FALSE);
+
+    // Effective species bitset matches (own > 0 || inherited > 0) for every species ID.
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_URSHIFU_SINGLE_STRIKE), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_SOLGALEO), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_DITTO), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_WOBBUFFET), FALSE);
+    for (u32 sp = 1; sp < NUM_SPECIES; sp++)
+    {
+        bool32 hasEffective = (CustomBalance_GetSpeciesBonusMoves((enum Species)sp, NULL, 0u) > 0u)
+            || (CustomBalance_GetSpeciesInheritedBonusMoves((enum Species)sp, NULL, 0u) > 0u);
+        EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast((enum Species)sp), hasEffective);
+    }
+
+    // BONUS MOVES == OFF locks inherited bonus moves without locking vanilla moves.
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_EXTREME_SPEED), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), TRUE);
+
+    // BONUS MOVES == ON unlocks all inherited bonus moves.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }

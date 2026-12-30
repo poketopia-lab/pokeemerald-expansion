@@ -15,6 +15,7 @@
 struct DamageContext;
 
 #define CUSTOM_BALANCE_MAX_BONUS_MOVES            4u
+#define CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES  16u
 #define CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)
 #define CUSTOM_BALANCE_MOVE_BITSET_BYTES          ((MOVES_COUNT_GEN9 + 7u) / 8u)
 #define CUSTOM_BALANCE_FLAG_BIT_BYTE3(flagId)     (1u << ((flagId) - 24u))
@@ -34,6 +35,7 @@ struct AdditionalEffect;
 
 #if CUSTOM_BALANCE
 extern const u8 gCustomBalanceBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES];
+extern const u8 gCustomBalanceEffectiveBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES];
 extern const u8 gCustomBalanceBonusMoveBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
 extern const u8 gCustomBalanceMovePowerBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
 extern const u8 gCustomBalanceMoveAccuracyBits[CUSTOM_BALANCE_MOVE_BITSET_BYTES];
@@ -209,6 +211,19 @@ static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species
         return FALSE;
     return (gCustomBalanceBonusSpeciesBits[sp >> 3] & (1u << (sp & 7u))) != 0u;
 }
+
+/*
+ * O(1) inline lookup checking whether species has any own or pre-evolution inherited
+ * bonus move in the ROM effective bonus-species bitset.
+ * Independent of CUSTOM_SAVE_FLAG_BONUS_MOVES_ON.
+ */
+static inline bool32 CustomBalance_SpeciesHasEffectiveBonusMovesFast(enum Species species)
+{
+    u32 sp = (u32)species;
+    if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+        return FALSE;
+    return (gCustomBalanceEffectiveBonusSpeciesBits[sp >> 3] & (1u << (sp & 7u))) != 0u;
+}
 #else
 #define CUSTOM_BALANCE_FLAG_BIT_MAYBE_ON(flagId) 0
 #define CUSTOM_BALANCE_CHAMPIONS_MAYBE_ON() 0
@@ -259,6 +274,12 @@ static inline bool32 CustomBalance_IsBonusMovesActiveFast(void)
 }
 
 static inline bool32 CustomBalance_SpeciesHasBonusMovesFast(enum Species species)
+{
+    (void)species;
+    return FALSE;
+}
+
+static inline bool32 CustomBalance_SpeciesHasEffectiveBonusMovesFast(enum Species species)
 {
     (void)species;
     return FALSE;
@@ -650,6 +671,33 @@ u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 ma
 bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move);
 
 /*
+ * Copies non-vanilla bonus moves inherited by `species` from its pre-evolution
+ * chain (excluding moves already in `species`'s own bonus list or vanilla learnset).
+ * This is a data-table query independent of CUSTOM_SAVE_FLAG_BONUS_MOVES_ON.
+ *
+ * Params:
+ *   species  - Species enum to look up (returns 0 for SPECIES_NONE / >= NUM_SPECIES).
+ *   outMoves - Optional destination array; if NULL, only the count is returned.
+ *   maxMoves - Maximum number of move IDs to write into outMoves.
+ * Returns:
+ *   Full number of inherited pre-evolution bonus moves defined for species (0 if
+ *   none or invalid species), even when maxMoves is smaller than that count.
+ */
+u8 CustomBalance_GetSpeciesInheritedBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves);
+
+/*
+ * Tests whether a move belongs to a species' pre-evolution inherited bonus move list.
+ * This is a data-table query independent of CUSTOM_SAVE_FLAG_BONUS_MOVES_ON.
+ *
+ * Params:
+ *   species - Species enum to look up.
+ *   move    - Move enum to test (MOVE_NONE or >= MOVES_COUNT returns FALSE).
+ * Returns:
+ *   TRUE iff move appears in the species' ROM inherited bonus move list; FALSE otherwise.
+ */
+bool32 CustomBalance_IsSpeciesInheritedBonusMove(enum Species species, enum Move move);
+
+/*
  * Out-of-line slow path for CustomBalance_IsDisallowedBonusMove() invoked only
  * when `move` appears somewhere in gCustomBalanceBonusMoveBits[].
  *
@@ -658,23 +706,23 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move);
  *   move    - Move enum to inspect.
  * Returns:
  *   TRUE only when save is valid, BONUS MOVES is OFF, species/move are in range,
- *   move appears in the species' ROM bonus move list, and the species cannot
- *   learn move through vanilla learnset layers.
+ *   move appears in the species' own or inherited pre-evolution bonus move list,
+ *   and the species cannot learn move through vanilla learnset layers.
  */
 bool32 CustomBalance_IsDisallowedBonusMoveSlow(enum Species species, enum Move move);
 
 /*
- * Reports whether `move` is a Balance Mode bonus move that is currently
- * disallowed for `species` because BONUS MOVES is OFF.
+ * Reports whether `move` is a Balance Mode bonus move (own or inherited from a
+ * pre-evolution) that is currently disallowed for `species` because BONUS MOVES is OFF.
  *
  * Params:
  *   species - Species enum to inspect.
  *   move    - Move enum to inspect.
  * Returns:
  *   TRUE only when save is valid, BONUS MOVES is OFF, species/move are in range,
- *   move appears in the species' ROM bonus move list, and the species cannot
- *   learn move through vanilla learnset layers. Returns FALSE otherwise
- *   (including when CUSTOM_BALANCE is compiled out).
+ *   move appears in the species' own or inherited pre-evolution bonus move list,
+ *   and the species cannot learn move through vanilla learnset layers. Returns FALSE
+ *   otherwise (including when CUSTOM_BALANCE is compiled out).
  */
 #if CUSTOM_BALANCE
 static inline bool32 CustomBalance_IsDisallowedBonusMove(enum Species species, enum Move move)
