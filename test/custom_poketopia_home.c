@@ -351,14 +351,18 @@ TEST("CustomHome staged progression, Clear-Getter goals, additive rating, and ve
     EXPECT_EQ(pkt.homeStage, 3u);
     EXPECT_EQ(pkt.unlockedItemsMask, (u16)((1u << CUSTOM_HOME_ITEM_COUNT) - 1u));
 
-    /* Phase C: HPTC masks report all 8 Colosseum cups (bits 0..7) cleanly. */
+    /* Phase C + Prism: HPTC masks report all 9 Colosseum cups (low bits 0..7 + hi bit 0) cleanly. */
     CustomColosseum_SetSandboxUnlocked(TRUE);
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_REVERSE].singlesClearRank = 1u;
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_NEON].doublesClearRank = 2u;
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_PRISM)->singlesClearRank = 2u;
     CustomHome_BuildPacket(&pkt);
     EXPECT_EQ(pkt.cupsUnlockedMask, 0xFFu);
+    EXPECT_EQ(pkt.cupsUnlockedMaskHi, 0x01u);
     EXPECT_NE(pkt.cupsClearedStdMask & (1u << CUSTOM_COLOSSEUM_REVERSE), 0u);
     EXPECT_NE(pkt.cupsClearedMasterMask & (1u << CUSTOM_COLOSSEUM_NEON), 0u);
+    EXPECT_NE(pkt.cupsClearedStdMaskHi & 0x01u, 0u);
+    EXPECT_NE(pkt.cupsClearedMasterMaskHi & 0x01u, 0u);
 
     ResetHomeTestEnv();
 }

@@ -59,9 +59,9 @@ TEST("CustomBalance default OFF parity and SaveBlock3 size invariants")
     struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
 
     EXPECT_EQ(CUSTOM_BALANCE, TRUE);
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 7u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 1304u);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 1300u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 8u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1352u);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1348u);
 
     // Fresh defaults leave bits 24..29 clear (Balance OFF) and bit 31 clear (Champions Mode ON).
     CustomSave_InitDefaults();

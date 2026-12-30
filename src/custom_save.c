@@ -67,11 +67,17 @@ static void ResetPassiveUnlockPayload(struct CustomPassiveUnlockSaveData *passiv
     memset(passiveUnlock, 0, sizeof(*passiveUnlock));
 }
 
+static void ResetColosseumExtraCupsPayload(struct CustomSaveData *data)
+{
+    // Zero appended v8 Colosseum cup record slots [8..11].
+    memset(data->colosseumExtraCups, 0, sizeof(data->colosseumExtraCups));
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, quest, and passive EXP state.
+    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, quest, passive EXP, and extra cups.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
@@ -80,6 +86,7 @@ void CustomSave_InitDefaults(void)
     ResetColosseumPayload(&data->colosseum);
     ResetQuestPayload(&data->quest);
     ResetPassiveUnlockPayload(&data->passiveUnlock);
+    ResetColosseumExtraCupsPayload(data);
 }
 
 void CustomSave_OnLoad(void)
@@ -136,8 +143,14 @@ void CustomSave_OnLoad(void)
         ResetPassiveUnlockPayload(&data->passiveUnlock);
         data->version = 7u;
         [[fallthrough]];
+    case 7:
+        // v7 -> v8: preserve all v1..v7 payloads without shifting offsets,
+        // while zero-initializing appended colosseumExtraCups[0..3] (cups[8..11]).
+        ResetColosseumExtraCupsPayload(data);
+        data->version = 8u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v7): clamp corrupted cached selectors and BP safely.
+        // Current schema version (v8): clamp corrupted cached selectors and BP safely.
         if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
             data->battleTeams.lastViewedTeam = 0;
         if (data->colosseum.battlePoints > CUSTOM_COLOSSEUM_MAX_BP)

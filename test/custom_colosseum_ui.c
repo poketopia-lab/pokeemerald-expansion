@@ -265,7 +265,7 @@ TEST("CustomColosseumUi Opening Exhibition supports beginner AI, first-play skip
     ResetColosseumUiTestEnv();
 }
 
-TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival supply [Y], and Neon 2-step trade [Y]")
+TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival supply [Y], and Neon 2-step trade [Y]")
 {
     struct CustomMgbaColosseumPacket pkt;
     struct Pokemon postBattle[3];
@@ -279,11 +279,13 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
 
-    /* 1. Verify extraCups[0..2] serialize cups[5..7] unlocked state cleanly. */
+    /* 1. Verify extraCups[0..3] serialize cups[5..8] (Reverse/Survival/Neon/Prism) unlocked state cleanly. */
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.extraCups[0].unlocked, 1u);
     EXPECT_EQ(pkt.extraCups[1].unlocked, 1u);
     EXPECT_EQ(pkt.extraCups[2].unlocked, 1u);
+    EXPECT_EQ(pkt.extraCups[3].unlocked, 1u);
+    EXPECT_EQ(pkt.extraCups[3].gimmickMask, CUSTOM_COLOSSEUM_GIMMICKS_ALL);
 
     /* 2. Enter Setup (lands on Row 4 Start), move up to Row 3 (Cauldron), bump to Lv.4 */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
@@ -322,7 +324,9 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     SeedUiValidParty();
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
-    /* Select Survival (cup 6: 2x DPAD_UP from 0 -> 7 -> 6). */
+    /* Select Survival (cup 6: 3x DPAD_UP from 0 -> 8 Prism -> 7 Neon -> 6 Survival). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_PRISM);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_SURVIVAL);
@@ -353,6 +357,7 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[3], Survival su
     SeedUiValidParty();
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* cup 8 = Prism */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* cup 7 = Neon */
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
@@ -476,7 +481,8 @@ TEST("CustomColosseumUi Neon Trade restricted mon passes Team Preview START conf
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
 
-    /* Select Neon Colosseum (cup 7 = 1x UP from Gate), Doubles, Cauldron Lv.4 (Unrestricted opponents). */
+    /* Select Neon Colosseum (cup 7 = 2x UP from Gate -> Prism -> Neon), Doubles, Cauldron Lv.4 (Unrestricted opponents). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
     if (CustomColosseumUi_GetState()->selectedFormat != CUSTOM_COLOSSEUM_FORMAT_DOUBLES)

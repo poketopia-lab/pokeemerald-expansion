@@ -1551,13 +1551,28 @@ void CustomHome_BuildPacket(struct CustomMgbaHomePacket *outPkt)
         const struct CustomColosseumCupRecord *rec = CustomColosseum_GetCupRecord((enum CustomColosseumId)i);
 
         if (CustomColosseum_IsCupUnlocked((enum CustomColosseumId)i))
-            outPkt->cupsUnlockedMask |= (u8)(1u << i);
+        {
+            if (i < 8u)
+                outPkt->cupsUnlockedMask |= (u8)(1u << i);
+            else if (i < 16u)
+                outPkt->cupsUnlockedMaskHi |= (u8)(1u << (i - 8u));
+        }
         if (rec != NULL)
         {
             if (rec->singlesClearRank >= 1u || rec->doublesClearRank >= 1u)
-                outPkt->cupsClearedStdMask |= (u8)(1u << i);
+            {
+                if (i < 8u)
+                    outPkt->cupsClearedStdMask |= (u8)(1u << i);
+                else if (i < 16u)
+                    outPkt->cupsClearedStdMaskHi |= (u8)(1u << (i - 8u));
+            }
             if (rec->singlesClearRank >= 2u || rec->doublesClearRank >= 2u)
-                outPkt->cupsClearedMasterMask |= (u8)(1u << i);
+            {
+                if (i < 8u)
+                    outPkt->cupsClearedMasterMask |= (u8)(1u << i);
+                else if (i < 16u)
+                    outPkt->cupsClearedMasterMaskHi |= (u8)(1u << (i - 8u));
+            }
             totalClears = (u16)(totalClears + rec->singlesClears + rec->doublesClears);
         }
     }

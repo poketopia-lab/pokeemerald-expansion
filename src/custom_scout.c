@@ -117,7 +117,9 @@ static bool32 HasCupClearAtLeast(enum CustomColosseumId cupId, u8 minRank)
     if (!CustomSave_IsValid() || cupId >= CUSTOM_COLOSSEUM_COUNT)
         return FALSE;
 
-    rec = &gSaveBlock3Ptr->custom.colosseum.cups[cupId];
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, cupId);
+    if (rec == NULL)
+        return FALSE;
     return (rec->singlesClearRank >= minRank || rec->doublesClearRank >= minRank) ? TRUE : FALSE;
 }
 

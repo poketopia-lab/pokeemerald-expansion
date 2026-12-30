@@ -779,29 +779,33 @@ static void SetQuestBit(u8 *bitset, u8 questId)
 
 static u16 GetCupMaxClearRank(u16 cupIndex)
 {
-    const struct CustomColosseumSaveData *col;
+    const struct CustomColosseumCupRecord *rec;
     u16 s;
     u16 d;
 
-    if (!CustomSave_IsValid() || cupIndex >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+    if (!CustomSave_IsValid())
         return 0;
-    col = &gSaveBlock3Ptr->custom.colosseum;
-    s = col->cups[cupIndex].singlesClearRank;
-    d = col->cups[cupIndex].doublesClearRank;
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, cupIndex);
+    if (rec == NULL)
+        return 0;
+    s = rec->singlesClearRank;
+    d = rec->doublesClearRank;
     return (s >= d) ? s : d;
 }
 
 static u16 GetCupMaxBestWins(u16 cupIndex)
 {
-    const struct CustomColosseumSaveData *col;
+    const struct CustomColosseumCupRecord *rec;
     u16 s;
     u16 d;
 
-    if (!CustomSave_IsValid() || cupIndex >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+    if (!CustomSave_IsValid())
         return 0;
-    col = &gSaveBlock3Ptr->custom.colosseum;
-    s = col->cups[cupIndex].singlesBestWins;
-    d = col->cups[cupIndex].doublesBestWins;
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, cupIndex);
+    if (rec == NULL)
+        return 0;
+    s = rec->singlesBestWins;
+    d = rec->doublesBestWins;
     return (s >= d) ? s : d;
 }
 
@@ -894,15 +898,14 @@ static u16 CountTotalOwnedNonEggMons(void)
 
 static bool32 HasAnyCupBothFormatsCleared(void)
 {
-    const struct CustomColosseumSaveData *col;
     u32 i;
 
     if (!CustomSave_IsValid())
         return FALSE;
-    col = &gSaveBlock3Ptr->custom.colosseum;
     for (i = 0; i < CUSTOM_COLOSSEUM_SAVE_SLOTS; i++)
     {
-        if (col->cups[i].singlesClearRank >= 1u && col->cups[i].doublesClearRank >= 1u)
+        const struct CustomColosseumCupRecord *rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, i);
+        if (rec != NULL && rec->singlesClearRank >= 1u && rec->doublesClearRank >= 1u)
             return TRUE;
     }
     return FALSE;
