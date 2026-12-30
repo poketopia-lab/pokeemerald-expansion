@@ -177,10 +177,11 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
     EXPECT_EQ(CustomQuest_GetCounter(CUSTOM_QUEST_CTR_SCOUT_COUNT), 1u);
     EXPECT_EQ(CustomQuest_IsCompleted(28), TRUE);
 
-    // Starting a Gate Colosseum run with Cauldron Lv.1 + winning 1 battle records Cauldron win
-    // and cascades Q02, Q04 (Tera), Q05 (Deathless); once Gate is cleared, Q27 unlocks & completes too!
+    // Starting a Gate Colosseum run at 125% intensity (step 5, unlocked via Sandbox) + winning 1 battle
+    // records Cauldron win and cascades Q02, Q04 (Tera), Q05 (Deathless), Q07, Q27!
     CustomColosseum_BuildRentalTeam(0, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY, gParties[B_TRAINER_PLAYER]);
     CalculatePlayerPartyCount();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank = 1;
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(
         CUSTOM_COLOSSEUM_GATE,
@@ -188,7 +189,7 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
         CUSTOM_COLOSSEUM_RANK_STANDARD,
         CUSTOM_COLOSSEUM_ENTRY_PARTY,
         0,
-        1u,
+        5u,
         &ruleRes), CUSTOM_COLOSSEUM_OK);
     CustomQuest_BattleBegin();
     CustomQuest_BattleRecordGimmick(GIMMICK_TERA);

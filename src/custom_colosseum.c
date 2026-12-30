@@ -32,6 +32,7 @@
 #include "custom/owned_items.h"
 #include "custom/passive.h"
 #include "custom/save_data.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor.h"
 #include "data/custom/generated_item_packs.h"
 
@@ -97,15 +98,16 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
     [CUSTOM_COLOSSEUM_GATE] = {
         .id = CUSTOM_COLOSSEUM_GATE,
         .nameUtf8 = "ゲートコロシアム",
-        .subtitleUtf8 = "標準ルール・テラスタル",
+        .subtitleUtf8 = "入門・ノーギミック純戦術",
         .leaderNameUtf8 = "グリーン",
         .leaderGbaName = sLeaderName_Green,
         .leaderClass = TRAINER_CLASS_RIVAL_LATE_FRLG,
         .leaderPic = TRAINER_PIC_CHAMPION_RIVAL_FRLG,
         .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
-        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_NONE,
         .rentalOnly = FALSE,
         .defaultUnlocked = TRUE,
+        .defaultIntensityStep = 2u, /* 50% (E-〜E+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -119,15 +121,16 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
     [CUSTOM_COLOSSEUM_SUNSET] = {
         .id = CUSTOM_COLOSSEUM_SUNSET,
         .nameUtf8 = "サンセットコロシアム",
-        .subtitleUtf8 = "ノーギミック純戦術",
+        .subtitleUtf8 = "標準ルール・テラスタル",
         .leaderNameUtf8 = "タケシ",
         .leaderGbaName = sLeaderName_Brock,
         .leaderClass = TRAINER_CLASS_LEADER_FRLG,
         .leaderPic = TRAINER_PIC_LEADER_BROCK_FRLG,
         .restrictedPolicy = CUSTOM_RESTRICTED_NONE,
-        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_NONE,
+        .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = FALSE,
         .defaultUnlocked = TRUE,
+        .defaultIntensityStep = 4u, /* 100% (D-〜D+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -150,6 +153,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = TRUE,
         .defaultUnlocked = TRUE,
+        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -172,6 +176,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 10u, /* 250% (A-〜A+) */
         .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -195,6 +200,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 12u, /* 300% (SS-〜SS+) */
         .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,
         .bpPerWinStandard = 4,
         .bpPerWinMaster = 6,
@@ -218,6 +224,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_REVERSE,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 5u, /* 125% (D+〜C-) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -241,6 +248,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_SURVIVAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -264,6 +272,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NEON_TRADE,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -287,6 +296,7 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
+        .defaultIntensityStep = 8u, /* 200% (B-〜B+) */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -1276,12 +1286,34 @@ static void ClearActiveSynthState(void)
     u32 i;
 
     sRunState.activeSynthOppValid = FALSE;
+    sRunState.usedIntensityDynamicRoster = FALSE;
     sRunState.activeBattleCoreMask = 0u;
     sRunState.activeDecoyMask = 0u;
     sRunState.activeRosterPoolIdx = CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
     sRunState.activeRosterComboMask = 0u;
     for (i = 0; i < PARTY_SIZE; i++)
         sRunState.activeRosterSetIds[i] = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
+}
+
+/*
+ * Projects a 25%-step intensity index [0..14] onto the legacy 5-tier Cauldron
+ * scale [0..4] used by TSV pool unlock conditions (minCauldron):
+ *   0..100% -> 0, 125..200% -> 1, 225..275% -> 2, 300% -> 3, 325..350% -> 4.
+ * Keeping step 11 (275%) at legacy tier 2 lets standard curated 3-layer pools
+ * run Pass-2 PASSIVE_SLOT_ACTIVE overlays cleanly before CAULDRON>=3 special
+ * pools take over at 300%+ (steps 12..14).
+ */
+static u8 GetLegacyCauldronTier(u8 intensityStep)
+{
+    if (intensityStep >= 13u)
+        return 4u;
+    if (intensityStep >= 12u)
+        return 3u;
+    if (intensityStep >= 9u)
+        return 2u;
+    if (intensityStep >= 5u)
+        return 1u;
+    return 0u;
 }
 
 /*
@@ -1366,18 +1398,23 @@ static u16 ComputeActiveRosterCondFlags(u8 gimmickMask)
  * Params:
  *   cond          - Predicate to test (returns FALSE if NULL).
  *   activeFlags   - Active COLOSSEUM_ROSTER_COND_* bitmask.
- *   cauldronLevel - Current Fiend's Cauldron level [0..4].
+ *   cauldronLevel - Current 25%-step Fiend's Cauldron intensity [0..14].
  * Returns:
  *   TRUE when all required flags are set, all forbidden flags are clear, and cauldron >= minCauldron.
  */
 static bool32 RosterCondMatches(const struct CustomColosseumRosterCond *cond, u16 activeFlags, u8 cauldronLevel)
 {
+    u8 legacyTier;
+
     if (cond == NULL)
         return FALSE;
 
+    // Compare against projected [0..4] legacy Cauldron tier so TSV CAULDRON>=3 unlocks at 300%+.
+    legacyTier = GetLegacyCauldronTier(cauldronLevel);
+
     return (activeFlags & cond->reqFlags) == cond->reqFlags
         && (activeFlags & cond->forbidFlags) == 0u
-        && cauldronLevel >= cond->minCauldron;
+        && legacyTier >= cond->minCauldron;
 }
 
 /*
@@ -1772,11 +1809,11 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
     else
         baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
 
-    // Battle 7 (index 6) faces the tier-matched Colosseum Leader (Master at Cauldron Lv.3+).
+    // Battle 7 (index 6) faces the tier-matched Colosseum Leader (Master at >= 325%).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
     {
         enum CustomColosseumId leaderCup = (enum CustomColosseumId)sRunState.colosseumId;
-        enum CustomColosseumRank effRank = (cauldron >= 3u)
+        enum CustomColosseumRank effRank = (cauldron >= 13u)
             ? CUSTOM_COLOSSEUM_RANK_MASTER
             : (enum CustomColosseumRank)sRunState.rank;
 
@@ -1791,34 +1828,27 @@ static const struct CustomColosseumOpponentDef *GetCurrentRoundOpponentDef(void)
         return CustomColosseum_GetLeaderOpponentDefForRank(leaderCup, effRank);
     }
 
-    // Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) summon cross-cup Master Leaders!
-    if (cauldron == 3u && sRunState.battleIndex == 5u)
+    // High-intensity boss rush: 325% (step 13) R6 and 350% (step 14) R4..6 summon cross-cup Master Leaders.
+    if (cauldron == 13u && sRunState.battleIndex == 5u)
         return PickCrossCupMasterLeader((enum CustomColosseumId)sRunState.colosseumId, 0u);
-    if (cauldron >= 4u && sRunState.battleIndex >= 3u)
+    if (cauldron >= 14u && sRunState.battleIndex >= 3u)
         return PickCrossCupMasterLeader((enum CustomColosseumId)sRunState.colosseumId, (u8)(sRunState.battleIndex - 3u));
 
-    // Progressive opponent tier rank-up based on (cupBaseTier, cauldronLevel, battleIndex).
+    // Progressive opponent tier rank-up at SS/EX intensities [300%..350%]; 275% (step 11) keeps native cup tier.
     effectiveTier = baseTier;
-    if (cauldron == 1u)
+    if (cauldron == 12u)
     {
         if (sRunState.battleIndex >= 3u && effectiveTier < COLOSSEUM_TIER_GS)
             effectiveTier = COLOSSEUM_TIER_GS;
     }
-    else if (cauldron == 2u)
-    {
-        if (sRunState.battleIndex >= 1u && effectiveTier < COLOSSEUM_TIER_GS)
-            effectiveTier = COLOSSEUM_TIER_GS;
-        if (sRunState.battleIndex >= 4u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
-            effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
-    }
-    else if (cauldron == 3u)
+    else if (cauldron == 13u)
     {
         if (effectiveTier < COLOSSEUM_TIER_GS)
             effectiveTier = COLOSSEUM_TIER_GS;
         if (sRunState.battleIndex >= 2u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
             effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
     }
-    else if (cauldron >= 4u)
+    else if (cauldron >= 14u)
     {
         effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
     }
@@ -2421,10 +2451,19 @@ bool32 CustomColosseum_BuildActiveRunRules(struct CustomBattleRules *outRules)
         if (rental != NULL)
             outRules->restrictedPolicy = rental->restrictedPolicy;
     }
-    // Neon Colosseum allows restricted/mythical mons legally acquired via Neon Trade under Cauldron Lv.1+.
+    // Neon Colosseum allows restricted/mythical mons legally acquired via Neon Trade.
     else if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE)
     {
         outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+    }
+    // High-intensity Fiend's Cauldron relaxes player restricted-legend policy to match opponent SS/EX tiers.
+    else if (sRunState.cauldronLevel >= 13u)
+    {
+        outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+    }
+    else if (sRunState.cauldronLevel >= 12u && outRules->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+    {
+        outRules->restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
     }
 
     // Returns TRUE once outRules matches the active run's effective preview rules.
@@ -2972,7 +3011,7 @@ enum CustomColosseumResult CustomColosseum_StartRun(
         rank,
         entrySource,
         entryIndex,
-        0u,
+        CustomColosseum_GetDefaultIntensityStep(colosseumId),
         outRuleResult);
 }
 
@@ -3009,18 +3048,27 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     EnsureSaveReady();
     cup = &sCupDefs[colosseumId];
 
-    // Verify cup and rank unlock state.
+    // Verify cup, rank, and 25%-step Fiend's Cauldron unlock state.
     if (!CustomColosseum_IsCupUnlocked(colosseumId))
         return CUSTOM_COLOSSEUM_ERR_LOCKED_CUP;
     if (!CustomColosseum_IsRankUnlocked(colosseumId, rank))
         return CUSTOM_COLOSSEUM_ERR_LOCKED_RANK;
+    if (!CustomColosseum_IsIntensityStepUnlocked(colosseumId, format, cauldronLevel))
+        return CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON;
 
-    // Factory Colosseum remains Rental-only; all other 7 cups allow own Pokemon OR rule-fitting Rentals.
+    // Factory Colosseum remains Rental-only; all other 8 cups allow own Pokemon OR rule-fitting Rentals.
     if (cup->rentalOnly && entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         return CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED;
 
-    // Build exact entry rules for (colosseumId, format).
+    // Build exact entry rules for (colosseumId, format) and relax restricted policy at SS/EX intensities.
     CustomColosseum_BuildBattleRules(colosseumId, format, &rules);
+    if (!cup->rentalOnly)
+    {
+        if (cauldronLevel >= 13u)
+            rules.restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+        else if (cauldronLevel >= 12u && rules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+            rules.restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
+    }
 
     // Materialize a non-mutating Lv50 candidate roster from the selected entry source.
     memset(candidateParty, 0, sizeof(candidateParty));
@@ -3238,9 +3286,9 @@ static bool32 SelectGeneratedRosterPool(
     if (sRunState.battleIndex >= CUSTOM_COLOSSEUM_BATTLES_PER_CUP)
         return FALSE;
 
-    // Preserve Fiend's Cauldron Lv.3 (Round 6) and Lv.4 (Rounds 4..6) cross-cup Master Leader boss rush.
-    if ((cauldron == 3u && sRunState.battleIndex == 5u)
-     || (cauldron >= 4u && sRunState.battleIndex >= 3u && sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX))
+    // Preserve high-intensity cross-cup Master Leader boss rush at 325% (R6) and 350% (R4..R6).
+    if ((cauldron == 13u && sRunState.battleIndex == 5u)
+     || (cauldron >= 14u && sRunState.battleIndex >= 3u && sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX))
         return FALSE;
 
     // Factory Colosseum routes regular and leader pools dynamically by the chosen Rental's rule tier.
@@ -3261,30 +3309,33 @@ static bool32 SelectGeneratedRosterPool(
     else
     {
         baseTier = GetTierForColosseum((enum CustomColosseumId)sRunState.colosseumId);
-        basePoolGroup = GetPoolGroupForColosseum((enum CustomColosseumId)sRunState.colosseumId);
+        // Gate (now No-Gimmick) and Sunset (now Tera-only) swap regular-round pool groups
+        // while keeping each cup's own Leader (Green for Gate, Brock for Sunset) on Battle 7.
+        if (sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
+         && sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE)
+            basePoolGroup = COLOSSEUM_POOL_GROUP_SUNSET_NO_GIMMICK;
+        else if (sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
+              && sRunState.colosseumId == CUSTOM_COLOSSEUM_SUNSET)
+            basePoolGroup = COLOSSEUM_POOL_GROUP_GATE_STD;
+        else
+            basePoolGroup = GetPoolGroupForColosseum((enum CustomColosseumId)sRunState.colosseumId);
     }
     if (basePoolGroup >= COLOSSEUM_POOL_GROUP_COUNT)
         return FALSE;
 
-    // Mirror Fiend's Cauldron Lv.1..4 progressive tier rank-up onto Castle GS / Starview Unrestricted pools on R1..R6.
+    // Mirror SS/EX intensity [300%..350%] escalation onto Castle GS / Starview Unrestricted pools on R1..R6.
+    // Step 11 (275%) preserves each cup's own curated 3-layer thematic pool.
     effectivePoolGroup = basePoolGroup;
-    if (sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX && cauldron > 0u)
+    if (sRunState.battleIndex < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX && cauldron >= 12u)
     {
         u8 effectiveTier = baseTier;
 
-        if (cauldron == 1u)
+        if (cauldron == 12u)
         {
             if (sRunState.battleIndex >= 3u && effectiveTier < COLOSSEUM_TIER_GS)
                 effectiveTier = COLOSSEUM_TIER_GS;
         }
-        else if (cauldron == 2u)
-        {
-            if (sRunState.battleIndex >= 1u && effectiveTier < COLOSSEUM_TIER_GS)
-                effectiveTier = COLOSSEUM_TIER_GS;
-            if (sRunState.battleIndex >= 4u && effectiveTier < COLOSSEUM_TIER_UNRESTRICTED)
-                effectiveTier = COLOSSEUM_TIER_UNRESTRICTED;
-        }
-        else if (cauldron == 3u)
+        else if (cauldron == 13u)
         {
             if (effectiveTier < COLOSSEUM_TIER_GS)
                 effectiveTier = COLOSSEUM_TIER_GS;
@@ -3307,18 +3358,10 @@ static bool32 SelectGeneratedRosterPool(
     // Map current round and rank into (roundBand, aligned trainerIndex).
     if (sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
     {
-        roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldron >= 3u)
+        roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldron >= 13u)
             ? COLOSSEUM_ROSTER_BAND_LEADER_MST
             : COLOSSEUM_ROSTER_BAND_LEADER_STD;
         trainerIndex = 0u;
-    }
-    else if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
-          && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
-          && cauldron == 0u
-          && sRunState.battleIndex < 2u)
-    {
-        roundBand = COLOSSEUM_ROSTER_BAND_WARMUP;
-        trainerIndex = sRunState.battleIndex;
     }
     else if (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
     {
@@ -3715,7 +3758,7 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
     // Compute per-slot opponent passive eligibility mask before running Pass 2 overlays.
     isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || pool->isLeader;
     isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
-        || (pool->isLeader && cauldron >= 3u);
+        || (pool->isLeader && cauldron >= 11u);
     isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
                     && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
                     && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
@@ -3792,6 +3835,282 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
     return TRUE;
 }
 
+/*
+ * Dynamically synthesizes a 6-Pokemon opponent roster directly from the full
+ * 1,025-species set dictionary (sGeneratedRosterSets[] + sGeneratedRosterSetMeta[])
+ * filtered by the active 25%-step Fiend's Cauldron rank window [minQ..maxQ].
+ *
+ * Uses O(1)-memory deterministic reservoir sampling so every legal National Dex
+ * species (unevolved, single-stage, final-stage, Mythical, and Restricted) can
+ * appear at its natural rank tier without expanding sGeneratedRosterCombos[].
+ *
+ * Params:
+ *   baseOpp     - Fallback trainer descriptor supplying trainer name/class/pic for R1..R6.
+ *   variantRoll - Pre-rolled round variant index [0..2].
+ * Preconditions:
+ *   sRunState.runActive == TRUE, specialBattleKind == NONE, and activeGimmickMask is resolved.
+ * Postconditions:
+ *   On TRUE, sRunState.activeSynthOppDef, currentOpponentRoster[0..5], oppPassiveEligibleMask,
+ *   activeRosterSetIds[0..5], activeSynthOppValid, and usedIntensityDynamicRoster are populated,
+ *   with activeRosterPoolIdx == CUSTOM_COLOSSEUM_ROSTER_POOL_NONE (unknown-pool HPTL belief).
+ * Returns:
+ *   TRUE when 6 distinct NatDex species passing Item Clause were materialized; FALSE otherwise.
+ */
+static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentDef *baseOpp, u8 variantRoll)
+{
+    static const u8 sExpandSteps[] = { 0u, 2u, 4u, 8u, 40u };
+    const struct CustomColosseumCupDef *cup;
+    bool32 isDoubles;
+    bool32 isInverse;
+    bool32 isLeader;
+    bool32 isMaster;
+    bool32 isStarviewFinal;
+    u8 cauldron;
+    u8 minQ = 1u;
+    u8 maxQ = 40u;
+    u8 gimmickMask;
+    u16 chosenSetIds[PARTY_SIZE];
+    u16 usedDex[PARTY_SIZE];
+    enum Item usedItems[PARTY_SIZE];
+    u8 usedItemCount = 0u;
+    u32 baseSeed;
+    u32 p;
+    u32 idx;
+    u32 e;
+
+    if (sRunState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        return FALSE;
+    if (sRunState.colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return FALSE;
+
+    cup = &sCupDefs[sRunState.colosseumId];
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    isInverse = (cup->specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE);
+    isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+    gimmickMask = sRunState.activeGimmickMask;
+    cauldron = sRunState.cauldronLevel;
+    if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    // Resolve base quarter-point rank window and apply mild intra-cup round progression.
+    CustomColosseum_GetIntensityRankWindow(cauldron, &minQ, &maxQ);
+    if (sRunState.battleIndex < 2u)
+    {
+        if (minQ > 1u)
+            minQ--;
+    }
+    else if (sRunState.battleIndex == 5u)
+    {
+        if (cauldron > 0u && maxQ < CUSTOM_SPECIES_COST_MAX)
+            maxQ++;
+    }
+    else if (isLeader)
+    {
+        if (cauldron == 0u)
+        {
+            minQ = 1u;
+            maxQ = 3u;
+        }
+        else
+        {
+            if (minQ + 1u < maxQ)
+                minQ++;
+            maxQ = (u8)((maxQ + 2u <= CUSTOM_SPECIES_COST_MAX) ? (maxQ + 2u) : CUSTOM_SPECIES_COST_MAX);
+        }
+    }
+
+    baseSeed = sRunState.runRosterSeed
+             ^ ((u32)sRunState.colosseumId << 24)
+             ^ ((u32)sRunState.format << 20)
+             ^ ((u32)cauldron << 12)
+             ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu)
+             ^ ((u32)variantRoll * 0x27D4EB2Du);
+
+    // Draw 6 distinct NatDex species with deterministic weighted reservoir sampling.
+    for (p = 0; p < PARTY_SIZE; p++)
+    {
+        u16 pickedIdx = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
+        u32 slotSeed = baseSeed ^ (((u32)p + 1u) * 0xC2B2AE35u);
+
+        for (e = 0; e < ARRAY_COUNT(sExpandSteps) && pickedIdx == CUSTOM_COLOSSEUM_ROSTER_SET_NONE; e++)
+        {
+            u8 exp = sExpandSteps[e];
+            u8 lo = (minQ > exp) ? (u8)(minQ - exp) : 1u;
+            u8 hi = ((u32)maxQ + exp <= CUSTOM_SPECIES_COST_MAX)
+                ? (u8)(maxQ + exp)
+                : (u8)CUSTOM_SPECIES_COST_MAX;
+            u32 totalWeight = 0u;
+
+            for (idx = 0; idx < CUSTOM_COLOSSEUM_GENERATED_SET_COUNT; idx++)
+            {
+                const struct CustomColosseumRosterSetMeta *meta = &sGeneratedRosterSetMeta[idx];
+                const struct CustomColosseumMonSpec *spec = &sGeneratedRosterSets[idx];
+                u8 reqFmtFlag = isDoubles ? COLOSSEUM_SET_META_DOUBLES : COLOSSEUM_SET_META_SINGLES;
+                u8 q;
+                u16 dex;
+                enum Item effItem;
+                u32 w;
+                u32 j;
+                bool32 dup;
+
+                if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if (!isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_MEGA)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_MEGA) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_Z_MOVE)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_Z) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_DYNAMAX)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_DMAX) != 0u)
+                    continue;
+
+                q = CustomSpeciesRank_GetCostQuarterForContext(spec->species, isDoubles, isInverse, gimmickMask);
+                if (q == 0u)
+                    q = CustomSpeciesRank_GetCostQuarter(spec->species);
+                if (q < lo || q > hi)
+                    continue;
+
+                // Enforce Species Clause by National Dex number across all 6 party slots.
+                dex = SpeciesToNationalPokedexNum(spec->species);
+                dup = FALSE;
+                for (j = 0; j < p; j++)
+                {
+                    if (usedDex[j] == dex)
+                    {
+                        dup = TRUE;
+                        break;
+                    }
+                }
+                if (dup)
+                    continue;
+
+                // Strip strong competitive held items at introductory intensities (0%..50%).
+                effItem = spec->heldItem;
+                if (cauldron <= 1u)
+                    effItem = ITEM_NONE;
+                else if (cauldron == 2u
+                      && effItem != ITEM_NONE
+                      && effItem != ITEM_ORAN_BERRY
+                      && effItem != ITEM_SITRUS_BERRY)
+                    effItem = ITEM_NONE;
+
+                // Enforce Item Clause across non-empty held items.
+                if (effItem != ITEM_NONE)
+                {
+                    for (j = 0; j < usedItemCount; j++)
+                    {
+                        if (usedItems[j] == effItem)
+                        {
+                            dup = TRUE;
+                            break;
+                        }
+                    }
+                    if (dup)
+                        continue;
+                }
+
+                w = (meta->weight > 0u) ? (u32)meta->weight : 1u;
+                if (isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
+                    w *= 3u;
+                totalWeight += w;
+                if ((MixVariantHash(slotSeed ^ ((u32)idx * 0x9E3779B9u) ^ (e * 0x45D9F3Bu)) % totalWeight) < w)
+                    pickedIdx = (u16)idx;
+            }
+        }
+
+        if (pickedIdx == CUSTOM_COLOSSEUM_ROSTER_SET_NONE)
+            return FALSE;
+
+        chosenSetIds[p] = pickedIdx;
+        usedDex[p] = SpeciesToNationalPokedexNum(sGeneratedRosterSets[pickedIdx].species);
+        {
+            enum Item effItem = sGeneratedRosterSets[pickedIdx].heldItem;
+            if (cauldron <= 1u)
+                effItem = ITEM_NONE;
+            else if (cauldron == 2u
+                  && effItem != ITEM_NONE
+                  && effItem != ITEM_ORAN_BERRY
+                  && effItem != ITEM_SITRUS_BERRY)
+                effItem = ITEM_NONE;
+            if (effItem != ITEM_NONE && usedItemCount < PARTY_SIZE)
+                usedItems[usedItemCount++] = effItem;
+        }
+    }
+
+    // Populate opponent metadata using cup Leader identity on Battle 7 and regular FRLG trainers on R1..R6.
+    memset(&sRunState.activeSynthOppDef, 0, sizeof(sRunState.activeSynthOppDef));
+    if (isLeader)
+    {
+        sRunState.activeSynthOppDef.nameUtf8 = cup->leaderNameUtf8;
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(cauldron);
+        sRunState.activeSynthOppDef.gbaName = cup->leaderGbaName;
+        sRunState.activeSynthOppDef.trainerClass = cup->leaderClass;
+        sRunState.activeSynthOppDef.trainerPic = cup->leaderPic;
+        sRunState.activeSynthOppDef.isLeader = TRUE;
+        sRunState.activeSynthOppDef.rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_FIXED;
+    }
+    else if (baseOpp != NULL)
+    {
+        sRunState.activeSynthOppDef.nameUtf8 = baseOpp->nameUtf8;
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(cauldron);
+        sRunState.activeSynthOppDef.gbaName = baseOpp->gbaName;
+        sRunState.activeSynthOppDef.trainerClass = baseOpp->trainerClass;
+        sRunState.activeSynthOppDef.trainerPic = baseOpp->trainerPic;
+        sRunState.activeSynthOppDef.isLeader = FALSE;
+        sRunState.activeSynthOppDef.rosterPolicy = CUSTOM_COLOSSEUM_ROSTER_AUTO;
+    }
+    else
+    {
+        return FALSE;
+    }
+    sRunState.activeSynthOppDef.aiStyle = CUSTOM_COLOSSEUM_AI_BALANCED;
+
+    // Materialize all 6 chosen Pokemon respecting intensity item capping and active gimmick mask.
+    memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
+    for (p = 0; p < PARTY_SIZE; p++)
+    {
+        struct CustomColosseumMonSpec spec = sGeneratedRosterSets[chosenSetIds[p]];
+
+        if (cauldron <= 1u)
+            spec.heldItem = ITEM_NONE;
+        else if (cauldron == 2u
+              && spec.heldItem != ITEM_NONE
+              && spec.heldItem != ITEM_ORAN_BERRY
+              && spec.heldItem != ITEM_SITRUS_BERRY)
+            spec.heldItem = ITEM_NONE;
+
+        sRunState.activeRosterSetIds[p] = chosenSetIds[p];
+        sRunState.activeSynthOppDef.members[p] = spec;
+        CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[p],
+                                         &sRunState.activeSynthOppDef.members[p],
+                                         gimmickMask);
+    }
+
+    isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER) || (isLeader && cauldron >= 11u);
+    isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
+                    && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
+                    && isLeader);
+    sRunState.oppPassiveEligibleMask = CustomPassive_ComputeOppEligibleMask(
+        sRunState.currentOpponentRoster,
+        PARTY_SIZE,
+        cauldron,
+        isLeader,
+        isMaster,
+        isStarviewFinal);
+
+    sRunState.activeSynthOppValid = TRUE;
+    sRunState.usedIntensityDynamicRoster = TRUE;
+    sRunState.activeBattleCoreMask = 0u;
+    sRunState.activeDecoyMask = 0u;
+    sRunState.activeRosterPoolIdx = CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
+    sRunState.activeRosterComboMask = 0x3Fu;
+    sRunState.activeVariantIndex = variantRoll;
+    return TRUE;
+}
+
 const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     struct Pokemon *outOpponentRoster,
     u8 *outOpponentCount)
@@ -3838,9 +4157,23 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (variantRoll >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
         variantRoll = 0u;
 
-    // Attempt 3-layer generated roster synthesis first; fall back cleanly to legacy tables when unmigrated.
+    // Route 0%..250% (steps 0..10) through dynamic all-1,025-species rank-window synthesis
+    // so every tier from F..A+ matches the player's chosen intensity; route 275%..350%
+    // (S/SS/EX) through curated 3-layer thematic pools first with dynamic fallback.
     activeFlags = ComputeActiveRosterCondFlags(sRunState.activeGimmickMask);
-    synthesized = TrySynthesizeGeneratedRoster(activeFlags, variantRoll);
+    if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+     && sRunState.cauldronLevel <= 10u)
+    {
+        synthesized = TrySynthesizeIntensityRoster(baseOpp, variantRoll);
+        if (!synthesized)
+            synthesized = TrySynthesizeGeneratedRoster(activeFlags, variantRoll);
+    }
+    else
+    {
+        synthesized = TrySynthesizeGeneratedRoster(activeFlags, variantRoll);
+        if (!synthesized && sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+            synthesized = TrySynthesizeIntensityRoster(baseOpp, variantRoll);
+    }
     if (synthesized)
     {
         activeOpp = &sRunState.activeSynthOppDef;
@@ -3864,7 +4197,7 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         {
             bool32 isLeader = (sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX) || activeOpp->isLeader;
             bool32 isMaster = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
-                || (activeOpp->isLeader && sRunState.cauldronLevel >= 3u);
+                || (activeOpp->isLeader && sRunState.cauldronLevel >= 11u);
             bool32 isStarviewFinal = (sRunState.colosseumId == CUSTOM_COLOSSEUM_STARVIEW
                                    && sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER
                                    && sRunState.battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
@@ -3906,8 +4239,8 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         enum CustomColosseumRank aiRank = (enum CustomColosseumRank)sRunState.rank;
         u8 aiRound = sRunState.battleIndex;
 
-        // Cross-cup Master Leaders summoned by Cauldron Lv.3+ fight at Master Leader tier.
-        if (activeOpp->isLeader && sRunState.cauldronLevel >= 3u)
+        // Cross-cup Master Leaders summoned at 275%+ (steps 11..14) fight at Master Leader tier.
+        if (activeOpp->isLeader && sRunState.cauldronLevel >= 11u)
         {
             aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
@@ -4279,7 +4612,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
         if (save->currentStreak < 0xFFFFu)
             save->currentStreak++;
 #if CUSTOM_QUEST
-        if (sRunState.cauldronLevel >= 1u)
+        if (sRunState.cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
             CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_WINS, 1);
 #endif
 
@@ -4312,6 +4645,13 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 
             if (isDoubles)
             {
+                u8 enc = (u8)((sRunState.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX)
+                    ? (sRunState.cauldronLevel + 1u)
+                    : (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
+                u8 prevEnc = (u8)((rec->maxClearedIntensityPacked >> 4) & 0x0Fu);
+
+                if (enc > prevEnc)
+                    rec->maxClearedIntensityPacked = (u8)((rec->maxClearedIntensityPacked & 0x0Fu) | ((enc & 0x0Fu) << 4));
                 if (achievedRank > rec->doublesClearRank)
                     rec->doublesClearRank = achievedRank;
                 if (rec->doublesClears < 0xFFFFu)
@@ -4322,6 +4662,13 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             }
             else
             {
+                u8 enc = (u8)((sRunState.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX)
+                    ? (sRunState.cauldronLevel + 1u)
+                    : (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
+                u8 prevEnc = (u8)(rec->maxClearedIntensityPacked & 0x0Fu);
+
+                if (enc > prevEnc)
+                    rec->maxClearedIntensityPacked = (u8)((rec->maxClearedIntensityPacked & 0xF0u) | (enc & 0x0Fu));
                 if (achievedRank > rec->singlesClearRank)
                     rec->singlesClearRank = achievedRank;
                 if (rec->singlesClears < 0xFFFFu)
@@ -4345,9 +4692,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
             ClearActiveSynthState();
             CustomAiTeamSelect_ResetBattlePlan();
 #if CUSTOM_QUEST
-            if (sRunState.cauldronLevel >= 3u)
+            if (sRunState.cauldronLevel >= 9u)
                 CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_LV3_CLEARS, 1);
-            if (sRunState.cauldronLevel >= 4u)
+            if (sRunState.cauldronLevel >= 10u)
                 CustomQuest_IncrementCounter(CUSTOM_QUEST_CTR_CAULDRON_LV4_CLEARS, 1);
             if (cup->specialRule == CUSTOM_COLOSSEUM_RULE_SURVIVAL
              && sRunState.survivalHealsLeft == CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS)
@@ -4412,9 +4759,9 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     }
 
     // Defeat, draw, or mid-battle forfeit ends the run cleanly.
-    // Under Fiend's Cauldron (Lv.1..4), forfeit ONLY the bonus earned above 1.0x base
-    // while guaranteeing 100% of base 1.0x BP and prize money!
-    if (sRunState.cauldronLevel > 0)
+    // Above 100% intensity (steps 5..14), forfeit ONLY the bonus earned above 1.0x base
+    // while guaranteeing 100% of base 1.0x BP and prize money! At 0%..100%, zero clawback.
+    if (sRunState.cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
     {
         u16 bpBonus = (sRunState.bpEarnedInRun > sRunState.baseBpEarnedInRun)
             ? (u16)(sRunState.bpEarnedInRun - sRunState.baseBpEarnedInRun)
@@ -4645,12 +4992,159 @@ enum CustomColosseumSpecialRule CustomColosseum_GetSpecialRule(enum CustomColoss
 
 u8 CustomColosseum_GetCauldronMultiplierQuarter(u8 cauldronLevel)
 {
-    static const u8 sQuarters[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] = { 4u, 5u, 6u, 8u, 10u };
-
+    // Direct 25%-step quarter multiplier: step 0..14 maps to 0/4..14/4 (0%..350%).
     if (cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_MAX)
         cauldronLevel = CUSTOM_COLOSSEUM_CAULDRON_MAX;
 
-    return sQuarters[cauldronLevel];
+    return cauldronLevel;
+}
+
+u8 CustomColosseum_GetDefaultIntensityStep(enum CustomColosseumId colosseumId)
+{
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT)
+        return CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL;
+
+    return sCupDefs[colosseumId].defaultIntensityStep;
+}
+
+u16 CustomColosseum_GetIntensityPercent(u8 intensityStep)
+{
+    if (intensityStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        intensityStep = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    return (u16)intensityStep * 25u;
+}
+
+void CustomColosseum_GetIntensityRankWindow(u8 intensityStep, u8 *outMinQ, u8 *outMaxQ)
+{
+    static const u8 sMinQ[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] = {
+         1u,  1u,  3u,  5u,  7u,  9u, 11u, 13u, 15u, 17u, 19u, 23u, 27u, 30u, 33u
+    };
+    static const u8 sMaxQ[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] = {
+         2u,  4u,  6u,  8u, 10u, 12u, 14u, 16u, 18u, 20u, 22u, 26u, 32u, 36u, 40u
+    };
+
+    if (intensityStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        intensityStep = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    if (outMinQ != NULL)
+        *outMinQ = sMinQ[intensityStep];
+    if (outMaxQ != NULL)
+        *outMaxQ = sMaxQ[intensityStep];
+}
+
+const char *CustomColosseum_GetIntensityRankRangeUtf8(u8 intensityStep)
+{
+    static const char *const sLabels[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] = {
+        "F",
+        "F〜E-",
+        "E-〜E+",
+        "E+〜D-",
+        "D-〜D+",
+        "D+〜C-",
+        "C-〜C+",
+        "C+〜B-",
+        "B-〜B+",
+        "B+〜A-",
+        "A-〜A+",
+        "S-〜S+",
+        "SS-〜SS+",
+        "SS+〜EX",
+        "EX",
+    };
+
+    if (intensityStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        intensityStep = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    return sLabels[intensityStep];
+}
+
+bool32 CustomColosseum_HasClearedIntensity(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    u8 *outMaxClearedStep)
+{
+    const struct CustomColosseumCupRecord *rec;
+    u8 enc;
+
+    if (outMaxClearedStep != NULL)
+        *outMaxClearedStep = 0u;
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT)
+        return FALSE;
+
+    EnsureSaveReady();
+    rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, colosseumId);
+    if (rec == NULL)
+        return FALSE;
+
+    enc = (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+        ? (u8)((rec->maxClearedIntensityPacked >> 4) & 0x0Fu)
+        : (u8)(rec->maxClearedIntensityPacked & 0x0Fu);
+    if (enc == 0u)
+    {
+        // Backward compatibility for legacy v8 saves that cleared Standard/Master before step tracking.
+        u8 legacyRank = (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
+            ? rec->doublesClearRank
+            : rec->singlesClearRank;
+        if (legacyRank == 0u)
+            return FALSE;
+        if (outMaxClearedStep != NULL)
+            *outMaxClearedStep = (legacyRank >= 2u)
+                ? CUSTOM_COLOSSEUM_CAULDRON_MAX
+                : sCupDefs[colosseumId].defaultIntensityStep;
+        return TRUE;
+    }
+
+    if (outMaxClearedStep != NULL)
+        *outMaxClearedStep = (u8)((enc - 1u <= CUSTOM_COLOSSEUM_CAULDRON_MAX)
+            ? (enc - 1u)
+            : CUSTOM_COLOSSEUM_CAULDRON_MAX);
+    return TRUE;
+}
+
+u8 CustomColosseum_GetMaxUnlockedIntensityStep(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format)
+{
+    u8 defaultStep;
+    u8 clearedStep = 0u;
+    u8 unlocked;
+
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT)
+        return 0u;
+
+    if (CustomColosseum_IsSandboxUnlocked())
+        return CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    defaultStep = sCupDefs[colosseumId].defaultIntensityStep;
+    if (!CustomColosseum_HasClearedIntensity(colosseumId, format, &clearedStep))
+        return defaultStep;
+
+    unlocked = (u8)((clearedStep < CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        ? (clearedStep + 1u)
+        : CUSTOM_COLOSSEUM_CAULDRON_MAX);
+    return (unlocked > defaultStep) ? unlocked : defaultStep;
+}
+
+bool32 CustomColosseum_IsIntensityStepUnlocked(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    u8 intensityStep)
+{
+    if (intensityStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        return FALSE;
+
+    return (intensityStep <= CustomColosseum_GetMaxUnlockedIntensityStep(colosseumId, format)) ? TRUE : FALSE;
+}
+
+u8 CustomColosseum_ComputeSpilledIntensityStep(u8 attemptedStep)
+{
+    if (attemptedStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        attemptedStep = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    return (attemptedStep >= CUSTOM_COLOSSEUM_CAULDRON_SPILL_STEPS)
+        ? (u8)(attemptedStep - CUSTOM_COLOSSEUM_CAULDRON_SPILL_STEPS)
+        : 0u;
 }
 
 void CustomColosseum_RecordSelectedSlots(const u8 *rosterSlots, u8 count)
@@ -5104,7 +5598,7 @@ u16 CustomColosseum_GetBattleBgm(
     if (!isLeaderRound)
         return spec->normalBattleBgm;
 
-    useMasterTrack = (rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldronLevel >= CUSTOM_COLOSSEUM_CAULDRON_MAX);
+    useMasterTrack = (rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldronLevel >= 11u);
     return useMasterTrack ? spec->masterLeaderBattleBgm : spec->leaderBattleBgm;
 #else
     (void)colosseumId;

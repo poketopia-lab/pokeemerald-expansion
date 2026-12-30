@@ -4578,23 +4578,24 @@ TEST("CustomPassive opponent Cauldron/Leader/Starview masks and locked vs unlock
     CreateMon(&oppParty[4], SPECIES_GARCHOMP, 50, 5, OTID_STRUCT_PLAYER_ID);
     CreateMon(&oppParty[5], SPECIES_ARCEUS_NORMAL, 50, 6, OTID_STRUCT_PLAYER_ID);
 
-    // Bit 29 OFF forces 0/6 everywhere, even Starview Master Leader at Cauldron Lv.4.
+    // Bit 29 OFF forces 0/6 everywhere, even Starview Master Leader at 350% (step 14).
     CustomPassive_SetEnabled(FALSE);
-    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, TRUE, TRUE, TRUE), 0u);
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 14, TRUE, TRUE, TRUE), 0u);
 
     // Bit 29 ON (individual mode):
     CustomPassive_SetEnabled(TRUE);
-    // Normal battle Cauldron Lv.0 -> 0/6.
+    // Normal battle at <= 100% (step 0..4) -> 0/6.
     EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, FALSE, FALSE, FALSE), 0u);
-    // Standard Leader Cauldron Lv.0 -> cheapest 1 slot (Magikarp = bit 0).
-    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, TRUE, FALSE, FALSE), (1u << 0));
-    // Normal battle Cauldron Lv.1 -> min 1 cheapest guaranteed (bit 0 set, EX slot 5 excluded).
-    mask = CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 1, FALSE, FALSE, FALSE);
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, FALSE, FALSE, FALSE), 0u);
+    // Standard Leader at <= 100% -> cheapest 1 slot (Magikarp = bit 0).
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, TRUE, FALSE, FALSE), (1u << 0));
+    // Normal battle at 125% (step 5) -> min 1 cheapest guaranteed (bit 0 set, EX slot 5 excluded).
+    mask = CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 5, FALSE, FALSE, FALSE);
     EXPECT_NE(mask & (1u << 0), 0u);
     EXPECT_EQ(mask & (1u << 5), 0u);
-    // Cauldron Lv.4 -> all 6 ON.
-    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 4, FALSE, FALSE, FALSE), 0x3Fu);
-    // Starview Master Leader -> ALL 6 ON even at Cauldron Lv.0!
+    // 275%+ (step 11..14) -> all 6 ON.
+    EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 11, FALSE, FALSE, FALSE), 0x3Fu);
+    // Starview Master Leader -> ALL 6 ON even at 0%!
     EXPECT_EQ(CustomPassive_ComputeOppEligibleMask(oppParty, PARTY_SIZE, 0, TRUE, TRUE, TRUE), 0x3Fu);
 
     // Locked player Raichu gets NO passive in battle; after unlocking Raichu by EXP, passive activates!

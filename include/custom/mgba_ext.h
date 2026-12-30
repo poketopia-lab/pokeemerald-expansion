@@ -896,6 +896,11 @@ enum CustomMgbaColosseumSpecialKind
 #define CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP     (1u << 2)
 #define CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED (1u << 3)
 
+/* Intensity UI state flags (HPT7 offset 0x187). */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING (1u << 0) /* Awaiting second [A] to confirm opponent rank band */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED         (1u << 1) /* Cauldron spilled -2 steps (-50%) after prior defeat */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_LOCKED          (1u << 2) /* Highlighted intensity step is currently locked */
+
 /*
  * 12-byte compact per-cup summary serialized into HPT7 v1 (2-byte aligned).
  */
@@ -974,7 +979,11 @@ struct CustomMgbaColosseumPacket
     /*0x0A4*/ u8 opponentNameUtf8[20];  /* NUL-terminated UTF-8 name of leader / next opponent */
     /*0x0B8*/ u8 opponentThemeUtf8[64]; /* NUL-terminated UTF-8 opponent archetype */
     /*0x0F8*/ u8 teamLabelUtf8[48];     /* NUL-terminated UTF-8 entry team / rental title */
-    /*0x128*/ u8 statusUtf8[96];        /* NUL-terminated UTF-8 feedback or error toast */
+    /*0x128*/ u8 statusUtf8[92];        /* NUL-terminated UTF-8 feedback or error toast */
+    /*0x184*/ u8 cauldronMaxUnlocked;   /* Max selectable intensity step [0..14] for cup+format */
+    /*0x185*/ u8 cauldronDefaultStep;   /* Default intensity step [0..14] for selected cup */
+    /*0x186*/ u8 cauldronSpilledFrom;   /* Pre-defeat intensity step [0..14], or 0xFF if none */
+    /*0x187*/ u8 intensityUiFlags;      /* CUSTOM_MGBA_COLOSSEUM_IFLAG_* */
     /*0x188*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
     /*0x18C*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
     /*0x190*/ u16 bonusMoneyAwarded;    /* Opening Exhibition win (+3000) or participation (+1000) yen */
@@ -985,7 +994,7 @@ struct CustomMgbaColosseumPacket
     /*0x197*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
     /*0x198*/ struct CustomMgbaColosseumCupView extraCups[CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT]; /* cups[5..8] */
     /*0x1C8*/ u8 specialRuleMode;       /* enum CustomColosseumSpecialRule (0..3) */
-    /*0x1C9*/ u8 cauldronLevel;         /* Fiend's Cauldron level [0..4] */
+    /*0x1C9*/ u8 cauldronLevel;         /* Fiend's Cauldron 25% intensity step [0..14] (0%..350%) */
     /*0x1CA*/ u8 survivalHealsLeft;     /* Remaining Survival supply uses [0..2] */
     /*0x1CB*/ u8 intermissionSubMode;   /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
     /*0x1CC*/ u8 intermissionSubCursor; /* Active cursor in Supply [0..2] or Neon Trade [0..5] */

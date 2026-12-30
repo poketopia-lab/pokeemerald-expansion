@@ -67,7 +67,10 @@ struct CustomColosseumUiState
     u8 ownEntryIndex;        /* Remembered BT index [0..5] across Factory switches */
     u8 rentalEntryIndex;     /* Remembered Factory Rental index [0..7] */
     bool8 autoSwitchedToFactoryRental; /* TRUE when Factory auto-forced Rental over own Party/BT */
-    u8 cauldronLevel;        /* Fiend's Cauldron level [0..4] */
+    bool8 intensityConfirmed;          /* TRUE after player acknowledged opponent rank band on Setup */
+    bool8 cauldronSpilled;             /* TRUE after defeat spilled Cauldron down 2 steps (-50%) */
+    u8 cauldronSpilledFrom;            /* Pre-defeat step [0..14], or CUSTOM_COLOSSEUM_CAULDRON_NONE */
+    u8 cauldronLevel;        /* Fiend's Cauldron 25% intensity step [0..14] (0%..350%) */
     u8 setupCursor;          /* 0..4 */
     u8 shopCursor;           /* 0..8 */
     u8 intermissionSubMode;  /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
@@ -94,7 +97,7 @@ struct CustomColosseumUiState
     u8 opponentNameUtf8[20];
     u8 opponentThemeUtf8[64];
     u8 teamLabelUtf8[48];
-    u8 statusUtf8[96];
+    u8 statusUtf8[92];
 };
 
 #if CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
