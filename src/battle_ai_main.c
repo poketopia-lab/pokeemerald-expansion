@@ -881,20 +881,8 @@ static void SetBattlerAiMovesData(struct AiLogicData *aiData, enum BattlerId bat
     RestoreBattlerData(battlerAtk);
 }
 
-void SetAiLogicDataForTurn(struct AiLogicData *aiData)
+void BattleAI_PopulateLogicDataForTurn(struct AiLogicData *aiData)
 {
-    memset(aiData, 0, sizeof(struct AiLogicData));
-    if (__builtin_expect(CustomPassive_AiHasActivePassives() || CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
-        CustomPassive_AiResetTurn();
-    gAiBattleData->aiUsingGimmick = 0;
-    if (IsDoubleBattle())
-    {
-        aiData->reverseBattlerLogicOrder = RandomPercentage(RNG_AI_REVERSE_BATTLER_LOGIC_ORDER, GetConfig(AI_REVERSE_BATTLER_LOGIC_ORDER_CHANCE));
-    }
-
-    if (!IsSmartBattle())
-        return;
-
     gAiLogicData->aiCalcInProgress = TRUE;
     AIDebugTimerStart();
 
@@ -934,6 +922,37 @@ void SetAiLogicDataForTurn(struct AiLogicData *aiData)
 
     AIDebugTimerEnd();
     gAiLogicData->aiCalcInProgress = FALSE;
+}
+
+void SetAiLogicDataForTurn(struct AiLogicData *aiData)
+{
+    memset(aiData, 0, sizeof(struct AiLogicData));
+    if (__builtin_expect(CustomPassive_AiHasActivePassives() || CUSTOM_PASSIVE_IS_MAYBE_ON(), 0))
+        CustomPassive_AiResetTurn();
+    gAiBattleData->aiUsingGimmick = 0;
+    if (IsDoubleBattle())
+    {
+        aiData->reverseBattlerLogicOrder = RandomPercentage(RNG_AI_REVERSE_BATTLER_LOGIC_ORDER, GetConfig(AI_REVERSE_BATTLER_LOGIC_ORDER_CHANCE));
+    }
+
+    if (!IsSmartBattle())
+    {
+#if CUSTOM_MGBA_EXT
+        CustomAiBattle_MarkTurnAiDeferred(FALSE);
+#endif
+        return;
+    }
+
+#if CUSTOM_MGBA_EXT
+    if (CustomAiBattle_ShouldDeferTurnAi())
+    {
+        CustomAiBattle_MarkTurnAiDeferred(TRUE);
+        return;
+    }
+    CustomAiBattle_MarkTurnAiDeferred(FALSE);
+#endif
+
+    BattleAI_PopulateLogicDataForTurn(aiData);
 }
 
 static u32 PpStallReduction(enum Move move, enum BattlerId battlerAtk, enum BattlerId battlerDef)
