@@ -1805,14 +1805,37 @@ struct CustomMgbaScoutPacket
     /*0x0C8*/ struct CustomMgbaScoutCatalogRow directRows[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
     /*0x148*/ u8 statusUtf8[64];      /* NUL-terminated UTF-8 feedback or error toast */
     /*0x188*/ u8 directRankFilter;    /* 0 = ALL, 1..9 = CUSTOM_SPECIES_TIER_F..EX + 1 */
-    /*0x189*/ u8 balanceModeMask;     /* CustomBalance_GetActiveModeMask() (bits 0..5) */
-    /*0x18A*/ u8 reserved[70];        /* Explicit zero-filled padding to exact 464 B */
+    /*0x189*/ u8 balanceModeMask;     /* CustomBalance_GetActiveModeMask() (bits 0..6; bit 6 = Champions) */
+    /*0x18A*/ u16 candidatePassiveAbilities[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT]; /* Effective Gacha passives (0 when OFF) */
+    /*0x19C*/ u16 directPassiveAbilities[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];     /* Effective Direct passives (0 when OFF) */
+    /*0x1AC*/ u16 candidatePassiveUnlockedMask; /* Bit i == 1 if candidates[i] species passive is unlocked */
+    /*0x1AE*/ u8 candidateModMasks[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT];          /* CUSTOM_POKEDEX_MOD_* per Gacha card */
+    /*0x1B7*/ u8 directModMasks[CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];              /* CUSTOM_POKEDEX_MOD_* per Direct row */
+    /*0x1BF*/ u8 directPassiveUnlockedMask;     /* Bit i == 1 if directRows[i] species passive is unlocked */
+    /*0x1C0*/ u8 focusedEffStats[6];            /* Focused entry effective base stats [HP,Atk,Def,SpA,SpD,Spe] */
+    /*0x1C6*/ u8 focusedVanillaStats[6];        /* Focused entry vanilla base stats [HP,Atk,Def,SpA,SpD,Spe] */
+    /*0x1CC*/ u8 focusedTeraType;               /* Focused Gacha/Direct entry Tera type (0 when unset) */
+    /*0x1CD*/ u8 focusedAbilitySpecModMask;     /* CUSTOM_POKEDEX_ABSPEC_SLOT0 (normal) | _PASSIVE (passive) */
+    /*0x1CE*/ u8 focusedPassiveFlags;           /* CUSTOM_MGBA_PASSIVE_FLAG_* for focused entry */
+    /*0x1CF*/ u8 reserved[1];                   /* Explicit zero-filled padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCatalogRow) == 16, CustomMgbaScoutCatalogRowAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutPacket) == 464, CustomMgbaScoutPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, balanceModeMask) == 0x189, CustomMgbaScoutBalanceMaskOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, candidatePassiveAbilities) == 0x18A, CustomMgbaScoutCandPassiveOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, directPassiveAbilities) == 0x19C, CustomMgbaScoutDirectPassiveOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, candidatePassiveUnlockedMask) == 0x1AC, CustomMgbaScoutCandUnlockOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, candidateModMasks) == 0x1AE, CustomMgbaScoutCandModOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, directModMasks) == 0x1B7, CustomMgbaScoutDirectModOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, directPassiveUnlockedMask) == 0x1BF, CustomMgbaScoutDirectUnlockOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedEffStats) == 0x1C0, CustomMgbaScoutFocusEffStatsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedVanillaStats) == 0x1C6, CustomMgbaScoutFocusVanStatsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedTeraType) == 0x1CC, CustomMgbaScoutFocusTeraOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedAbilitySpecModMask) == 0x1CD, CustomMgbaScoutFocusAbSpecOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedPassiveFlags) == 0x1CE, CustomMgbaScoutFocusPasFlagsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, reserved) == 0x1CF, CustomMgbaScoutReservedOffset);
 
 /*
  * Copies a populated 464-byte HPTA HD Poketopia Scout packet into EWRAM,

@@ -12,6 +12,7 @@
 #include "script.h"
 #include "sound.h"
 #include "task.h"
+#include "constants/abilities.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
@@ -22,6 +23,12 @@
 #include "custom/mgba_ext.h"
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
+#endif
+#if CUSTOM_PASSIVE_ABILITY
+#include "custom/passive.h"
+#endif
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
 #endif
 #include "custom/poketopia_home.h"
 #if CUSTOM_POKEDEX_HD_UI
@@ -296,6 +303,255 @@ static u16 ResolveEntryDefaultAbility(const struct CustomScoutEntry *entry)
     return (u16)GetSpeciesAbility(entry->species, 0);
 }
 
+/*
+ * Computes the per-category active Balance modification bitmask
+ * (CUSTOM_POKEDEX_MOD_*) for `species` under the currently active toggles.
+ *
+ * Params:
+ *   species - Species ID to inspect.
+ * Returns:
+ *   Bitmask of CUSTOM_POKEDEX_MOD_* flags, or 0 for invalid species or when no
+ *   active balance layer modifies `species`.
+ */
+static u8 ComputeScoutSpeciesModMask(enum Species species)
+{
+    u8 mask = 0u;
+    u32 i;
+
+    // Guard sentinel or out-of-range species IDs.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return 0u;
+
+#if CUSTOM_BALANCE
+    // Compare active base stats and types against vanilla gSpeciesInfo when enabled.
+    if (CustomBalance_IsStatsTypesActive())
+    {
+        if (GetSpeciesBaseHP(species) != gSpeciesInfo[species].baseHP
+         || GetSpeciesBaseAttack(species) != gSpeciesInfo[species].baseAttack
+         || GetSpeciesBaseDefense(species) != gSpeciesInfo[species].baseDefense
+         || GetSpeciesBaseSpAttack(species) != gSpeciesInfo[species].baseSpAttack
+         || GetSpeciesBaseSpDefense(species) != gSpeciesInfo[species].baseSpDefense
+         || GetSpeciesBaseSpeed(species) != gSpeciesInfo[species].baseSpeed)
+            mask |= CUSTOM_POKEDEX_MOD_STATS;
+
+        if (GetSpeciesType(species, 0) != gSpeciesInfo[species].types[0]
+         || GetSpeciesType(species, 1) != gSpeciesInfo[species].types[1])
+            mask |= CUSTOM_POKEDEX_MOD_TYPES;
+    }
+
+    // Compare ability slots and form-change tables when Balance Abilities is enabled.
+    if (CustomBalance_IsAbilitiesActive())
+    {
+        for (i = 0; i < NUM_ABILITY_SLOTS; i++)
+        {
+            if (GetSpeciesAbility(species, (u8)i) != gSpeciesInfo[species].abilities[i])
+            {
+                mask |= CUSTOM_POKEDEX_MOD_ABILITIES;
+                break;
+            }
+        }
+        if (CustomBalance_GetSpeciesFormChanges(species, gSpeciesInfo[species].formChangeTable)
+         != gSpeciesInfo[species].formChangeTable)
+            mask |= CUSTOM_POKEDEX_MOD_FORM_CHANGE;
+    }
+
+    // Report own or pre-evolution inherited bonus moves when Bonus Moves is enabled.
+    if (CustomBalance_IsBonusMovesActive() && CustomBalance_SpeciesHasEffectiveBonusMovesFast(species))
+        mask |= CUSTOM_POKEDEX_MOD_BONUS_MOVES;
+#else
+    (void)i;
+#endif
+
+    // Non-zero only when at least one active balance layer alters this species.
+    return mask;
+}
+
+/*
+ * Reports whether a vanilla ability has a modified runtime battle specification
+ * under active Balance Abilities or Champions Mode toggles (matching HPTK).
+ * Newly added custom abilities (ABILITY_CUSTOM_*) are excluded.
+ *
+ * Params:
+ *   species - Owning species (used for species-scoped Zen Mode).
+ *   ability - Ability enum to check.
+ * Returns:
+ *   TRUE when a vanilla ability spec override is active; FALSE otherwise.
+ */
+static bool32 IsScoutAbilitySpecModified(enum Species species, enum Ability ability)
+{
+    // Empty ability slots have no specification.
+    if (ability == ABILITY_NONE)
+        return FALSE;
+
+    // Newly added custom abilities have no vanilla baseline to differ from.
+#ifdef ABILITY_CUSTOM_FIRST
+    if (ability >= ABILITY_CUSTOM_FIRST)
+        return FALSE;
+#endif
+
+#if CUSTOM_BALANCE
+    if (CustomBalance_IsAbilitiesActive())
+    {
+        if (ability == ABILITY_FORECAST || ability == ABILITY_VICTORY_STAR)
+            return TRUE;
+#if P_FAMILY_DARUMAKA
+        if (ability == ABILITY_ZEN_MODE
+         && (species == SPECIES_DARMANITAN_STANDARD || species == SPECIES_DARMANITAN_ZEN))
+            return TRUE;
+#endif
+    }
+
+    if (CustomBalance_IsChampionsModeActive())
+    {
+        switch (ability)
+        {
+        case ABILITY_RUN_AWAY:
+        case ABILITY_SHEER_FORCE:
+        case ABILITY_TOXIC_BOOST:
+        case ABILITY_WIMP_OUT:
+        case ABILITY_EMERGENCY_EXIT:
+        case ABILITY_UNSEEN_FIST:
+        case ABILITY_PIERCING_DRILL:
+            return TRUE;
+        default:
+            break;
+        }
+    }
+#else
+    (void)species;
+#endif
+
+    // Unmodified vanilla ability under current toggles.
+    return FALSE;
+}
+
+/*
+ * Resolves a species' passive ability ID and unlock status strictly while the
+ * Passive Ability option (SaveBlock3 bit 29) is enabled.
+ *
+ * Params:
+ *   species     - Species to query.
+ *   outUnlocked - Optional pointer receiving TRUE when unlocked (via EXP or All-Unlocked).
+ * Returns:
+ *   Passive ability ID when Passive mode is ON and species is valid; 0 otherwise.
+ */
+static u16 ResolveScoutSpeciesPassive(enum Species species, bool32 *outUnlocked)
+{
+    if (outUnlocked != NULL)
+        *outUnlocked = FALSE;
+
+    // Guard invalid species IDs.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return 0u;
+
+#if CUSTOM_PASSIVE_ABILITY
+    // Expose passive metadata strictly while the Passive Ability toggle is ON.
+    if (CustomPassive_IsEnabled())
+    {
+        enum Ability passive = CustomPassive_GetSpeciesPassive(species);
+        if (passive != ABILITY_NONE)
+        {
+            if (outUnlocked != NULL)
+                *outUnlocked = CustomPassive_IsSpeciesUnlocked(species);
+            return (u16)passive;
+        }
+    }
+#endif
+
+    // Return 0 when Passive mode is OFF or species has no passive.
+    return 0u;
+}
+
+/*
+ * Populates the HPTA focused-species detail slice (0x1C0..0x1CE) with active vs
+ * vanilla base stats, Tera type, ability spec-modification flags, and passive
+ * unlock breakdown for the currently highlighted Gacha card or Direct row.
+ *
+ * Params:
+ *   outPkt           - Destination 464-byte HPTA packet (must be non-NULL).
+ *   species          - Focused species ID (no-op if invalid).
+ *   displayedAbility - Normal/hidden ability shown in the inspector for this entry.
+ *   teraType         - Tera type shown in the inspector (0 when unset).
+ */
+static void FillFocusedSpeciesDetails(
+    struct CustomMgbaScoutPacket *outPkt,
+    enum Species species,
+    enum Ability displayedAbility,
+    u8 teraType)
+{
+    u16 passiveAb = 0u;
+    bool32 passiveUnlocked = FALSE;
+    u8 specModMask = 0u;
+    u8 pasFlags = 0u;
+
+    // Guard NULL packet or invalid species.
+    if (outPkt == NULL || species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return;
+
+    // Record active (Balance-aware) and vanilla base stats in [HP, Atk, Def, SpA, SpD, Spe] order.
+    outPkt->focusedEffStats[0] = (u8)GetSpeciesBaseHP(species);
+    outPkt->focusedEffStats[1] = (u8)GetSpeciesBaseAttack(species);
+    outPkt->focusedEffStats[2] = (u8)GetSpeciesBaseDefense(species);
+    outPkt->focusedEffStats[3] = (u8)GetSpeciesBaseSpAttack(species);
+    outPkt->focusedEffStats[4] = (u8)GetSpeciesBaseSpDefense(species);
+    outPkt->focusedEffStats[5] = (u8)GetSpeciesBaseSpeed(species);
+
+    outPkt->focusedVanillaStats[0] = gSpeciesInfo[species].baseHP;
+    outPkt->focusedVanillaStats[1] = gSpeciesInfo[species].baseAttack;
+    outPkt->focusedVanillaStats[2] = gSpeciesInfo[species].baseDefense;
+    outPkt->focusedVanillaStats[3] = gSpeciesInfo[species].baseSpAttack;
+    outPkt->focusedVanillaStats[4] = gSpeciesInfo[species].baseSpDefense;
+    outPkt->focusedVanillaStats[5] = gSpeciesInfo[species].baseSpeed;
+    outPkt->focusedTeraType = teraType;
+
+    // Flag vanilla-ability spec changes for the displayed normal ability and active passive.
+    if (IsScoutAbilitySpecModified(species, displayedAbility))
+        specModMask |= CUSTOM_POKEDEX_ABSPEC_SLOT0;
+
+    passiveAb = ResolveScoutSpeciesPassive(species, &passiveUnlocked);
+    if (passiveAb != 0u)
+    {
+        if (IsScoutAbilitySpecModified(species, (enum Ability)passiveAb))
+            specModMask |= CUSTOM_POKEDEX_ABSPEC_PASSIVE;
+        if (passiveUnlocked)
+            pasFlags |= CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED;
+#if CUSTOM_PASSIVE_ABILITY
+        if (CustomPassive_IsAllUnlockedMode())
+            pasFlags |= CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED;
+#endif
+    }
+
+    outPkt->focusedAbilitySpecModMask = specModMask;
+    outPkt->focusedPassiveFlags = pasFlags;
+}
+
+/*
+ * Opens the embedded read-only HPTK HD Pokedex pre-selected to `focusSpecies`
+ * while preserving the active Scout session, cursor, sort, and filter state.
+ *
+ * Params:
+ *   focusSpecies - Species to pre-select (SPECIES_NONE selects entry 0).
+ *   rawVkeys     - Current raw virtual key bitmask for edge debounce.
+ * Returns:
+ *   TRUE (caller remains open in Scout UI, with viewingPokedex set on success).
+ */
+static bool32 TryOpenScoutPokedex(enum Species focusSpecies, u16 rawVkeys)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, focusSpecies, FALSE, FALSE, rawVkeys))
+    {
+        sScoutUi.viewingPokedex = TRUE;
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+    PlaySE(SE_BOO);
+#else
+    (void)focusSpecies;
+    (void)rawVkeys;
+#endif
+    return TRUE;
+}
+
 static void FillCardFromSession(struct CustomMgbaScoutCard *outCard, u8 idx)
 {
     const struct CustomScoutSession *session = CustomScout_GetSession();
@@ -462,7 +718,17 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
     if (CustomScout_GetSession()->active)
     {
         for (i = 0; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+        {
+            bool32 pasUnlocked = FALSE;
+            enum Species sp;
+
             FillCardFromSession(&outPkt->candidates[i], (u8)i);
+            sp = (enum Species)outPkt->candidates[i].species;
+            outPkt->candidateModMasks[i] = ComputeScoutSpeciesModMask(sp);
+            outPkt->candidatePassiveAbilities[i] = ResolveScoutSpeciesPassive(sp, &pasUnlocked);
+            if (pasUnlocked)
+                outPkt->candidatePassiveUnlockedMask |= (u16)(1u << i);
+        }
     }
 
     {
@@ -480,7 +746,15 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
                     continue;
                 if (matched >= sScoutUi.directScroll)
                 {
+                    bool32 pasUnlocked = FALSE;
+                    enum Species sp;
+
                     FillDirectRow(&outPkt->directRows[visCount], catIdx);
+                    sp = (enum Species)outPkt->directRows[visCount].species;
+                    outPkt->directModMasks[visCount] = ComputeScoutSpeciesModMask(sp);
+                    outPkt->directPassiveAbilities[visCount] = ResolveScoutSpeciesPassive(sp, &pasUnlocked);
+                    if (pasUnlocked)
+                        outPkt->directPassiveUnlockedMask |= (u8)(1u << visCount);
                     visCount++;
                 }
                 matched++;
@@ -488,6 +762,35 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
         }
     }
     outPkt->directVisibleCount = visCount;
+
+    // Populate focused-species detail slice (base stats delta, Tera, spec mods, passive flags).
+    if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_GACHA)
+    {
+        if (sScoutUi.phase != CUSTOM_MGBA_SCOUT_PHASE_SETUP
+         && CustomScout_GetSession()->active
+         && sScoutUi.gachaCursor < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT)
+        {
+            const struct CustomMgbaScoutCard *fCard = &outPkt->candidates[sScoutUi.gachaCursor];
+            FillFocusedSpeciesDetails(
+                outPkt,
+                (enum Species)fCard->species,
+                (enum Ability)fCard->ability,
+                fCard->teraType);
+        }
+    }
+    else
+    {
+        u16 catIdx = GetFocusedDirectCatalogIndex();
+        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catIdx);
+        if (entry != NULL)
+        {
+            FillFocusedSpeciesDetails(
+                outPkt,
+                entry->species,
+                (enum Ability)ResolveEntryDefaultAbility(entry),
+                entry->teraType);
+        }
+    }
 
     CopyUtf8(outPkt->statusUtf8, (const char *)sScoutUi.statusUtf8, sizeof(outPkt->statusUtf8));
 }
@@ -510,7 +813,7 @@ void CustomScoutUi_AckPendingSummary(void)
     sScoutUi.pendingSummary = FALSE;
 }
 
-static bool32 HandleGachaSetupInput(u16 newKeys)
+static bool32 HandleGachaSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     // B closes Scout UI cleanly.
     if (newKeys & B_BUTTON)
@@ -530,6 +833,10 @@ static bool32 HandleGachaSetupInput(u16 newKeys)
         CustomScoutUi_Publish();
         return TRUE;
     }
+
+    // Unified Option 3 button contract: [START] (or POKEDEX hotkey) opens inline HPTK Pokedex.
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+        return TryOpenScoutPokedex(SPECIES_NONE, rawVkeys);
 
     // Up/Down/Left/Right selects target Gacha tier [0..3] (including locked preview).
     if (newKeys & (DPAD_UP | DPAD_LEFT))
@@ -551,8 +858,8 @@ static bool32 HandleGachaSetupInput(u16 newKeys)
         return TRUE;
     }
 
-    // A or START rolls 9 unique candidates for selectedTier.
-    if (newKeys & (A_BUTTON | START_BUTTON))
+    // A rolls 9 unique candidates for selectedTier (START is reserved for HPTK Pokedex).
+    if (newKeys & A_BUTTON)
     {
         enum CustomScoutResult res = CustomScout_StartGacha(sScoutUi.selectedTier);
         if (res == CUSTOM_SCOUT_OK)
@@ -575,7 +882,7 @@ static bool32 HandleGachaSetupInput(u16 newKeys)
     return TRUE;
 }
 
-static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys)
+static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     u8 row = (u8)(sScoutUi.gachaCursor / 3u);
     u8 col = (u8)(sScoutUi.gachaCursor % 3u);
@@ -591,6 +898,20 @@ static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
+    // Unified Option 3 button contract: [START] (or POKEDEX hotkey) opens inline HPTK on focused candidate.
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        const struct CustomScoutSession *session = CustomScout_GetSession();
+        enum Species focusSp = SPECIES_NONE;
+
+        if (session != NULL && session->active && sScoutUi.gachaCursor < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT)
+        {
+            struct Pokemon copy = session->candidates[sScoutUi.gachaCursor];
+            focusSp = (enum Species)GetMonData(&copy, MON_DATA_SPECIES);
+        }
+        CustomScout_SetSessionCursor(sScoutUi.gachaCursor);
+        return TryOpenScoutPokedex(focusSp, rawVkeys);
+    }
     // Option 3: [X] (or legacy SELECT) opens Pokemon Summary Screen for the 9 EWRAM candidates.
     if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & SELECT_BUTTON))
     {
@@ -642,7 +963,7 @@ static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // A confirms selection into claim modal (START is reserved for Pokedex on Direct Scout).
+    // A opens claim confirmation dialog for the focused candidate (START opens HPTK Pokedex).
     if (newKeys & A_BUTTON)
     {
         sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_CONFIRM;
@@ -679,30 +1000,14 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 raw
         return TRUE;
     }
 
-#if CUSTOM_POKEDEX_HD_UI
-    // Option 3: [X] (or [START]/[R3]) opens inline HPTK Pokedex species detail on the focused row.
+    // Option 3: [X] or [START]/POKEDEX opens inline HPTK Pokedex on the focused catalog species.
     if ((newlyPressedVkeys & (CUSTOM_MGBA_VKEY_X | CUSTOM_MGBA_VKEY_POKEDEX)) || (newKeys & START_BUTTON))
     {
-        enum Species focusSp = SPECIES_NONE;
-        if (sDirectSortedCount > 0 && sScoutUi.directCursor < sDirectSortedCount)
-        {
-            u16 catIdx = GetFilteredDirectCatalogIndexAt(sScoutUi.directSortMode, sScoutUi.directRankFilter, sScoutUi.directCursor);
-            const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catIdx);
-            if (entry != NULL)
-                focusSp = entry->species;
-        }
-        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, focusSp, FALSE, FALSE, rawVkeys))
-        {
-            sScoutUi.viewingPokedex = TRUE;
-            PlaySE(SE_SELECT);
-            return TRUE;
-        }
-        PlaySE(SE_BOO);
-        return TRUE;
+        u16 catIdx = GetFocusedDirectCatalogIndex();
+        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catIdx);
+        enum Species focusSp = (entry != NULL) ? entry->species : SPECIES_NONE;
+        return TryOpenScoutPokedex(focusSp, rawVkeys);
     }
-#else
-    (void)rawVkeys;
-#endif
 
     // Option 3: [SELECT] cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
     if (newKeys & SELECT_BUTTON)
@@ -806,8 +1111,8 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 raw
         return TRUE;
     }
 
-    // A or START pre-checks unlock, storage, and Money before opening Direct Confirm modal.
-    if (newKeys & (A_BUTTON | START_BUTTON))
+    // A pre-checks unlock, storage, and Money before opening Direct Confirm modal.
+    if (newKeys & A_BUTTON)
     {
         u16 catIdx = GetFocusedDirectCatalogIndex();
         const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catIdx);
@@ -987,8 +1292,8 @@ static bool32 HandleExitConfirmInput(u16 newKeys)
 
 static bool32 HandleResultInput(u16 newKeys)
 {
-    // Any confirm/cancel press finishes the result card and returns to SETUP.
-    if (newKeys & (A_BUTTON | B_BUTTON | START_BUTTON))
+    // A or B finishes the result card and returns to SETUP.
+    if (newKeys & (A_BUTTON | B_BUTTON))
     {
         if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_GACHA)
             CustomScout_DiscardSession();
@@ -1013,6 +1318,7 @@ bool32 CustomScoutUi_StepInput(u16 newKeys, u16 vkeys)
         return FALSE;
 
 #if CUSTOM_POKEDEX_HD_UI
+    // Forward all inputs into embedded HPTK Pokedex while active, then republish HPTA on close.
     if (sScoutUi.viewingPokedex)
     {
         if (!CustomPokedexUi_StepInput(newKeys, vkeys))
@@ -1033,9 +1339,9 @@ bool32 CustomScoutUi_StepInput(u16 newKeys, u16 vkeys)
     case CUSTOM_MGBA_SCOUT_PHASE_SETUP:
         if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_DIRECT)
             return HandleDirectSetupInput(newKeys, newlyPressedVkeys, vkeys);
-        return HandleGachaSetupInput(newKeys);
+        return HandleGachaSetupInput(newKeys, newlyPressedVkeys, vkeys);
     case CUSTOM_MGBA_SCOUT_PHASE_PICK9:
-        return HandleGachaPick9Input(newKeys, newlyPressedVkeys);
+        return HandleGachaPick9Input(newKeys, newlyPressedVkeys, vkeys);
     case CUSTOM_MGBA_SCOUT_PHASE_CONFIRM:
         return HandleConfirmInput(newKeys);
     case CUSTOM_MGBA_SCOUT_PHASE_EXIT_CONFIRM:
@@ -1118,7 +1424,13 @@ static void Task_CustomScoutUi(u8 taskId)
         return;
     }
 
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+    // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle.
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+    else
+#endif
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomScoutUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromHome = sScoutUi.fromHomeHub;
