@@ -242,11 +242,11 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 0), TYPE_GRASS);
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 1), TYPE_FAIRY);
 
-    // Paradox nerf: Flutter Mane SpA/SpD/Spe reduced from 135/135/135 to 120/120/125.
+    // Paradox S+ trim: Flutter Mane SpA/SpD/Spe reduced from 135/135/135 to 125/125/130 (-25 BST).
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLUTTER_MANE), 55u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLUTTER_MANE), 120u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_FLUTTER_MANE), 120u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 130u);
 
     // Unown-B inherits canonical Unown balance stats.
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 78u);
@@ -498,7 +498,9 @@ TEST("CustomBalance move power, accuracy, PP, type, and priority overrides (Cham
     EXPECT_EQ(GetMovePower(MOVE_MOONBLAST), 95u);
     EXPECT_EQ(GetMovePP(MOVE_MOONBLAST), 16u);
     EXPECT_EQ(GetMoveAccuracy(MOVE_FOCUS_BLAST), 80u);
-    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), 22u);
+    // Urshifu signature moves stay vanilla (Champions Unseen Fist already handles Protect nerf).
+    EXPECT_EQ(GetMovePower(MOVE_WICKED_BLOW), gMovesInfo[MOVE_WICKED_BLOW].power);
+    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), gMovesInfo[MOVE_SURGING_STRIKES].power);
 
     // Untouched move keeps Champions PP (20) and vanilla power/acc/type/priority.
     EXPECT_EQ(GetMovePower(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].power);
@@ -3137,6 +3139,101 @@ TEST("CustomBalance Wave 12 Gen 6-9 NFEs, 6 form groups, Pumpkaboo/Floette/Bunne
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_BLUE, 1), ABILITY_NONE);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 74);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 74);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Paradox, Ruin, and Urshifu rebalance, vanilla restorations, and bonus moves")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla baseline before enabling Balance Mode. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_CROWN), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_FLUTTER_MANE), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHI_YU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 570u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_MOTH), 70u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 60u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_SINGLE_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_RAPID_STRIKE), 550u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Group A: A-/A+ Paradox and Urshifu restored to vanilla stats and signature move powers. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_CROWN), 590u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_IRON_CROWN), 122u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_IRON_CROWN), 98u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_GOUGING_FIRE), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_WALKING_WAKE), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_ROARING_MOON), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_SINGLE_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_URSHIFU_SINGLE_STRIKE), 130u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_RAPID_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_URSHIFU_RAPID_STRIKE), 130u);
+    EXPECT_EQ(GetMovePower(MOVE_WICKED_BLOW), 75u);
+    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), 25u);
+
+    /* Group B: S-/S+ Paradox and Ruin unified into restrained -14..-25 BST trims. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_FLUTTER_MANE), 545u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_BUNDLE), 554u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_HANDS), 556u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_RAGING_BOLT), 574u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHIEN_PAO), 555u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 555u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_TING_LU), 145u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_TING_LU), 120u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHI_YU), 555u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CHI_YU), 127u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_CHI_YU), 113u);
+
+    /* Group C: Underused Paradox/Ruin +10..+12 BST lifts & redistributions; Iron Moth stays 570 BST. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 582u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_THORNS), 140u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_IRON_THORNS), 54u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_IRON_THORNS), 80u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_MOTH), 570u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_MOTH), 54u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 76u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_LEAVES), 600u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_BOULDER), 600u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_JUGULIS), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_WO_CHIEN), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SCREAM_TAIL), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_BRUTE_BONNET), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SLITHER_WING), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SANDY_SHOCKS), 580u);
+
+    /* Guard: Iron Valiant remains untouched at vanilla 590 BST. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_VALIANT), 590u);
+
+    /* All 11 newly covered species expose 4 bonus moves when BONUS MOVES is ON. */
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_CROWN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GOUGING_FIRE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_WALKING_WAKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ROARING_MOON, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_SINGLE_STRIKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_RAPID_STRIKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLUTTER_MANE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_BUNDLE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_HANDS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_RAGING_BOLT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CHIEN_PAO, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT(!CustomBalance_IsDisallowedBonusMove(SPECIES_IRON_CROWN, MOVE_AURA_SPHERE));
+
+    /* OFF again: verify exact vanilla restoration and disallowed bonus move gate. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 570u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 60u);
+    EXPECT(CustomBalance_IsDisallowedBonusMove(SPECIES_IRON_CROWN, MOVE_AURA_SPHERE));
 
     gSaveBlock3Ptr->custom = savedCustom;
 }
