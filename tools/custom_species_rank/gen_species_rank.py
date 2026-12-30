@@ -6277,7 +6277,7 @@ def generate_ranks(
             flags |= FLAG_FINAL_STAGE
         if is_pre_evo_exc:
             flags |= FLAG_PRE_EVO_EXCEPTION
-        if (is_final_stage or is_pre_evo_exc) and (not is_excluded):
+        if not is_excluded:
             flags |= FLAG_SCOUT_ELIGIBLE
 
         results.append(
@@ -6865,9 +6865,15 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert get_res("SPECIES_BLISSEY").si_tera == -1
     assert get_res("SPECIES_AMOONGUSS").dg_tera == 0 and get_res("SPECIES_AMOONGUSS").di_tera == -1
 
-    # Verify Scout eligibility & Arceus/cosmetic/Tera propagation invariants.
+    # Verify Scout eligibility (all non-excluded species, including unevolved) & Arceus/cosmetic/Tera propagation invariants.
     elig_count = sum(1 for r in results1 if r.flags & FLAG_SCOUT_ELIGIBLE)
-    assert elig_count == 678, f"Expected 678 Scout-eligible species, got {elig_count}"
+    assert elig_count >= 1100, f"Expected >= 1100 Scout-eligible species (incl. unevolved), got {elig_count}"
+    assert get_res("SPECIES_CATERPIE").flags & FLAG_SCOUT_ELIGIBLE
+    assert not (get_res("SPECIES_CATERPIE").flags & FLAG_FINAL_STAGE)
+    assert get_res("SPECIES_COSMOG").flags & FLAG_SCOUT_ELIGIBLE
+    assert not (get_res("SPECIES_RAYQUAZA_MEGA").flags & FLAG_SCOUT_ELIGIBLE)
+    assert not (get_res("SPECIES_ARCEUS_FAIRY").flags & FLAG_SCOUT_ELIGIBLE)
+    assert not (get_res("SPECIES_UNOWN_B").flags & FLAG_SCOUT_ELIGIBLE)
     arceus_base = get_res("SPECIES_ARCEUS_NORMAL")
     assert arceus_base.cost_quarter >= 38 and arceus_base.tier == "EX"
     for r in results1:

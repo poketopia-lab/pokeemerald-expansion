@@ -398,15 +398,20 @@ static s32 CompareExpectedSortPair(u16 idxA, u16 idxB, u8 sortMode)
     return (idxA < idxB) ? -1 : 1;
 }
 
-TEST("CustomScout 678-species catalog matches Phase A-1 ranks, eligibility, and legality invariants")
+TEST("CustomScout expanded catalog (incl. unevolved) matches Phase A-1 ranks, eligibility, and legality invariants")
 {
     u16 count = CustomScout_GetCatalogCount();
     u16 rarityCounts[CUSTOM_SCOUT_RARITY_COUNT] = { 0 };
     u16 macroCounts[CUSTOM_SPECIES_MACRO_COUNT] = { 0 };
     u16 prevSpecies = 0;
+    u16 dummyIdx = 0;
     u16 i;
 
-    EXPECT_EQ(count, 678u);
+    EXPECT_GE(count, 1100u);
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_CATERPIE, &dummyIdx), TRUE);
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_BULBASAUR, &dummyIdx), TRUE);
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_COSMOG, &dummyIdx), TRUE);
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_RAYQUAZA_MEGA, &dummyIdx), FALSE);
     for (i = 0; i < count; i++)
     {
         const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(i);
@@ -450,7 +455,7 @@ TEST("CustomScout 678-species catalog matches Phase A-1 ranks, eligibility, and 
     EXPECT_GT(rarityCounts[CUSTOM_SCOUT_RARITY_SR], 0u);
     EXPECT_GT(rarityCounts[CUSTOM_SCOUT_RARITY_UR], 0u);
     EXPECT_EQ((u32)rarityCounts[CUSTOM_SCOUT_RARITY_N] + rarityCounts[CUSTOM_SCOUT_RARITY_R]
-            + rarityCounts[CUSTOM_SCOUT_RARITY_SR] + rarityCounts[CUSTOM_SCOUT_RARITY_UR], 678u);
+            + rarityCounts[CUSTOM_SCOUT_RARITY_SR] + rarityCounts[CUSTOM_SCOUT_RARITY_UR], count);
     for (i = 0; i < CUSTOM_SPECIES_MACRO_COUNT; i++)
         EXPECT_GT(macroCounts[i], 0u);
     EXPECT_EQ(macroCounts[CUSTOM_SPECIES_MACRO_F] + macroCounts[CUSTOM_SPECIES_MACRO_E]
@@ -463,8 +468,9 @@ TEST("CustomScout 678-species catalog matches Phase A-1 ranks, eligibility, and 
               rarityCounts[CUSTOM_SCOUT_RARITY_UR]);
 }
 
-TEST("CustomScout Direct sort order tables are exact 678-entry permutations for all 6 modes")
+TEST("CustomScout Direct sort order tables are exact permutations for all 6 modes")
 {
+    u32 seenBits[(NUM_SPECIES + 31u) / 32u];
     u16 count = CustomScout_GetCatalogCount();
     u8 mode;
     u16 i;
@@ -476,20 +482,23 @@ TEST("CustomScout Direct sort order tables are exact 678-entry permutations for 
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COST_DESC, 4);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COST_ASC, 5);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_SORT_COUNT, 6);
-    EXPECT_EQ(count, 678u);
+    EXPECT_GE(count, 1100u);
+    EXPECT_LE(count, (u16)NUM_SPECIES);
 
     for (mode = 0; mode < CUSTOM_MGBA_SCOUT_SORT_COUNT; mode++)
     {
         const u16 *order = CustomScout_GetDirectSortOrder(mode);
-        bool8 seen[678] = { 0 };
 
+        memset(seenBits, 0, sizeof(seenBits));
         EXPECT(order != NULL);
         for (i = 0; i < count; i++)
         {
             u16 idx = order[i];
+            u32 word = idx >> 5;
+            u32 bit = 1u << (idx & 31u);
             EXPECT_LT(idx, count);
-            EXPECT_EQ(seen[idx], FALSE);
-            seen[idx] = TRUE;
+            EXPECT_EQ((seenBits[word] & bit) != 0u, FALSE);
+            seenBits[word] |= bit;
             if (i + 1u < count)
                 EXPECT_LE(CompareExpectedSortPair(idx, order[i + 1u], mode), 0);
         }

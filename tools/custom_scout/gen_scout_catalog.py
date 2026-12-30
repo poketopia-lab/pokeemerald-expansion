@@ -35,7 +35,7 @@ import gen_learnables as gl
 import gen_species_rank as gsr
 
 EXPECTED_CURATED_COUNT = 95
-EXPECTED_ELIGIBLE_COUNT = 678
+MIN_EXPECTED_ELIGIBLE_COUNT = 1100
 MAX_STAT_POINTS = 32
 MAX_TOTAL_POINTS = 66
 MAX_MOVES = 4
@@ -1084,15 +1084,15 @@ def run_self_test(repo_root: pathlib.Path) -> int:
 
     # Determinism and exact catalog size checks.
     assert header1 == header2, "Generated Scout catalog header is not deterministic across two runs"
-    assert len(entries1) == EXPECTED_ELIGIBLE_COUNT, f"Expected {EXPECTED_ELIGIBLE_COUNT} entries, got {len(entries1)}"
-    assert len(entries2) == EXPECTED_ELIGIBLE_COUNT
+    assert len(entries1) >= MIN_EXPECTED_ELIGIBLE_COUNT, f"Expected >= {MIN_EXPECTED_ELIGIBLE_COUNT} entries, got {len(entries1)}"
+    assert len(entries2) == len(entries1)
     assert len(curated_by_id) == EXPECTED_CURATED_COUNT, f"Expected {EXPECTED_CURATED_COUNT} curated sets, got {len(curated_by_id)}"
 
     # Verify ascending species_id order and healthy 16-tier / 4-rarity distribution.
     prev_sid = 0
     tier_counts = Counter(e.tier for e in entries1)
     rarity_counts = Counter(e.rarity_num for e in entries1)
-    assert sum(rarity_counts.values()) == EXPECTED_ELIGIBLE_COUNT
+    assert sum(rarity_counts.values()) == len(entries1)
     assert all(rarity_counts[r] > 0 for r in range(4)), f"Empty Scout rarity band: {rarity_counts}"
     valid_tiers = {lbl for _, _, lbl in gsr.TIER_BOUNDS}
     assert set(tier_counts.keys()).issubset(valid_tiers), f"Invalid tier labels: {set(tier_counts.keys()) - valid_tiers}"

@@ -2493,7 +2493,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
 
                 CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
                 activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
-                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                if (activeOpp->trainerClass != TRAINER_CLASS_LEADER_FRLG
                  && activeOpp->members[0].species == SPECIES_BASCULIN_RED_STRIPED)
                 {
                     sawPassiveSpecialPool = TRUE;
@@ -2520,7 +2520,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
 
                 CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
                 activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
-                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                if (activeOpp->trainerClass != TRAINER_CLASS_LEADER_FRLG
                  && activeOpp->members[1].species == SPECIES_BASCULIN_RED_STRIPED
                  && (CustomColosseum_GetRunState()->oppPassiveEligibleMask & (1u << 1)) != 0u)
                 {
@@ -3022,6 +3022,72 @@ TEST("CustomColosseum enforces strict NPC Item Clause across all 7 rounds and ba
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, PARTY_SIZE, &rules, &result), FALSE);
     EXPECT_EQ(result.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
     EXPECT_EQ(result.slotA, 5);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum separates R1-5 regular NPCs, R6 Semifinal Leader +1, and R7 fixed@100% vs dynamic+2")
+{
+    struct Pokemon oppRoster[PARTY_SIZE];
+    u8 oppCount = 0;
+    const char *seenNames[CUSTOM_COLOSSEUM_BATTLES_PER_CUP];
+    u32 r, prev;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+
+    /* 1. Sunset 100% (step 4): R1-5 regular non-VIP NPCs, R6 Gym Leader/E4, R7 fixed signature Brock. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        const struct CustomColosseumOpponentDef *activeOpp;
+
+        CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+        activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+        EXPECT_NE(activeOpp, NULL);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        for (prev = 0; prev < r; prev++)
+            EXPECT(strcmp(seenNames[prev], activeOpp->nameUtf8) != 0);
+        seenNames[r] = activeOpp->nameUtf8;
+
+        if (r < 5u)
+        {
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_LEADER_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_ELITE_FOUR_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_CHAMPION_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_BOSS_FRLG);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+        }
+        else if (r == 5u)
+        {
+            EXPECT(activeOpp->trainerClass == TRAINER_CLASS_LEADER_FRLG
+                || activeOpp->trainerClass == TRAINER_CLASS_ELITE_FOUR_FRLG);
+            EXPECT_EQ(activeOpp->isLeader, FALSE);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+        }
+        else
+        {
+            EXPECT_EQ(activeOpp->isLeader, TRUE);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, FALSE);
+            EXPECT_NE(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+        }
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+
+    /* 2. Sunset 125% (step 5, non-100% dynamic): R7 Brock draws dynamically at +2 tiers. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 5u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef()->isLeader, TRUE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+    EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
 
     ResetColosseumTestEnv();
 }

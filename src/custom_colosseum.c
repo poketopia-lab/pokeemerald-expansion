@@ -93,6 +93,47 @@ static const u8 sUnrName_Claude[] = _("CLAUDE");
 static const u8 sUnrName_Leaf[]   = _("LEAF");
 static const u8 sUnrName_Oak[]    = _("OAK");
 
+static const u8 sRegReplName_Kenta[]   = _("KENTA");
+static const u8 sRegReplName_Miki[]    = _("MIKI");
+static const u8 sRegReplName_Sota[]    = _("SOTA");
+static const u8 sRegReplName_Yui[]     = _("YUI");
+static const u8 sRegReplName_Tatsuya[] = _("TATSUYA");
+
+struct ColosseumTrainerIdentity
+{
+    const char *nameUtf8;
+    const u8 *gbaName;
+    enum TrainerClassID trainerClass;
+    enum TrainerPicID trainerPic;
+};
+
+/*
+ * Five non-VIP FRLG regular NPC identities (disjoint from all pool/regular
+ * trainer names) used to keep Rounds 1..5 strictly regular challengers.
+ */
+static const struct ColosseumTrainerIdentity sRegularReplacementNpcs[5] =
+{
+    { "ケンタ", sRegReplName_Kenta,   TRAINER_CLASS_CAMPER_FRLG,      TRAINER_PIC_CAMPER_FRLG      },
+    { "ミキ",   sRegReplName_Miki,    TRAINER_CLASS_PICNICKER_FRLG,   TRAINER_PIC_PICNICKER_FRLG   },
+    { "ソウタ", sRegReplName_Sota,    TRAINER_CLASS_SWIMMER_M_FRLG,   TRAINER_PIC_SWIMMER_M_FRLG   },
+    { "ユイ",   sRegReplName_Yui,     TRAINER_CLASS_SWIMMER_F_FRLG,   TRAINER_PIC_SWIMMER_F_FRLG   },
+    { "タツヤ", sRegReplName_Tatsuya, TRAINER_CLASS_BIRD_KEEPER_FRLG, TRAINER_PIC_BIRD_KEEPER_FRLG },
+};
+
+/*
+ * Six Kanto Gym Leader / Elite Four identities disjoint from all 9 facility
+ * Battle 7 Leaders, assigned exclusively to Round 6 (Semifinal).
+ */
+static const struct ColosseumTrainerIdentity sSemifinalLeaders[6] =
+{
+    { "カスミ", sRegName_Misty,    TRAINER_CLASS_LEADER_FRLG,     TRAINER_PIC_LEADER_MISTY_FRLG        },
+    { "カツラ", sRegName_Blaine,   TRAINER_CLASS_LEADER_FRLG,     TRAINER_PIC_LEADER_BLAINE_FRLG       },
+    { "エリカ", sRegName_Erika,    TRAINER_CLASS_LEADER_FRLG,     TRAINER_PIC_LEADER_ERIKA_FRLG        },
+    { "カンナ", sGsName_Lorelei,   TRAINER_CLASS_ELITE_FOUR_FRLG, TRAINER_PIC_ELITE_FOUR_LORELEI_FRLG  },
+    { "シバ",   sGsName_Bruno,     TRAINER_CLASS_ELITE_FOUR_FRLG, TRAINER_PIC_ELITE_FOUR_BRUNO_FRLG    },
+    { "キクコ", sUnrName_Agatha,   TRAINER_CLASS_ELITE_FOUR_FRLG, TRAINER_PIC_ELITE_FOUR_AGATHA_FRLG   },
+};
+
 static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
 {
     [CUSTOM_COLOSSEUM_GATE] = {
@@ -4086,7 +4127,8 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     bool32 isMaster;
     bool32 isStarviewFinal;
     u8 cauldron;
-    u8 effTier;
+    u8 baseEffTier;
+    u8 roundEffTier;
     u8 minQ = 1u;
     u8 maxQ = 40u;
     u8 gimmickMask;
@@ -4112,33 +4154,31 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     cauldron = sRunState.cauldronLevel;
     if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
         cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
-    effTier = CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, cauldron);
+    baseEffTier = CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, cauldron);
+    roundEffTier = baseEffTier;
+
+    // Escalate Semifinal (R6) by +1 full rank tier and dynamic non-100% Final (R7) by +2 rank tiers.
+    if (cauldron > 0u)
+    {
+        if (sRunState.battleIndex == 5u)
+            roundEffTier = (baseEffTier + 1u <= 14u) ? (u8)(baseEffTier + 1u) : 14u;
+        else if (isLeader)
+            roundEffTier = (baseEffTier + 2u <= 14u) ? (u8)(baseEffTier + 2u) : 14u;
+    }
 
     // Resolve cup-calibrated quarter-point rank window and apply mild intra-cup round progression.
-    CustomColosseum_GetIntensityRankWindow(effTier, &minQ, &maxQ);
+    CustomColosseum_GetIntensityRankWindow(roundEffTier, &minQ, &maxQ);
     if (sRunState.battleIndex < 2u)
     {
         if (minQ > 1u)
             minQ--;
     }
-    else if (sRunState.battleIndex == 5u)
+    else if (cauldron == 0u)
     {
-        if (effTier > 0u && maxQ < CUSTOM_SPECIES_COST_MAX)
-            maxQ++;
-    }
-    else if (isLeader)
-    {
-        if (effTier == 0u)
-        {
-            minQ = 1u;
+        if (sRunState.battleIndex == 5u)
             maxQ = 3u;
-        }
-        else
-        {
-            if (minQ + 1u < maxQ)
-                minQ++;
-            maxQ = (u8)((maxQ + 2u <= CUSTOM_SPECIES_COST_MAX) ? (maxQ + 2u) : CUSTOM_SPECIES_COST_MAX);
-        }
+        else if (isLeader)
+            maxQ = 4u;
     }
 
     baseSeed = sRunState.runRosterSeed
@@ -4211,9 +4251,9 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
 
                 // Strip strong competitive held items at introductory effective tiers (F..E+).
                 effItem = spec->heldItem;
-                if (cauldron == 0u || effTier <= 1u)
+                if (cauldron == 0u || roundEffTier <= 1u)
                     effItem = ITEM_NONE;
-                else if (effTier == 2u
+                else if (roundEffTier == 2u
                       && effItem != ITEM_NONE
                       && effItem != ITEM_ORAN_BERRY
                       && effItem != ITEM_SITRUS_BERRY)
@@ -4237,6 +4277,19 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
                 w = (meta->weight > 0u) ? (u32)meta->weight : 1u;
                 if (isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
                     w *= 3u;
+                // On dynamic non-100% Finals, favor the cup Leader's signature species when within tier bounds.
+                if (isLeader)
+                {
+                    const struct CustomColosseumOpponentDef *sigLeader = &sLeaderOpponents[sRunState.colosseumId];
+                    for (j = 0; j < PARTY_SIZE; j++)
+                    {
+                        if (sigLeader->members[j].species == spec->species)
+                        {
+                            w *= 4u;
+                            break;
+                        }
+                    }
+                }
                 totalWeight += w;
                 if ((MixVariantHash(slotSeed ^ ((u32)idx * 0x9E3779B9u) ^ (e * 0x45D9F3Bu)) % totalWeight) < w)
                     pickedIdx = (u16)idx;
@@ -4250,9 +4303,9 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
         usedDex[p] = SpeciesToNationalPokedexNum(sGeneratedRosterSets[pickedIdx].species);
         {
             enum Item effItem = sGeneratedRosterSets[pickedIdx].heldItem;
-            if (cauldron == 0u || effTier <= 1u)
+            if (cauldron == 0u || roundEffTier <= 1u)
                 effItem = ITEM_NONE;
-            else if (effTier == 2u
+            else if (roundEffTier == 2u
                   && effItem != ITEM_NONE
                   && effItem != ITEM_ORAN_BERRY
                   && effItem != ITEM_SITRUS_BERRY)
@@ -4267,7 +4320,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     if (isLeader)
     {
         sRunState.activeSynthOppDef.nameUtf8 = cup->leaderNameUtf8;
-        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(effTier);
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(roundEffTier);
         sRunState.activeSynthOppDef.gbaName = cup->leaderGbaName;
         sRunState.activeSynthOppDef.trainerClass = cup->leaderClass;
         sRunState.activeSynthOppDef.trainerPic = cup->leaderPic;
@@ -4277,7 +4330,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     else if (baseOpp != NULL)
     {
         sRunState.activeSynthOppDef.nameUtf8 = baseOpp->nameUtf8;
-        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(effTier);
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(roundEffTier);
         sRunState.activeSynthOppDef.gbaName = baseOpp->gbaName;
         sRunState.activeSynthOppDef.trainerClass = baseOpp->trainerClass;
         sRunState.activeSynthOppDef.trainerPic = baseOpp->trainerPic;
@@ -4296,9 +4349,9 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     {
         struct CustomColosseumMonSpec spec = sGeneratedRosterSets[chosenSetIds[p]];
 
-        if (cauldron == 0u || effTier <= 1u)
+        if (cauldron == 0u || roundEffTier <= 1u)
             spec.heldItem = ITEM_NONE;
-        else if (effTier == 2u
+        else if (roundEffTier == 2u
               && spec.heldItem != ITEM_NONE
               && spec.heldItem != ITEM_ORAN_BERRY
               && spec.heldItem != ITEM_SITRUS_BERRY)
@@ -4333,6 +4386,66 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     return TRUE;
 }
 
+/*
+ * Returns TRUE when a trainer class represents a Gym Leader, Elite Four,
+ * Champion, Boss, Rival-Late, Professor, or Player avatar that must be
+ * reserved for Semifinal (R6), Final (R7), or high-intensity boss rush.
+ */
+static bool32 IsVipTrainerClass(enum TrainerClassID cls)
+{
+    return cls == TRAINER_CLASS_LEADER_FRLG
+        || cls == TRAINER_CLASS_ELITE_FOUR_FRLG
+        || cls == TRAINER_CLASS_CHAMPION_FRLG
+        || cls == TRAINER_CLASS_BOSS_FRLG
+        || cls == TRAINER_CLASS_RIVAL_LATE_FRLG
+        || cls == TRAINER_CLASS_PKMN_PROF_FRLG
+        || cls == TRAINER_CLASS_PLAYER_FRLG;
+}
+
+/*
+ * Enforces the Colosseum round trainer-class progression in place on
+ * sRunState.activeSynthOppDef:
+ *   - Rounds 1..5 (battleIndex 0..4): regular non-VIP NPC trainers only
+ *     (unless an explicit 350% cross-cup Master Leader boss rush is active).
+ *   - Round 6 (Semifinal, battleIndex 5): Kanto Gym Leader / Elite Four
+ *     disjoint from all 9 facility Battle 7 Leaders (unless already a boss-rush Leader).
+ *   - Round 7 (Final, battleIndex 6): preserves the facility's fixed signature Leader.
+ */
+static void NormalizeRoundTrainerIdentity(void)
+{
+    if (sRunState.specialBattleKind != CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        return;
+
+    if (sRunState.battleIndex < 5u)
+    {
+        if (!sRunState.activeSynthOppDef.isLeader
+         && IsVipTrainerClass(sRunState.activeSynthOppDef.trainerClass))
+        {
+            const struct ColosseumTrainerIdentity *repl = &sRegularReplacementNpcs[sRunState.battleIndex];
+            sRunState.activeSynthOppDef.nameUtf8 = repl->nameUtf8;
+            sRunState.activeSynthOppDef.gbaName = repl->gbaName;
+            sRunState.activeSynthOppDef.trainerClass = repl->trainerClass;
+            sRunState.activeSynthOppDef.trainerPic = repl->trainerPic;
+        }
+    }
+    else if (sRunState.battleIndex == 5u)
+    {
+        if (!sRunState.activeSynthOppDef.isLeader)
+        {
+            u32 sfIdx = MixVariantHash(
+                sRunState.runRosterSeed
+                ^ ((u32)sRunState.colosseumId << 8)
+                ^ (u32)sRunState.format
+                ^ 0x5E41F1A1u) % ARRAY_COUNT(sSemifinalLeaders);
+            const struct ColosseumTrainerIdentity *sf = &sSemifinalLeaders[sfIdx];
+            sRunState.activeSynthOppDef.nameUtf8 = sf->nameUtf8;
+            sRunState.activeSynthOppDef.gbaName = sf->gbaName;
+            sRunState.activeSynthOppDef.trainerClass = sf->trainerClass;
+            sRunState.activeSynthOppDef.trainerPic = sf->trainerPic;
+        }
+    }
+}
+
 const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     struct Pokemon *outOpponentRoster,
     u8 *outOpponentCount)
@@ -4343,6 +4456,7 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     u8 variantRoll;
     u16 activeFlags;
     bool32 synthesized;
+    bool32 useFixed100Leader;
     u32 i;
 
     if (outOpponentCount != NULL)
@@ -4379,11 +4493,15 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (variantRoll >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
         variantRoll = 0u;
 
-    // Route effective tiers F..A+ (0..10) through dynamic all-1,025-species rank-window synthesis
-    // so every tier matches the cup-calibrated intensity; route S/SS/EX (11..14) through curated
-    // 3-layer thematic pools first with dynamic fallback.
+    // Battle 7 at baseline 100% (step 4) preserves each facility's fixed signature Leader
+    // roster/ace. Non-100% Cauldron steps with effective tier F..A+ (0..10) draw dynamically
+    // from the full 1,133-species set pool (R6 Semifinal +1 tier, R7 Final +2 tiers).
     activeFlags = ComputeActiveRosterCondFlags(sRunState.activeGimmickMask);
+    useFixed100Leader = (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+                      && sRunState.battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
+                      && sRunState.cauldronLevel == CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL);
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
+     && !useFixed100Leader
      && CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, sRunState.cauldronLevel) <= 10u)
     {
         synthesized = TrySynthesizeIntensityRoster(baseOpp, variantRoll);
@@ -4422,6 +4540,7 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
             sCupDefs[sRunState.colosseumId].specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE,
             sRunState.runRosterSeed ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu));
+        sRunState.activeSynthOppValid = TRUE;
         activeOpp = &sRunState.activeSynthOppDef;
 
         // Compute 6-mon opponent passive eligibility mask from Cauldron Lv.0..4 and Leader/Starview Master rules.
@@ -4447,6 +4566,9 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             sRunState.oppPassiveEligibleMask = 0u;
         }
     }
+
+    NormalizeRoundTrainerIdentity();
+    activeOpp = &sRunState.activeSynthOppDef;
 
     sRunState.battleOppPassiveMask = sRunState.oppPassiveEligibleMask;
 

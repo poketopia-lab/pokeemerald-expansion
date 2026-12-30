@@ -78,7 +78,7 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(pkt.activeCost, 3000u);
     EXPECT_EQ(pkt.activeWeights[0], 75u);
     EXPECT_EQ(pkt.activeWeights[1], 25u);
-    EXPECT_EQ(pkt.directTotal, 678u);
+    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
     EXPECT_EQ(pkt.directRankFilter, 0u);
     EXPECT_EQ(pkt.directVisibleCount, CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
 
@@ -324,23 +324,26 @@ TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and 
 
     CustomScoutUi_BuildPacket(&pkt);
     tierOrder = CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_TIER);
-    EXPECT_EQ(pkt.directTotal, 678u);
+    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
     EXPECT_EQ(pkt.directVisibleCount, 8u);
     EXPECT_LE(pkt.directScroll, pkt.directCursor);
     EXPECT_LT(pkt.directCursor, pkt.directScroll + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
     for (i = 0; i < pkt.directVisibleCount; i++)
         EXPECT_EQ(pkt.directRows[i].catalogIndex, tierOrder[pkt.directScroll + i]);
 
-    /* Jump past end clamps cleanly to 677; [ZL] steps back to 637 */
-    for (i = 0; i < 20; i++)
+    /* Jump past end clamps cleanly to (directTotal - 1); [ZL] steps back 40 rows */
     {
+        u16 total = CustomScout_GetCatalogCount();
+        for (i = 0; i < 40; i++)
+        {
+            EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+            EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+        }
+        EXPECT_EQ(CustomScoutUi_GetState()->directCursor, total - 1u);
         EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-        EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+        EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+        EXPECT_EQ(CustomScoutUi_GetState()->directCursor, total - 41u);
     }
-    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 677u);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
-    EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 637u);
 
     /* Cycle [SELECT] through all 10 filter states: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0 (ALL) */
     for (filterState = 1; filterState <= CUSTOM_SPECIES_MACRO_COUNT; filterState++)
@@ -364,7 +367,7 @@ TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and 
     EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.directRankFilter, 0u);
-    EXPECT_EQ(pkt.directTotal, 678u);
+    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[0]), 0);
 
 #if CUSTOM_POKEDEX_HD_UI
