@@ -417,7 +417,7 @@ SPECIES_TALONFLAME	MOVE_CLOSE_COMBAT	MOVE_KNOCK_OFF	MOVE_EARTHQUAKE	MOVE_PARTING
 SPECIES_TAUROS_PALDEA_BLAZE	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_DRAIN_PUNCH	Blazing-horn fighting bull swift strike, disarming charge, intimidating snort pivot, and rugged drain
 SPECIES_WEAVILE	MOVE_CLOSE_COMBAT	MOVE_U_TURN	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	Coordinated tree-marking pack hunter swift close rush, agile snow pivot, ambush claw, and pack signal
 SPECIES_ZOROARK	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_VACUUM_WAVE	Illusion-weaving dark fox mystic focus spheres, deceptive parting trick, and swift phantom wave
-SPECIES_IRON_THORNS	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_SHORE_UP	Future armored kaiju keeps canonical 570 BST and Quark Drive with priority stone, disarm, clash, and repair
+SPECIES_IRON_THORNS	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_SHORE_UP	Future armored kaiju (582 BST tuned) and Quark Drive with priority stone, disarm, clash, and repair
 SPECIES_KLEFKI	MOVE_PARTING_SHOT	MOVE_ENCORE	MOVE_HEAL_BELL	MOVE_MOONBLAST	Key-collecting house sprite jingling taunt pivot, playful encore, chiming key bell, and lunar gleam
 SPECIES_LUCARIO	MOVE_SACRED_SWORD	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_SUCKER_PUNCH	Aura-reading martial sage honorable aura blade, disarming palm, disciplined retreat, and aura-read counter
 SPECIES_POLITOED	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	Respected amphibian monarch nimble pond pivot, carefree swamp rest, royal decoy, and raindrop dew
@@ -443,7 +443,7 @@ SPECIES_CONKELDURR	MOVE_SLACK_OFF	MOVE_SUCKER_PUNCH	MOVE_METEOR_MASH	MOVE_HEADLO
 SPECIES_DRACOZOLT	MOVE_DRAGON_DANCE	MOVE_VOLT_SWITCH	MOVE_SCALE_SHOT	MOVE_FLARE_BLITZ	Unbeatable lower-body fossil draconic dance, static retreat, shooting scales, and reckless burst
 SPECIES_ENAMORUS_THERIAN	MOVE_ROOST	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_TRICK_ROOM	Storm-riding spring guardian cloud-perching Roost, wrathful gale, warm spring draft, and unhurried tempo
 SPECIES_ESPEON	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Precognitive loyal sun fox focused aura/lunar rays, solar wisp flame, and foresighted evasion pivot
-SPECIES_IRON_LEAVES	MOVE_U_TURN	MOVE_PSYCHO_CUT	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	Shining-blade future viridian keeps canonical 590 BST and Quark Drive with slicing psychic blade and pivot
+SPECIES_IRON_LEAVES	MOVE_U_TURN	MOVE_PSYCHO_CUT	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	Shining-blade future viridian (600 BST tuned) and Quark Drive with slicing psychic blade and pivot
 SPECIES_KROOKODILE	MOVE_PARTING_SHOT	MOVE_SUCKER_PUNCH	MOVE_JAW_LOCK	MOVE_ACCELEROCK	Relentless desert apex predator intimidating snarl pivot, sand ambush, car-crushing jaw lock, and kicked gravel
 SPECIES_MEOWSCARADA	MOVE_SWORDS_DANCE	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_ICE_SPINNER	Illusion-cape magician dramatic bow pivot, sharp sleight-of-hand setup, acrobatic rush, and stage spin
 SPECIES_OVERQWIL	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	MOVE_RECOVER	MOVE_WAVE_CRASH	Lancelike-spiked sea fiend savage disarm, dark ambush, toxin-fed recovery, and surging sea crash
@@ -464,7 +464,7 @@ SPECIES_SINISTCHA_UNREMARKABLE	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_PARTING_
 SPECIES_ARMAROUGE	MOVE_NASTY_PLOT	MOVE_EARTH_POWER	MOVE_RECOVER	MOVE_VACUUM_WAVE	Distinguished armored knight tactical focus, molten earth burst, knightly recovery, and swift energy wave
 SPECIES_DIANCIE	MOVE_RECOVER	MOVE_WIDE_GUARD	MOVE_AURA_SPHERE	MOVE_SHORE_UP	Diamond-creating jewel mythical keeps canonical 600 BST and Clear Body with crystalline self-repair
 SPECIES_HOUNDSTONE	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_PARTING_SHOT	Devoted graveyard hound gravestone nap, playful bone swipe, fierce guard charge, and mournful howl pivot
-SPECIES_WO_CHIEN	MOVE_RECOVER	MOVE_STRENGTH_SAP	MOVE_TOXIC	MOVE_EARTH_POWER	Wooden-tablet ruin snail keeps canonical 570 BST and Tablets of Ruin with dead-leaf drain and sustain
+SPECIES_WO_CHIEN	MOVE_RECOVER	MOVE_STRENGTH_SAP	MOVE_TOXIC	MOVE_EARTH_POWER	Wooden-tablet ruin snail (580 BST tuned) and Tablets of Ruin with dead-leaf drain and sustain
 SPECIES_ALOMOMOLA	MOVE_FOLLOW_ME	MOVE_LIFE_DEW	MOVE_HAZE	MOVE_DEFOG	Compassionate membrane healer ally-shielding Follow Me, soothing ocean dew, calming haze, and tide sweep
 SPECIES_BLISSEY	MOVE_MISTY_TERRAIN	MOVE_FOLLOW_ME	MOVE_MOONBLAST	MOVE_ENCORE	Sadness-sensing compassionate nurse calming misty aura, gentle Follow Me shield, soothing moonbeam, and encore
 SPECIES_MANDIBUZZ	MOVE_BODY_PRESS	MOVE_PARTING_SHOT	MOVE_SLUDGE_BOMB	MOVE_TOXIC_SPIKES	Bone-armored scavenging vulture sturdy defense press, cawing exit pivot, carrion toxin, and bone spikes
@@ -496,11 +496,11 @@ SPECIES_KLEAVOR	MOVE_ACCELEROCK	MOVE_SACRED_SWORD	MOVE_LEAF_BLADE	MOVE_AQUA_CUTT
 SPECIES_MUNKIDORI	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_RECOVER	MOVE_MOONBLAST	Clever chain-enhanced monkey focused mental orbs, eerie toxic flame, and self-soothing recovery
 SPECIES_ZOROARK_HISUI	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_VACUUM_WAVE	Spiteful Hisuian phantom spectral aura/lunar blasts, haunting grudge exit, and swift shadow wave
 SPECIES_MEW	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_WISH	MOVE_FOLLOW_ME	All-gene ancestor mythical keeps iconic all-100 600 BST and Colosseum Synchronize with graceful support moves
-SPECIES_SLITHER_WING	MOVE_KNOCK_OFF	MOVE_ROOST	MOVE_SUCKER_PUNCH	MOVE_SWORDS_DANCE	Ancient winged moth Paradox keeps canonical 570 BST and Protosynthesis with aerial rest and martial poise
+SPECIES_SLITHER_WING	MOVE_KNOCK_OFF	MOVE_ROOST	MOVE_SUCKER_PUNCH	MOVE_SWORDS_DANCE	Ancient winged moth Paradox (580 BST tuned) and Protosynthesis with aerial rest and martial poise
 SPECIES_STAKATAKA	MOVE_SHORE_UP	MOVE_ACCELEROCK	MOVE_EXPLOSION	MOVE_CURSE	Stacked stone-wall Ultra Beast keeps canonical all-prime 570 BST with masonry repair and stone priority
-SPECIES_SCREAM_TAIL	MOVE_MOONBLAST	MOVE_FOLLOW_ME	MOVE_PARTING_SHOT	MOVE_HEAL_BELL	Ancient howling fairy Paradox keeps canonical 570 BST with lunar howl, ally redirection, and loud exit
+SPECIES_SCREAM_TAIL	MOVE_MOONBLAST	MOVE_FOLLOW_ME	MOVE_PARTING_SHOT	MOVE_HEAL_BELL	Ancient howling fairy Paradox (580 BST tuned) with lunar howl, ally redirection, and loud exit
 SPECIES_ARTICUNO_GALAR	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Psychic-blade Galarian legend keeps canonical 580 BST with concentrated psychic-aura blasts and icy exit
-SPECIES_IRON_JUGULIS	MOVE_NASTY_PLOT	MOVE_ROOST	MOVE_AURA_SPHERE	MOVE_DEFOG	Cybernetic three-headed flyer keeps canonical 570 BST with airborne perch, turbine defog, and focus
+SPECIES_IRON_JUGULIS	MOVE_NASTY_PLOT	MOVE_ROOST	MOVE_AURA_SPHERE	MOVE_DEFOG	Cybernetic three-headed flyer (580 BST tuned) with airborne perch, turbine defog, and focus
 SPECIES_SKARMORY	MOVE_U_TURN	MOVE_KNOCK_OFF	MOVE_WIDE_GUARD	MOVE_BULLET_PUNCH	Blade-feathered steel raptor sweeping aerial pivot, sharp-wing disarm, armored shield, and swift steel tap
 SPECIES_SLOWKING_GALAR	MOVE_RECOVER	MOVE_CLEAR_SMOG	MOVE_CORROSIVE_GAS	MOVE_LIFE_DEW	Alchemical Shellder mastermind tonic recovery, purifying smog, acid vial gas, and herbal dew
 SPECIES_FEZANDIPITI	MOVE_KNOCK_OFF	MOVE_DEFOG	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	Smooth-voiced feathered trickster disarming wing swipe, clearing draft, theatrical exit, and talon rush
@@ -508,13 +508,13 @@ SPECIES_HIPPOWDON	MOVE_SHORE_UP	MOVE_WIDE_GUARD	MOVE_HEADLONG_RUSH	MOVE_ACCELERO
 SPECIES_HYDREIGON	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_SHADOW_BALL	Six-winged three-headed dragon keeps canonical 600 BST and Colosseum Levitate with aura blast and fierce pivot
 SPECIES_ESPATHRA	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	Vicious hypnotic ostrich focused mental spheres, desert mirage flame, and haughty dash pivot
 SPECIES_GALLADE	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_BULLET_PUNCH	MOVE_PARTING_SHOT	Chivalrous mind-reading duelist quick hilt strikes, disciplined footwork pivot, and courteous disengage
-SPECIES_IRON_BOULDER	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_HIGH_HORSEPOWER	Metallic horned future guardian keeps canonical 590 BST with priority rock shard, disarm, and agile charge
+SPECIES_IRON_BOULDER	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_U_TURN	MOVE_HIGH_HORSEPOWER	Metallic horned future guardian (600 BST tuned) with priority rock shard, disarm, and agile charge
 SPECIES_KOMMO_O	MOVE_MACH_PUNCH	MOVE_HIGH_HORSEPOWER	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	Clanging armored dragon keeps canonical 600 BST and Colosseum Soundproof with martial punch, heavy charge, and warrior rest
 SPECIES_MAMOSWINE	MOVE_HEADLONG_RUSH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_ACCELEROCK	Ancient glacial mammoth full-weight tusk rush, tundra rest, heavy clash, and flung permafrost stone
 SPECIES_AZUMARILL	MOVE_FLIP_TURN	MOVE_WAVE_CRASH	MOVE_DRAIN_PUNCH	MOVE_WISH	All-day swimming water rabbit fluid dive pivot, heavy tidal splash, rebounding punch, and gentle wish
 SPECIES_NECROZMA	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_FLAMETHROWER	MOVE_RECOVER	Light-seeking prism entity keeps canonical 600 BST with refracted beam coverage and crystal mend
 SPECIES_OKIDOGI	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	Burly toxic-chain brawler quick jab, roughhouse ambush, heavy rest, and growling retreat
-SPECIES_SANDY_SHOCKS	MOVE_ICE_BEAM	MOVE_AURA_SPHERE	MOVE_RECOVER	MOVE_SHORE_UP	Ancient magnetic desert anomaly keeps canonical 570 BST with sand-iron mend and focused pulse
+SPECIES_SANDY_SHOCKS	MOVE_ICE_BEAM	MOVE_AURA_SPHERE	MOVE_RECOVER	MOVE_SHORE_UP	Ancient magnetic desert anomaly (580 BST tuned) with sand-iron mend and focused pulse
 SPECIES_TAPU_BULU	MOVE_PLAY_ROUGH	MOVE_KNOCK_OFF	MOVE_BODY_PRESS	MOVE_HEADLONG_RUSH	Tree-uprooting Ula-ula guardian keeps canonical 570 BST with long-missing Play Rough and heavy tree swat
 SPECIES_TERRAKION	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_BULK_UP	MOVE_HEADLONG_RUSH	Castle-shattering legendary knight keeps canonical 580 BST with priority rock shard, knight buildup, and charge
 SPECIES_ZERAORA	MOVE_TRIPLE_AXEL	MOVE_U_TURN	MOVE_MACH_PUNCH	MOVE_EXTREME_SPEED	Lightning-speed claw mythical keeps canonical 600 BST and Colosseum Volt Absorb with blinding martial combo
@@ -1128,3 +1128,14 @@ SPECIES_ARCTIBAX	MOVE_KNOCK_OFF	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	MOVE_MACH_PUNCH
 SPECIES_GIMMIGHOUL_CHEST	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_FLASH_CANNON	MOVE_PAY_DAY	Coin-hoarding chest spirit golden repair, gleaming sphere, metallic flash, and coin toss
 SPECIES_GIMMIGHOUL_ROAMING	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_PAY_DAY	Agile roaming coin ghost golden mend, spirit orb, swift dart-away, and coin scatter
 SPECIES_POLTCHAGEIST_COUNTERFEIT	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	MOVE_CLEAR_SMOG	MOVE_EARTH_POWER	Matcha-swirling ghost serene tea orb, polite bow exit, steamy haze, and stoneware tremor
+SPECIES_IRON_CROWN	MOVE_AURA_SPHERE	MOVE_POWER_GEM	MOVE_REFLECT	MOVE_LIGHT_SCREEN	Cutting-edge Cobalion-frame weapon focused pulse, prism beam, and holographic barriers
+SPECIES_GOUGING_FIRE	MOVE_HIGH_HORSEPOWER	MOVE_ROCK_SLIDE	MOVE_BODY_PRESS	MOVE_WILL_O_WISP	Flame-spouting heavy ancient beast trample, volcanic landslide, armored charge, and ember haze
+SPECIES_WALKING_WAKE	MOVE_MYSTICAL_FIRE	MOVE_POWER_GEM	MOVE_ICE_BEAM	MOVE_MIST	Scalding aquatic ancient dino steam heat, crystal refraction, cold torrent, and thermal mist
+SPECIES_ROARING_MOON	MOVE_CLOSE_COMBAT	MOVE_DEFOG	MOVE_ICE_FANG	MOVE_PSYCHIC_FANGS	Ancient crescent-winged predator ferocious clash, wing-gust clear, and elemental jaw strikes
+SPECIES_URSHIFU_SINGLE_STRIKE	MOVE_VACUUM_WAVE	MOVE_QUICK_GUARD	MOVE_CROSS_CHOP	MOVE_NIGHT_SLASH	One-hit wushu master focused ki pulse, rapid parry, decisive chop, and shadow edge
+SPECIES_URSHIFU_RAPID_STRIKE	MOVE_UPPER_HAND	MOVE_QUICK_GUARD	MOVE_CROSS_CHOP	MOVE_MIST	Flowing-river wushu master priority counter, swift parry, rapid chop, and river spray
+SPECIES_FLUTTER_MANE	MOVE_SAFEGUARD	MOVE_DISABLE	MOVE_MIST	MOVE_TORMENT	Ghostly ancient mane restrained protective veil, eerie seal, shroud mist, and haunting taunt
+SPECIES_IRON_BUNDLE	MOVE_FLASH_CANNON	MOVE_MIST	MOVE_SAFEGUARD	MOVE_HAZE	Ancient-built cryo robot restrained metallic beam, exhaust mist, shield, and frosty haze
+SPECIES_IRON_HANDS	MOVE_UPPER_HAND	MOVE_QUICK_GUARD	MOVE_WIDE_GUARD	MOVE_CIRCLE_THROW	Cybernetic athlete restrained priority slap, palm guards, and disciplined judo throw
+SPECIES_RAGING_BOLT	MOVE_MIST	MOVE_ECHOED_VOICE	MOVE_NOBLE_ROAR	MOVE_MAGNET_RISE	Thundercloud-maned tall ancestor restrained storm mist, booming cry, intimidation roar, and magnetic hover
+SPECIES_CHIEN_PAO	MOVE_FROST_BREATH	MOVE_TORMENT	MOVE_GRUDGE	MOVE_FEINT	Avalanche-leaping snow leopard restrained chill breath, spiteful grudge, and swift feint

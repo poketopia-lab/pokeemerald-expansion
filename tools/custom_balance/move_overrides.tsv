@@ -19,5 +19,3 @@ MOVE_BUG_BITE	70					Physical Bug buff
 MOVE_SHADOW_PUNCH	75					Physical Ghost punch buff
 MOVE_FOCUS_BLAST		80				Reliability buff
 MOVE_STONE_EDGE		85				Reliability buff
-MOVE_WICKED_BLOW	70					Guaranteed-crit signature nerf
-MOVE_SURGING_STRIKES	22					Guaranteed-crit multi-hit nerf
