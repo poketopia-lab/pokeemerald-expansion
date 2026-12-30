@@ -86,6 +86,12 @@ bool32 CustomMoveEditorUi_DidCloseSession(void);
 bool32 CustomMoveEditorUi_DidRequestHome(void);
 
 /*
+ * Reports whether the most recent embedded HPT4 exit requested an immediate
+ * switch to the shared HPTM [道具] tab (via [SELECT] under Option 3 controls).
+ */
+bool32 CustomMoveEditorUi_DidRequestItemUi(void);
+
+/*
  * Synchronizes the edge-detection baseline for virtual keys (REG_CUSTOM_MGBA_EXT_VKEYS)
  * right after opening from another HD screen (such as HPT3 via ZR) so held launch
  * buttons do not fire a spurious action on the first HPT4 frame.

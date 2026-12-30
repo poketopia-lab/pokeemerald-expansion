@@ -30,6 +30,7 @@ struct CustomBoxUiState
     bool8 fromHomeHub;
     bool8 editingStatus;
     bool8 editingMoves;
+    bool8 viewingSummary;
     bool8 viewingPokedex;
     bool8 pendingSparring;
     u8 pane;            /* enum CustomMgbaBoxPane */

@@ -24,6 +24,9 @@
 #include "custom/balance.h"
 #endif
 #include "custom/poketopia_home.h"
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -572,7 +575,7 @@ static bool32 HandleGachaSetupInput(u16 newKeys)
     return TRUE;
 }
 
-static bool32 HandleGachaPick9Input(u16 newKeys)
+static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys)
 {
     u8 row = (u8)(sScoutUi.gachaCursor / 3u);
     u8 col = (u8)(sScoutUi.gachaCursor % 3u);
@@ -588,8 +591,8 @@ static bool32 HandleGachaPick9Input(u16 newKeys)
         return TRUE;
     }
 
-    // SELECT opens standard GBA Pokemon Summary Screen for the 9 EWRAM candidates.
-    if (newKeys & SELECT_BUTTON)
+    // Option 3: [X] (or legacy SELECT) opens Pokemon Summary Screen for the 9 EWRAM candidates.
+    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & SELECT_BUTTON))
     {
         CustomScout_SetSessionCursor(sScoutUi.gachaCursor);
         sScoutUi.pendingSummary = TRUE;
@@ -639,8 +642,8 @@ static bool32 HandleGachaPick9Input(u16 newKeys)
         return TRUE;
     }
 
-    // A or START opens claim confirmation dialog for the focused candidate.
-    if (newKeys & (A_BUTTON | START_BUTTON))
+    // A confirms selection into claim modal (START is reserved for Pokedex on Direct Scout).
+    if (newKeys & A_BUTTON)
     {
         sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_CONFIRM;
         sScoutUi.confirmCursor = 1u;
@@ -653,7 +656,7 @@ static bool32 HandleGachaPick9Input(u16 newKeys)
     return TRUE;
 }
 
-static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
+static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     u16 pageStep = CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE;
 
@@ -676,8 +679,33 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+#if CUSTOM_POKEDEX_HD_UI
+    // Option 3: [X] (or [START]/[R3]) opens inline HPTK Pokedex species detail on the focused row.
+    if ((newlyPressedVkeys & (CUSTOM_MGBA_VKEY_X | CUSTOM_MGBA_VKEY_POKEDEX)) || (newKeys & START_BUTTON))
+    {
+        enum Species focusSp = SPECIES_NONE;
+        if (sDirectSortedCount > 0 && sScoutUi.directCursor < sDirectSortedCount)
+        {
+            u16 catIdx = GetFilteredDirectCatalogIndexAt(sScoutUi.directSortMode, sScoutUi.directRankFilter, sScoutUi.directCursor);
+            const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(catIdx);
+            if (entry != NULL)
+                focusSp = entry->species;
+        }
+        if (CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, focusSp, FALSE, FALSE, rawVkeys))
+        {
+            sScoutUi.viewingPokedex = TRUE;
+            PlaySE(SE_SELECT);
+            return TRUE;
+        }
+        PlaySE(SE_BOO);
+        return TRUE;
+    }
+#else
+    (void)rawVkeys;
+#endif
+
+    // Option 3: [SELECT] cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
+    if (newKeys & SELECT_BUTTON)
     {
         sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + 1u) % (CUSTOM_SPECIES_MACRO_COUNT + 1u));
         sScoutUi.directCursor = 0;
@@ -690,8 +718,8 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [Y] or SELECT cycles catalog sort order across all 6 precomputed ROM modes.
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y) || (newKeys & SELECT_BUTTON))
+    // Option 3: Virtual [Y] cycles catalog sort order across all 6 precomputed ROM modes.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
         sScoutUi.directSortMode = (u8)((sScoutUi.directSortMode + 1u) % CUSTOM_MGBA_SCOUT_SORT_COUNT);
         sScoutUi.directCursor = 0;
@@ -984,6 +1012,19 @@ bool32 CustomScoutUi_StepInput(u16 newKeys, u16 vkeys)
     if (!sScoutUi.active)
         return FALSE;
 
+#if CUSTOM_POKEDEX_HD_UI
+    if (sScoutUi.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sScoutUi.viewingPokedex = FALSE;
+            sScoutUi.prevVkeys = vkeys;
+            CustomScoutUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
     newlyPressedVkeys = (u16)(vkeys & (u16)(~sScoutUi.prevVkeys));
     sScoutUi.prevVkeys = vkeys;
 
@@ -991,10 +1032,10 @@ bool32 CustomScoutUi_StepInput(u16 newKeys, u16 vkeys)
     {
     case CUSTOM_MGBA_SCOUT_PHASE_SETUP:
         if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_DIRECT)
-            return HandleDirectSetupInput(newKeys, newlyPressedVkeys);
+            return HandleDirectSetupInput(newKeys, newlyPressedVkeys, vkeys);
         return HandleGachaSetupInput(newKeys);
     case CUSTOM_MGBA_SCOUT_PHASE_PICK9:
-        return HandleGachaPick9Input(newKeys);
+        return HandleGachaPick9Input(newKeys, newlyPressedVkeys);
     case CUSTOM_MGBA_SCOUT_PHASE_CONFIRM:
         return HandleConfirmInput(newKeys);
     case CUSTOM_MGBA_SCOUT_PHASE_EXIT_CONFIRM:

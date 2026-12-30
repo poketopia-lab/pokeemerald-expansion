@@ -16,10 +16,10 @@
 #include "constants/species.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
+#include "custom/item_ui.h"
 #endif
 #include "custom/economy.h"
 #include "custom/editor_session.h"
-#include "custom/list_scroll_repeat.h"
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
@@ -28,6 +28,9 @@
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
+#if CUSTOM_SUMMARY_HD_UI
+#include "custom/summary_ui.h"
+#endif
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
@@ -36,10 +39,6 @@
 #endif
 
 #if CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR
-
-#define CUSTOM_STATUS_ITEM_MAX_CANDIDATES 512u
-
-STATIC_ASSERT((u32)CUSTOM_MGBA_ITEM_CAT_COUNT == (u32)CUSTOM_HELD_ITEM_CAT_COUNT, StatusEditorItemCatMatch);
 
 /*
  * Maps UI display stat index (0..5: HP, Atk, Def, SpA, SpD, Spe) to pokeemerald's
@@ -120,19 +119,6 @@ static const u8 sMsgItemBagFull[] = { 0xE3, 0x83, 0x90, 0xE3, 0x83, 0x83, 0xE3, 
 static const u8 sMsgItemNoneOwned[] = { 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x8B, 0xE6, 0x89, 0x80, 0xE6, 0x8C, 0x81, 0xE5, 0x93, 0x81, 0xE3, 0x81, 0x8C, 0xE3, 0x81, 0x82, 0xE3, 0x82, 0x8A, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
 /* もちものは装備していません (40 B) */
 static const u8 sMsgItemAlreadyEmpty[] = { 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xA1, 0xE3, 0x82, 0x82, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xAF, 0xE8, 0xA3, 0x85, 0xE5, 0x82, 0x99, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xA6, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x9B, 0xE3, 0x82, 0x93, 0x00 };
-/* 分類: すべて (18 B) */
-static const u8 sMsgCatAll[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xB9, 0xE3, 0x81, 0xA6, 0x00 };
-/* 分類: 対戦道具 (21 B) */
-static const u8 sMsgCatBattle[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE9, 0x81, 0x93, 0xE5, 0x85, 0xB7, 0x00 };
-/* 分類: きのみ (18 B) */
-static const u8 sMsgCatBerries[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x8D, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0x00 };
-
-static const u8 *const sItemCatMessages[CUSTOM_MGBA_ITEM_CAT_COUNT] =
-{
-    [CUSTOM_MGBA_ITEM_CAT_ALL]     = sMsgCatAll,
-    [CUSTOM_MGBA_ITEM_CAT_BATTLE]  = sMsgCatBattle,
-    [CUSTOM_MGBA_ITEM_CAT_BERRIES] = sMsgCatBerries,
-};
 
 static const u8 *const sPresetToastMessages[CUSTOM_STAT_PRESET_COUNT] =
 {
@@ -158,11 +144,11 @@ struct CustomStateEditorUiState
     bool8 launchedFromHome;
     bool8 editingMoves;
     bool8 embeddedInMoves;
+    bool8 editingItem;
+    bool8 viewingSummary;
     bool8 viewingPokedex;
     bool8 exitToHome;
     bool8 sessionClosed;
-    bool8 itemPickerActive;
-    u8 itemCategory; /* enum CustomMgbaItemCategory */
     u8 sourceKind;   /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;  /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
     u8 sourceSlot;   /* Party [0..5] or Box [0..29] */
@@ -173,16 +159,14 @@ struct CustomStateEditorUiState
     u8 billingDialog;  /* 0 = closed, 1 = commit/discard modal open */
     u8 billingCursor;  /* 0 = Commit, 1 = Discard, 2 = Continue editing */
     u8 billingAction;  /* enum CustomStateBillingAction */
-    u16 itemCount;
-    u16 itemCursor;
-    u16 itemScrollOffset;
     u16 prevVkeys;
-    struct CustomListScrollRepeat itemScrollRepeat;
     u8 statusUtf8[48];
 };
 
 static EWRAM_DATA struct CustomStateEditorUiState sUiState = {0};
-static EWRAM_DATA u16 sStatusItemCandidates[CUSTOM_STATUS_ITEM_MAX_CANDIDATES];
+#if CUSTOM_SUMMARY_HD_UI
+static EWRAM_DATA struct Pokemon sStateSummaryMon = {0};
+#endif
 
 static u8 GetTabRowCount(u8 tab)
 {
@@ -368,317 +352,108 @@ static bool32 SwitchToNextTargetMon(void)
 }
 
 /*
- * Rebuilds the HPT3 Held Item Picker candidate table under the active category
- * filter, always reserving index 0 for ITEM_NONE (remove held item).
- *
- * Params:
- *   currentHeld - Currently held item ID to pre-select when present in the list.
- */
-static void RebuildStatusItemCandidates(enum Item currentHeld)
-{
-    enum Item item;
-    u16 count = 0;
-    u16 selectedIdx = 0;
-
-    // Index 0 always removes the held item cleanly.
-#if CUSTOM_COLOSSEUM
-    CustomColosseum_SyncUnlockedItemPacks();
-#endif
-    sStatusItemCandidates[count++] = ITEM_NONE;
-
-    // Scan owned holdable items matching the active category via the shared predicate.
-    for (item = ITEM_NONE + 1; item < ITEMS_COUNT && count < CUSTOM_STATUS_ITEM_MAX_CANDIDATES; item++)
-    {
-        if (!CustomOwnedItems_IsHeldItemCandidate(item, (enum CustomHeldItemCategory)sUiState.itemCategory))
-            continue;
-        if (item == currentHeld)
-            selectedIdx = count;
-        sStatusItemCandidates[count++] = (u16)item;
-    }
-
-    sUiState.itemCount = count;
-    sUiState.itemCursor = selectedIdx;
-    sUiState.itemScrollOffset = (selectedIdx >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-        ? (u16)(selectedIdx - (selectedIdx % CUSTOM_MGBA_EDITOR_ITEM_VISIBLE))
-        : 0u;
-    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
-}
-
-/*
- * Keeps itemScrollOffset aligned to the 2-column, 10-entry HPT3 Held Item Picker grid.
- */
-static void NormalizeStatusItemScroll(void)
-{
-    u16 visible = CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-    u16 cur = sUiState.itemCursor;
-    u16 scroll = sUiState.itemScrollOffset;
-
-    if (sUiState.itemCount <= visible)
-    {
-        sUiState.itemScrollOffset = 0;
-        return;
-    }
-
-    if (cur < scroll)
-        scroll = (u16)(cur - (cur % 2u));
-    else if (cur >= scroll + visible)
-        scroll = (u16)((cur - visible + 2u) & ~1u);
-
-    if (scroll + visible > sUiState.itemCount)
-    {
-        u16 maxScroll = (u16)(sUiState.itemCount - visible);
-        if (scroll > maxScroll)
-            scroll = maxScroll;
-    }
-
-    sUiState.itemScrollOffset = scroll;
-}
-
-/*
- * Attempts to open the right-pane Held Item Picker for `mon`.
- * Rejects cleanly only when no owned items exist AND `mon` holds nothing.
+ * Opens the shared HPTM v1 (0x0017) Held-Item [道具] tab on the active draft Pokemon.
+ * In Vanilla Bag mode (OWNED_ITEMS_MODE_OFF), rejects opening when both the bag
+ * and the mon's held-item slot are empty. In Managed mode (ON), always opens so
+ * the player can browse or press [Y] to purchase unlocked items inline.
  *
  * Params:
  *   mon - Live copy of the currently targeted Pokemon.
+ * Returns:
+ *   TRUE if HPTM opened cleanly; FALSE if rejected (error toast set).
  */
-static void TryOpenStatusItemPicker(struct Pokemon *mon)
+static bool32 TryOpenStatusItemUi(struct Pokemon *mon)
 {
+#if CUSTOM_COLOSSEUM
     enum Item curHeld;
 
-    // Guard NULL Pokemon copy.
     if (mon == NULL)
-        return;
+        return FALSE;
 
     curHeld = (enum Item)GetMonData(mon, MON_DATA_HELD_ITEM);
-    sUiState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
-    RebuildStatusItemCandidates(curHeld);
+    CustomItemUi_InitEquip(
+        CUSTOM_MGBA_ITEM_UI_MODE_EQUIP,
+        mon,
+        (u16)curHeld,
+        0xFFu,
+        CustomEditorSession_IsDirty(),
+        CustomEditorSession_ComputeTotalPendingBp(),
+        TRUE);
 
-    // Reject opening an empty picker when there is nothing to equip and nothing to remove.
-    if (sUiState.itemCount <= 1 && curHeld == ITEM_NONE)
+    // In Vanilla Bag mode (inline buy unavailable), refuse empty picker when nothing can be equipped or removed.
+    if (!CustomItemUi_GetState()->allowInlineBuy
+     && CustomItemUi_GetState()->filteredCount <= 1u
+     && curHeld == ITEM_NONE)
     {
         SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemNoneOwned);
         PlaySE(SE_BOO);
-        return;
+        return FALSE;
     }
 
-    sUiState.itemPickerActive = TRUE;
-    CustomListScrollRepeat_Reset(&sUiState.itemScrollRepeat, gMain.heldKeys);
+    sUiState.editingItem = TRUE;
     SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
     PlaySE(SE_SELECT);
+    return TRUE;
+#else
+    (void)mon;
+    PlaySE(SE_BOO);
+    return FALSE;
+#endif
 }
 
 /*
- * Processes one input step while the HPT3 Held Item Picker sub-pane has focus.
- * Controls match the HPT2 Held Item Override Picker identically.
- *
- * Params:
- *   newKeys           - Newly pressed or D-Pad repeated GBA buttons.
- *   newlyPressedVkeys - Edge-triggered virtual key bitmask.
- * Returns:
- *   TRUE while HPT3 remains open; FALSE only if backing Pokemon disappeared.
+ * Applies a held-item choice confirmed inside HPTM EQUIP mode (ITEM_NONE = unequip)
+ * to the active draft and backing Pokemon through CustomOwnedItems, then refreshes
+ * the live HPTM overlay without leaving the [道具] tab.
  */
-static bool32 HandleStatusItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
+static void ApplyHeldItemChoiceFromItemUi(u16 chosenItem)
 {
-    // B or [ZL] dismisses the picker without modifying the Pokemon.
-    if ((newKeys & B_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL))
+#if CUSTOM_COLOSSEUM
+    struct Pokemon mon;
+
+    if (!LoadActiveMon(&mon))
+        return;
+
+    if (chosenItem == ITEM_NONE)
     {
-        sUiState.itemPickerActive = FALSE;
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-
-    // [X] or START cycles the shared item category filter (All -> Battle -> Berries).
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
-    {
-        struct Pokemon mon;
-        enum Item curHeld = ITEM_NONE;
-
-        if (LoadActiveMon(&mon))
-            curHeld = (enum Item)GetMonData(&mon, MON_DATA_HELD_ITEM);
-        sUiState.itemCategory = (u8)((sUiState.itemCategory + 1u) % CUSTOM_MGBA_ITEM_CAT_COUNT);
-        RebuildStatusItemCandidates(curHeld);
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sItemCatMessages[sUiState.itemCategory]);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-
-    // SELECT resets category to All and snaps cursor to index 0 (remove item).
-    if (newKeys & SELECT_BUTTON)
-    {
-        sUiState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
-        RebuildStatusItemCandidates(ITEM_NONE);
-        SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgCatAll);
-        PlaySE(SE_SELECT);
-        CustomStateEditorUi_Publish();
-        return TRUE;
-    }
-
-    if (sUiState.itemCount == 0)
-        return TRUE;
-
-    // 2-column grid 3-stage accelerated hold-to-scroll (D-Pad) and L/R +/-10 page repeat.
-    // Fresh taps wrap at list ends; continuous holds stop cleanly at the boundary.
-    {
-        bool32 isRepeat = FALSE;
-        u16 scrollKey = CustomListScrollRepeat_Step(
-            &sUiState.itemScrollRepeat,
-            newKeys,
-            gMain.heldKeys,
-            DPAD_UP | DPAD_DOWN | DPAD_LEFT | DPAD_RIGHT,
-            L_BUTTON | R_BUTTON,
-            &isRepeat);
-
-        if (scrollKey == DPAD_UP)
+        if (GetMonData(&mon, MON_DATA_HELD_ITEM) == ITEM_NONE)
         {
-            if (sUiState.itemCursor >= 2)
-                sUiState.itemCursor -= 2;
-            else if (!isRepeat)
-                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-            else
-                return TRUE;
-
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
+            CustomItemUi_SetStatusText((const char *)sMsgItemAlreadyEmpty);
+            PlaySE(SE_SELECT);
         }
-        if (scrollKey == DPAD_DOWN)
+        else if (CustomOwnedItems_TryTakeFromMon(&mon, NULL))
         {
-            if (sUiState.itemCursor + 2u < sUiState.itemCount)
-                sUiState.itemCursor += 2;
-            else if (!isRepeat)
-                sUiState.itemCursor = 0;
-            else
-                return TRUE;
-
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
-        }
-        if (scrollKey == DPAD_LEFT)
-        {
-            if (sUiState.itemCursor > 0)
-                sUiState.itemCursor--;
-            else if (!isRepeat)
-                sUiState.itemCursor = (u16)(sUiState.itemCount - 1u);
-            else
-                return TRUE;
-
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
-        }
-        if (scrollKey == DPAD_RIGHT)
-        {
-            if (sUiState.itemCursor + 1u < sUiState.itemCount)
-                sUiState.itemCursor++;
-            else if (!isRepeat)
-                sUiState.itemCursor = 0;
-            else
-                return TRUE;
-
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
-        }
-        if (scrollKey == L_BUTTON)
-        {
-            u16 nextCursor = (sUiState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-                ? (u16)(sUiState.itemCursor - CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-                : 0u;
-            if (nextCursor == sUiState.itemCursor && isRepeat)
-                return TRUE;
-
-            sUiState.itemCursor = nextCursor;
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
-        }
-        if (scrollKey == R_BUTTON)
-        {
-            u16 nextCursor = (sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sUiState.itemCount)
-                ? (u16)(sUiState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-                : (u16)(sUiState.itemCount - 1u);
-            if (nextCursor == sUiState.itemCursor && isRepeat)
-                return TRUE;
-
-            sUiState.itemCursor = nextCursor;
-            NormalizeStatusItemScroll();
-            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
-            if (CustomListScrollRepeat_ShouldPlaySe(&sUiState.itemScrollRepeat, isRepeat))
-                PlaySE(SE_SELECT);
-            CustomStateEditorUi_Publish();
-            return TRUE;
-        }
-    }
-
-    // A applies the selected held item (or removes it on index 0) via CustomOwnedItems API.
-    if (newKeys & A_BUTTON)
-    {
-        struct Pokemon mon;
-        enum Item chosen = (enum Item)sStatusItemCandidates[sUiState.itemCursor];
-
-        if (!LoadActiveMon(&mon))
-            return FALSE;
-
-        if (chosen == ITEM_NONE)
-        {
-            if (GetMonData(&mon, MON_DATA_HELD_ITEM) == ITEM_NONE)
-            {
-                sUiState.itemPickerActive = FALSE;
-                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemAlreadyEmpty);
-                PlaySE(SE_SELECT);
-            }
-            else if (CustomOwnedItems_TryTakeFromMon(&mon, NULL))
-            {
-                CustomEditorSession_SyncHeldItem((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
-                sUiState.itemPickerActive = FALSE;
-                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemRemoved);
-                PlaySE(SE_SELECT);
-            }
-            else
-            {
-                SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemBagFull);
-                PlaySE(SE_BOO);
-            }
+            CustomEditorSession_SyncHeldItem((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
+            CustomItemUi_SyncEquipTarget(ITEM_NONE, CustomEditorSession_IsDirty(), CustomEditorSession_ComputeTotalPendingBp());
+            CustomItemUi_SetStatusText((const char *)sMsgItemRemoved);
+            PlaySE(SE_SELECT);
         }
         else
         {
-            if (CustomOwnedItems_TryEquipToMon(&mon, chosen))
-            {
-                CustomEditorSession_SyncHeldItem((u16)GetMonData(&mon, MON_DATA_HELD_ITEM));
-                sUiState.itemPickerActive = FALSE;
-                SetStatusFeedback(CUSTOM_STATE_EDIT_OK, sMsgItemEquipped);
-                PlaySE(SE_SELECT);
-            }
-            else
-            {
-                SetStatusFeedback(CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE, sMsgItemBagFull);
-                PlaySE(SE_BOO);
-            }
+            CustomItemUi_SetStatusText((const char *)sMsgItemBagFull);
+            PlaySE(SE_BOO);
         }
-        CustomStateEditorUi_Publish();
-        return TRUE;
     }
-
-    return TRUE;
+    else
+    {
+        if (CustomOwnedItems_TryEquipToMon(&mon, (enum Item)chosenItem))
+        {
+            u16 newHeld = (u16)GetMonData(&mon, MON_DATA_HELD_ITEM);
+            CustomEditorSession_SyncHeldItem(newHeld);
+            CustomItemUi_SyncEquipTarget(newHeld, CustomEditorSession_IsDirty(), CustomEditorSession_ComputeTotalPendingBp());
+            CustomItemUi_SetStatusText((const char *)sMsgItemEquipped);
+            PlaySE(SE_SELECT);
+        }
+        else
+        {
+            CustomItemUi_SetStatusText((const char *)sMsgItemBagFull);
+            PlaySE(SE_BOO);
+        }
+    }
+    CustomItemUi_Publish();
+#else
+    (void)chosenItem;
+#endif
 }
 
 static void HandleEvTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPressedVkeys)
@@ -688,33 +463,16 @@ static void HandleEvTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPressed
     u8 curEv = (u8)GetMonData(mon, MON_DATA_HP_EV + stat);
     enum CustomStateEditorResult res;
 
-    // SELECT clears all 6 ability points / EVs to 0.
-    if (newKeys & SELECT_BUTTON)
+    // Option 3: Virtual [Y] cycles Champions 32/32/2 presets plus CLEAR (0) in one loop.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
-        res = CustomStateEditor_ClearAllStatPoints(mon);
-        if (res == CUSTOM_STATE_EDIT_OK)
-        {
-            CommitActiveMon(mon);
-            sUiState.presetIndex = CUSTOM_STAT_PRESET_CLEAR;
-            SetStatusFeedback(res, sMsgEvCleared);
-            PlaySE(SE_SELECT);
-        }
+        u8 nextPreset = (u8)((sUiState.presetIndex + 1u) % CUSTOM_STAT_PRESET_COUNT);
+
+        if (nextPreset == CUSTOM_STAT_PRESET_CLEAR)
+            res = CustomStateEditor_ClearAllStatPoints(mon);
         else
-        {
-            SetStatusFeedback(res, NULL);
-            PlaySE(SE_BOO);
-        }
-        return;
-    }
+            res = CustomStateEditor_ApplyStatPointPreset(mon, (enum CustomStatPointPreset)nextPreset);
 
-    // Virtual [X] or START cycles Champions 32/32/2 presets (skipping CLEAR=0).
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
-    {
-        u8 nextPreset = (u8)(sUiState.presetIndex + 1u);
-        if (nextPreset >= CUSTOM_STAT_PRESET_COUNT || nextPreset == CUSTOM_STAT_PRESET_CLEAR)
-            nextPreset = CUSTOM_STAT_PRESET_ATK_SPE_HP;
-
-        res = CustomStateEditor_ApplyStatPointPreset(mon, (enum CustomStatPointPreset)nextPreset);
         if (res == CUSTOM_STATE_EDIT_OK)
         {
             CommitActiveMon(mon);
@@ -806,8 +564,8 @@ static void HandleIvLvTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPress
     {
         u8 curLv = (u8)GetMonData(mon, MON_DATA_LEVEL);
 
-        // [X] or START enforces Lv50 unification immediately.
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        // [Y] enforces Lv50 unification immediately.
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             res = CustomStateEditor_EnforceFixedLevel(mon);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -865,8 +623,8 @@ static void HandleIvLvTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPress
         enum Stat stat = sUiStatToEnumStat[row];
         u8 curIv = (u8)GetMonData(mon, MON_DATA_HP_IV + stat);
 
-        // [X] or START forces all 6 IVs to 31 (6V).
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        // [Y] forces all 6 IVs to 31 (6V).
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             res = CustomStateEditor_EnforceFixedIvs(mon);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -953,7 +711,7 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
     switch (row)
     {
     case CUSTOM_STATUS_ROW_NATURE:
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             u8 origNature = GetNatureFromPersonality(GetMonData(mon, MON_DATA_PERSONALITY));
             res = CustomStateEditor_SetHiddenNature(mon, origNature);
@@ -985,7 +743,7 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
         break;
 
     case CUSTOM_STATUS_ROW_ABILITY:
-        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y))
         {
             u8 curSlot = (u8)GetMonData(mon, MON_DATA_ABILITY_NUM);
             u8 nextSlot = CustomStateEditor_GetNextValidAbilitySlot(species, curSlot, delta != 0 ? delta : 1);
@@ -1011,7 +769,7 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
         break;
 
     case CUSTOM_STATUS_ROW_GENDER:
-        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y))
         {
             res = CustomStateEditor_ToggleGender(mon);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -1029,7 +787,7 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
         break;
 
     case CUSTOM_STATUS_ROW_BALL:
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             res = CustomStateEditor_SetBall(mon, BALL_POKE);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -1060,8 +818,8 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
         break;
 
     case CUSTOM_STATUS_ROW_HELD_ITEM:
-        // [X] or START quickly unequips the current held item via CustomOwnedItems.
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        // [Y] quickly unequips the current held item via CustomOwnedItems.
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             if (GetMonData(mon, MON_DATA_HELD_ITEM) == ITEM_NONE)
             {
@@ -1081,9 +839,9 @@ static void HandleTraitsTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPre
             }
             return;
         }
-        // A / Left / Right open the Held Item Picker on the right pane.
+        // A / Left / Right open the shared HPTM Held-Item screen.
         if (delta != 0)
-            TryOpenStatusItemPicker(mon);
+            TryOpenStatusItemUi(mon);
         break;
     }
 }
@@ -1106,7 +864,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
     switch (row)
     {
     case CUSTOM_STATUS_ROW_TERA_TYPE:
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             enum Type baseType = GetSpeciesType(species, 0);
             res = CustomStateEditor_SetTeraType(mon, baseType);
@@ -1143,7 +901,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
         break;
 
     case CUSTOM_STATUS_ROW_DYNAMAX:
-        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y))
         {
             res = CustomStateEditor_ToggleDynamaxLevel(mon);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -1162,7 +920,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
         break;
 
     case CUSTOM_STATUS_ROW_GMAX:
-        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (delta != 0 || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y))
         {
             res = CustomStateEditor_ToggleGigantamaxFactor(mon);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -1180,7 +938,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
         break;
 
     case CUSTOM_STATUS_ROW_FRIENDSHIP:
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & (START_BUTTON | A_BUTTON)))
+        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y) || (newKeys & A_BUTTON))
         {
             u8 curFr = (u8)GetMonData(mon, MON_DATA_FRIENDSHIP);
             if (curFr < MAX_FRIENDSHIP)
@@ -1247,7 +1005,7 @@ static void HandleGimmickTabAction(struct Pokemon *mon, u16 newKeys, u16 newlyPr
         break;
 
     case CUSTOM_STATUS_ROW_GIMMICK_CAP_FORM:
-        if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+        if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
         {
             res = CustomStateEditor_SetCapForm(mon, SPECIES_PIKACHU_ORIGINAL);
             if (res == CUSTOM_STATE_EDIT_OK)
@@ -1393,6 +1151,47 @@ bool32 CustomStateEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, 
     return TRUE;
 }
 
+bool32 CustomStateEditorUi_InitForPartyOnItems(u8 partySlot)
+{
+    struct Pokemon mon;
+
+    if (!CustomStateEditorUi_InitForParty(partySlot))
+        return FALSE;
+    if (!LoadActiveMon(&mon) || !TryOpenStatusItemUi(&mon))
+    {
+        CustomEditorSession_End();
+        sUiState.active = FALSE;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+bool32 CustomStateEditorUi_InitForBoxOnItems(u8 boxId, u8 boxSlot)
+{
+    struct Pokemon mon;
+
+    if (!CustomStateEditorUi_InitForBox(boxId, boxSlot))
+        return FALSE;
+    if (!LoadActiveMon(&mon) || !TryOpenStatusItemUi(&mon))
+    {
+        CustomEditorSession_End();
+        sUiState.active = FALSE;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+bool32 CustomStateEditorUi_InitFromSharedSessionOnItems(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    struct Pokemon mon;
+
+    if (!CustomStateEditorUi_InitFromSharedSession(sourceKind, sourceBoxId, sourceSlot))
+        return FALSE;
+    if (!LoadActiveMon(&mon) || !TryOpenStatusItemUi(&mon))
+        return FALSE;
+    return TRUE;
+}
+
 bool32 CustomStateEditorUi_DidCloseSession(void)
 {
     return sUiState.sessionClosed != FALSE;
@@ -1481,24 +1280,9 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
         outPkt->dirtyScopeMask = diff.dirtyScopeMask;
     }
 
-    // Populate Held Item Picker metadata and visible slice when picker sub-pane is active.
-    outPkt->itemPickerActive = sUiState.itemPickerActive ? 1u : 0u;
-    outPkt->itemCategory = sUiState.itemCategory;
-    if (sUiState.itemPickerActive)
-    {
-        u8 vis = 0;
-        outPkt->itemTotalCount = sUiState.itemCount;
-        outPkt->itemCursor = sUiState.itemCursor;
-        outPkt->itemScrollOffset = sUiState.itemScrollOffset;
-        for (i = 0; i < CUSTOM_MGBA_EDITOR_ITEM_VISIBLE; i++)
-        {
-            u16 idx = (u16)(sUiState.itemScrollOffset + i);
-            if (idx >= sUiState.itemCount)
-                break;
-            outPkt->visibleItems[vis++] = sStatusItemCandidates[idx];
-        }
-        outPkt->itemVisibleCount = vis;
-    }
+    // Legacy embedded picker fields remain 0 now that Held Item editing uses HPTM (0x0017).
+    outPkt->itemPickerActive = 0u;
+    outPkt->itemCategory = 0u;
 
     // Leave species == 0 when no valid editable Pokemon is loaded.
     if (!LoadActiveMon(&mon))
@@ -1574,11 +1358,28 @@ void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt
 
 __attribute__((noinline)) void CustomStateEditorUi_Publish(void)
 {
-    struct CustomMgbaStatusEditorPacket pkt;
-
-    // Rebuild full 464 B HPT3 snapshot and transmit to host.
-    CustomStateEditorUi_BuildPacket(&pkt);
-    CustomMgbaExt_PublishStatusEditor(&pkt);
+#if CUSTOM_COLOSSEUM
+    if (sUiState.editingItem)
+    {
+        CustomItemUi_Publish();
+        return;
+    }
+#endif
+#if CUSTOM_SUMMARY_HD_UI
+    if (sUiState.viewingSummary)
+    {
+        struct CustomMgbaSummaryPacket sumPkt;
+        CustomSummaryUi_BuildPacket(&sumPkt);
+        CustomMgbaExt_PublishSummaryUi(&sumPkt);
+        return;
+    }
+#endif
+    {
+        struct CustomMgbaStatusEditorPacket pkt;
+        // Rebuild full 464 B HPT3 snapshot and transmit to host.
+        CustomStateEditorUi_BuildPacket(&pkt);
+        CustomMgbaExt_PublishStatusEditor(&pkt);
+    }
 }
 
 void CustomStateEditorUi_SetEmbeddedInMoves(bool32 embedded)
@@ -1618,8 +1419,8 @@ bool32 CustomStateEditorUi_IsEditingMoves(void)
 
 bool32 CustomStateEditorUi_IsItemPickerActive(void)
 {
-    // Report whether the right-pane Held Item Picker owns input focus.
-    return sUiState.itemPickerActive != FALSE;
+    // Report whether the unified HPTM [道具] tab currently owns input focus.
+    return sUiState.editingItem != FALSE;
 }
 
 u16 CustomStateEditorUi_ComputePendingBpCost(void)
@@ -1823,9 +1624,54 @@ static __attribute__((noinline)) bool32 TryOpenItemPickerFromStateEditor(void)
 
     if (!LoadActiveMon(&mon))
         return FALSE;
-    TryOpenStatusItemPicker(&mon);
+    TryOpenStatusItemUi(&mon);
     CustomStateEditorUi_Publish();
     return TRUE;
+}
+
+#if CUSTOM_SUMMARY_HD_UI
+static __attribute__((noinline)) void TryOpenSummaryFromStateEditor(u16 vkeys)
+{
+    if (LoadActiveMon(&sStateSummaryMon)
+     && CustomSummaryUi_InitState(SUMMARY_MODE_LOCK_MOVES, &sStateSummaryMon, 0, 0, NULL))
+    {
+        sUiState.viewingSummary = TRUE;
+        sUiState.prevVkeys = vkeys;
+        PlaySE(SE_SELECT);
+        CustomStateEditorUi_Publish();
+        return;
+    }
+    PlaySE(SE_BOO);
+}
+#endif
+
+static bool32 SwitchStateEditorToMoves(u16 vkeys)
+{
+#if CUSTOM_MOVE_EDITOR
+    if (sUiState.embeddedInMoves)
+    {
+        sUiState.sessionClosed = FALSE;
+        sUiState.active = FALSE;
+        return FALSE;
+    }
+    if (CustomMoveEditorUi_InitFromSharedSession(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
+    {
+        sUiState.editingMoves = TRUE;
+        CustomMoveEditorUi_SetEmbeddedInStatus(TRUE);
+        CustomMoveEditorUi_SyncInitialVkeys(vkeys);
+        PlaySE(SE_SELECT);
+        CustomMoveEditorUi_Publish();
+    }
+    else
+    {
+        PlaySE(SE_BOO);
+        CustomStateEditorUi_Publish();
+    }
+    return TRUE;
+#else
+    (void)vkeys;
+    return TRUE;
+#endif
 }
 
 static __attribute__((noinline)) bool32 DispatchStateTabAction(u16 newKeys, u16 newlyPressedVkeys)
@@ -1864,6 +1710,26 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     if (!sUiState.active)
         return FALSE;
 
+#if CUSTOM_SUMMARY_HD_UI
+    // Route all input to inline HPTI Summary ([X]) until closed via [B] or [X].
+    if (sUiState.viewingSummary)
+    {
+        u16 sumNewVkeys = (u16)(vkeys & (u16)(~sUiState.prevVkeys));
+        sUiState.prevVkeys = vkeys;
+        if ((sumNewVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys != 0 && !CustomSummaryUi_StepInput(newKeys)))
+        {
+            sUiState.viewingSummary = FALSE;
+            PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+        }
+        else if (newKeys != 0)
+        {
+            CustomStateEditorUi_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
 #if CUSTOM_POKEDEX_HD_UI
     // Route all input to embedded HPTK Pokedex (TRAINING_JUMP) until B back or confirmed START->Home.
     if (sUiState.viewingPokedex)
@@ -1882,7 +1748,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
                     CustomMgbaExt_HideOverlay();
                 return FALSE;
             }
-            // Normal B exit: return directly to this Pokemon's HPT3 screen with draft intact.
+            // Normal B exit: return directly to HPTM [道具] or HPT3 [能力] with draft intact.
             CustomStateEditorUi_Publish();
         }
         return TRUE;
@@ -1890,7 +1756,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 #endif
 
 #if CUSTOM_MOVE_EDITOR
-    // Route all input to embedded HPT4 Move Editor until the player flips back ([ZL]) or finishes session (B).
+    // Route all input to embedded HPT4 Move Editor until the player flips ([ZL]/[SELECT]) or finishes session (B).
     if (sUiState.editingMoves)
     {
         if (!CustomMoveEditorUi_StepInput(newKeys, vkeys))
@@ -1898,6 +1764,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             u8 retKind = 0;
             u8 retBox = 0;
             u8 retSlot = 0;
+            bool32 wantItems = CustomMoveEditorUi_DidRequestItemUi();
 
             // If player committed, discarded, or exited via B in HPT4, finish the unified session cleanly in one step.
             if (CustomMoveEditorUi_DidCloseSession())
@@ -1911,7 +1778,7 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
                 return FALSE;
             }
 
-            // Otherwise [ZL] flipped back to HPT3 while preserving the shared live draft session.
+            // Otherwise [ZL] or [SELECT] flipped back while preserving the shared live draft session.
             if (CustomMoveEditorUi_GetTarget(&retKind, &retBox, &retSlot)
              && retKind == sUiState.sourceKind)
             {
@@ -1924,6 +1791,11 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
             }
             sUiState.editingMoves = FALSE;
             sUiState.prevVkeys = vkeys;
+            if (wantItems)
+            {
+                TryOpenItemPickerFromStateEditor();
+                return TRUE;
+            }
             SetStatusFeedback(CUSTOM_STATE_EDIT_OK, CustomEditorSession_IsDirty() ? sMsgMovesUpdated : NULL);
             PlaySE(SE_SELECT);
             CustomStateEditorUi_Publish();
@@ -1939,20 +1811,64 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     if (sUiState.billingDialog != 0)
         return HandleStateBillingDialogInput(newKeys);
 
-    // Route all input to the Held Item Picker sub-pane while active.
-    if (sUiState.itemPickerActive)
-        return HandleStatusItemPickerInput(newKeys, newlyPressedVkeys);
+#if CUSTOM_COLOSSEUM
+    // Route all input to unified HPTM [道具] tab while active.
+    if (sUiState.editingItem)
+    {
+        enum CustomItemUiAction act = CustomItemUi_StepInput(newKeys, newlyPressedVkeys);
+        switch (act)
+        {
+        case CUSTOM_ITEM_UI_ACTION_EQUIP:
+            ApplyHeldItemChoiceFromItemUi(CustomItemUi_GetChosenItem());
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_PURCHASED:
+            CustomItemUi_Publish();
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_SWITCH_STATE:
+            sUiState.editingItem = FALSE;
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, NULL);
+            PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_SWITCH_MOVES:
+            sUiState.editingItem = FALSE;
+            return SwitchStateEditorToMoves(vkeys);
+        case CUSTOM_ITEM_UI_ACTION_OPEN_POKEDEX:
+#if CUSTOM_POKEDEX_HD_UI
+            TryOpenPokedexFromStateEditor(vkeys);
+#endif
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_EXIT:
+            sUiState.editingItem = FALSE;
+            return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_EXIT);
+        case CUSTOM_ITEM_UI_ACTION_STAY:
+        default:
+            if (CustomItemUi_GetState()->dirty)
+                CustomItemUi_Publish();
+            return TRUE;
+        }
+    }
+#endif
 
     // B exits immediately when clean, or opens the unified commit/discard modal when draft has unsaved changes.
     if (newKeys & B_BUTTON)
         return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_EXIT);
 
-    // Virtual [ZL] opens the Held Item Picker directly from any tab.
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
+    // Option 3: [SELECT] opens the unified HPTM [道具] tab directly from any HPT3 tab.
+    if (newKeys & SELECT_BUTTON)
         return TryOpenItemPickerFromStateEditor();
 
+#if CUSTOM_SUMMARY_HD_UI
+    // Option 3: [X] opens inline HPTI Summary on the live draft Pokemon.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        TryOpenSummaryFromStateEditor(vkeys);
+        return TRUE;
+    }
+#endif
+
 #if CUSTOM_POKEDEX_HD_UI
-    // [START] (or [G]/[R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft; presets stay on [X].
+    // [START] (or [R3] fallback) jumps to HPTK Pokedex (TRAINING_JUMP) preserving draft.
     if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
     {
         TryOpenPokedexFromStateEditor(vkeys);
@@ -1961,30 +1877,9 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
 #endif
 
 #if CUSTOM_MOVE_EDITOR
-    // Virtual [ZR] flips seamlessly to/from HPT4 without prompting, carrying unsaved edits in the shared session.
+    // Option 3: Virtual [ZR] flips seamlessly to/from HPT4 without prompting, carrying unsaved edits.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-    {
-        if (sUiState.embeddedInMoves)
-        {
-            sUiState.sessionClosed = FALSE;
-            sUiState.active = FALSE;
-            return FALSE;
-        }
-        if (CustomMoveEditorUi_InitFromSharedSession(sUiState.sourceKind, sUiState.sourceBoxId, sUiState.sourceSlot))
-        {
-            sUiState.editingMoves = TRUE;
-            CustomMoveEditorUi_SetEmbeddedInStatus(TRUE);
-            CustomMoveEditorUi_SyncInitialVkeys(vkeys);
-            PlaySE(SE_SELECT);
-            CustomMoveEditorUi_Publish();
-        }
-        else
-        {
-            PlaySE(SE_BOO);
-            CustomStateEditorUi_Publish();
-        }
-        return TRUE;
-    }
+        return SwitchStateEditorToMoves(vkeys);
 #endif
 
     // L/R switch across the 4 editor tabs with wrap-around and reset row cursor to 0.
@@ -2009,10 +1904,6 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
         return TRUE;
     }
 
-    // Virtual [Y] cycles to the next editable Pokemon (prompting to commit/discard if dirty).
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
-        return RequestStateBillingOrAction(CUSTOM_STATE_BILLING_ACTION_SWITCH_MON);
-
     // Vertical D-Pad navigation within the active tab's row list.
     if (newKeys & DPAD_UP)
     {
@@ -2034,8 +1925,8 @@ bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys)
     }
 
     // Skip mutation work when no value-editing key was pressed this frame.
-    if ((newKeys & (DPAD_LEFT | DPAD_RIGHT | A_BUTTON | START_BUTTON | SELECT_BUTTON)) == 0
-     && (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) == 0)
+    if ((newKeys & (DPAD_LEFT | DPAD_RIGHT | A_BUTTON)) == 0
+     && (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y) == 0)
         return TRUE;
 
     return DispatchStateTabAction(newKeys, newlyPressedVkeys);
@@ -2289,6 +2180,9 @@ bool32 CustomStateEditorUi_StartFromHomeForTarget(u8 sourceKind, u8 sourceBoxId,
 
 bool32 CustomStateEditorUi_InitForParty(u8 partySlot) { (void)partySlot; return FALSE; }
 bool32 CustomStateEditorUi_InitForBox(u8 boxId, u8 boxSlot) { (void)boxId; (void)boxSlot; return FALSE; }
+bool32 CustomStateEditorUi_InitForPartyOnItems(u8 partySlot) { (void)partySlot; return FALSE; }
+bool32 CustomStateEditorUi_InitForBoxOnItems(u8 boxId, u8 boxSlot) { (void)boxId; (void)boxSlot; return FALSE; }
+bool32 CustomStateEditorUi_InitFromSharedSessionOnItems(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot) { (void)sourceKind; (void)sourceBoxId; (void)sourceSlot; return FALSE; }
 void CustomStateEditorUi_SyncInitialVkeys(u16 vkeys) { (void)vkeys; }
 bool32 CustomStateEditorUi_StepInput(u16 newKeys, u16 vkeys) { (void)newKeys; (void)vkeys; return FALSE; }
 void CustomStateEditorUi_BuildPacket(struct CustomMgbaStatusEditorPacket *outPkt) { (void)outPkt; }

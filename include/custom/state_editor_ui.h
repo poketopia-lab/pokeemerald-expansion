@@ -120,6 +120,15 @@ bool32 CustomStateEditorUi_InitForBox(u8 boxId, u8 boxSlot);
 bool32 CustomStateEditorUi_InitFromSharedSession(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
 
 /*
+ * Initializes the shared training editor directly on the unified HPTM [道具] tab
+ * (Option 3 [SELECT] entry from HPT9 / HPTD / HPT2 Box pane / HPT4).
+ * Pressing [ZL] flips to HPT3, [ZR] flips to HPT4, and [B] exits cleanly.
+ */
+bool32 CustomStateEditorUi_InitForPartyOnItems(u8 partySlot);
+bool32 CustomStateEditorUi_InitForBoxOnItems(u8 boxId, u8 boxSlot);
+bool32 CustomStateEditorUi_InitFromSharedSessionOnItems(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
+
+/*
  * Reports whether the most recent HPT3 exit closed the entire unified editor
  * session (via B exit / Commit / Discard) rather than flipping via [ZR] back to HPT4.
  *

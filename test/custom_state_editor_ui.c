@@ -11,8 +11,10 @@
 #include "constants/species.h"
 #include "custom/battle_teams.h"
 #include "custom/economy.h"
+#include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -57,6 +59,8 @@ static void PutBoxMon(u8 boxId, u8 pos, enum Species species, u8 level, u8 iv, u
 
 static void ResetStatusUiTestState(void)
 {
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
     ZeroPlayerPartyMons();
     CustomSave_InitDefaults();
     ResetPokemonStorageSystem();
@@ -137,8 +141,9 @@ TEST("CustomStateEditorUi Tab 0 adjusts ability points, cycles presets, enforces
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE);
     EXPECT(pkt.statusUtf8[0] != 0);
 
-    /* [X] applies Preset 1: ATK/SPE/HP (H2, A32, S32, total 66) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* Option 3: [Y] applies Preset 1: ATK/SPE/HP (H2, A32, S32, total 66) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.presetIndex, CUSTOM_STAT_PRESET_ATK_SPE_HP);
     EXPECT_EQ(pkt.evs[0], 2);  /* HP */
@@ -152,16 +157,23 @@ TEST("CustomStateEditorUi Tab 0 adjusts ability points, cycles presets, enforces
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_TOTAL_EXCEEDED);
     EXPECT_EQ(pkt.evTotal, 66);
 
-    /* [X] cycles to Preset 2: SPA/SPE/HP (H2, C32, S32, total 66) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* [Y] cycles to Preset 2: SPA/SPE/HP (H2, C32, S32, total 66) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.presetIndex, CUSTOM_STAT_PRESET_SPA_SPE_HP);
     EXPECT_EQ(pkt.evs[3], 32); /* SpA */
     EXPECT_EQ(pkt.evs[5], 32); /* Spe */
 
-    /* SELECT clears all 6 ability points back to 0 */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    /* Continuing [Y] cycles through remaining presets back to CLEAR (all 0) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* 3: HP/ATK */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* 4: HP/SPA */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* 5: HP/DEF */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* 0: CLEAR */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.evTotal, 0);
     EXPECT_EQ(pkt.presetIndex, CUSTOM_STAT_PRESET_CLEAR);
@@ -193,8 +205,9 @@ TEST("CustomStateEditorUi Tab 1 reports IV/Lv mode locks, supports 6V/Lv50 enfor
     EXPECT(pkt.statusUtf8[0] != 0);
     EXPECT_EQ(pkt.ivs[0], 10);
 
-    /* [X] on IV row enforces 6V (all 31) cleanly */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* Option 3: [Y] on IV row enforces 6V (all 31) cleanly */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_OK);
     EXPECT_EQ(pkt.ivs[0], 31);
@@ -209,8 +222,8 @@ TEST("CustomStateEditorUi Tab 1 reports IV/Lv mode locks, supports 6V/Lv50 enfor
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_LOCKED_BY_MODE);
     EXPECT_EQ(pkt.level, 30);
 
-    /* [X] on Level row enforces Lv50 cleanly */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* Option 3: [Y] on Level row enforces Lv50 cleanly */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_OK);
@@ -287,9 +300,10 @@ TEST("CustomStateEditorUi Tab 2 and Tab 3 edit nature, ability, gender, ball, te
         EXPECT_NE(pkt.teraType, prevTera);
     }
 
-    /* Row 1: Dynamax toggles 0 -> 10 -> 0 strictly */
+    /* Row 1: Dynamax toggles 0 -> 10 -> 0 strictly via [Y] / LEFT */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.dynamaxLevel, 10);
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_LEFT, 0), TRUE);
@@ -302,30 +316,34 @@ TEST("CustomStateEditorUi Tab 2 and Tab 3 edit nature, ability, gender, ball, te
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.gmaxFactor, 1);
 
-    /* Row 3: Friendship [X] snaps to 255, then [X] again snaps to 0 */
+    /* Row 3: Friendship [Y] snaps to 255, then [Y] again snaps to 0 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.friendship, 255);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.friendship, 0);
 
-    /* [Y] switches to slot 2 (Ogerpon Wellspring) after confirming dirty draft */
+    /* Commit dirty Tab 2+3 edits via B -> A */
     CustomEconomy_AddBp(100);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.billingDialog, 1);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE); /* Commit Tab 2+3 edits & switch */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomMgbaExt_GetLastPacket()->screenId, CUSTOM_MGBA_CMD_HIDE);
+
+    /* Open slot 2 (Ogerpon Wellspring) and verify species-locked Tera/Gender */
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(2), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.species, SPECIES_OGERPON_WELLSPRING);
     EXPECT_EQ(pkt.teraLocked, 1);
     EXPECT_EQ(pkt.genderLocked, 1);
 
-    /* Move to Tera row (row 0) and attempt edit -> LOCKED_BY_SPECIES */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE); /* row 3 -> 0 */
+    /* Switch to Tab 3 (GIMMICK) row 0 (Tera) and attempt edit -> LOCKED_BY_SPECIES */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(L_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_LOCKED_BY_SPECIES);
@@ -365,28 +383,22 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     EXPECT_EQ(statusPkt.sourceSlot, 0);
     EXPECT_EQ(statusPkt.species, SPECIES_KORAIDON);
 
-    /* Apply ATK/SPE preset (+32 Atk points) and change Tera Type on Tab 3 */
-    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* Apply ATK/SPE preset (+32 Atk points) via [Y] and change Tera Type on Tab 3 */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomTeamEditor_StepInput(L_BUTTON, 0), TRUE); /* Tab 0 -> Tab 3 (GIMMICK) */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* Step Tera type off TYPE_FIRE */
     CustomStateEditorUi_BuildPacket(&statusPkt);
     EXPECT_NE(statusPkt.teraType, TYPE_FIRE);
 
-    /* Confirm [Y] opens commit modal when dirty, deducts 8 BP (EV 3 + Tera 5), commits Box 0 slot 0, and switches to slot 2 */
+    /* Confirm [B] opens commit modal when dirty, deducts 8 BP (EV 3 + Tera 5), commits Box 0 slot 0, and returns to HPT2 */
     CustomEconomy_AddBp(20);
-    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
     CustomStateEditorUi_BuildPacket(&statusPkt);
     EXPECT_EQ(statusPkt.billingDialog, 1);
     EXPECT_EQ(statusPkt.pendingBpCost, 8);
     EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomEconomy_GetBp(), 12);
-    CustomStateEditorUi_BuildPacket(&statusPkt);
-    EXPECT_EQ(statusPkt.sourceSlot, 2);
-    EXPECT_EQ(statusPkt.species, SPECIES_INCINEROAR);
-
-    /* Press B -> exits HPT3 and returns immediately to HPT2 at exact same slot with refreshed stats/Tera */
-    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomTeamEditor_IsEditingStatus(), FALSE);
     CustomTeamEditor_BuildPacket(&teamPkt);
     EXPECT_EQ(teamPkt.pane, CUSTOM_MGBA_EDITOR_PANE_TEAM);
@@ -400,11 +412,11 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     EXPECT_EQ(GetMonData(&readBack, MON_DATA_SPEED_EV), 32);
     EXPECT_EQ(GetMonData(&readBack, MON_DATA_TERA_TYPE), teamPkt.teamSlots[1].teraType);
 
-    /* Also test launching HPT3 from HPT2 Box pane via START on Box 0 slot 2 (Incineroar) */
+    /* Also test launching HPT3 from HPT2 Box pane via Option 3 [ZL] on Box 0 slot 2 (Incineroar) */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* TEAM -> BOX (Box 0 slot 0) */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* slot 1 */
     EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE); /* slot 2 (Incineroar) */
-    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
     EXPECT_EQ(CustomTeamEditor_IsEditingStatus(), TRUE);
     CustomStateEditorUi_BuildPacket(&statusPkt);
     EXPECT_EQ(statusPkt.species, SPECIES_INCINEROAR);
@@ -422,9 +434,10 @@ TEST("CustomStateEditorUi persists Box edits immediately and round-trips seamles
     EXPECT_EQ(gSpecialVar_Result, FALSE);
 }
 
-TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filter, and ON/OFF ownership modes")
+TEST("CustomStateEditorUi Held Item Picker uses shared HPTM via SELECT/Tab2 and ON/OFF ownership modes")
 {
     struct CustomMgbaStatusEditorPacket pkt;
+    struct CustomMgbaItemUiPacket itemPkt;
     struct Pokemon *koraidon;
 
     ClearBag();
@@ -436,45 +449,50 @@ TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filt
     CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
     CustomOwnedItems_GrantItem(ITEM_POTION);
 
-    /* 1. Open Held Item Picker directly from Tab 0 via [ZL] shortcut */
+    /* 1. Option 3: Open shared HPTM [道具] directly from Tab 0 via [SELECT] */
     EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(SELECT_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), TRUE);
-    CustomStateEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemPickerActive, 1);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
-    EXPECT_EQ(pkt.itemTotalCount, 5); /* ITEM_NONE + 4 granted */
-    EXPECT_EQ(pkt.visibleItems[0], ITEM_NONE);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.mode, CUSTOM_MGBA_ITEM_UI_MODE_EQUIP);
+    EXPECT_EQ(itemPkt.category, CUSTOM_ITEM_UI_EQUIP_CAT_ALL);
+    EXPECT_EQ(itemPkt.totalCount, 5u); /* ITEM_NONE + 4 granted */
+    EXPECT_EQ(itemPkt.rows[0].itemOrShopId, ITEM_NONE);
 
-    /* Cycle category ALL -> BATTLE -> BERRIES, pick Sitrus Berry, verify equip without bag mutation */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
-    CustomStateEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BATTLE);
-    EXPECT_EQ(pkt.itemTotalCount, 3); /* ITEM_NONE + Clear Amulet + Life Orb */
+    /* L/R switch HPTM categories ALL -> GENERAL -> BERRY, equip Sitrus Berry, return to HPT3 via [ZL] */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.category, CUSTOM_ITEM_UI_EQUIP_CAT_GENERAL);
+    EXPECT_EQ(itemPkt.totalCount, 3u); /* ITEM_NONE + Clear Amulet + Life Orb */
 
-    EXPECT_EQ(CustomStateEditorUi_StepInput(START_BUTTON, 0), TRUE);
-    CustomStateEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BERRIES);
-    EXPECT_EQ(pkt.itemTotalCount, 2); /* ITEM_NONE + Sitrus Berry */
-    EXPECT_EQ(pkt.visibleItems[1], ITEM_SITRUS_BERRY);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.category, CUSTOM_ITEM_UI_EQUIP_CAT_BERRY);
+    EXPECT_EQ(itemPkt.totalCount, 2u); /* ITEM_NONE + Sitrus Berry */
+    EXPECT_EQ(itemPkt.rows[1].itemOrShopId, ITEM_SITRUS_BERRY);
 
-    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), FALSE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_SITRUS_BERRY);
     EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_CLEAR_AMULET), 0); /* Managed mode never duplicates into physical bag */
     EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_SITRUS_BERRY), 0);
 
-    /* 2. Switch to Tab 2 Row 4 (Held Item): [X] quick-removes held item cleanly */
+    /* Option 3: [ZL] flips back from HPTM [道具] to HPT3 [能力] */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), FALSE);
+
+    /* 2. Switch to Tab 2 Row 4 (Held Item): [Y] quick-removes held item cleanly */
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE); /* Tab 1 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE); /* Tab 2 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_UP, 0), TRUE);  /* Wrap row 0 -> row 4 (HELD_ITEM) */
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.cursorRow, CUSTOM_STATUS_ROW_HELD_ITEM);
 
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
-    EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_SITRUS_BERRY), 0); /* Still never duplicated into physical bag */
+    EXPECT_EQ(CountTotalItemQuantityInBag(ITEM_SITRUS_BERRY), 0);
 
     /* 3. Switch to Vanilla mode OFF: picker reads SaveBlock1.bag and swaps safely */
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_OFF);
@@ -484,21 +502,23 @@ TEST("CustomStateEditorUi Held Item Picker supports ZL/Tab2 entry, category filt
     CustomStateEditorUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.statusCode, CUSTOM_STATE_EDIT_ERR_OUT_OF_RANGE);
 
-    /* Add Choice Scarf to bag -> open picker from Row 4 via A -> equip consumes 1 copy from bag */
+    /* Add Choice Scarf to bag -> open HPTM from Row 4 via A -> equip consumes 1 copy from bag */
     EXPECT_EQ(AddBagItem(ITEM_CHOICE_SCARF, 1), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_IsItemPickerActive(), TRUE);
-    CustomStateEditorUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemTotalCount, 2);
-    EXPECT_EQ(pkt.visibleItems[1], ITEM_CHOICE_SCARF);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.totalCount, 2u);
+    EXPECT_EQ(itemPkt.rows[1].itemOrShopId, ITEM_CHOICE_SCARF);
 
-    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_CHOICE_SCARF);
     EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), FALSE);
 
-    /* Removing in vanilla mode via [X] (Default/None) returns Choice Scarf back to SaveBlock1.bag */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    /* Flip back to HPT3 via [ZL] and remove via [Y] -> returns Choice Scarf back to SaveBlock1.bag */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(GetMonData(koraidon, MON_DATA_HELD_ITEM), ITEM_NONE);
     EXPECT_EQ(CheckBagHasItem(ITEM_CHOICE_SCARF, 1), TRUE);
@@ -535,8 +555,8 @@ TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks 
     EXPECT_EQ(CustomStateEditorUi_IsDraftDirty(), FALSE);
     EXPECT_EQ(CustomStateEditorUi_ComputePendingBpCost(), 0);
 
-    /* 2. Apply EV preset (3 BP) + change Nature (3 BP) = 6 BP (> 5 BP balance) */
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset */
+    /* 2. Apply EV preset (3 BP) via [Y] + change Nature (3 BP) = 6 BP (> 5 BP balance) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* AS preset */
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 1 */
     EXPECT_EQ(CustomStateEditorUi_StepInput(R_BUTTON, 0), TRUE);     /* Tab 2 (Nature row 0) */
@@ -582,9 +602,9 @@ TEST("CustomStateEditorUi bills diff BP only on commit, reverts to 0 BP, blocks 
     EXPECT_EQ(GetMonData(incin, MON_DATA_ATK_EV), 0);
     EXPECT_EQ(GetMonData(incin, MON_DATA_HIDDEN_NATURE), origNature);
 
-    /* 6. Re-open, edit EVs (3 BP) with 5 BP balance -> B -> A commits & deducts 3 BP (5 -> 2) */
+    /* 6. Re-open, edit EVs (3 BP) via [Y] with 5 BP balance -> B -> A commits & deducts 3 BP (5 -> 2) */
     EXPECT_EQ(CustomStateEditorUi_InitForParty(1), TRUE);
-    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE); /* AS preset (3 BP) */
+    EXPECT_EQ(CustomStateEditorUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* AS preset (3 BP) */
     EXPECT_EQ(CustomStateEditorUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(A_BUTTON, 0), FALSE);

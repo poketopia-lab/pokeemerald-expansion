@@ -45,8 +45,6 @@ static const u8 sMsgSwapSelect[] = { 0xE5, 0x85, 0xA5, 0xE3, 0x82, 0x8C, 0xE6, 0
 static const u8 sMsgPpMaxed[] = { 0x50, 0x50, 0xE3, 0x82, 0x92, 0xE6, 0x9C, 0x80, 0xE5, 0xA4, 0xA7, 0x28, 0x50, 0x50, 0xE3, 0x83, 0x9E, 0xE3, 0x83, 0x83, 0xE3, 0x82, 0xAF, 0xE3, 0x82, 0xB9, 0x29, 0xE3, 0x81, 0xAB, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* PPを基本値に戻しました (33 B) */
 static const u8 sMsgPpBase[] = { 0x50, 0x50, 0xE3, 0x82, 0x92, 0xE5, 0x9F, 0xBA, 0xE6, 0x9C, 0xAC, 0xE5, 0x80, 0xA4, 0xE3, 0x81, 0xAB, 0xE6, 0x88, 0xBB, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
-/* 全ての技のPPを最大にしました (42 B) */
-static const u8 sMsgPpAllMaxed[] = { 0xE5, 0x85, 0xA8, 0xE3, 0x81, 0xA6, 0xE3, 0x81, 0xAE, 0xE6, 0x8A, 0x80, 0xE3, 0x81, 0xAE, 0x50, 0x50, 0xE3, 0x82, 0x92, 0xE6, 0x9C, 0x80, 0xE5, 0xA4, 0xA7, 0xE3, 0x81, 0xAB, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00 };
 /* その技はすでに覚えています (40 B) */
 static const u8 sMsgErrDuplicate[] = { 0xE3, 0x81, 0x9D, 0xE3, 0x81, 0xAE, 0xE6, 0x8A, 0x80, 0xE3, 0x81, 0xAF, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xA7, 0xE3, 0x81, 0xAB, 0xE8, 0xA6, 0x9A, 0xE3, 0x81, 0x88, 0xE3, 0x81, 0xA6, 0xE3, 0x81, 0x84, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x99, 0x00 };
 /* 最後の1つの技は忘れられません (44 B) */
@@ -79,10 +77,6 @@ static const u8 sMsgMoveCatPhys[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 
 static const u8 sMsgMoveCatSpec[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE7, 0x89, 0xB9, 0xE6, 0xAE, 0x8A, 0xE6, 0x8A, 0x80, 0x00 };
 /* 分類絞込: 変化技 (24 B) */
 static const u8 sMsgMoveCatStat[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0xE7, 0xB5, 0x9E, 0xE8, 0xBE, 0xBC, 0x3A, 0x20, 0xE5, 0xA4, 0x89, 0xE5, 0x8C, 0x96, 0xE6, 0x8A, 0x80, 0x00 };
-/* タイプ一致(テラス含む)のみ表示 (45 B) */
-static const u8 sMsgStabOn[] = { 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE4, 0xB8, 0x80, 0xE8, 0x87, 0xB4, 0x28, 0xE3, 0x83, 0x86, 0xE3, 0x83, 0xA9, 0xE3, 0x82, 0xB9, 0xE5, 0x90, 0xAB, 0xE3, 0x82, 0x80, 0x29, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
-/* 全タイプの技を表示 (28 B) */
-static const u8 sMsgStabOff[] = { 0xE5, 0x85, 0xA8, 0xE3, 0x82, 0xBF, 0xE3, 0x82, 0xA4, 0xE3, 0x83, 0x97, 0xE3, 0x81, 0xAE, 0xE6, 0x8A, 0x80, 0xE3, 0x82, 0x92, 0xE8, 0xA1, 0xA8, 0xE7, 0xA4, 0xBA, 0x00 };
 #if CUSTOM_BALANCE
 /* 無効な追加技：[A]で代替技へ (40 B incl. NUL) */
 static const u8 sMsgReplaceDisallowedBonus[] = {
@@ -134,6 +128,7 @@ struct CustomMoveEditorUiState
     bool8 viewingPokedex;
     bool8 exitToHome;
     bool8 sessionClosed;
+    bool8 switchToItemRequested;
     u8 sourceKind;        /* enum CustomMgbaStatusSourceKind */
     u8 sourceBoxId;       /* 0..TOTAL_BOXES_COUNT-1, or 0xFF for Party */
     u8 sourceSlot;        /* Party [0..5] or Box [0..29] */
@@ -638,30 +633,6 @@ static void HandleToggleSlotPpMax(void)
     }
 }
 
-static void HandleMaxAllPp(void)
-{
-    struct Pokemon mon;
-    enum CustomMoveEditorResult res;
-
-    // Guard invalid active Pokemon cleanly.
-    if (!LoadActiveMon(&mon))
-        return;
-
-    // Maximize PP across all occupied move slots via core API.
-    res = CustomMoveEditor_MaxAllPp(&mon);
-    if (res == CUSTOM_MOVE_EDIT_OK)
-    {
-        CommitActiveMon(&mon);
-        SetStatusFeedback(res, sMsgPpAllMaxed);
-        PlaySE(SE_SELECT);
-    }
-    else
-    {
-        SetStatusFeedback(res, NULL);
-        PlaySE(SE_BOO);
-    }
-}
-
 static void HandleForgetSlotMove(void)
 {
     struct Pokemon mon;
@@ -833,10 +804,6 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [ZR] switches to the next editable Pokemon (prompting commit/discard if dirty).
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON);
-
     // Virtual [X] opens Champions move detail modal for the focused occupied slot.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
     {
@@ -869,18 +836,6 @@ static bool32 HandleSlotsPaneInput(u16 newKeys, u16 newlyPressedVkeys)
             return TRUE;
 #endif
         HandleToggleSlotPpMax();
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
-
-    // SELECT maximizes PP across all occupied move slots only when Champions fixed PP is OFF.
-    if (newKeys & SELECT_BUTTON)
-    {
-#if CUSTOM_BALANCE
-        if (CustomBalance_IsChampionsModeActive())
-            return TRUE;
-#endif
-        HandleMaxAllPp();
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
@@ -1247,10 +1202,6 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [ZR] switches to the next editable Pokemon (prompting commit/discard if dirty).
-    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
-        return RequestMoveBillingOrAction(CUSTOM_MOVE_BILLING_ACTION_SWITCH_MON);
-
     // Virtual [Y] cycles candidate sort mode (Type [default] -> Power -> Category -> ID).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
@@ -1262,8 +1213,8 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
         return TRUE;
     }
 
-    // Virtual [X] or START opens Champions move detail modal for the focused candidate move.
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
+    // Virtual [X] opens Champions move detail modal for the focused candidate move.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
     {
         if (sMoveUiState.candidateCount > 0
          && sMoveUiState.candidateCursor < sMoveUiState.candidateCount
@@ -1281,18 +1232,6 @@ static bool32 HandleCandidatesPaneInput(u16 newKeys, u16 newlyPressedVkeys)
                 SetStatusFeedback(CUSTOM_MOVE_EDIT_ERR_OUT_OF_RANGE, sMsgErrNoCandidates);
             PlaySE(SE_BOO);
         }
-        CustomMoveEditorUi_Publish();
-        return TRUE;
-    }
-
-    // SELECT toggles STAB-only filter (matches species type1/type2 or effective Tera type).
-    if (newKeys & SELECT_BUTTON)
-    {
-        sMoveUiState.stabOnly = sMoveUiState.stabOnly ? 0u : 1u;
-        RebuildCandidateCache(TRUE);
-        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK,
-            (sMoveUiState.candidateCount == 0) ? sMsgErrNoCandidates : (sMoveUiState.stabOnly ? sMsgStabOn : sMsgStabOff));
-        PlaySE(SE_SELECT);
         CustomMoveEditorUi_Publish();
         return TRUE;
     }
@@ -1611,6 +1550,11 @@ bool32 CustomMoveEditorUi_DidCloseSession(void)
 bool32 CustomMoveEditorUi_DidRequestHome(void)
 {
     return sMoveUiState.exitToHome != FALSE;
+}
+
+bool32 CustomMoveEditorUi_DidRequestItemUi(void)
+{
+    return sMoveUiState.switchToItemRequested != FALSE;
 }
 
 void CustomMoveEditorUi_SyncInitialVkeys(u16 vkeys)
@@ -2088,6 +2032,37 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
 #endif
 
 #if CUSTOM_STATE_EDITOR
+    // Option 3: [SELECT] switches directly to the unified HPTM [道具] tab carrying the shared draft.
+    if (newKeys & SELECT_BUTTON)
+    {
+        if (sMoveUiState.embeddedInStatus)
+        {
+            sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
+            sMoveUiState.sessionClosed = FALSE;
+            sMoveUiState.switchToItemRequested = TRUE;
+            sMoveUiState.active = FALSE;
+            return FALSE;
+        }
+        if (CustomStateEditorUi_InitFromSharedSessionOnItems(sMoveUiState.sourceKind, sMoveUiState.sourceBoxId, sMoveUiState.sourceSlot))
+        {
+            sMoveUiState.editingStatus = TRUE;
+            sMoveUiState.swapSourceSlot = CUSTOM_MOVE_SWAP_NONE;
+            sMoveUiState.detailOpen = 0;
+            sMoveUiState.detailPage = 0;
+            CustomStateEditorUi_SetEmbeddedInMoves(TRUE);
+            CustomStateEditorUi_SyncInitialVkeys(vkeys);
+            PlaySE(SE_SELECT);
+            CustomStateEditorUi_Publish();
+        }
+        else
+        {
+            PlaySE(SE_BOO);
+            CustomMoveEditorUi_Publish();
+        }
+        return TRUE;
+    }
+
     // Virtual [ZL] flips seamlessly to/from HPT3 without prompting, carrying unsaved edits in the shared session.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
@@ -2096,6 +2071,7 @@ bool32 CustomMoveEditorUi_StepInput(u16 newKeys, u16 vkeys)
             sMoveUiState.detailOpen = 0;
             sMoveUiState.detailPage = 0;
             sMoveUiState.sessionClosed = FALSE;
+            sMoveUiState.switchToItemRequested = FALSE;
             sMoveUiState.active = FALSE;
             return FALSE;
         }
@@ -2315,6 +2291,7 @@ bool32 CustomMoveEditorUi_GetTarget(u8 *outSourceKind, u8 *outBoxId, u8 *outSlot
 bool32 CustomMoveEditorUi_IsEditingStatus(void) { return FALSE; }
 bool32 CustomMoveEditorUi_DidCloseSession(void) { return FALSE; }
 bool32 CustomMoveEditorUi_DidRequestHome(void) { return FALSE; }
+bool32 CustomMoveEditorUi_DidRequestItemUi(void) { return FALSE; }
 void CustomMoveEditorUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomMoveEditorUi_ScriptLaunchNoSeed(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 

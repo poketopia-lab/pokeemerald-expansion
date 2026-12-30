@@ -90,6 +90,12 @@ bool32 CustomTeamEditor_IsEditingStatus(void);
 bool32 CustomTeamEditor_IsEditingMoves(void);
 
 /*
+ * Reports whether the shared HPTM Held-Item Override picker (MODE_TEAM_OVR)
+ * currently owns input focus inside HPT2.
+ */
+bool32 CustomTeamEditor_IsEditingItemOvr(void);
+
+/*
  * Debug script entry point (Debug -> Scripts... -> Team Editor HD):
  * Ensures Box 0 contains sample competitive Pokemon and unlocked battle items
  * when Box 0 is completely empty, then launches the interactive HPT2 editor
