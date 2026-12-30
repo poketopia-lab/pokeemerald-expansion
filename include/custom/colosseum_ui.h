@@ -39,6 +39,7 @@ struct CustomColosseumUiState
     bool8 pendingDirectBattle;
     bool8 inTeamPreview;
     bool8 inPartyPicker;
+    bool8 inItemShop;
     bool8 inSummaryInspect;
     bool8 summaryReturnToPicker;
     bool8 standaloneTabMode; /* TRUE when opened directly on BP Shop or Records (no L/R, [B] exits) */

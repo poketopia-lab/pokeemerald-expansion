@@ -47,6 +47,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_EXT_PARTY_PICKER_MAGIC 0x4A545048u /* "HPTJ" */
 #define CUSTOM_MGBA_EXT_POKEDEX_MAGIC     0x4B545048u /* "HPTK" */
 #define CUSTOM_MGBA_AI_BATTLE_MAGIC       0x4C545048u /* "HPTL" */
+#define CUSTOM_MGBA_EXT_ITEM_UI_MAGIC     0x4D545048u /* "HPTM" */
 #define CUSTOM_MGBA_EXT_ABI_VERSION       1u
 
 #define CUSTOM_MGBA_CMD_HIDE              0x0000u
@@ -72,6 +73,7 @@ struct Pokemon;
 #define CUSTOM_MGBA_CMD_DIAG_EVENT_V1     0x0014u
 #define CUSTOM_MGBA_CMD_POKEDEX_V1        0x0015u
 #define CUSTOM_MGBA_CMD_AI_BATTLE_V1      0x0016u
+#define CUSTOM_MGBA_CMD_ITEM_UI_V1        0x0017u
 
 /*
  * Structured diagnostic event IDs emitted via REG_CUSTOM_MGBA_EXT_DIAG0/DIAG1
@@ -3527,6 +3529,104 @@ bool32 CustomMgbaExt_SendAiBattleRpc(struct CustomMgbaAiBattlePacket *pkt);
  *   is set in REG_CUSTOM_MGBA_EXT_CAPS; FALSE on stock mGBA or real hardware.
  */
 bool32 CustomMgbaExt_IsHeadlessSyncMode(void);
+
+/* =========================================================================
+ * HPTM v1 (0x0017) — 720x480 Unified Held-Item & Individual BP Shop UI (464 B)
+ *
+ * Shared symmetrically with mgba-poketopia include/mgba/internal/gba/poketopia_ext.h
+ * for three unified contexts:
+ *   0 = BP Exchange Counter (353 individual battle items + 4 rentals/passes)
+ *   1 = Training Editor [道具] tab (ZL=能力 / ZR=技 / SELECT=道具)
+ *   2 = Battle Team Editor (HPT2) per-team heldItemOverride picker
+ * ========================================================================= */
+
+#define CUSTOM_MGBA_ITEM_UI_VISIBLE_ROWS      9u
+
+#define CUSTOM_MGBA_ITEM_UI_MODE_SHOP         0u
+#define CUSTOM_MGBA_ITEM_UI_MODE_EQUIP        1u
+#define CUSTOM_MGBA_ITEM_UI_MODE_TEAM_OVR     2u
+
+/* Row flags in CustomMgbaItemUiRow.flags */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_NONE        (1u << 0) /* Leading "なし（外す）" row */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_OWNED       (1u << 1) /* Owned in ownedItemFlags / unlockFlags */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_UNLOCKED    (1u << 2) /* Colosseum progression gate satisfied */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_EQUIPPED    (1u << 3) /* Currently equipped on target mon / override */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_NON_ITEM    (1u << 4) /* Non-item shop entry (rental/pass; id=shopId) */
+#define CUSTOM_MGBA_ITEM_ROW_FLAG_FREE        (1u << 5) /* Effective cost == 0 (free flag / sandbox) */
+
+/* Header uiFlags bitmasks in CustomMgbaItemUiPacket.uiFlags */
+#define CUSTOM_MGBA_ITEM_UI_FLAG_STANDALONE       (1u << 0)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_RETURN_TO_PICKER (1u << 1)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_SANDBOX          (1u << 2)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_ITEM_FREE        (1u << 3)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_DETAIL_OPEN      (1u << 4)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_CONFIRM_OPEN     (1u << 5)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_CONFIRM_YES      (1u << 6)
+#define CUSTOM_MGBA_ITEM_UI_FLAG_DRAFT_DIRTY      (1u << 7)
+
+struct CustomMgbaItemUiRow
+{
+    /*0x00*/ u16 itemOrShopId; /* enum Item ID, or non-item shopId [0..3] when NON_ITEM */
+    /*0x02*/ u16 costBp;       /* Effective BP price (0 when free or already owned) */
+    /*0x04*/ u8  rankTier;     /* enum CustomItemRankTier (0..6) */
+    /*0x05*/ u8  gate;         /* enum CustomColosseumShopGate (0..4) */
+    /*0x06*/ u8  category;     /* 0=GENERAL, 1=BERRY, 2=MEGA, 3=Z, 4=LEGEND, 5=SPECIAL */
+    /*0x07*/ u8  flags;        /* CUSTOM_MGBA_ITEM_ROW_FLAG_* */
+};
+
+struct CustomMgbaItemUiPacket
+{
+    /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_ITEM_UI_MAGIC ("HPTM") */
+    /*0x004*/ u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION (1) */
+    /*0x006*/ u16 screenId;            /* CUSTOM_MGBA_CMD_ITEM_UI_V1 (0x0017) */
+    /*0x008*/ u32 sequence;            /* Monotonic update counter */
+    /*0x00C*/ u8  mode;                /* CUSTOM_MGBA_ITEM_UI_MODE_* (0..2) */
+    /*0x00D*/ u8  category;            /* Active category tab index [0..5] */
+    /*0x00E*/ u8  filterMode;          /* Active filter cycle index */
+    /*0x00F*/ u8  rowCount;            /* Populated entries in rows[0..8] */
+    /*0x010*/ u16 cursor;              /* Focused index in filtered list */
+    /*0x012*/ u16 scrollOffset;        /* First visible index in filtered list */
+    /*0x014*/ u16 totalCount;          /* Total entries in current filtered list */
+    /*0x016*/ u16 battlePoints;        /* Current spendable BP */
+    /*0x018*/ u16 ownedBattleCount;    /* Owned count across 353 competitive items */
+    /*0x01A*/ u16 totalBattleCount;    /* Total competitive battle items (353) */
+    /*0x01C*/ u16 targetSpecies;       /* Target Pokemon species in EQUIP/TEAM_OVR, else 0 */
+    /*0x01E*/ u16 currentHeldItem;     /* Currently held item or team override, else 0 */
+    /*0x020*/ u8  targetLevel;         /* Target Pokemon level */
+    /*0x021*/ u8  targetType1;         /* Target Pokemon type 1 */
+    /*0x022*/ u8  targetType2;         /* Target Pokemon type 2 */
+    /*0x023*/ u8  balanceModeMask;     /* CustomBalance_GetActiveModeMask() */
+    /*0x024*/ u8  uiFlags;             /* CUSTOM_MGBA_ITEM_UI_FLAG_* */
+    /*0x025*/ u8  clearedBaseCups;     /* Base cups cleared [0..5] */
+    /*0x026*/ u8  castleCleared;       /* 1 if Castle Colosseum cleared */
+    /*0x027*/ u8  teamIndex;           /* Battle team index [0..5] in TEAM_OVR, else 0xFF */
+    /*0x028*/ u16 confirmItemId;       /* Item or non-item shopId in purchase confirmation */
+    /*0x02A*/ u16 confirmCostBp;       /* Effective BP cost shown in confirmation modal */
+    /*0x02C*/ u8  confirmIsNonItem;    /* 1 if confirming rental/pass, 0 if battle item */
+    /*0x02D*/ u8  confirmEquipAfter;   /* 1 if buying in EQUIP/TEAM_OVR also equips immediately */
+    /*0x02E*/ u16 editorPendingBp;     /* Pending shared editor draft BP (EQUIP mode) */
+    /*0x030*/ struct CustomMgbaItemUiRow rows[CUSTOM_MGBA_ITEM_UI_VISIBLE_ROWS]; /* 72 B */
+    /*0x078*/ u8  statusUtf8[96];      /* Transient Japanese feedback or error toast */
+    /*0x0D8*/ u8  targetNickUtf8[24];  /* Optional target Pokemon custom nickname */
+    /*0x0F0*/ u8  reserved[224];       /* Zero-filled to 464 B */
+};
+
+STATIC_ASSERT(sizeof(struct CustomMgbaItemUiRow) == 8, CustomMgbaItemUiRowAbiSize);
+STATIC_ASSERT(sizeof(struct CustomMgbaItemUiPacket) == 464, CustomMgbaItemUiPacketAbiSize);
+STATIC_ASSERT(offsetof(struct CustomMgbaItemUiPacket, rows) == 0x030, CustomMgbaItemUiRowsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaItemUiPacket, statusUtf8) == 0x078, CustomMgbaItemUiStatusOffset);
+
+/*
+ * Copies a populated 464-byte HPTM packet into the shared modal EWRAM union,
+ * stamps header invariants, increments sequence, and rings
+ * CUSTOM_MGBA_CMD_ITEM_UI_V1. No-op if pkt is NULL.
+ */
+void CustomMgbaExt_PublishItemUi(const struct CustomMgbaItemUiPacket *pkt);
+
+/*
+ * Returns a read-only pointer to the most recently published HPTM buffer.
+ */
+const struct CustomMgbaItemUiPacket *CustomMgbaExt_GetLastItemUiPacket(void);
 
 #endif // CUSTOM_MGBA_EXT
 

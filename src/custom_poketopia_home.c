@@ -549,7 +549,6 @@ u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
     const struct CustomColosseumSaveData *colSave = CustomColosseum_GetSaveData();
     u16 totalWins = (colSave != NULL) ? colSave->totalWins : 0u;
     u32 lifetimeBp = (colSave != NULL) ? colSave->lifetimeBp : 0u;
-    u32 unlockFlags = (colSave != NULL) ? colSave->unlockFlags : 0u;
     u16 pcMonCount = CountStoredPcMons();
     u16 stdClears = 0;
     u16 masterClears = 0;
@@ -631,7 +630,7 @@ u8 CustomHome_ComputeProgression(u16 *outUnlockedMask,
         goalMask |= CUSTOM_HOME_GOAL_GATE_CLEAR;
     if (HasRecruitedNewMon(pcMonCount))
         goalMask |= CUSTOM_HOME_GOAL_FIRST_SCOUT;
-    if ((unlockFlags & CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK) != 0)
+    if (CustomColosseum_CountOwnedBattleItems() > 0u)
         goalMask |= CUSTOM_HOME_GOAL_ITEM_PACK;
     if (anyMasterCleared)
         goalMask |= CUSTOM_HOME_GOAL_MASTER_CLEAR;

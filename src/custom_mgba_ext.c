@@ -45,6 +45,7 @@ union CustomMgbaModalTransferBuf
     struct CustomMgbaSummaryPacket summaryUi;
     struct CustomMgbaPartyPickerPacket partyPicker;
     struct CustomMgbaPokedexPacket pokedex;
+    struct CustomMgbaItemUiPacket itemUi;
 };
 
 static EWRAM_DATA union CustomMgbaModalTransferBuf sCustomMgbaModalBuf = {0};
@@ -1190,6 +1191,35 @@ const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void)
 {
     // Returns cached 464-byte HPTK packet in shared modal EWRAM buffer.
     return &sCustomMgbaModalBuf.pokedex;
+}
+
+void CustomMgbaExt_PublishItemUi(const struct CustomMgbaItemUiPacket *pkt)
+{
+    u32 nextSeq;
+
+    // Ignore NULL source packets safely without touching EWRAM or host I/O.
+    if (pkt == NULL)
+        return;
+
+    // Copy 464-byte HPTM packet into shared modal EWRAM union and stamp header invariants.
+    nextSeq = ++sSeqModal;
+    sCustomMgbaModalBuf.itemUi = *pkt;
+    sCustomMgbaModalBuf.itemUi.magic = CUSTOM_MGBA_EXT_ITEM_UI_MAGIC;
+    sCustomMgbaModalBuf.itemUi.version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    sCustomMgbaModalBuf.itemUi.screenId = CUSTOM_MGBA_CMD_ITEM_UI_V1;
+    sCustomMgbaModalBuf.itemUi.sequence = nextSeq;
+
+    // Write EWRAM address and sequence before ringing the HPTM CTRL doorbell.
+    *REG_CUSTOM_MGBA_EXT_PTR = (u32)&sCustomMgbaModalBuf.itemUi;
+    *REG_CUSTOM_MGBA_EXT_SEQ = (u16)(nextSeq & 0xFFFFu);
+    SyncHostModeMask();
+    *REG_CUSTOM_MGBA_EXT_CTRL = CUSTOM_MGBA_CMD_ITEM_UI_V1;
+}
+
+const struct CustomMgbaItemUiPacket *CustomMgbaExt_GetLastItemUiPacket(void)
+{
+    // Returns cached 464-byte HPTM packet in shared modal EWRAM buffer.
+    return &sCustomMgbaModalBuf.itemUi;
 }
 
 /*

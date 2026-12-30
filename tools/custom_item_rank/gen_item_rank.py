@@ -91,6 +91,57 @@ TIER_TO_ENUM: dict[str, str] = {
     "EX": "CUSTOM_ITEM_RANK_EX",
 }
 
+TIER_SORT_ORDER: dict[str, int] = {
+    "D": 1,
+    "C": 2,
+    "B": 3,
+    "A": 4,
+    "S": 5,
+    "EX": 6,
+}
+
+# Individual BP prices by competitive rank tier (overridable per row via bp_override).
+TIER_DEFAULT_BP: dict[str, int] = {
+    "D": 3,
+    "C": 5,
+    "B": 8,
+    "A": 12,
+    "S": 16,
+    "EX": 20,
+}
+
+CATEGORY_SORT_ORDER: dict[str, int] = {
+    "GENERAL": 0,
+    "BERRY": 1,
+    "MEGA": 2,
+    "Z_CRYSTAL": 3,
+    "LEGEND_GEAR": 4,
+}
+
+CATEGORY_TO_ENUM: dict[str, str] = {
+    "GENERAL": "CUSTOM_BATTLE_ITEM_CAT_GENERAL",
+    "BERRY": "CUSTOM_BATTLE_ITEM_CAT_BERRY",
+    "MEGA": "CUSTOM_BATTLE_ITEM_CAT_MEGA",
+    "Z_CRYSTAL": "CUSTOM_BATTLE_ITEM_CAT_Z_CRYSTAL",
+    "LEGEND_GEAR": "CUSTOM_BATTLE_ITEM_CAT_LEGEND_GEAR",
+}
+
+GATE_SORT_ORDER: dict[str, int] = {
+    "NONE": 0,
+    "CLEAR_1": 1,
+    "CLEAR_2": 2,
+    "CASTLE_OR_3": 3,
+    "CASTLE_CLEAR": 4,
+}
+
+GATE_TO_ENUM: dict[str, str] = {
+    "NONE": "CUSTOM_COLOSSEUM_SHOP_GATE_NONE",
+    "CLEAR_1": "CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1",
+    "CLEAR_2": "CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2",
+    "CASTLE_OR_3": "CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3",
+    "CASTLE_CLEAR": "CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR",
+}
+
 MEGA_PACK_IDS: frozenset[str] = frozenset({"MEGA_1", "MEGA_2", "MEGA_3", "MEGA_4", "MEGA_5"})
 Z_PACK_IDS: frozenset[str] = frozenset({"Z_1", "Z_2", "Z_3"})
 BERRY_PACK_IDS: frozenset[str] = frozenset({"BERRY_1", "BERRY_2", "BERRY_3"})
@@ -498,29 +549,50 @@ def validate_rows(
     return packs, len(actual_megas), len(actual_z), len(actual_berries)
 
 
+def resolve_item_cost_bp(row: ItemRankRow) -> int:
+    """Resolve the individual BP purchase price for a ranked battle item.
+
+    Uses explicit `bp_override` when present; otherwise uses `TIER_DEFAULT_BP`.
+    """
+    if row.bp_override:
+        cost = int(row.bp_override)
+        if cost <= 0 or cost > 255:
+            raise ValueError(f"bp_override for '{row.item}' must be in 1..255, got {cost}")
+        return cost
+    return TIER_DEFAULT_BP[row.rank_tier]
+
+
 def render_header(
     packs: dict[str, list[ItemRankRow]],
     mega_count: int,
     z_count: int,
     berry_count: int,
 ) -> str:
-    """Emit deterministic ROM const C header for item packs and per-item rank lookup.
+    """Emit deterministic ROM const C header for individual BP shop catalog and rank lookup.
 
     Args:
-      packs: Validated pack_id -> ItemRankRow list mapping.
-      mega_count: Verified count of Mega Stones across MEGA_1..MEGA_5.
-      z_count: Verified count of Z-Crystals across Z_1..Z_3.
-      berry_count: Verified count of battle berries across BERRY_1..BERRY_3.
+      packs: Validated pack_id -> ItemRankRow list mapping (used to preserve all 353 rows).
+      mega_count: Verified count of Mega Stones (92).
+      z_count: Verified count of Z-Crystals (35).
+      berry_count: Verified count of battle berries (47).
     Returns:
       Full C header text ready to write atomically to generated_item_packs.h.
     """
-    pool: list[ItemRankRow] = []
-    spans: list[tuple[str, int, int]] = []
+    all_rows: list[ItemRankRow] = []
     for pid in PACK_ORDER:
-        offset = len(pool)
-        entries = packs[pid]
-        pool.extend(entries)
-        spans.append((pid, offset, len(entries)))
+        all_rows.extend(packs[pid])
+
+    # Sort deterministically by (category, progression gate, rank tier, symbol) so
+    # unlocked early items appear at the top of each category in the BP shop.
+    catalog = sorted(
+        all_rows,
+        key=lambda r: (
+            CATEGORY_SORT_ORDER[r.category],
+            GATE_SORT_ORDER[r.gate],
+            TIER_SORT_ORDER[r.rank_tier],
+            r.item,
+        ),
+    )
 
     lines: list[str] = [
         "/* AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.",
@@ -533,82 +605,56 @@ def render_header(
         "",
         '#include "global.h"',
         '#include "constants/items.h"',
+        '#include "custom/colosseum.h"',
         "",
-        f"#define CUSTOM_COLOSSEUM_ITEM_PACK_COUNT         {len(PACK_ORDER)}u",
-        f"#define CUSTOM_COLOSSEUM_ITEM_PACK_POOL_COUNT    {len(pool)}u",
-        f"#define CUSTOM_COLOSSEUM_MEGA_STONE_PACK_TOTAL   {mega_count}u",
-        f"#define CUSTOM_COLOSSEUM_Z_CRYSTAL_PACK_TOTAL    {z_count}u",
-        f"#define CUSTOM_COLOSSEUM_BATTLE_BERRY_PACK_TOTAL {berry_count}u",
+        f"#define CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT       {len(catalog)}u",
+        f"#define CUSTOM_COLOSSEUM_MEGA_STONE_TOTAL        {mega_count}u",
+        f"#define CUSTOM_COLOSSEUM_Z_CRYSTAL_TOTAL         {z_count}u",
+        f"#define CUSTOM_COLOSSEUM_BATTLE_BERRY_TOTAL      {berry_count}u",
         "",
+        "/* Individual BP shop catalog (353 competitive held items, no packs). */",
+        "static const struct CustomColosseumBattleItemEntry sCustomColosseumBattleItems[CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT] =",
+        "{",
     ]
 
-    for idx, pid in enumerate(PACK_ORDER):
-        lines.append(f"#define COLOSSEUM_ITEM_PACK_{pid:<12} {idx}u")
-
-    lines.extend([
-        "",
-        "struct CustomColosseumItemPackSpan",
-        "{",
-        "    u16 offset;",
-        "    u16 count;",
-        "};",
-        "",
-        "static const u16 sCustomColosseumItemPackPool[CUSTOM_COLOSSEUM_ITEM_PACK_POOL_COUNT] =",
-        "{",
-    ])
-
-    for pid, offset, count in spans:
-        lines.append(f"    /* {pid} ({count} items, offset {offset}) */")
-        chunk = [r.item for r in packs[pid]]
-        for i in range(0, len(chunk), 4):
-            row_str = ", ".join(chunk[i : i + 4])
-            lines.append(f"    {row_str},")
-
-    lines.extend([
-        "};",
-        "",
-        "static const struct CustomColosseumItemPackSpan sCustomColosseumItemPackSpans[CUSTOM_COLOSSEUM_ITEM_PACK_COUNT] =",
-        "{",
-    ])
-
-    for pid, offset, count in spans:
+    for row in catalog:
+        cost_bp = resolve_item_cost_bp(row)
         lines.append(
-            f"    [COLOSSEUM_ITEM_PACK_{pid}] = {{ .offset = {offset}u, .count = {count}u }},"
+            f"    {{ {row.item}, {CATEGORY_TO_ENUM[row.category]}, "
+            f"{TIER_TO_ENUM[row.rank_tier]}, {GATE_TO_ENUM[row.gate]}, {cost_bp}u }},"
         )
 
     lines.extend([
         "};",
         "",
-        "/* Per-item competitive rank tier (0 = CUSTOM_ITEM_RANK_NONE / non-pack item). */",
+        "/* Per-item competitive rank tier (0 = CUSTOM_ITEM_RANK_NONE / non-competitive item). */",
         "static const u8 sCustomItemRankTier[ITEMS_COUNT] =",
         "{",
     ])
 
-    for row in sorted(pool, key=lambda r: r.item):
+    for row in sorted(catalog, key=lambda r: r.item):
         lines.append(f"    [{row.item}] = {TIER_TO_ENUM[row.rank_tier]},")
 
     lines.extend([
         "};",
         "",
-        "/* Per-item pack index + 1 (0 = not assigned to any BP pack). */",
-        "static const u8 sCustomItemPackIndexPlusOne[ITEMS_COUNT] =",
+        "/* Per-item catalog index + 1 (0 = not sold in individual BP battle-item catalog). */",
+        "static const u16 sCustomItemCatalogIndexPlusOne[ITEMS_COUNT] =",
         "{",
     ])
 
-    for row in sorted(pool, key=lambda r: r.item):
-        lines.append(f"    [{row.item}] = COLOSSEUM_ITEM_PACK_{row.pack_id} + 1u,")
+    for idx, row in enumerate(catalog):
+        lines.append(f"    [{row.item}] = {idx + 1}u,")
 
     lines.extend([
         "};",
         "",
-        "STATIC_ASSERT(ARRAY_COUNT(sCustomColosseumItemPackPool) == CUSTOM_COLOSSEUM_ITEM_PACK_POOL_COUNT,",
-        "              CustomColosseumItemPackPoolCountMismatch);",
-        "STATIC_ASSERT(ARRAY_COUNT(sCustomColosseumItemPackSpans) == CUSTOM_COLOSSEUM_ITEM_PACK_COUNT,",
-        "              CustomColosseumItemPackSpanCountMismatch);",
+        "STATIC_ASSERT(ARRAY_COUNT(sCustomColosseumBattleItems) == CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT,",
+        "              CustomColosseumBattleItemCountMismatch);",
         "STATIC_ASSERT(ARRAY_COUNT(sCustomItemRankTier) == ITEMS_COUNT,",
         "              CustomItemRankTierLengthMismatch);",
-        "STATIC_ASSERT(ARRAY_COUNT(sCustomItemPackIndexPlusOne) == ITEMS_COUNT,",
-        "              CustomItemPackIndexLengthMismatch);",
+        "STATIC_ASSERT(ARRAY_COUNT(sCustomItemCatalogIndexPlusOne) == ITEMS_COUNT,",
+        "              CustomItemCatalogIndexLengthMismatch);",
         "",
         "#endif // GUARD_DATA_CUSTOM_GENERATED_ITEM_PACKS_H",
         "",
@@ -726,6 +772,13 @@ def _run_self_test(repo_root: pathlib.Path, tsv_path: pathlib.Path) -> None:
         raise AssertionError("Expected missing general held item to raise ValueError")
     except ValueError as exc:
         assert "ITEM_STICKY_BARB" in str(exc)
+
+    # Verify individual BP price resolution (tier defaults + explicit override).
+    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "", "MANUAL", "")) == 12
+    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "15", "MANUAL", "")) == 15
+    rendered = render_header(packs, mega_c, z_c, berry_c)
+    assert "CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT       353u" in rendered
+    assert "sCustomColosseumBattleItems" in rendered
 
     print(
         f"gen_item_rank.py --self-test PASS "

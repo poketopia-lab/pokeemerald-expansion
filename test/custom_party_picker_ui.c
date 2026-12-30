@@ -10,6 +10,7 @@
 #include "custom/battle_teams.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
+#include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/party_picker_ui.h"
 #include "custom/poketopia_home.h"
@@ -171,7 +172,7 @@ TEST("CustomPartyPickerUi locks Factory to all-tier Rentals, rejects locked rent
     CustomPartyPickerUi_GetSelection(&src, &idx, &shop);
     EXPECT_EQ(src, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
     EXPECT_EQ(idx, 3u);
-    EXPECT_EQ(shop, 16u);
+    EXPECT_EQ(shop, 0u);
 
     ResetPickerTestEnv();
 }
@@ -266,9 +267,9 @@ TEST("CustomColosseumUi integrates HPTJ picker, inline HPTI inspect, cup-split m
     ResetPickerTestEnv();
 }
 
-TEST("CustomColosseumUi HPTJ [Y] BP Shop jump locks L/R, refreshes purchase, and returns to HPTJ on B")
+TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms purchase, and returns to HPTJ on B")
 {
-    struct CustomMgbaColosseumPacket colPkt;
+    struct CustomMgbaItemUiPacket itemPkt;
 
     ResetPickerTestEnv();
     CustomColosseum_AddBp(30);
@@ -294,25 +295,31 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump locks L/R, refreshes purchase, and
 
     EXPECT_EQ(CustomColosseumUi_GetState()->inPartyPicker, FALSE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
-    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 16u);
+    EXPECT_EQ(CustomColosseumUi_GetState()->inItemShop, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 0u);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnToPicker, TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnTab, CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
-    CustomColosseumUi_BuildPacket(&colPkt);
-    EXPECT_NE(colPkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
-    EXPECT_NE(colPkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_RETURN_TO_PICKER, 0u);
+    EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_SPECIAL);
+    EXPECT_EQ(CustomItemUi_GetState()->cursor, 0u);
+    EXPECT_EQ(CustomItemUi_GetState()->returnToPicker, TRUE);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.magic, CUSTOM_MGBA_EXT_ITEM_UI_MAGIC);
+    EXPECT_NE(itemPkt.uiFlags & CUSTOM_MGBA_ITEM_UI_FLAG_RETURN_TO_PICKER, 0u);
+    EXPECT_NE(itemPkt.rows[0].flags & CUSTOM_MGBA_ITEM_ROW_FLAG_NON_ITEM, 0u);
+    EXPECT_EQ(itemPkt.rows[0].itemOrShopId, 0u);
+    EXPECT_EQ(itemPkt.rows[0].costBp, 20u);
 
-    /* L/R tab switching stays locked while in HPTJ-launched BP Shop. */
-    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
-    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
-
-    /* Purchase Rental #3 (20 BP -> 10 BP remaining) and press [B] to return directly to HPTJ. */
+    /* Purchase Rental #3 via HPTM confirmation modal (20 BP -> 10 BP remaining) and press [B] to return to HPTJ. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmYes, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseum_GetBp(), 10u);
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3u), TRUE);
 
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->inItemShop, FALSE);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnToPicker, FALSE);
     EXPECT_EQ(CustomColosseumUi_GetState()->inPartyPicker, TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
@@ -338,7 +345,8 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump locks L/R, refreshes purchase, and
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* #5 (locked, 30 BP, shop item 17) */
     EXPECT_EQ(CustomPartyPickerUi_GetState()->listCursor, 5u);
     EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 17u);
+    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 1u);
+    EXPECT_EQ(CustomItemUi_GetState()->cursor, 1u);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->inPartyPicker, TRUE);
