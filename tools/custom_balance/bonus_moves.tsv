@@ -666,7 +666,7 @@ SPECIES_PILOSWINE	MOVE_HEADLONG_RUSH	MOVE_SLACK_OFF	MOVE_KNOCK_OFF	MOVE_ROCK_BLA
 SPECIES_QWILFISH_HISUI	MOVE_KNOCK_OFF	MOVE_RECOVER	MOVE_MORTAL_SPIN	MOVE_PARTING_SHOT	Ancient venomous sea-mine spine disarm, buoyancy rest, toxic spin, and murky-sea retreat
 SPECIES_BASCULIN_WHITE_STRIPED	MOVE_CLOSE_COMBAT	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	Upstream-leaping ancient fish fierce current clash, fin disarm, river ambush, and swift slip-away
 SPECIES_GOLBAT	MOVE_PARTING_SHOT	MOVE_KNOCK_OFF	MOVE_SUCKER_PUNCH	MOVE_GUNK_SHOT	Nocturnal blood-seeking bat darting cave retreat, wing swipe, dark ambush, and venomous spit
-SPECIES_PIKACHU_STARTER	MOVE_AURA_SPHERE	MOVE_ICE_BEAM	MOVE_ENERGY_BALL	MOVE_DAZZLING_GLEAM	Partner Pikachu synced special coverage flavor (A- stats and abilities kept strictly vanilla)
+SPECIES_PIKACHU_STARTER	MOVE_AURA_SPHERE	MOVE_ICE_BEAM	MOVE_ENERGY_BALL	MOVE_DAZZLING_GLEAM	Partner Pikachu synced special coverage flavor (505 BST lift, vanilla abilities, Wonder Skin passive)
 SPECIES_BULBASAUR	MOVE_EARTH_POWER	MOVE_CLEAR_SMOG	MOVE_POLLEN_PUFF	MOVE_CALM_MIND	Seed-back sprout earthen root tremor, spore haze, floral pollen orb, and sunlit calm
 SPECIES_IVYSAUR	MOVE_EARTH_POWER	MOVE_CLEAR_SMOG	MOVE_POLLEN_PUFF	MOVE_CALM_MIND	Blooming-bud frog root tremor, cleansing pollen haze, floral orb, and calm sun focus
 SPECIES_CHARMANDER	MOVE_EARTH_POWER	MOVE_SCORCHING_SANDS	MOVE_MORNING_SUN	MOVE_VACUUM_WAVE	Lively flame lizard heated-soil tremor, scorching sand puff, sunlit warmth, and brisk flare
