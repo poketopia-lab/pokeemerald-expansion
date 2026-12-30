@@ -813,6 +813,34 @@ void CustomScoutUi_AckPendingSummary(void)
     sScoutUi.pendingSummary = FALSE;
 }
 
+bool32 CustomScoutUi_HasPendingAutosave(void)
+{
+    return sScoutUi.pendingAutosave ? TRUE : FALSE;
+}
+
+void CustomScoutUi_ApplyAutosaveResult(bool32 saveOk)
+{
+    if (!sScoutUi.pendingAutosave)
+        return;
+
+    sScoutUi.pendingAutosave = FALSE;
+    if (saveOk)
+    {
+        if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_DIRECT)
+            SetStatus(CUSTOM_SCOUT_OK, (sScoutUi.resultDest == CUSTOM_SCOUT_DEST_PARTY)
+                ? "指名スカウト完了！手持ちへ(自動保存済)"
+                : "指名スカウト完了！ボックスへ(自動保存済)");
+        else
+            SetStatus(CUSTOM_SCOUT_OK, (sScoutUi.resultDest == CUSTOM_SCOUT_DEST_PARTY)
+                ? "スカウト完了！手持ちへ(自動保存済)"
+                : "スカウト完了！ボックスへ(自動保存済)");
+    }
+    else
+    {
+        SetStatus(CUSTOM_SCOUT_OK, "スカウト完了(自動保存失敗・手動保存を)");
+    }
+}
+
 static bool32 HandleGachaSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     // B closes Scout UI cleanly.
@@ -1208,9 +1236,17 @@ static bool32 HandleConfirmInput(u16 newKeys)
                 sScoutUi.resultBoxId = boxId;
                 sScoutUi.resultBoxPos = boxPos;
                 sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_RESULT;
-                SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
-                    ? "スカウト完了！ 手持ちに加わりました"
-                    : "スカウト完了！ PCボックスに送りました");
+                if (CustomSave_IsAutosaveEnabled())
+                {
+                    sScoutUi.pendingAutosave = TRUE;
+                    SetStatus(CUSTOM_SCOUT_OK, "スカウト完了！ オートセーブ中…");
+                }
+                else
+                {
+                    SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
+                        ? "スカウト完了！ 手持ちに加わりました"
+                        : "スカウト完了！ PCボックスに送りました");
+                }
                 PlaySE(SE_SELECT);
             }
             else
@@ -1235,9 +1271,17 @@ static bool32 HandleConfirmInput(u16 newKeys)
                 sScoutUi.resultBoxId = boxId;
                 sScoutUi.resultBoxPos = boxPos;
                 sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_RESULT;
-                SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
-                    ? "指名スカウト完了！ 手持ちに加わりました"
-                    : "指名スカウト完了！ PCボックスに送りました");
+                if (CustomSave_IsAutosaveEnabled())
+                {
+                    sScoutUi.pendingAutosave = TRUE;
+                    SetStatus(CUSTOM_SCOUT_OK, "指名スカウト完了！ オートセーブ中…");
+                }
+                else
+                {
+                    SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
+                        ? "指名スカウト完了！ 手持ちに加わりました"
+                        : "指名スカウト完了！ PCボックスに送りました");
+                }
                 PlaySE(SE_SELECT);
             }
             else
@@ -1316,6 +1360,13 @@ bool32 CustomScoutUi_StepInput(u16 newKeys, u16 vkeys)
 
     if (!sScoutUi.active)
         return FALSE;
+
+    // Ignore inputs while deferred 2-frame Scout Auto-Save is running.
+    if (sScoutUi.pendingAutosave)
+    {
+        sScoutUi.prevVkeys = vkeys;
+        return TRUE;
+    }
 
 #if CUSTOM_POKEDEX_HD_UI
     // Forward all inputs into embedded HPTK Pokedex while active, then republish HPTA on close.
@@ -1424,6 +1475,26 @@ static void Task_CustomScoutUi(u8 taskId)
         return;
     }
 
+    // Deferred 2-frame Auto-Save after Gacha claim or Direct Scout purchase.
+    if (sScoutUi.pendingAutosave)
+    {
+        if (gTasks[taskId].data[1] <= 0)
+        {
+            gTasks[taskId].data[1] = 2;
+            CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+            CustomScoutUi_Publish();
+            return;
+        }
+        gTasks[taskId].data[1]--;
+        if (gTasks[taskId].data[1] == 0)
+        {
+            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(sScoutUi.fromHomeHub, TRUE);
+            CustomScoutUi_ApplyAutosaveResult(saveOk);
+            CustomScoutUi_Publish();
+        }
+        return;
+    }
+
     // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle.
 #if CUSTOM_POKEDEX_HD_UI
     if (CustomPokedexUi_IsOpen())
@@ -1516,6 +1587,8 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt) { (void)out
 void CustomScoutUi_Publish(void) {}
 const struct CustomScoutUiState *CustomScoutUi_GetState(void) { return NULL; }
 void CustomScoutUi_AckPendingSummary(void) {}
+bool32 CustomScoutUi_HasPendingAutosave(void) { return FALSE; }
+void CustomScoutUi_ApplyAutosaveResult(bool32 saveOk) { (void)saveOk; }
 void CustomScoutUi_ScriptLaunch(struct ScriptContext *ctx) { (void)ctx; gSpecialVar_Result = FALSE; }
 void CustomScoutUi_StartFromHome(void) {}
 void CustomScoutUi_ResumeInHome(void) {}

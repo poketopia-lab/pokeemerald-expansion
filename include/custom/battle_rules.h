@@ -58,6 +58,52 @@ struct CustomBattleRuleResult
     u8 offendingMoveSlot;    /* Offending move slot [0..3] on CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE; else CUSTOM_RULE_SLOT_NONE */
 };
 
+#define CUSTOM_RULE_AUDIT_MAX_SLOTS      6u
+
+/* Per-slot multi-violation bitmask (u8) populated by CustomBattleRules_AuditParty(). */
+#define CUSTOM_SLOT_NG_NONE              0u
+#define CUSTOM_SLOT_NG_EGG_OR_EMPTY      (1u << 0) /* Empty or Egg slot */
+#define CUSTOM_SLOT_NG_DUPLICATE_ITEM    (1u << 1) /* Shares non-empty held item with another slot */
+#define CUSTOM_SLOT_NG_DUPLICATE_SPECIES (1u << 2) /* Shares National Dex number with another slot */
+#define CUSTOM_SLOT_NG_RESTRICTED_LIMIT  (1u << 3) /* Restricted Legendary in an over-cap party */
+#define CUSTOM_SLOT_NG_MYTHICAL          (1u << 4) /* Mythical species disallowed by cup policy */
+#define CUSTOM_SLOT_NG_SPECIES_COST      (1u << 5) /* Single-species cost exceeds cup cap */
+#define CUSTOM_SLOT_NG_BONUS_MOVE        (1u << 6) /* Knows a disabled Poketopia bonus egg move */
+
+/* Party-wide multi-violation bitmask (u8) populated by CustomBattleRules_AuditParty() / UI gates. */
+#define CUSTOM_PARTY_NG_NONE             0u
+#define CUSTOM_PARTY_NG_TOO_FEW_MONS     (1u << 0) /* Fewer valid mons than minPartySize */
+#define CUSTOM_PARTY_NG_TOO_MANY_MONS    (1u << 1) /* More mons than maxPartySize */
+#define CUSTOM_PARTY_NG_COST_LIMIT       (1u << 2) /* Total party cost exceeds maxTotalCostQuarter */
+#define CUSTOM_PARTY_NG_LOCKED_CUP       (1u << 3) /* Cup or rank not yet unlocked (UI gate) */
+#define CUSTOM_PARTY_NG_LOCKED_RENTAL    (1u << 4) /* Rental team locked or ineligible (UI gate) */
+#define CUSTOM_PARTY_NG_SOURCE_LOCKED    (1u << 5) /* Rental-only / own-party-only facility mismatch */
+
+/* Packed duplicate-group nibbles in slotDupGroup[i]: low 4b = item group (1..7), high 4b = species group (1..7). */
+#define CUSTOM_DUP_GROUP_ITEM_MASK       0x0Fu
+#define CUSTOM_DUP_GROUP_SPECIES_SHIFT   4u
+#define CUSTOM_DUP_GROUP_SPECIES_MASK    0xF0u
+
+/*
+ * Full-party multi-violation audit output for color-coded UI display (HPT7/HPTJ).
+ * Unlike CustomBattleRules_ValidateParty(), evaluates all slots and all clauses
+ * without stopping at the first error while keeping firstResult compatible.
+ */
+struct CustomBattleRuleAudit
+{
+    struct CustomBattleRuleResult firstResult;
+    u8 slotNgMask[CUSTOM_RULE_AUDIT_MAX_SLOTS];
+    u8 slotDupGroup[CUSTOM_RULE_AUDIT_MAX_SLOTS];
+    u8 partyNgMask;
+    u8 offendingSlotCount;
+    u8 issueCount;
+    u8 firstOffendingSlot;
+    u8 restrictedCount;
+    u8 restrictedCap;
+    u16 maxTotalCostQuarter;
+    enum Move firstBonusMove;
+};
+
 /*
  * Battle entry / team-selection rule set evaluated separately from the inventory
  * and team-storage layers. Zero-initialization yields strict Item/Species/Egg
@@ -145,6 +191,21 @@ bool32 CustomBattleRules_HasDuplicateSpecies(const struct Pokemon *party, u8 cou
  *   TRUE iff violation == CUSTOM_RULE_OK; FALSE on the first violated rule.
  */
 bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleResult *outResult);
+
+/*
+ * Evaluates all battle-entry rules across every slot in party[0..count-1] without
+ * short-circuiting on the first failure, populating per-slot NG bitmasks,
+ * duplicate pair groups, party-wide flags, and firstResult compatibility fields.
+ *
+ * Params:
+ *   party    - Pointer to an array of at least count Pokemon (not mutated).
+ *   count    - Number of party entries to inspect (slot masks cover first 6).
+ *   rules    - Rule configuration; NULL defaults to strict Item/Species/Egg clauses.
+ *   outAudit - Optional full audit output; zeroed and populated when non-NULL.
+ * Returns:
+ *   TRUE iff every enabled rule passes across all slots; FALSE if any violation exists.
+ */
+bool32 CustomBattleRules_AuditParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleAudit *outAudit);
 
 /*
  * Reports whether species is flagged as a Restricted Legendary in gSpeciesInfo.

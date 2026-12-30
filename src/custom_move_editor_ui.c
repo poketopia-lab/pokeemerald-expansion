@@ -21,6 +21,7 @@
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
 #include "custom/pokedex_ui.h"
+#include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor.h"
 #include "custom/state_editor_ui.h"
@@ -2194,6 +2195,40 @@ static void Task_CustomMoveEditorUi(u8 taskId)
         return;
     }
 
+    // Deferred 2-frame Auto-Save countdown (data[2] == 1: mid-session commit, 2: exit after save).
+    if (gTasks[taskId].data[1] > 0)
+    {
+        gTasks[taskId].data[1]--;
+        if (gTasks[taskId].data[1] == 0)
+        {
+            s16 mode = gTasks[taskId].data[2];
+            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(FALSE, TRUE);
+
+            gTasks[taskId].data[2] = 0;
+            CustomEditorSession_ClearAutosaveFlags();
+
+            if (mode == 2)
+            {
+                bool8 fromScript = sMoveUiState.launchedFromScript;
+
+                CustomMgbaExt_HideOverlay();
+                PlaySE(SE_PC_OFF);
+                DestroyTask(taskId);
+                if (fromScript)
+                    ScriptContext_Enable();
+                return;
+            }
+
+            SetStatusFeedback(
+                saveOk ? CUSTOM_MOVE_EDIT_OK : CUSTOM_MOVE_EDIT_ERR_INVALID_MON,
+                saveOk
+                    ? (const u8 *)"確定しました（オートセーブ済）"
+                    : (const u8 *)"オートセーブ失敗（手動保存を）");
+            CustomMoveEditorUi_Publish();
+        }
+        return;
+    }
+
     // Enable smooth D-Pad repeat for scrolling long move lists while keeping action buttons edge-only.
     // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle.
     if (CustomPokedexUi_IsOpen())
@@ -2202,12 +2237,34 @@ static void Task_CustomMoveEditorUi(u8 taskId)
         inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomMoveEditorUi_StepInput(inputKeys, vkeys))
     {
-        bool8 fromScript = sMoveUiState.launchedFromScript;
+        if (CustomEditorSession_NeedsAutosave())
+        {
+            SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"オートセーブ中…");
+            CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+            CustomMoveEditorUi_Publish();
+            gTasks[taskId].data[1] = 2;
+            gTasks[taskId].data[2] = 2;
+            return;
+        }
 
-        PlaySE(SE_PC_OFF);
-        DestroyTask(taskId);
-        if (fromScript)
-            ScriptContext_Enable();
+        {
+            bool8 fromScript = sMoveUiState.launchedFromScript;
+
+            PlaySE(SE_PC_OFF);
+            DestroyTask(taskId);
+            if (fromScript)
+                ScriptContext_Enable();
+        }
+        return;
+    }
+
+    if (CustomEditorSession_NeedsCommitAutosave())
+    {
+        SetStatusFeedback(CUSTOM_MOVE_EDIT_OK, (const u8 *)"確定（オートセーブ中…）");
+        CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+        CustomMoveEditorUi_Publish();
+        gTasks[taskId].data[1] = 2;
+        gTasks[taskId].data[2] = 1;
     }
 }
 

@@ -266,3 +266,26 @@ void CustomSave_SetOwnedItemsMode(enum CustomOwnedItemsMode mode)
     else
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_OWNED_ITEMS_MODE);
 }
+
+bool32 CustomSave_IsAutosaveEnabled(void)
+{
+    // Uninitialized SaveBlock3 defaults to Auto-Save ON so fresh saves never miss reports.
+    if (!CustomSave_IsValid())
+        return TRUE;
+
+    // Inverted bit 34 keeps existing v1..v8 saves defaulted to ON with zero migration.
+    return !CustomSave_GetFlag(CUSTOM_SAVE_FLAG_AUTOSAVE_OFF);
+}
+
+void CustomSave_SetAutosaveEnabled(bool32 enabled)
+{
+    // Ensure CustomSaveData header exists before mutating customFlags[].
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    // Clear bit 34 for ON (default) or set bit 34 for OFF (manual confirmation mode).
+    if (enabled)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_AUTOSAVE_OFF);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AUTOSAVE_OFF);
+}

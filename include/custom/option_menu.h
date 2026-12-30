@@ -63,6 +63,7 @@ enum CustomOptionId
     CUSTOM_OPT_PASSIVE_ABILITY,
     CUSTOM_OPT_PASSIVE_ALL_UNLOCKED,
     CUSTOM_OPT_BATTLE_TIMER,
+    CUSTOM_OPT_AUTOSAVE,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -105,6 +106,7 @@ struct CustomOptionDraft
     bool8 passiveAbility;       /* TRUE = 2nd species passive ability ON (bit 29) */
     bool8 passiveAllUnlocked;   /* TRUE = Unlock all species passives immediately (bit 32) */
     bool8 battleTimerEnabled;   /* TRUE = 60s/turn & 15m total battle timer ON (bit 33 clear) */
+    bool8 autosaveEnabled;      /* TRUE = Auto-Save ON for Colosseum/Training/Scout (bit 34 clear) */
 };
 
 /*

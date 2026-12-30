@@ -1733,12 +1733,23 @@ static void InitStandaloneHomeHardware(bool32 restartBgm)
     InitStandaloneHomeHardwareWithBgm(CustomColosseum_GetHomeBgm(), restartBgm);
 }
 
-static void ExecuteSaveFromHome(void)
+bool32 CustomHome_ExecuteSafeSaveKind(bool32 markPoketopiaHomeActive, bool32 isAutosave)
 {
     u8 saveStatus;
+    bool32 saveOk;
 
-    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
-    EnsurePoketopiaLobbyMapLocation();
+    // Notify host top-right Report indicator before blocking on 128 KiB Flash write.
+    CustomMgbaExt_NotifySaveIndicator(isAutosave
+        ? CUSTOM_MGBA_SAVE_IND_AUTO_WRITING
+        : CUSTOM_MGBA_SAVE_IND_MANUAL_WRITING);
+
+    // Anchor Home Hub boot resumption and Lobby warp only when saving inside standalone Home.
+    if (markPoketopiaHomeActive)
+    {
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_POKETOPIA_HOME_ACTIVE);
+        EnsurePoketopiaLobbyMapLocation();
+    }
+
     IncrementGameStat(GAME_STAT_SAVED_GAME);
 
     if (gDifferentSaveFile == TRUE)
@@ -1751,7 +1762,24 @@ static void ExecuteSaveFromHome(void)
         saveStatus = TrySavingData(SAVE_NORMAL);
     }
 
-    CustomHome_ApplySaveResult(saveStatus == SAVE_STATUS_OK);
+    saveOk = (saveStatus == SAVE_STATUS_OK);
+    // Notify host top-right Report indicator of completion or error immediately after Flash write.
+    CustomMgbaExt_NotifySaveIndicator(saveOk
+        ? (isAutosave ? CUSTOM_MGBA_SAVE_IND_AUTO_DONE : CUSTOM_MGBA_SAVE_IND_MANUAL_DONE)
+        : (isAutosave ? CUSTOM_MGBA_SAVE_IND_AUTO_ERROR : CUSTOM_MGBA_SAVE_IND_MANUAL_ERROR));
+    return saveOk;
+}
+
+bool32 CustomHome_ExecuteSafeSave(bool32 markPoketopiaHomeActive)
+{
+    return CustomHome_ExecuteSafeSaveKind(markPoketopiaHomeActive, FALSE);
+}
+
+static void ExecuteSaveFromHome(void)
+{
+    bool32 saveOk = CustomHome_ExecuteSafeSave(TRUE);
+
+    CustomHome_ApplySaveResult(saveOk);
     CustomHome_Publish();
 }
 
@@ -1855,6 +1883,7 @@ static void DispatchPendingAction(u8 taskId, u8 action)
         sHomeState.modalKind = CUSTOM_HOME_MODAL_SAVE_WRITING;
         sHomeState.modalCursor = 0;
         ClearStatus();
+        CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_MANUAL_WRITING);
         CustomHome_Publish();
         gTasks[taskId].data[1] = 2;
         break;
@@ -1962,6 +1991,30 @@ void CustomHome_LaunchTeamEditorForColosseumSetup(u8 teamId)
 
     // Fall back to HPT7 Setup cleanly if HPT2 cannot open.
     if (!CustomTeamEditor_StartFromHomeOnTeam(teamId))
+    {
+        sHomeState.returnToColosseumSetup = FALSE;
+        CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    }
+}
+
+void CustomHome_LaunchTrainingForColosseumSetup(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot)
+{
+    bool32 launched;
+
+    // Preserve Home Hub ownership and schedule direct return to HPT7 Setup on close.
+    sHomeState.active = TRUE;
+    sHomeState.subOverlayActive = TRUE;
+    sHomeState.returnToColosseumSetup = TRUE;
+    EnsureHomeBgmPlaying(FALSE);
+
+    launched = (sourceKind != 0xFFu)
+        ? CustomStateEditorUi_StartFromHomeForTarget(sourceKind, sourceBoxId, sourceSlot)
+        : CustomStateEditorUi_StartFromHome();
+    if (!launched)
+        launched = CustomStateEditorUi_StartFromHome();
+
+    // Fall back cleanly to HPT7 Setup if no editable Pokemon could be opened.
+    if (!launched)
     {
         sHomeState.returnToColosseumSetup = FALSE;
         CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);

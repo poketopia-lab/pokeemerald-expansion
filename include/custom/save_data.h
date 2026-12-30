@@ -93,6 +93,7 @@
 /* Byte 4 (bits 32..39): Passive unlock boost, battle timer, and future custom toggles. */
 #define CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED     32u /* 0 = per-species EXP unlock (default), 1 = all species passives unlocked */
 #define CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF         33u /* 0 = Battle Timer ON (60s/turn & 15m total, default), 1 = OFF */
+#define CUSTOM_SAVE_FLAG_AUTOSAVE_OFF             34u /* 0 = Auto-Save ON (default), 1 = OFF (manual save confirm before Colosseum) */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u
@@ -324,5 +325,28 @@ void CustomSave_ClearAllOwnedItems(void);
 u16 CustomSave_CountOwnedItems(void);
 enum CustomOwnedItemsMode CustomSave_GetOwnedItemsMode(void);
 void CustomSave_SetOwnedItemsMode(enum CustomOwnedItemsMode mode);
+
+/*
+ * Reports whether Poketopia automatic report saving is enabled.
+ *
+ * Preconditions:
+ *   SaveBlock3 is mapped.
+ * Returns:
+ *   TRUE when Auto-Save is active (default ON for uninitialized saves or when
+ *   CUSTOM_SAVE_FLAG_AUTOSAVE_OFF bit 34 is clear); FALSE when bit 34 is set.
+ */
+bool32 CustomSave_IsAutosaveEnabled(void);
+
+/*
+ * Enables or disables Poketopia automatic report saving.
+ *
+ * Params:
+ *   enabled - TRUE clears CUSTOM_SAVE_FLAG_AUTOSAVE_OFF (default ON);
+ *             FALSE sets bit 34 so Colosseum entry asks before saving.
+ * Postconditions:
+ *   Initializes CustomSaveData defaults first if SaveBlock3 custom header is
+ *   not yet valid, then updates bit 34 without altering SaveBlock3 layout.
+ */
+void CustomSave_SetAutosaveEnabled(bool32 enabled);
 
 #endif // GUARD_CUSTOM_SAVE_DATA_H

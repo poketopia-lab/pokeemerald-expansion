@@ -168,6 +168,9 @@ TEST("CustomScoutUi drives Gacha SETUP -> PICK9 -> Summary -> CONFIRM -> RESULT 
 
     st = CustomScoutUi_GetState();
     EXPECT_EQ(st->phase, CUSTOM_MGBA_SCOUT_PHASE_RESULT);
+    EXPECT_EQ(CustomScoutUi_HasPendingAutosave(), TRUE);
+    CustomScoutUi_ApplyAutosaveResult(TRUE);
+    EXPECT_EQ(CustomScoutUi_HasPendingAutosave(), FALSE);
     EXPECT_EQ(st->resultSpecies, expectedSpecies);
     EXPECT_EQ(st->resultDest, CUSTOM_SCOUT_DEST_PARTY);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), expectedSpecies);
@@ -265,6 +268,9 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_CONFIRM);
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_RESULT);
+    EXPECT_EQ(CustomScoutUi_HasPendingAutosave(), TRUE);
+    CustomScoutUi_ApplyAutosaveResult(TRUE);
+    EXPECT_EQ(CustomScoutUi_HasPendingAutosave(), FALSE);
     EXPECT_EQ(CustomScoutUi_GetState()->resultSpecies, firstSpecies);
     EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), firstSpecies);

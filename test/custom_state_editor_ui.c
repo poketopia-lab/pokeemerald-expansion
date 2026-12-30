@@ -11,6 +11,7 @@
 #include "constants/species.h"
 #include "custom/battle_teams.h"
 #include "custom/economy.h"
+#include "custom/editor_session.h"
 #include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
@@ -657,5 +658,48 @@ TEST("CustomStateEditorUi HPT3 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
     CustomBalance_SetChampionsModeEnabled(TRUE);
 }
 #endif // CUSTOM_BALANCE
+
+TEST("CustomEditorSession marks Auto-Save flags on EV/Move commit and held-item swap")
+{
+    u16 itemLeftovers = ITEM_LEFTOVERS;
+    u16 itemSash = ITEM_FOCUS_SASH;
+
+    ResetStatusUiTestState();
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomEditorSession_ClearAutosaveFlags();
+
+    /* Opening and closing without edits must NOT arm Auto-Save. */
+    EXPECT_EQ(CustomStateEditorUi_InitForParty(0), TRUE);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), FALSE);
+    EXPECT_EQ(CustomEditorSession_NeedsCommitAutosave(), FALSE);
+
+    /* Syncing a new held item marks exit Auto-Save (without commit flag). */
+    CustomEditorSession_SyncHeldItem(itemLeftovers);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), TRUE);
+    EXPECT_EQ(CustomEditorSession_NeedsCommitAutosave(), FALSE);
+    CustomEditorSession_ClearAutosaveFlags();
+
+    /* Re-syncing the exact same held item must NOT re-arm Auto-Save. */
+    CustomEditorSession_SyncHeldItem(itemLeftovers);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), FALSE);
+
+    /* Swapping to a different held item arms Auto-Save, while Autosave OFF suppresses reporting TRUE. */
+    CustomEditorSession_SyncHeldItem(itemSash);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), TRUE);
+    CustomSave_SetAutosaveEnabled(FALSE);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), FALSE);
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomEditorSession_ClearAutosaveFlags();
+
+    /* Committing a dirty EV change arms both immediate commit and exit Auto-Save flags. */
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, TRUE);
+    EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomStateEditorUi_TryCommit(NULL), CUSTOM_STATE_EDIT_OK);
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), TRUE);
+    EXPECT_EQ(CustomEditorSession_NeedsCommitAutosave(), TRUE);
+    CustomEditorSession_ClearAutosaveFlags();
+    EXPECT_EQ(CustomEditorSession_NeedsAutosave(), FALSE);
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, FALSE);
+}
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_STATE_EDITOR

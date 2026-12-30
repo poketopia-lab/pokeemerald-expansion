@@ -446,6 +446,348 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
     return TRUE;
 }
 
+static void RecordFirstRuleResult(
+    struct CustomBattleRuleResult *dst,
+    enum CustomBattleRuleViolation violation,
+    u8 slotA,
+    u8 slotB,
+    enum Item dupItem,
+    enum Species dupSpecies,
+    u8 offendingCostQuarter,
+    enum Move offendingMove,
+    u8 offendingMoveSlot)
+{
+    // Keep the highest-priority violation matching CustomBattleRules_ValidateParty() order.
+    if (dst == NULL || dst->violation != CUSTOM_RULE_OK)
+        return;
+
+    dst->violation = violation;
+    dst->slotA = slotA;
+    dst->slotB = slotB;
+    dst->dupItem = dupItem;
+    dst->dupSpecies = dupSpecies;
+    dst->offendingCostQuarter = offendingCostQuarter;
+    dst->offendingMove = offendingMove;
+    dst->offendingMoveSlot = offendingMoveSlot;
+}
+
+bool32 CustomBattleRules_AuditParty(const struct Pokemon *party, u8 count, const struct CustomBattleRules *rules, struct CustomBattleRuleAudit *outAudit)
+{
+    struct CustomBattleRuleAudit localAudit;
+    struct CustomBattleRuleAudit *audit = (outAudit != NULL) ? outAudit : &localAudit;
+    struct CustomBattleRules effectiveRules = {0};
+    u8 scanCount;
+    u8 i;
+    u8 j;
+
+    // Zero the audit struct and stamp sentinel defaults before scanning clauses.
+    memset(audit, 0, sizeof(*audit));
+    InitRuleResult(&audit->firstResult);
+    audit->firstOffendingSlot = CUSTOM_RULE_SLOT_NONE;
+    audit->restrictedCap = 0xFFu;
+    audit->firstBonusMove = MOVE_NONE;
+    if (rules != NULL)
+        effectiveRules = *rules;
+    audit->maxTotalCostQuarter = effectiveRules.maxTotalCostQuarter;
+
+    // Guard NULL pointer when any entries are expected or required.
+    if (party == NULL && (count > 0 || effectiveRules.minPartySize > 0))
+    {
+        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_INVALID_PARTY,
+            CUSTOM_RULE_SLOT_NONE, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+        audit->issueCount = 1u;
+        return FALSE;
+    }
+
+    // Check party-size bounds without short-circuiting so slot issues also surface.
+    if (effectiveRules.minPartySize > 0 && count < effectiveRules.minPartySize)
+    {
+        audit->partyNgMask |= CUSTOM_PARTY_NG_TOO_FEW_MONS;
+        audit->issueCount++;
+        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_TOO_FEW_MONS,
+            CUSTOM_RULE_SLOT_NONE, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+    }
+    if (effectiveRules.maxPartySize > 0 && count > effectiveRules.maxPartySize)
+    {
+        audit->partyNgMask |= CUSTOM_PARTY_NG_TOO_MANY_MONS;
+        audit->issueCount++;
+        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_TOO_MANY_MONS,
+            CUSTOM_RULE_SLOT_NONE, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+    }
+
+    scanCount = (count > CUSTOM_RULE_AUDIT_MAX_SLOTS) ? CUSTOM_RULE_AUDIT_MAX_SLOTS : count;
+
+    if (party != NULL && scanCount > 0)
+    {
+        // 1. Mark every empty or Egg slot when Eggs are disallowed.
+        if (!effectiveRules.allowEggs)
+        {
+            bool32 anyEgg = FALSE;
+            for (i = 0; i < scanCount; i++)
+            {
+                if (IsMonEmptyOrEggConstSafe(&party[i]))
+                {
+                    audit->slotNgMask[i] |= CUSTOM_SLOT_NG_EGG_OR_EMPTY;
+                    if (!anyEgg)
+                    {
+                        anyEgg = TRUE;
+                        audit->issueCount++;
+                    }
+                    RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_EMPTY_OR_EGG_SLOT,
+                        i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+                }
+            }
+        }
+
+        // 2. Mark all duplicate-species groups by National Dex number.
+        if (!effectiveRules.allowDuplicateSpecies && scanCount > 1)
+        {
+            u8 nextSpeciesGroup = 1u;
+            for (i = 0; i < scanCount; i++)
+            {
+                enum Species speciesA;
+                enum NationalDexOrder dexA;
+                u8 firstMatch = CUSTOM_RULE_SLOT_NONE;
+
+                if ((audit->slotDupGroup[i] & CUSTOM_DUP_GROUP_SPECIES_MASK) != 0)
+                    continue;
+                speciesA = ReadMonSpeciesConstSafe(&party[i]);
+                if (speciesA == SPECIES_NONE)
+                    continue;
+
+                dexA = SpeciesToNationalPokedexNum(speciesA);
+                for (j = i + 1; j < scanCount; j++)
+                {
+                    enum Species speciesB = ReadMonSpeciesConstSafe(&party[j]);
+                    if (speciesB == SPECIES_NONE)
+                        continue;
+                    if (dexA == SpeciesToNationalPokedexNum(speciesB))
+                    {
+                        if (firstMatch == CUSTOM_RULE_SLOT_NONE)
+                            firstMatch = j;
+                        audit->slotNgMask[j] |= CUSTOM_SLOT_NG_DUPLICATE_SPECIES;
+                        audit->slotDupGroup[j] |= (u8)((nextSpeciesGroup & 0x0Fu) << CUSTOM_DUP_GROUP_SPECIES_SHIFT);
+                    }
+                }
+                if (firstMatch != CUSTOM_RULE_SLOT_NONE)
+                {
+                    audit->slotNgMask[i] |= CUSTOM_SLOT_NG_DUPLICATE_SPECIES;
+                    audit->slotDupGroup[i] |= (u8)((nextSpeciesGroup & 0x0Fu) << CUSTOM_DUP_GROUP_SPECIES_SHIFT);
+                    audit->issueCount++;
+                    RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_DUPLICATE_SPECIES,
+                        i, firstMatch, ITEM_NONE, speciesA, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+                    if (nextSpeciesGroup < 7u)
+                        nextSpeciesGroup++;
+                }
+            }
+        }
+
+        // 3. Mark all duplicate non-empty held-item groups.
+        if (!effectiveRules.allowDuplicateHeldItems && scanCount > 1)
+        {
+            u8 nextItemGroup = 1u;
+            for (i = 0; i < scanCount; i++)
+            {
+                enum Item itemA;
+                u8 firstMatch = CUSTOM_RULE_SLOT_NONE;
+
+                if ((audit->slotDupGroup[i] & CUSTOM_DUP_GROUP_ITEM_MASK) != 0)
+                    continue;
+                itemA = ReadMonHeldItemConstSafe(&party[i]);
+                if (itemA == ITEM_NONE)
+                    continue;
+
+                for (j = i + 1; j < scanCount; j++)
+                {
+                    if (ReadMonHeldItemConstSafe(&party[j]) == itemA)
+                    {
+                        if (firstMatch == CUSTOM_RULE_SLOT_NONE)
+                            firstMatch = j;
+                        audit->slotNgMask[j] |= CUSTOM_SLOT_NG_DUPLICATE_ITEM;
+                        audit->slotDupGroup[j] |= (u8)(nextItemGroup & CUSTOM_DUP_GROUP_ITEM_MASK);
+                    }
+                }
+                if (firstMatch != CUSTOM_RULE_SLOT_NONE)
+                {
+                    audit->slotNgMask[i] |= CUSTOM_SLOT_NG_DUPLICATE_ITEM;
+                    audit->slotDupGroup[i] |= (u8)(nextItemGroup & CUSTOM_DUP_GROUP_ITEM_MASK);
+                    audit->issueCount++;
+                    RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_DUPLICATE_ITEM,
+                        i, firstMatch, itemA, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+                    if (nextItemGroup < 7u)
+                        nextItemGroup++;
+                }
+            }
+        }
+
+        // 4. Mark Mythicals and over-cap Restricted Legendaries.
+        if (effectiveRules.restrictedPolicy != CUSTOM_RESTRICTED_UNLIMITED)
+        {
+            u8 restrictedCap = 0xFFu;
+            u8 restrictedCount = 0;
+            u8 firstExcessSlot = CUSTOM_RULE_SLOT_NONE;
+            enum Species firstExcessSpecies = SPECIES_NONE;
+            bool32 anyMythical = FALSE;
+
+            if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+                restrictedCap = 0;
+            else if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
+                restrictedCap = 2;
+            audit->restrictedCap = restrictedCap;
+
+            for (i = 0; i < scanCount; i++)
+            {
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                if (species == SPECIES_NONE)
+                    continue;
+                if (CustomBattleRules_IsMythicalSpecies(species))
+                {
+                    audit->slotNgMask[i] |= CUSTOM_SLOT_NG_MYTHICAL;
+                    if (!anyMythical)
+                    {
+                        anyMythical = TRUE;
+                        audit->issueCount++;
+                    }
+                    RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
+                        i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, species, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+                }
+            }
+
+            for (i = 0; i < scanCount; i++)
+            {
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                if (species == SPECIES_NONE)
+                    continue;
+                if (CustomBattleRules_IsRestrictedSpecies(species))
+                {
+                    restrictedCount++;
+                    if (restrictedCap != 0xFFu && restrictedCount > restrictedCap && firstExcessSlot == CUSTOM_RULE_SLOT_NONE)
+                    {
+                        firstExcessSlot = i;
+                        firstExcessSpecies = species;
+                    }
+                }
+            }
+            audit->restrictedCount = restrictedCount;
+
+            if (restrictedCap != 0xFFu && restrictedCount > restrictedCap)
+            {
+                // Highlight every Restricted slot so the player sees all candidates to swap out.
+                for (i = 0; i < scanCount; i++)
+                {
+                    enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                    if (species != SPECIES_NONE && CustomBattleRules_IsRestrictedSpecies(species))
+                        audit->slotNgMask[i] |= CUSTOM_SLOT_NG_RESTRICTED_LIMIT;
+                }
+                audit->issueCount++;
+                RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_RESTRICTED_LIMIT,
+                    firstExcessSlot, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, firstExcessSpecies, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+            }
+        }
+
+#if CUSTOM_BALANCE
+        // 5. Mark every slot carrying a disabled Poketopia bonus egg move.
+        if (!CustomBalance_IsBonusMovesActive())
+        {
+            bool32 anyBonusNg = FALSE;
+            for (i = 0; i < scanCount; i++)
+            {
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                u8 slot;
+
+                if (species == SPECIES_NONE)
+                    continue;
+
+                for (slot = 0; slot < MAX_MON_MOVES; slot++)
+                {
+                    enum Move move = ReadMonMoveConstSafe(&party[i], slot);
+                    if (CustomBalance_IsDisallowedBonusMove(species, move))
+                    {
+                        audit->slotNgMask[i] |= CUSTOM_SLOT_NG_BONUS_MOVE;
+                        if (audit->firstBonusMove == MOVE_NONE)
+                            audit->firstBonusMove = move;
+                        if (!anyBonusNg)
+                        {
+                            anyBonusNg = TRUE;
+                            audit->issueCount++;
+                        }
+                        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE,
+                            i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, species, 0, move, slot);
+                        break;
+                    }
+                }
+            }
+        }
+#endif // CUSTOM_BALANCE
+
+#if CUSTOM_SPECIES_RANK
+        // 6. Compute total cost and mark all per-species and cumulative cost exceedances.
+        {
+            u16 totalCost = effectiveRules.useContextCost
+                ? CustomSpeciesRank_CalcPartyCostQuarterForContext(
+                    party, count, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
+                : CustomSpeciesRank_CalcPartyCostQuarter(party, count);
+            audit->firstResult.totalCostQuarter = totalCost;
+
+            if (effectiveRules.maxSpeciesCostQuarter > 0)
+            {
+                bool32 anySpeciesCostNg = FALSE;
+                for (i = 0; i < scanCount; i++)
+                {
+                    enum Species species = effectiveRules.useContextCost
+                        ? CustomSpeciesRank_ResolveMonCostSpecies(&party[i], effectiveRules.allowedGimmickMask)
+                        : ReadMonSpeciesConstSafe(&party[i]);
+                    u8 cost;
+
+                    if (species == SPECIES_NONE)
+                        continue;
+
+                    cost = effectiveRules.useContextCost
+                        ? CustomSpeciesRank_GetCostQuarterForContext(
+                            species, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
+                        : CustomSpeciesRank_GetCostQuarter(species);
+                    if (cost > effectiveRules.maxSpeciesCostQuarter)
+                    {
+                        audit->slotNgMask[i] |= CUSTOM_SLOT_NG_SPECIES_COST;
+                        if (!anySpeciesCostNg)
+                        {
+                            anySpeciesCostNg = TRUE;
+                            audit->issueCount++;
+                        }
+                        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED,
+                            i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, species, cost, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+                    }
+                }
+            }
+
+            if (effectiveRules.maxTotalCostQuarter > 0 && totalCost > effectiveRules.maxTotalCostQuarter)
+            {
+                audit->partyNgMask |= CUSTOM_PARTY_NG_COST_LIMIT;
+                audit->issueCount++;
+                RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED,
+                    CUSTOM_RULE_SLOT_NONE, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, SPECIES_NONE, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
+            }
+        }
+#endif // CUSTOM_SPECIES_RANK
+
+        // Summarize offending slot count and lowest offending slot index for UI navigation.
+        for (i = 0; i < scanCount; i++)
+        {
+            if (audit->slotNgMask[i] != CUSTOM_SLOT_NG_NONE)
+            {
+                audit->offendingSlotCount++;
+                if (audit->firstOffendingSlot == CUSTOM_RULE_SLOT_NONE)
+                    audit->firstOffendingSlot = i;
+            }
+        }
+    }
+
+    // Valid iff no slot, party-wide, or firstResult violation was recorded.
+    return audit->firstResult.violation == CUSTOM_RULE_OK
+        && audit->partyNgMask == CUSTOM_PARTY_NG_NONE
+        && audit->offendingSlotCount == 0;
+}
+
 bool32 CustomBattleRules_IsRestrictedSpecies(enum Species species)
 {
     // Guard SPECIES_NONE and out-of-range IDs before indexing gSpeciesInfo.
