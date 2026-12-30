@@ -165,6 +165,7 @@ class RepoMetadata:
     species_form_groups: dict[str, tuple[str, ...]]
     bonus_form_groups: dict[str, tuple[str, ...]]
     learnable_pools: dict[str, frozenset[str]]
+    pre_evos_by_sp: dict[str, frozenset[str]]
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,15 @@ class BonusMoveEntry:
 
 
 @dataclass(frozen=True)
+class InheritedBonusMoveEntry:
+    """Non-vanilla pre-evolution bonus moves inherited by one evolved species."""
+
+    species_id: int
+    species: str
+    moves: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class BalanceData:
     """All validated, Unown-propagated, strictly ID-sorted balance tables."""
 
@@ -228,6 +238,7 @@ class BalanceData:
     move_overrides: list[MoveOverride]
     champions_move_overrides: list[MoveOverride]
     bonus_moves: list[BonusMoveEntry]
+    inherited_bonus_moves: list[InheritedBonusMoveEntry]
 
 
 def _parse_optional_int(raw: str, low: int, high: int, field: str, ctx: str) -> int | None:
@@ -657,13 +668,76 @@ def _parse_form_table_bases(repo_root: pathlib.Path, species_aliases: dict[str, 
     return bases
 
 
+def _parse_evolution_targets(evo_expr: str) -> list[str]:
+    """Extract strictly targetSpecies tokens (field index 2) from a preprocessed .evolutions array.
+
+    Ignores SPECIES_* tokens inside evolution conditions (e.g. IF_SPECIES_IN_PARTY
+    SPECIES_REMORAID on Mantyke or IF_TRADE_PARTNER_SPECIES on Karrablast/Shelmet).
+
+    Args:
+      evo_expr: Preprocessed C initializer expression following `.evolutions =`.
+    Returns:
+      Ordered list of raw SPECIES_* target symbols found in tuple field index 2.
+    Preconditions:
+      evo_expr uses the preprocessed `(const struct Evolution[]) { {method, param, target, ...}, ... }` form.
+    Postconditions:
+      Sentinel `{ 0xFFFF }` entries and condition parameter species are excluded.
+    Edge cases:
+      Returns [] when no outer brace block or valid evolution tuples exist.
+    """
+    brace_idx = evo_expr.find("{")
+    if brace_idx < 0:
+        return []
+    parsed = gsr.extract_c_brace_body(evo_expr, brace_idx)
+    if parsed is None:
+        return []
+    outer, _ = parsed
+    targets: list[str] = []
+    i = 0
+    while i < len(outer):
+        if outer[i] == "{":
+            inner_parsed = gsr.extract_c_brace_body(outer, i)
+            if inner_parsed is None:
+                break
+            inner, end_idx = inner_parsed
+            i = end_idx
+            parts: list[str] = []
+            depth = 0
+            p0 = 0
+            for j, ch in enumerate(inner):
+                if ch in "({":
+                    depth += 1
+                elif ch in ")}":
+                    depth -= 1
+                elif ch == "," and depth == 0:
+                    parts.append(inner[p0:j].strip())
+                    p0 = j + 1
+            parts.append(inner[p0:].strip())
+            if len(parts) >= 3:
+                m_sp = re.fullmatch(r"(SPECIES_[A-Z0-9_]+)", parts[2])
+                if m_sp:
+                    targets.append(m_sp.group(1))
+        else:
+            i += 1
+    return targets
+
+
+def _parse_form_change_table_names(repo_root: pathlib.Path) -> frozenset[str]:
+    """Collect defined formChangeTable C symbol names from form_change_tables.h."""
+    fc_path = repo_root / "src" / "data" / "pokemon" / "form_change_tables.h"
+    if not fc_path.is_file():
+        return frozenset()
+    text = _strip_c_comments(fc_path.read_text(encoding="utf-8", errors="ignore"))
+    return frozenset(re.findall(r"\b(s[A-Za-z0-9_]+FormChangeTable)\s*\[\s*\]\s*=", text))
+
+
 def _collect_learnable_pools(
     cpp: str,
     repo_root: pathlib.Path,
     species_ids: dict[str, int],
     species_aliases: dict[str, str],
-) -> dict[str, frozenset[str]]:
-    """Build complete vanilla learnable move pools per canonical SPECIES_*.
+) -> tuple[dict[str, frozenset[str]], dict[str, frozenset[str]]]:
+    """Build complete vanilla learnable move pools and strict pre-evolution ancestry per SPECIES_*.
 
     Combines generated_learnables.h (when present), all level_up_learnsets/*.h,
     teachable_learnsets.h (when present), egg_moves.h, and sCustomFormSpecialMoves,
@@ -675,11 +749,15 @@ def _collect_learnable_pools(
       species_ids: SPECIES_* -> numeric ID lookup.
       species_aliases: Alias -> canonical species symbol lookup.
     Returns:
-      Mapping from canonical SPECIES_* symbol -> frozenset of vanilla MOVE_* symbols.
+      Tuple (learnable_pools, pre_evos_by_sp), where pre_evos_by_sp maps each canonical
+      evolved SPECIES_* (plus non-Mega/non-GMax battle/item formChangeTable peers) to its
+      direct canonical pre-evolution species.
     Preconditions:
       cpp can preprocess src/data/pokemon/species_info.h against repo_root headers.
     Postconditions:
       Pre-evolution chains are traversed up to MAX_PRE_EVO_HOPS with cycle protection.
+      Evolution condition species (IF_SPECIES_IN_PARTY / IF_TRADE_PARTNER_SPECIES) never
+      pollute pre_evos_by_sp.
     Edge cases:
       Forms sharing a formSpeciesIdTable inherit the base form's learnsets and pre-evolutions.
       Self-edges and alias targets in .evolutions are ignored or canonicalized safely.
@@ -696,6 +774,7 @@ def _collect_learnable_pools(
     )
     form_special = _parse_form_special_moves(repo_root)
     form_table_bases = _parse_form_table_bases(repo_root, species_aliases)
+    form_change_tables = _parse_form_change_table_names(repo_root)
 
     species_pp = gsr.run_cpp(
         cpp,
@@ -723,6 +802,7 @@ def _collect_learnable_pools(
     egg_sym_by_sp: dict[str, str] = {}
     base_form_by_sp: dict[str, str] = {}
     pre_evos_by_sp: dict[str, set[str]] = {}
+    fc_peers_by_tbl: dict[str, set[str]] = {}
 
     for raw_sp, block in gsr.extract_designated_entries(species_pp, "SPECIES_"):
         sp = species_aliases.get(raw_sp, raw_sp)
@@ -745,12 +825,35 @@ def _collect_learnable_pools(
         if m_ft and m_ft.group(1) in form_table_bases:
             base_form_by_sp[sp] = form_table_bases[m_ft.group(1)]
 
+        # Track non-Mega, non-Gigantamax battle/item form-change peers (Silvally, Aegislash,
+        # Cherrim, Darmanitan/Galar Zen, Palafin, etc.) without crossing regional lines.
+        is_mega_or_gmax = bool(
+            re.search(r"\.(?:isMegaEvolution|isGigantamax)\s*=\s*(?:1|TRUE)\b", block)
+        )
+        m_fc = re.search(r"\.formChangeTable\s*=\s*([A-Za-z0-9_]+)", block)
+        if not is_mega_or_gmax and m_fc and m_fc.group(1) in form_change_tables:
+            fc_peers_by_tbl.setdefault(m_fc.group(1), set()).add(sp)
+
         m_evo = re.search(r"\.evolutions\s*=\s*(.*?)(?=,\s*\.[a-zA-Z]|\Z)", block, re.DOTALL)
         if m_evo:
-            for target_raw in re.findall(r"\b(SPECIES_[A-Z0-9_]+)\b", m_evo.group(1)):
+            for target_raw in _parse_evolution_targets(m_evo.group(1)):
                 target = species_aliases.get(target_raw, target_raw)
                 if target in species_ids and target != sp:
                     pre_evos_by_sp.setdefault(target, set()).add(sp)
+
+    # Propagate direct pre-evolutions across non-Mega/non-GMax formChangeTable peers
+    # whenever all evolved peers in the table agree on their pre-evolution set.
+    for peers in fc_peers_by_tbl.values():
+        evolved_peers = [p for p in peers if p in pre_evos_by_sp]
+        if not evolved_peers:
+            continue
+        unique_pre_sets = {frozenset(pre_evos_by_sp[p]) for p in evolved_peers}
+        if len(unique_pre_sets) != 1:
+            continue
+        shared_pres = next(iter(unique_pre_sets))
+        for p in peers:
+            if p not in pre_evos_by_sp:
+                pre_evos_by_sp[p] = set(shared_pres)
 
     def direct_pool(sp: str) -> set[str]:
         """Collect vanilla learnable moves directly attached to sp and its base form.
@@ -805,7 +908,8 @@ def _collect_learnable_pools(
             if not frontier:
                 break
         all_pools[sp] = frozenset(combined)
-    return all_pools
+    frozen_pre_evos = {sp: frozenset(pres) for sp, pres in pre_evos_by_sp.items() if pres}
+    return all_pools, frozen_pre_evos
 
 
 def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
@@ -873,7 +977,7 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
 
     move_pp, move_effect = _parse_moves_pp_and_effect(cpp, repo_root, type_ids)
     unown_forms, species_form_groups, bonus_form_groups = _parse_form_groups(repo_root, species_ids)
-    learnable_pools = _collect_learnable_pools(cpp, repo_root, species_ids, species_aliases)
+    learnable_pools, pre_evos_by_sp = _collect_learnable_pools(cpp, repo_root, species_ids, species_aliases)
 
     return RepoMetadata(
         species_ids=species_ids,
@@ -894,6 +998,7 @@ def load_repo_metadata(repo_root: pathlib.Path) -> RepoMetadata:
         species_form_groups=species_form_groups,
         bonus_form_groups=bonus_form_groups,
         learnable_pools=learnable_pools,
+        pre_evos_by_sp=pre_evos_by_sp,
     )
 
 
@@ -1273,6 +1378,78 @@ def _assert_strictly_ascending(ids: list[int], table_name: str) -> None:
             )
 
 
+def compute_inherited_bonus_moves(
+    bonus_moves: list[BonusMoveEntry], meta: RepoMetadata
+) -> list[InheritedBonusMoveEntry]:
+    """Derive non-vanilla bonus moves inherited by evolved species from pre-evolutions.
+
+    Walks meta.pre_evos_by_sp up to MAX_PRE_EVO_HOPS (supporting multi-stage chains,
+    branching/regional evolutions, multi-pre-evo species such as Gholdengo, and
+    non-Mega/non-GMax battle/item form-change peers). Excludes moves already in the
+    evolved species' own bonus row or vanilla learnable pool.
+
+    Args:
+      bonus_moves: Validated own bonus-move entries.
+      meta: Preprocessed repository metadata containing pre_evos_by_sp and learnable_pools.
+    Returns:
+      Strictly ascending species_id-sorted list of InheritedBonusMoveEntry rows.
+    Preconditions:
+      bonus_moves entries use canonical species and move symbols present in meta.
+    Postconditions:
+      Every emitted entry has >= 1 move, strictly ascending move IDs, zero overlap with
+      own bonus moves or meta.learnable_pools[species], and strictly increasing species_id.
+    Edge cases:
+      Species in FORBIDDEN_BONUS_SPECIES (Wobbuffet/Wynaut) are skipped defensively.
+    """
+    own_by_sp: dict[str, set[str]] = {
+        e.species: {m for m in e.moves[: e.count] if m != "MOVE_NONE"} for e in bonus_moves
+    }
+    entries: list[InheritedBonusMoveEntry] = []
+
+    for sp in sorted(meta.pre_evos_by_sp.keys(), key=lambda s: meta.species_ids[s]):
+        if sp in FORBIDDEN_BONUS_SPECIES:
+            continue
+
+        # Breadth-first ancestor traversal up to MAX_PRE_EVO_HOPS with cycle guard.
+        ancestors: list[str] = []
+        visited: set[str] = {sp}
+        frontier = sorted(meta.pre_evos_by_sp.get(sp, ()), key=lambda s: meta.species_ids[s])
+        for _ in range(MAX_PRE_EVO_HOPS):
+            next_frontier: list[str] = []
+            for anc in frontier:
+                if anc in visited:
+                    continue
+                visited.add(anc)
+                ancestors.append(anc)
+                for pre in sorted(meta.pre_evos_by_sp.get(anc, ()), key=lambda s: meta.species_ids[s]):
+                    if pre not in visited:
+                        next_frontier.append(pre)
+            frontier = next_frontier
+            if not frontier:
+                break
+
+        own_moves = own_by_sp.get(sp, set())
+        vanilla_moves = meta.learnable_pools.get(sp, frozenset())
+        inherited_set: set[str] = set()
+        for anc in ancestors:
+            for mv in own_by_sp.get(anc, ()):
+                if mv not in own_moves and mv not in vanilla_moves:
+                    inherited_set.add(mv)
+
+        if inherited_set:
+            ordered_moves = tuple(sorted(inherited_set, key=lambda m: meta.move_ids[m]))
+            entries.append(
+                InheritedBonusMoveEntry(
+                    species_id=meta.species_ids[sp],
+                    species=sp,
+                    moves=ordered_moves,
+                )
+            )
+
+    _assert_strictly_ascending([e.species_id for e in entries], "inherited_bonus_moves")
+    return entries
+
+
 def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData:
     """Load and validate all five balance/Champions TSV tables from data_dir.
 
@@ -1289,6 +1466,7 @@ def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData
     Edge cases:
       Propagates FileNotFoundError or ValueError immediately from any individual loader.
     """
+    bonus_moves = load_bonus_moves(data_dir / "bonus_moves.tsv", meta)
     return BalanceData(
         species_overrides=load_species_overrides(data_dir / "species_overrides.tsv", meta),
         item_overrides=load_item_overrides(data_dir / "item_overrides.tsv", meta),
@@ -1296,7 +1474,8 @@ def load_balance_data(data_dir: pathlib.Path, meta: RepoMetadata) -> BalanceData
         champions_move_overrides=load_move_overrides(
             data_dir / "champions_moves.tsv", meta, "champions_move_overrides"
         ),
-        bonus_moves=load_bonus_moves(data_dir / "bonus_moves.tsv", meta),
+        bonus_moves=bonus_moves,
+        inherited_bonus_moves=compute_inherited_bonus_moves(bonus_moves, meta),
     )
 
 
@@ -1510,6 +1689,72 @@ def _build_champions_add_effect_idx(meta: RepoMetadata) -> list[int]:
     return table
 
 
+def _build_effective_bonus_species_bitset(
+    bonus_moves: list[BonusMoveEntry],
+    inherited_bonus_moves: list[InheritedBonusMoveEntry],
+    num_species: int,
+) -> list[int]:
+    """Build ROM-const O(1) species bitset marking own OR pre-evolution inherited bonus moves.
+
+    Args:
+      bonus_moves: Validated own bonus-move entries.
+      inherited_bonus_moves: Validated inherited pre-evolution bonus-move entries.
+      num_species: Value of NUM_SPECIES from include/constants/species.h.
+    Returns:
+      List of byte values (0..255) of length (num_species + 7) // 8.
+    Preconditions:
+      num_species > 0 and every entry satisfies 0 < species_id < num_species.
+    Postconditions:
+      Bit sp is set iff sp appears in bonus_moves or inherited_bonus_moves.
+    Edge cases:
+      Raises ValueError if num_species <= 0 or any species_id is out of range.
+    """
+    bitset = _build_bonus_species_bitset(bonus_moves, num_species)
+    for e in inherited_bonus_moves:
+        if e.species_id <= 0 or e.species_id >= num_species:
+            raise ValueError(
+                f"inherited bonus species_id {e.species_id} ({e.species}) out of range [1..{num_species - 1}]"
+            )
+        bitset[e.species_id >> 3] |= 1 << (e.species_id & 7)
+    return bitset
+
+
+def _build_inherited_bonus_tables(
+    inherited_bonus_moves: list[InheritedBonusMoveEntry], num_species: int
+) -> tuple[list[str], list[tuple[int, int]], list[int], int]:
+    """Pack inherited pre-evolution bonus moves into flat pool, span table, and O(1) species index.
+
+    Args:
+      inherited_bonus_moves: Strictly ascending species_id-sorted inherited entries.
+      num_species: Total NUM_SPECIES bound.
+    Returns:
+      Tuple (move_pool, spans, species_index, max_per_species).
+    Preconditions:
+      num_species > 0; len(inherited_bonus_moves) < 0xFFFF; total pool fits u16 offset.
+    Postconditions:
+      For each entry at index idx, species_index[entry.species_id] == idx and
+      move_pool[offset : offset + count] == list(entry.moves).
+    Edge cases:
+      Empty inherited_bonus_moves returns ([], [], [0xFFFF] * num_species, 0).
+    """
+    species_index = _build_species_index_table(inherited_bonus_moves, num_species)
+    move_pool: list[str] = []
+    spans: list[tuple[int, int]] = []
+    max_per_species = 0
+    for e in inherited_bonus_moves:
+        offset = len(move_pool)
+        count = len(e.moves)
+        if count <= 0 or count > 0xFF:
+            raise ValueError(f"inherited bonus count {count} out of range for {e.species}")
+        if offset + count > 0xFFFF:
+            raise ValueError(f"inherited bonus move pool overflow ({offset + count} > 65535)")
+        move_pool.extend(e.moves)
+        spans.append((offset, count))
+        if count > max_per_species:
+            max_per_species = count
+    return move_pool, spans, species_index, max_per_species
+
+
 def render_header(data: BalanceData, meta: RepoMetadata) -> str:
     """Render src/data/custom/generated_balance.h with ROM-const sorted arrays and O(1) bitsets.
 
@@ -1523,16 +1768,29 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
       meta.num_species > 0 and meta.moves_count_gen9 > 0.
     Postconditions:
       Output defines GUARD_DATA_CUSTOM_GENERATED_BALANCE_H, all flag/sentinel macros,
-      the four structs, count macros, five `static const` ROM tables, the exported
-      ROM-const `gCustomBalanceBonusSpeciesBits[]`, and six O(1) move-override bitsets (0 B EWRAM).
+      the five structs, count macros, `static const` ROM tables (including pre-evolution
+      inherited bonus spans/pool), exported ROM-const species bitsets (`gCustomBalanceBonusSpeciesBits`
+      and `gCustomBalanceEffectiveBonusSpeciesBits`), and six O(1) move-override bitsets (0 B EWRAM).
     Edge cases:
-      Empty table lists still emit valid C count macros (0u) and initializer blocks.
+      Empty table lists still emit valid C count macros (0u) and non-empty sentinel initializers.
       Raises ValueError if species/move counts are invalid or IDs fall outside bitset bounds.
     """
     bitset = _build_bonus_species_bitset(data.bonus_moves, meta.num_species)
+    effective_bitset = _build_effective_bonus_species_bitset(
+        data.bonus_moves, data.inherited_bonus_moves, meta.num_species
+    )
     bonus_move_bitset = _build_bonus_move_bitset(data.bonus_moves, meta)
     species_index = _build_species_index_table(data.species_overrides, meta.num_species)
     bonus_index = _build_species_index_table(data.bonus_moves, meta.num_species)
+    inh_pool, inh_spans, inh_index, inh_max_per_species = _build_inherited_bonus_tables(
+        data.inherited_bonus_moves, meta.num_species
+    )
+    # Invariant: every inherited bonus move comes from an ancestor row in bonus_moves, so its
+    # bit must already be set in gCustomBalanceBonusMoveBits for the inline fast guard to work.
+    for mv_sym in inh_pool:
+        mid = meta.move_ids[mv_sym]
+        if (bonus_move_bitset[mid >> 3] & (1 << (mid & 7))) == 0:
+            raise ValueError(f"inherited bonus move {mv_sym} (id={mid}) missing from bonus move bitset")
     move_bitsets = _build_move_override_bitsets(data, meta)
     move_bitsets["gCustomBalanceBonusMoveBits"] = bonus_move_bitset
     move_bitset_len = (meta.moves_count_gen9 + 7) // 8
@@ -1601,6 +1859,12 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
         "{",
         "    u16 species;",
         "    u16 moves[4];",
+        "    u8 count;",
+        "};",
+        "",
+        "struct CustomBalanceInheritedBonusSpan",
+        "{",
+        "    u16 offset;",
         "    u8 count;",
         "};",
         "",
@@ -1684,6 +1948,32 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
     lines.extend([
         "};",
         "",
+        f"#define CUSTOM_BALANCE_INHERITED_BONUS_SPECIES_COUNT {len(inh_spans)}u",
+        f"#define CUSTOM_BALANCE_INHERITED_BONUS_MOVE_POOL_COUNT {len(inh_pool)}u",
+        f"#define CUSTOM_BALANCE_INHERITED_BONUS_MAX_PER_SPECIES {inh_max_per_species}u",
+        "static const u16 sCustomBalanceInheritedBonusMoves[] =",
+        "{",
+    ])
+    if inh_pool:
+        for offset in range(0, len(inh_pool), 8):
+            chunk = ", ".join(inh_pool[offset : offset + 8])
+            lines.append(f"    {chunk},")
+    else:
+        lines.append("    MOVE_NONE,")
+    lines.extend([
+        "};",
+        "",
+        "static const struct CustomBalanceInheritedBonusSpan sCustomBalanceInheritedBonusSpans[] =",
+        "{",
+    ])
+    if inh_spans:
+        for offset, count in inh_spans:
+            lines.append(f"    {{ .offset = {offset}u, .count = {count}u }},")
+    else:
+        lines.append("    { .offset = 0u, .count = 0u },")
+    lines.extend([
+        "};",
+        "",
         f"STATIC_ASSERT(NUM_SPECIES == {len(species_index)}u,",
         "              CustomBalanceSpeciesIndexSizeMismatch);",
         "static const u16 sCustomBalanceSpeciesIndex[NUM_SPECIES] =",
@@ -1706,6 +1996,17 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
     lines.extend([
         "};",
         "",
+        f"STATIC_ASSERT(NUM_SPECIES == {len(inh_index)}u,",
+        "              CustomBalanceInheritedBonusIndexSizeMismatch);",
+        "static const u16 sCustomBalanceInheritedBonusIndex[NUM_SPECIES] =",
+        "{",
+    ])
+    for offset in range(0, len(inh_index), 16):
+        chunk = ", ".join(f"{v}u" if v != 0xFFFF else "0xFFFFu" for v in inh_index[offset : offset + 16])
+        lines.append(f"    {chunk},")
+    lines.extend([
+        "};",
+        "",
         "#ifndef CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES",
         "#define CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)",
         "#endif",
@@ -1716,6 +2017,17 @@ def render_header(data: BalanceData, meta: RepoMetadata) -> str:
     ])
     for offset in range(0, len(bitset), 16):
         chunk = ", ".join(f"0x{b:02X}u" for b in bitset[offset : offset + 16])
+        lines.append(f"    {chunk},")
+    lines.extend([
+        "};",
+        "",
+        f"STATIC_ASSERT(CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES == {len(effective_bitset)}u,",
+        "              CustomBalanceEffectiveBonusSpeciesBitsetSizeMismatch);",
+        "const u8 gCustomBalanceEffectiveBonusSpeciesBits[CUSTOM_BALANCE_BONUS_SPECIES_BITSET_BYTES] =",
+        "{",
+    ])
+    for offset in range(0, len(effective_bitset), 16):
+        chunk = ", ".join(f"0x{b:02X}u" for b in effective_bitset[offset : offset + 16])
         lines.append(f"    {chunk},")
     lines.extend([
         "};",
@@ -1978,8 +2290,9 @@ def find_test_battle_collisions(
     repo_root: pathlib.Path,
     bonus_moves: list[BonusMoveEntry],
     meta: RepoMetadata,
+    inherited_bonus_moves: list[InheritedBonusMoveEntry] | tuple[InheritedBonusMoveEntry, ...] = (),
 ) -> list[str]:
-    """Scan test/battle/**/*.c for bonus (species, move) collisions in Moves(...) and TURN { MOVE(...) }.
+    """Scan test/battle/**/*.c for own or inherited bonus (species, move) collisions.
 
     Performs two complementary passes over comment-stripped source files:
       1. Brace-balanced `MACRO(SPECIES_...) { ... }` blocks for explicit `Moves(...)` calls.
@@ -1990,12 +2303,13 @@ def find_test_battle_collisions(
 
     Args:
       repo_root: Repository root path.
-      bonus_moves: Validated bonus-move entries.
+      bonus_moves: Validated own bonus-move entries.
       meta: Preprocessed repository metadata for species/move alias canonicalization.
+      inherited_bonus_moves: Optional pre-evolution inherited bonus-move entries.
     Returns:
       List of human-readable collision descriptions (empty when clean).
     Preconditions:
-      bonus_moves entries use canonical species/move symbols present in meta.
+      bonus_moves and inherited_bonus_moves use canonical species/move symbols present in meta.
     Postconditions:
       Every non-comment `Moves(...)` and `TURN { MOVE(actor, MOVE_...) }` collision across
       test/battle/**/*.c is reported using canonical species and move names.
@@ -2007,9 +2321,11 @@ def find_test_battle_collisions(
     if not test_dir.is_dir():
         return []
 
-    bonus_by_sp: dict[str, set[str]] = {
-        e.species: {m for m in e.moves if m != "MOVE_NONE"} for e in bonus_moves
-    }
+    bonus_by_sp: dict[str, set[str]] = {}
+    for e in bonus_moves:
+        bonus_by_sp.setdefault(e.species, set()).update(m for m in e.moves if m != "MOVE_NONE")
+    for ie in inherited_bonus_moves:
+        bonus_by_sp.setdefault(ie.species, set()).update(ie.moves)
     block_start_pat = re.compile(r"\b[A-Z0-9_]+\s*\(\s*(SPECIES_[A-Z0-9_]+)\s*\)\s*\{")
     moves_pat = re.compile(r"\bMoves\s*\(([^)]+)\)")
     test_start_pat = re.compile(r"\b(?:[A-Z0-9_]+_TEST|TEST)\s*\(")
@@ -2197,17 +2513,19 @@ def find_colosseum_roster_collisions(
     repo_root: pathlib.Path,
     bonus_moves: list[BonusMoveEntry],
     meta: RepoMetadata,
+    inherited_bonus_moves: list[InheritedBonusMoveEntry] | tuple[InheritedBonusMoveEntry, ...] = (),
 ) -> list[str]:
     """Scan Colosseum static/variant rosters for moves that would be rejected when Bonus Moves is OFF.
 
     Args:
       repo_root: Repository root path.
-      bonus_moves: Validated bonus-move entries.
+      bonus_moves: Validated own bonus-move entries.
       meta: Preprocessed repository metadata for species/move alias canonicalization.
+      inherited_bonus_moves: Optional pre-evolution inherited bonus-move entries.
     Returns:
       List of human-readable collision descriptions (empty when clean).
     Preconditions:
-      bonus_moves entries use canonical species/move symbols present in meta.
+      bonus_moves and inherited_bonus_moves use canonical species/move symbols present in meta.
     Postconditions:
       Any (species, move) pair present in tools/custom_colosseum/opponent_variants.tsv is flagged.
     Edge cases:
@@ -2216,9 +2534,11 @@ def find_colosseum_roster_collisions(
     tsv_path = repo_root / "tools" / "custom_colosseum" / "opponent_variants.tsv"
     if not tsv_path.is_file():
         return []
-    bonus_by_sp: dict[str, set[str]] = {
-        e.species: {m for m in e.moves if m != "MOVE_NONE"} for e in bonus_moves
-    }
+    bonus_by_sp: dict[str, set[str]] = {}
+    for e in bonus_moves:
+        bonus_by_sp.setdefault(e.species, set()).update(m for m in e.moves if m != "MOVE_NONE")
+    for ie in inherited_bonus_moves:
+        bonus_by_sp.setdefault(ie.species, set()).update(ie.moves)
     collisions: list[str] = []
     seen: set[str] = set()
     for lineno, raw in enumerate(tsv_path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -2520,9 +2840,35 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
                 for f_sym in forms:
                     assert f_sym in bm_syms, f"Missing propagated bonus moves: {f_sym}"
 
-        collisions = find_test_battle_collisions(repo_root, data.bonus_moves, meta)
+        # Verify strict pre-evolution graph (no condition-species leakage) and inherited bonus invariants.
+        assert "SPECIES_MANTYKE" not in meta.pre_evos_by_sp.get("SPECIES_REMORAID", frozenset())
+        assert "SPECIES_KARRABLAST" not in meta.pre_evos_by_sp.get("SPECIES_SHELMET", frozenset())
+        assert "SPECIES_SHELMET" not in meta.pre_evos_by_sp.get("SPECIES_KARRABLAST", frozenset())
+        assert {"SPECIES_GIMMIGHOUL_CHEST", "SPECIES_GIMMIGHOUL_ROAMING"}.issubset(
+            meta.pre_evos_by_sp.get("SPECIES_GHOLDENGO", frozenset())
+        )
+        own_map = {e.species: {m for m in e.moves[: e.count] if m != "MOVE_NONE"} for e in data.bonus_moves}
+        inh_map = {e.species: set(e.moves) for e in data.inherited_bonus_moves}
+        assert len(inh_map) > 500, f"Unexpectedly low inherited species count: {len(inh_map)}"
+        assert "MOVE_SLACK_OFF" in inh_map.get("SPECIES_ARCANINE", set())
+        assert "MOVE_POWER_UP_PUNCH" in inh_map.get("SPECIES_URSHIFU_SINGLE_STRIKE", set())
+        assert "MOVE_POWER_UP_PUNCH" in inh_map.get("SPECIES_URSHIFU_RAPID_STRIKE", set())
+        assert {"MOVE_RECOVER", "MOVE_WISH", "MOVE_GRAVITY"}.issubset(inh_map.get("SPECIES_SOLGALEO", set()))
+        assert "MOVE_BODY_PRESS" in inh_map.get("SPECIES_SILVALLY_FIRE", set())
+        assert "MOVE_LEAF_BLADE" in inh_map.get("SPECIES_AEGISLASH_BLADE", set())
+        for sp_sym, mv_set in inh_map.items():
+            assert not (mv_set & own_map.get(sp_sym, set())), f"Inherited overlaps own bonus on {sp_sym}"
+            assert not (mv_set & meta.learnable_pools.get(sp_sym, frozenset())), (
+                f"Inherited overlaps vanilla learnset on {sp_sym}"
+            )
+
+        collisions = find_test_battle_collisions(
+            repo_root, data.bonus_moves, meta, data.inherited_bonus_moves
+        )
         assert not collisions, f"test/battle collisions found:\n" + "\n".join(collisions)
-        colosseum_collisions = find_colosseum_roster_collisions(repo_root, data.bonus_moves, meta)
+        colosseum_collisions = find_colosseum_roster_collisions(
+            repo_root, data.bonus_moves, meta, data.inherited_bonus_moves
+        )
         assert not colosseum_collisions, (
             "Colosseum roster collisions found:\n" + "\n".join(colosseum_collisions)
         )
@@ -2598,6 +2944,26 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             "SPECIES_SPINDA uses MOVE_OVERHEAT (player in TURN)" in c for c in synth_collisions
         ), synth_collisions
 
+        # Synthetic inherited-move collision test on explicit Moves(...).
+        (synth_battle / "inherited_collision.c").write_text(
+            """
+            SINGLE_BATTLE_TEST("inherited synthetic")
+            {
+                GIVEN {
+                    PLAYER(SPECIES_ARCANINE) { Moves(MOVE_SLACK_OFF); }
+                    OPPONENT(SPECIES_WOBBUFFET);
+                }
+            }
+            """,
+            encoding="utf-8",
+        )
+        inh_synth_collisions = find_test_battle_collisions(
+            synth_repo, data.bonus_moves, meta, data.inherited_bonus_moves
+        )
+        assert any(
+            "SPECIES_ARCANINE uses MOVE_SLACK_OFF" in c for c in inh_synth_collisions
+        ), inh_synth_collisions
+
         # Verify --out-tsv-dir export emits all 5 normalized files with matching row counts.
         tsv_out = tmp_dir / "host_tsv"
         write_host_tsvs(tsv_out, data)
@@ -2621,7 +2987,11 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         assert "sCustomBalanceMoveOverrides" in header_text
         assert "sCustomBalanceChampionsMoveOverrides" in header_text
         assert "sCustomBalanceBonusMoves" in header_text
+        assert "sCustomBalanceInheritedBonusMoves" in header_text
+        assert "sCustomBalanceInheritedBonusSpans" in header_text
+        assert "sCustomBalanceInheritedBonusIndex" in header_text
         assert "gCustomBalanceBonusSpeciesBits" in header_text
+        assert "gCustomBalanceEffectiveBonusSpeciesBits" in header_text
         assert "gCustomBalanceMovePowerBits" in header_text
         assert "gCustomBalanceChampionsEffectIdx" in header_text
 
@@ -2632,7 +3002,9 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
         f"moves={len(data.move_overrides)}, "
         f"champions_moves={len(data.champions_move_overrides)}, "
         f"bonus={len(data.bonus_moves)}, "
-        "negative_fixtures=26, collision_synth_checks=4, test_battle_collisions=0"
+        f"inherited_species={len(data.inherited_bonus_moves)}, "
+        f"inherited_pairs={sum(len(e.moves) for e in data.inherited_bonus_moves)}, "
+        "negative_fixtures=26, collision_synth_checks=5, test_battle_collisions=0"
     )
     return 0
 

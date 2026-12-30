@@ -444,3 +444,75 @@ TEST("CustomMoveEditor exposes all Partner and Cosplay moves on Partner Pikachu 
     EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_PIKACHU, MOVE_ZIPPY_ZAP), FALSE);
     EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_EEVEE, MOVE_BOUNCY_BUBBLE), FALSE);
 }
+
+TEST("CustomMoveEditor inherits pre-evolution bonus moves cleanly under BONUS MOVES toggle")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct Pokemon arcanine;
+    struct Pokemon urshifu;
+    struct Pokemon solgaleo;
+    u16 count;
+    u8 srcMask = 0;
+
+    CustomSave_InitDefaults();
+    MakeTestMon(&arcanine, SPECIES_ARCANINE, 50);
+    MakeTestMon(&urshifu, SPECIES_URSHIFU_SINGLE_STRIKE, 50);
+    MakeTestMon(&solgaleo, SPECIES_SOLGALEO, 50);
+
+    // OFF: inherited pre-evo bonus moves are hidden and unlearnable; vanilla remains pure.
+    EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), FALSE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_ARCANINE, MOVE_SLACK_OFF), FALSE);
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&arcanine, 0, MOVE_SLACK_OFF), CUSTOM_MOVE_EDIT_ERR_NOT_LEARNABLE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), FALSE);
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&urshifu, 0, MOVE_POWER_UP_PUNCH), CUSTOM_MOVE_EDIT_ERR_NOT_LEARNABLE);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_SOLGALEO, MOVE_RECOVER), FALSE);
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&solgaleo, 0, MOVE_RECOVER), CUSTOM_MOVE_EDIT_ERR_NOT_LEARNABLE);
+
+    // ON: inherited pre-evo bonus moves carry CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    srcMask = CustomMoveEditor_GetSpeciesMoveSourceMask(SPECIES_ARCANINE, MOVE_SLACK_OFF);
+    EXPECT_EQ(srcMask, (u8)(CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO));
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMoveVanilla(SPECIES_ARCANINE, MOVE_SLACK_OFF), FALSE);
+
+    // Own bonus move on evolved species keeps CUSTOM_MOVE_SRC_BONUS without PRE_EVO.
+    srcMask = CustomMoveEditor_GetSpeciesMoveSourceMask(SPECIES_ARCANINE, MOVE_PARTING_SHOT);
+    EXPECT_EQ(srcMask, (u8)CUSTOM_MOVE_SRC_BONUS);
+
+    // Pre-evo bonus move already vanilla-learnable on evolved species must NOT gain BONUS flag.
+    srcMask = CustomMoveEditor_GetSpeciesMoveSourceMask(SPECIES_ARCANINE, MOVE_EXTREME_SPEED);
+    EXPECT_NE(srcMask, 0u);
+    EXPECT_EQ(srcMask & CUSTOM_MOVE_SRC_BONUS, 0u);
+
+    // Inherited bonus move appears under ALL, LEVEL (pre-evo), and EGG (bonus) filters.
+    count = CustomMoveEditor_CollectCandidates(&arcanine,
+                                               CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_LEVEL),
+                                               sTestCandidates,
+                                               CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, count, MOVE_SLACK_OFF, &srcMask, NULL), TRUE);
+    EXPECT_EQ(srcMask, (u8)(CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO));
+
+    count = CustomMoveEditor_CollectCandidates(&arcanine,
+                                               CustomMoveEditor_GetFilterMask(CUSTOM_MOVE_FILTER_EGG),
+                                               sTestCandidates,
+                                               CUSTOM_MOVE_EDITOR_MAX_CANDIDATES);
+    EXPECT_EQ(CandidateListContains(sTestCandidates, count, MOVE_SLACK_OFF, &srcMask, NULL), TRUE);
+    EXPECT_EQ(srcMask, (u8)(CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO));
+
+    // Evolved species with own bonus moves (Urshifu) and own=0 evolution (Solgaleo) learn inherited
+    // pre-evo bonus moves while ON, and keep them locked non-destructively when OFF.
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&urshifu, 0, MOVE_POWER_UP_PUNCH), CUSTOM_MOVE_EDIT_OK);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), FALSE);
+    EXPECT_EQ(CustomMoveEditor_SetMoveSlot(&solgaleo, 0, MOVE_RECOVER), CUSTOM_MOVE_EDIT_OK);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), FALSE);
+
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetMonData(&urshifu, MON_DATA_MOVE1), MOVE_POWER_UP_PUNCH);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(GetMonData(&solgaleo, MON_DATA_MOVE1), MOVE_RECOVER);
+    EXPECT_EQ(CustomMoveEditor_CanSpeciesLearnMove(SPECIES_SOLGALEO, MOVE_RECOVER), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), TRUE);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}

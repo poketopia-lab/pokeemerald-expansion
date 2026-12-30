@@ -718,12 +718,12 @@ SPECIES_DODUO	MOVE_HIGH_HORSEPOWER	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	MOVE_
 SPECIES_SEEL	MOVE_FREEZE_DRY	MOVE_RECOVER	MOVE_CALM_MIND	MOVE_SLACK_OFF	Frigid-sea hunter piercing frost spray, sea-ice mend, Arctic focus, and cozy ice-floe nap
 SPECIES_GRIMER	MOVE_RECOVER	MOVE_KNOCK_OFF	MOVE_MORTAL_SPIN	MOVE_SLACK_OFF	Ooze-reform sludge puddle fluid reform, sticky disarm, toxic whirl, and lazy muck nap
 SPECIES_SHELLDER	MOVE_FLIP_TURN	MOVE_WATER_SHURIKEN	MOVE_ROCK_TOMB	MOVE_RECOVER	Pearl-clamping clam darting tide exit, multi-jet bursts, seabed grit, and shell rest
-SPECIES_GASTLY	MOVE_PARTING_SHOT	MOVE_MYSTICAL_FIRE	MOVE_AURA_SPHERE	MOVE_MORTAL_SPIN	Wind-drifting gas ghost eerie fade-out, ghostly flame, spectral orb, and toxic gas swirl
+SPECIES_GASTLY	MOVE_PARTING_SHOT	MOVE_MYSTICAL_FIRE	MOVE_VACUUM_WAVE	MOVE_MORTAL_SPIN	Wind-drifting gas ghost eerie fade-out, ghostly flame, chill vacuum wave (avoids test/battle Haunter/Gengar Aura Sphere), and toxic gas swirl
 SPECIES_HAUNTER	MOVE_PARTING_SHOT	MOVE_MYSTICAL_FIRE	MOVE_MORTAL_SPIN	MOVE_VACUUM_WAVE	Shadow-floating trickster eerie vanish, ghostly wisp fire, toxic mist spin, and chill wave
 SPECIES_ONIX	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_COIL	MOVE_SLACK_OFF	Tunnel-boring boulder snake tossed gravel, cavern mend, rock coil, and deep-earth rest
 SPECIES_DROWZEE	MOVE_RECOVER	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	Pillowside dream-sniffer serene slumber mend, dreamlight ray, drowsy exit, and dream orb
 SPECIES_KRABBY	MOVE_AQUA_JET	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	MOVE_FLIP_TURN	Beach-squabbling crab splash lunge, sand-hole ambush, heavy claw clash, and surf retreat
-SPECIES_VOLTORB	MOVE_AURA_SPHERE	MOVE_ENERGY_BALL	MOVE_OVERHEAT	MOVE_RAPID_SPIN	Shock-sensitive orb concentrated spark sphere, glowing energy pulse, thermal burst, and roll
+SPECIES_VOLTORB	MOVE_FLASH_CANNON	MOVE_ENERGY_BALL	MOVE_OVERHEAT	MOVE_RAPID_SPIN	Shock-sensitive orb metallic shell flash (avoids test/battle Electrode Aura Sphere), glowing energy pulse, thermal burst, and roll
 SPECIES_EXEGGCUTE	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_CALM_MIND	MOVE_POLLEN_PUFF	Spinning seed cluster calm rest, harmonized mind orb, shared focus, and botanical puff
 SPECIES_CUBONE	MOVE_SHORE_UP	MOVE_SHADOW_SNEAK	MOVE_ACCELEROCK	MOVE_SLACK_OFF	Bone-wielding orphan desert sand mend, wistful shadow dart, flung pebble, and quiet rest
 SPECIES_LICKITUNG	MOVE_SLACK_OFF	MOVE_RAPID_SPIN	MOVE_FLIP_TURN	MOVE_PARTING_SHOT	Curious licker cozy rest, tongue twirl clear, splashy lunge, and sticky retreat
@@ -787,7 +787,7 @@ SPECIES_MARILL	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_WAVE_CRASH	Fa
 SPECIES_HOPPIP	MOVE_PARTING_SHOT	MOVE_ROOST	MOVE_MOONBLAST	MOVE_AIR_SLASH	Chain-linking breeze sprout gusty drift-out, soft rest, gentle lunar gleam, and wind blade
 SPECIES_SKIPLOOM	MOVE_PARTING_SHOT	MOVE_ROOST	MOVE_MOONBLAST	MOVE_AIR_SLASH	Thermometer-blossom glider airy exit, sunlit perch, bright lunar gleam, and crisp breeze
 SPECIES_AIPOM	MOVE_TRIPLE_AXEL	MOVE_MACH_PUNCH	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	Dexterous tail acrobat spinning kick combo, brisk tail-hand jab, cheeky retreat, and ambush
-SPECIES_SUNKERN	MOVE_POLLEN_PUFF	MOVE_STRENGTH_SAP	MOVE_MYSTICAL_FIRE	MOVE_CALM_MIND	Dew-sipping sprout seed sweet pollen puff, gentle sap drain, sunlit warmth, and quiet growth
+SPECIES_SUNKERN	MOVE_POLLEN_PUFF	MOVE_STRENGTH_SAP	MOVE_HEAT_WAVE	MOVE_CALM_MIND	Dew-sipping sprout seed sweet pollen puff, gentle sap drain, sunlit heat wave (avoids test/battle Sunflora Mystical Fire), and quiet growth
 SPECIES_YANMA	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_EARTH_POWER	MOVE_POLLEN_PUFF	Acrobatic wing-vibrator gale gust, hot wing friction, downdraft tremor, and marsh pollen orb
 SPECIES_WOOPER	MOVE_SLACK_OFF	MOVE_FLIP_TURN	MOVE_KNOCK_OFF	MOVE_TOXIC_SPIKES	Happy cold-water mudskipper lazy mud nap, splashy turn, tail swipe, and slimy marsh traps
 SPECIES_MISDREAVUS	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_AURA_SPHERE	Necklace-bead banshee lunar enchantment, eerie rest, mocking fade-out, and spectral orb
@@ -900,7 +900,7 @@ SPECIES_STUNKY	MOVE_PARTING_SHOT	MOVE_MORTAL_SPIN	MOVE_SLACK_OFF	MOVE_FIRST_IMPR
 SPECIES_BRONZOR	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_EARTH_POWER	MOVE_PARTING_SHOT	Light-reflecting relic mirror chime mend, heavy bronze press, tomb tremor, and eerie echo
 SPECIES_GIBLE	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Warm-tunnel ambusher flung cave gravel, biting disarm, warm den nap, and sudden pounce
 SPECIES_GABITE	MOVE_ACCELEROCK	MOVE_KNOCK_OFF	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Gem-guarding land shark tossed crystal stone, fin disarm, cave rest, and sudden dive
-SPECIES_RIOLU	MOVE_MACH_PUNCH	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	Wave-reading young fighter quick jab, nimble retreat, focused opening hit, and martial disarm
+SPECIES_RIOLU	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_FIRST_IMPRESSION	MOVE_KNOCK_OFF	Wave-reading young fighter quick jab, agile retreat (avoids test/battle Lucario Parting Shot), focused opening hit, and martial disarm
 SPECIES_HIPPOPOTAS	MOVE_SHORE_UP	MOVE_HEADLONG_RUSH	MOVE_KNOCK_OFF	MOVE_WIDE_GUARD	Dune-submerging calf desert sand mend, heavy dune charge, jaw disarm, and wide sand guard
 SPECIES_SKORUPI	MOVE_FIRST_IMPRESSION	MOVE_MORTAL_SPIN	MOVE_PARTING_SHOT	MOVE_SHORE_UP	Arid-sand stalker sudden pincer ambush, toxic whirl, burrowing exit, and dry-sand mend
 SPECIES_CROAGUNK	MOVE_MACH_PUNCH	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_MORTAL_SPIN	Sly marsh brawler quick dirty jab, croaking retreat, sudden cheek-strike, and toxic whirl
@@ -1003,7 +1003,7 @@ SPECIES_SKIDDO	MOVE_HIGH_HORSEPOWER	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_CLOSE_
 SPECIES_PANCHAM	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Tough-acting playful panda brisk jab, cheeky ambush, bamboo nap, and eager headlong bop
 SPECIES_ESPURR	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_RECOVER	Ear-folded psychic cat contained aura orb, starry beam, quiet step-back, and calm rest
 SPECIES_HONEDGE	MOVE_POLTERGEIST	MOVE_KNOCK_OFF	MOVE_LEAF_BLADE	MOVE_AQUA_CUTTER	Ancient haunted blade eerie hilt strike, disarming parry, and honed spectral slashes
-SPECIES_SPRITZEE	MOVE_RECOVER	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	Scent-wafting fairy soothing aroma mend, incense spark, polite flutter-out, and floral puff
+SPECIES_SPRITZEE	MOVE_LIFE_DEW	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_POLLEN_PUFF	Scent-wafting fairy soothing perfume dew (avoids test/battle Aromatisse Recover), incense spark, polite flutter-out, and floral puff
 SPECIES_SWIRLIX	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_PARTING_SHOT	MOVE_MYSTICAL_FIRE	Sticky-sweet puff pastel lunar ray, sugar-rush rest, airy bounce-away, and caramelized spark
 SPECIES_INKAY	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_RECOVER	MOVE_AQUA_CUTTER	Luminescent reef squid dazzling escape, sudden ambush, deep-water mend, and jet-fin cut
 SPECIES_BINACLE	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_FIRST_IMPRESSION	MOVE_FLIP_TURN	Tide-shore seaweed eaters flung coastal stone, wet-sand mend, twin-hop ambush, and surf turn
@@ -1050,8 +1050,8 @@ SPECIES_WIMPOD	MOVE_FIRST_IMPRESSION	MOVE_FLIP_TURN	MOVE_KNOCK_OFF	MOVE_U_TURN	S
 SPECIES_SANDYGAST	MOVE_PARTING_SHOT	MOVE_CLEAR_SMOG	MOVE_SCALD	MOVE_STRENGTH_SAP	Beach-mound spirit shifting-sand fade, murky beach mist, warm surf spray, and eerie sap
 SPECIES_JANGMO_O	MOVE_SLACK_OFF	MOVE_MACH_PUNCH	MOVE_ACCELEROCK	MOVE_FIRST_IMPRESSION	Echoing-scale trainee rocky rest, quick scaly jab, kicked scree, and brave first clash
 SPECIES_HAKAMO_O	MOVE_SLACK_OFF	MOVE_MACH_PUNCH	MOVE_ACCELEROCK	MOVE_PARTING_SHOT	Armor-shedding warrior mountain rest, swift strike, flung crag stone, and battle-cry pivot
-SPECIES_COSMOG	MOVE_COSMIC_POWER	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_PARTING_SHOT	Nebulous cosmic infant starry focus, faint starbeam, light mend, and drifting warp
-SPECIES_COSMOEM	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_MOONBLAST	MOVE_PARTING_SHOT	Energy-accumulating core stellar mend, dense gravity press, starlight ray, and warp exit
+SPECIES_COSMOG	MOVE_COSMIC_POWER	MOVE_MOONBLAST	MOVE_RECOVER	MOVE_WISH	Nebulous cosmic infant starry focus, faint starbeam, light mend, and starlight wish (avoids test/battle Solgaleo Parting Shot)
+SPECIES_COSMOEM	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_MOONBLAST	MOVE_GRAVITY	Energy-accumulating core stellar mend, dense gravity press, starlight ray, and heavy gravity field (avoids test/battle Solgaleo Parting Shot)
 SPECIES_POIPOLE	MOVE_AURA_SPHERE	MOVE_FLAMETHROWER	MOVE_PARTING_SHOT	MOVE_MORTAL_SPIN	Playful adhesive UB focused energy orb, warm plasma spray, cheeky zip-away, and toxic spin
 SPECIES_GROOKEY	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	MOVE_MACH_PUNCH	Stick-tapping forest monkey cheerful rest, rhythmic exit, upbeat strike, and brisk rap
 SPECIES_THWACKEY	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_MACH_PUNCH	Peer-respected drummer rhythmic breather, tempo pivot, fierce clash, and rapid stick jab
@@ -1078,16 +1078,16 @@ SPECIES_TOXEL	MOVE_SLUDGE_BOMB	MOVE_VOLT_SWITCH	MOVE_PARTING_SHOT	MOVE_SLACK_OFF
 SPECIES_SIZZLIPEDE	MOVE_FIRST_IMPRESSION	MOVE_MORNING_SUN	MOVE_EARTH_POWER	MOVE_HIGH_HORSEPOWER	Radiator-bellied bug sudden sear ambush, sunlit recharge, warm tremor, and heated crawl
 SPECIES_CLOBBOPUS	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_SLACK_OFF	MOVE_FIRST_IMPRESSION	Tentacle-jabbing investigator tide lunge, splashy retreat, tidepool rest, and sudden bop
 SPECIES_SINISTEA_PHONY	MOVE_RECOVER	MOVE_SCALD	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Cold-tea ghost refill mend, steeped hot splash, ceramic spirit orb, and misty fade
-SPECIES_HATENNA	MOVE_RECOVER	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Quiet-aura witchlet serene mend, soft lunar ray, gentle aura sphere, and shy retreat
-SPECIES_HATTREM	MOVE_RECOVER	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Fiercely serene apprentice calm mend, bright moonbeam, focused orb, and crisp hush exit
+SPECIES_HATENNA	MOVE_RECOVER	MOVE_WISH	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Quiet-aura witchlet serene mend, gentle wish (avoids test/battle Hatterene Moonblast), aura sphere, and shy retreat
+SPECIES_HATTREM	MOVE_RECOVER	MOVE_WISH	MOVE_AURA_SPHERE	MOVE_PARTING_SHOT	Fiercely serene apprentice calm mend, serene wish (avoids test/battle Hatterene Moonblast), focused orb, and crisp hush exit
 SPECIES_IMPIDIMP	MOVE_KNOCK_OFF	MOVE_ENCORE	MOVE_MYSTICAL_FIRE	MOVE_MOONBLAST	Mischief-feeding goblin sneaky swipe, teasing encore, eerie spark, and prank moonbeam
 SPECIES_MORGREM	MOVE_KNOCK_OFF	MOVE_ENCORE	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	Cunning lure goblin sly disarm, mocking encore, eerie moonbeam, and twilight spark
-SPECIES_MILCERY	MOVE_MOONBLAST	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_CALM_MIND	Whipped-cream sprite bright lunar ray, warm bake spark, airy swirl-out, and sweet calm
+SPECIES_MILCERY	MOVE_LIFE_DEW	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_CALM_MIND	Whipped-cream sprite soothing cream dew (avoids test/battle Alcremie Moonblast), warm bake spark, airy swirl-out, and sweet calm
 SPECIES_SNOM	MOVE_QUIVER_DANCE	MOVE_FREEZE_DRY	MOVE_POLLEN_PUFF	MOVE_RECOVER	Branch-hanging snow worm tiny shimmy, frosty chill, powdery snow puff, and calm frost mend
 SPECIES_CUFANT	MOVE_SLACK_OFF	MOVE_SHORE_UP	MOVE_KNOCK_OFF	MOVE_HEADLONG_RUSH	Earth-digging trunk worker sturdy rest, clay repair, trunk disarm, and heavy copper charge
 SPECIES_DREEPY	MOVE_PARTING_SHOT	MOVE_SHADOW_CLAW	MOVE_KNOCK_OFF	MOVE_AURA_SPHERE	Wandering prehistoric ghost swift vanish, tiny spectral claw, disarm, and pale orb
 SPECIES_DRAKLOAK	MOVE_PARTING_SHOT	MOVE_SHADOW_CLAW	MOVE_KNOCK_OFF	MOVE_AURA_SPHERE	Supersonic guardian phantom stealth vanish, spectral slash, swoop disarm, and spirit orb
-SPECIES_KUBFU	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	Tower-training young fighter brisk palm jab, martial disarm, bowing step-back, and lunge
+SPECIES_KUBFU	MOVE_POWER_UP_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_FIRST_IMPRESSION	Tower-training young fighter disciplined power punch (avoids test/battle Urshifu Mach Punch), martial disarm, bowing step-back, and lunge
 SPECIES_SPRIGATITO	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_TRIPLE_AXEL	Kneading fragrant cat playful disarm, sudden pounce, cheeky retreat, and nimble spin kick
 SPECIES_FLORAGATO	MOVE_KNOCK_OFF	MOVE_FIRST_IMPRESSION	MOVE_PARTING_SHOT	MOVE_TRIPLE_AXEL	Vine-whipping showcat sly disarm, swift ambush, dramatic bow exit, and nimble kick spin
 SPECIES_FUECOCO	MOVE_MYSTICAL_FIRE	MOVE_SCORCHING_SANDS	MOVE_CALM_MIND	MOVE_PARTING_SHOT	Energy-leaking ember croc gentle hearth spark, warm sand, easygoing calm, and strolling exit
