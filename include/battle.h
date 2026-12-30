@@ -161,6 +161,11 @@ struct SpecialStatus
     uq4_12_t storedTypeEffectiveness;
 };
 
+#define GMAX_NON_TYPE_DAMAGE_MAX_SLOTS 4u
+#define GMAX_NON_TYPE_SLOT_TIMER_MASK  0x07u
+#define GMAX_NON_TYPE_SLOT_TYPE_SHIFT  3u
+#define GMAX_NON_TYPE_SLOT_TYPE_MASK   0x1Fu
+
 struct SideTimer
 {
     u16 reflectTimer;
@@ -182,12 +187,58 @@ struct SideTimer
     u8 followmeTarget:3;
     u8 followmePowder:1; // Rage powder, does not affect grass type Pokémon.
     u8 retaliateTimer;
-    u16 damageNonTypesTimer;
-    enum Type damageNonTypesType;
+    u8 damageNonTypesSlots[GMAX_NON_TYPE_DAMAGE_MAX_SLOTS]; // Packed [type:5 | timer:3] FIFO queue
     u16 rainbowTimer;
     u16 seaOfFireTimer;
     u16 swampTimer;
 };
+
+static inline u8 SideTimer_PackGmaxNonTypeSlot(enum Type type, u32 timer)
+{
+    if (timer == 0)
+        return 0;
+    if (timer > GMAX_NON_TYPE_SLOT_TIMER_MASK)
+        timer = GMAX_NON_TYPE_SLOT_TIMER_MASK;
+    return (u8)((((u32)type & GMAX_NON_TYPE_SLOT_TYPE_MASK) << GMAX_NON_TYPE_SLOT_TYPE_SHIFT) | timer);
+}
+
+static inline u8 SideTimer_GetGmaxNonTypeTimer(const struct SideTimer *sideTimer, u32 idx)
+{
+    if (idx >= GMAX_NON_TYPE_DAMAGE_MAX_SLOTS)
+        return 0;
+    return (u8)(sideTimer->damageNonTypesSlots[idx] & GMAX_NON_TYPE_SLOT_TIMER_MASK);
+}
+
+static inline enum Type SideTimer_GetGmaxNonType(const struct SideTimer *sideTimer, u32 idx)
+{
+    if (idx >= GMAX_NON_TYPE_DAMAGE_MAX_SLOTS || SideTimer_GetGmaxNonTypeTimer(sideTimer, idx) == 0)
+        return TYPE_NONE;
+    return (enum Type)((sideTimer->damageNonTypesSlots[idx] >> GMAX_NON_TYPE_SLOT_TYPE_SHIFT) & GMAX_NON_TYPE_SLOT_TYPE_MASK);
+}
+
+static inline u8 SideTimer_GetGmaxNonTypeCount(const struct SideTimer *sideTimer)
+{
+    u8 count = 0;
+    for (u32 i = 0; i < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS; i++)
+    {
+        if (SideTimer_GetGmaxNonTypeTimer(sideTimer, i) == 0)
+            break;
+        count++;
+    }
+    return count;
+}
+
+static inline void SideTimer_SetGmaxNonTypeSlot(struct SideTimer *sideTimer, u32 idx, enum Type type, u32 timer)
+{
+    if (idx < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS)
+        sideTimer->damageNonTypesSlots[idx] = SideTimer_PackGmaxNonTypeSlot(type, timer);
+}
+
+static inline void SideTimer_ClearGmaxNonTypes(struct SideTimer *sideTimer)
+{
+    for (u32 i = 0; i < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS; i++)
+        sideTimer->damageNonTypesSlots[i] = 0;
+}
 
 struct FieldTimer
 {
@@ -608,6 +659,7 @@ struct EventStates
     u32 battlerSwitchIn:4; // SwitchInFirstEventBlock, SwitchInSecondEventBlock
     u32 moveEndBlock:8;
     enum StatChangeResolution resolution:8;
+    u32 endTurnGmaxResidualIdx:3;
     enum FaintedEffectsBlock faintedEffects;
 };
 

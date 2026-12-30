@@ -87,7 +87,21 @@ static bool32 HandleEndTurnVarious(struct BattleCalcValues *cv, enum BattlerId b
 
     for (enum BattleSide i = 0; i < NUM_BATTLE_SIDES; i++)
     {
-        if (gSideTimers[i].damageNonTypesTimer > 0 && --gSideTimers[i].damageNonTypesTimer == 0)
+        u8 writeIdx = 0;
+        u8 count = SideTimer_GetGmaxNonTypeCount(&gSideTimers[i]);
+        for (u8 j = 0; j < count; j++)
+        {
+            u8 timer = SideTimer_GetGmaxNonTypeTimer(&gSideTimers[i], j);
+            enum Type residualType = SideTimer_GetGmaxNonType(&gSideTimers[i], j);
+            if (timer > 1)
+            {
+                SideTimer_SetGmaxNonTypeSlot(&gSideTimers[i], writeIdx, residualType, timer - 1);
+                writeIdx++;
+            }
+        }
+        for (u8 j = writeIdx; j < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS; j++)
+            gSideTimers[i].damageNonTypesSlots[j] = 0;
+        if (writeIdx == 0)
             gSideStatuses[i] &= ~SIDE_STATUS_DAMAGE_NON_TYPES;
     }
 
@@ -469,6 +483,7 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
 #if CUSTOM_PASSIVE_ABILITY
             CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
 #endif
+            gBattleStruct->eventState.endTurnGmaxResidualIdx = 0;
             gBattleStruct->eventState.endTurnBlock = 0;
             gBattleStruct->eventState.endTurnBattler++;
             return effect;
@@ -479,6 +494,7 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
 #if CUSTOM_PASSIVE_ABILITY
         CustomPassive_SetPassState(CUSTOM_PASSIVE_PASS_ENDTURN, 0);
 #endif
+        gBattleStruct->eventState.endTurnGmaxResidualIdx = 0;
         gBattleStruct->eventState.endTurnBlock = 0;
         gBattleStruct->eventState.endTurnBattler++;
         return effect;
@@ -486,19 +502,30 @@ static bool32 HandleEndTurnFirstEventBlock(struct BattleCalcValues *cv, enum Bat
 
     switch (gBattleStruct->eventState.endTurnBlock)
     {
-    case FIRST_EVENT_BLOCK_GMAX_MOVE_RESIDUAL: // TODO: Has to be split into 3 statuses and needs a queue
+    case FIRST_EVENT_BLOCK_GMAX_MOVE_RESIDUAL:
         side = GetBattlerSide(battler);
         if (gSideStatuses[side] & SIDE_STATUS_DAMAGE_NON_TYPES)
         {
-            if (!IS_BATTLER_OF_TYPE(battler, gSideTimers[side].damageNonTypesType)
-             && !IsAbilityAndRecord(battler, cv->abilities[battler], ABILITY_MAGIC_GUARD))
+            u8 count = SideTimer_GetGmaxNonTypeCount(&gSideTimers[side]);
+            while (gBattleStruct->eventState.endTurnGmaxResidualIdx < count)
             {
-                SetPassiveDamageAmount(battler, GetNonDynamaxMaxHP(battler) / 6);
-                ChooseDamageNonTypesString(gSideTimers[side].damageNonTypesType);
-                BattleScriptCall(BattleScript_DamageNonTypesContinues);
-                effect = TRUE;
+                enum Type residualType = SideTimer_GetGmaxNonType(&gSideTimers[side], gBattleStruct->eventState.endTurnGmaxResidualIdx);
+                gBattleStruct->eventState.endTurnGmaxResidualIdx++;
+                if (residualType != TYPE_NONE
+                 && !IS_BATTLER_OF_TYPE(battler, residualType)
+                 && !IsAbilityAndRecord(battler, cv->abilities[battler], ABILITY_MAGIC_GUARD))
+                {
+                    SetPassiveDamageAmount(battler, GetNonDynamaxMaxHP(battler) / 6);
+                    ChooseDamageNonTypesString(residualType);
+                    BattleScriptCall(BattleScript_DamageNonTypesContinues);
+                    effect = TRUE;
+                    break;
+                }
             }
+            if (effect)
+                break;
         }
+        gBattleStruct->eventState.endTurnGmaxResidualIdx = 0;
         gBattleStruct->eventState.endTurnBlock++;
         break;
     case FIRST_EVENT_BLOCK_SEA_OF_FIRE_DAMAGE:

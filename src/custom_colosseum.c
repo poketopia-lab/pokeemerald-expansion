@@ -2240,67 +2240,32 @@ u64 CustomColosseum_ComputeAiFlagsForBattle(
     u8 battleIndex,
     enum CustomColosseumAiStyle aiStyle)
 {
-    bool32 isLeader = (battleIndex >= CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
-    bool32 isMaster = (rank == CUSTOM_COLOSSEUM_RANK_MASTER);
     bool32 isDoubles = (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
 
-    // Fair baseline across all rounds: smart move scoring, 2HKO check, HP awareness,
-    // smart switch-in picks, smart Tera judgment, and public Team Preview awareness.
+    /*
+     * Host-side HPTL search owns live strength and policy progression.
+     * Keep ROM AI_FLAG_* strictly as a single clean fallback baseline for
+     * non-mGBA / error paths, excluding flags that distort move/switch scoring
+     * (CONSERVATIVE, RANDOMIZE_SWITCHIN, PREDICTION, ACE_POKEMON) and the
+     * upstream out-of-bounds crash bug (DEEP_PARTNER_THINKING).
+     */
     u64 flags = AI_FLAG_BASIC_TRAINER
               | AI_FLAG_TRY_TO_2HKO
               | AI_FLAG_HP_AWARE
               | AI_FLAG_SMART_MON_CHOICES
               | AI_FLAG_SMART_TERA
-              | AI_FLAG_KNOW_OPPONENT_PARTY;
+              | AI_FLAG_KNOW_OPPONENT_PARTY
+              | AI_FLAG_SMART_SWITCHING
+              | AI_FLAG_ASSUMPTIONS
+              | AI_FLAG_PP_STALL_PREVENTION;
+
+    (void)rank;
+    (void)battleIndex;
+    (void)aiStyle;
 
     // Enable Doubles partner awareness whenever Doubles format is active.
     if (isDoubles)
         flags |= AI_FLAG_DOUBLE_BATTLE;
-
-    // Battles 3..7 (or any Master Rank round) engage tactical switching and fair STAB/status reads.
-    if (battleIndex >= 2u || isMaster)
-        flags |= AI_FLAG_SMART_SWITCHING | AI_FLAG_ASSUMPTIONS;
-
-    // Battles 5..7 (or Master Rank) add PP-stall prevention and less predictable switch-ins.
-    if (battleIndex >= 4u || isMaster)
-        flags |= AI_FLAG_PP_STALL_PREVENTION | AI_FLAG_RANDOMIZE_SWITCHIN;
-
-    // Archetype flavor tuning: prioritize field/TR/screen setup for dedicated strategy teams,
-    // and conservative low-roll evaluation for bulky defensive cycles.
-    if (aiStyle == CUSTOM_COLOSSEUM_AI_TRICK_ROOM)
-    {
-        flags |= AI_FLAG_POWERFUL_STATUS;
-    }
-    else if (aiStyle == CUSTOM_COLOSSEUM_AI_WEATHER_TERRAIN
-          || aiStyle == CUSTOM_COLOSSEUM_AI_SETUP_SWEEP)
-    {
-        if (battleIndex >= 2u || isMaster)
-            flags |= AI_FLAG_POWERFUL_STATUS;
-    }
-    else if (aiStyle == CUSTOM_COLOSSEUM_AI_BULKY_CYCLE)
-    {
-        if (battleIndex >= 4u || isMaster)
-            flags |= AI_FLAG_CONSERVATIVE;
-    }
-
-    // Leaders and Master Rank escalate tactical priority and Singles Ace protection
-    // (last slot reserved as endgame closer).
-    // NOTE: AI_FLAG_DEEP_PARTNER_THINKING is intentionally NOT set because upstream's
-    // BattleAI_DeepPartnerThinking() loops allyMoves without a < MAX_MON_MOVES bound
-    // (reading out-of-bounds into IV bitfields on 4-move mons -> INVALID MOVE 65535);
-    // AI_FLAG_DOUBLE_BATTLE already simulates partner moves safely via SetAllyMove().
-    if (isLeader || isMaster)
-    {
-        flags |= AI_FLAG_POWERFUL_STATUS
-               | AI_FLAG_PP_STALL_PREVENTION
-               | AI_FLAG_RANDOMIZE_SWITCHIN;
-        if (!isDoubles && (isLeader || battleIndex >= 4u))
-            flags |= AI_FLAG_ACE_POKEMON;
-    }
-
-    // Master Rank Leaders add switch/move prediction for peak fair challenge.
-    if (isLeader && isMaster)
-        flags |= AI_FLAG_PREDICTION;
 
     return flags;
 }
@@ -3556,13 +3521,16 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
 
     sRunState.battleOppPassiveMask = sRunState.oppPassiveEligibleMask;
 
-    // Resolve AI flags using the active (synthesized or legacy) opponent's archetype style.
+    // Resolve host HPTL policy tier, archetype hint, and fallback ROM AI flags.
+    sRunState.activeAiStyle = activeOpp->aiStyle;
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
     {
+        sRunState.activeAiPolicy = CUSTOM_COLOSSEUM_AI_POLICY_OPENING;
         sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForOpening();
     }
     else if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
     {
+        sRunState.activeAiPolicy = CUSTOM_COLOSSEUM_AI_POLICY_OPTIMAL;
         sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
             (enum CustomColosseumFormat)sRunState.format,
             CUSTOM_COLOSSEUM_RANK_STANDARD,
@@ -3574,29 +3542,18 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
         enum CustomColosseumRank aiRank = (enum CustomColosseumRank)sRunState.rank;
         u8 aiRound = sRunState.battleIndex;
 
-        // Cross-cup Master Leaders summoned by Cauldron Lv.3+ fight at Master Leader AI tier.
+        // Cross-cup Master Leaders summoned by Cauldron Lv.3+ fight at Master Leader tier.
         if (activeOpp->isLeader && sRunState.cauldronLevel >= 3u)
         {
             aiRank = CUSTOM_COLOSSEUM_RANK_MASTER;
             aiRound = CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX;
         }
-        if (sRunState.colosseumId == CUSTOM_COLOSSEUM_GATE
-         && sRunState.rank == CUSTOM_COLOSSEUM_RANK_STANDARD
-         && sRunState.cauldronLevel == 0u
-         && sRunState.battleIndex == 0u)
-        {
-            sRunState.activeAiFlags = AI_FLAG_BASIC_TRAINER | AI_FLAG_TRY_TO_2HKO | AI_FLAG_HP_AWARE;
-            if (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES)
-                sRunState.activeAiFlags |= AI_FLAG_DOUBLE_BATTLE;
-        }
-        else
-        {
-            sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
-                (enum CustomColosseumFormat)sRunState.format,
-                aiRank,
-                aiRound,
-                (enum CustomColosseumAiStyle)activeOpp->aiStyle);
-        }
+        sRunState.activeAiPolicy = CUSTOM_COLOSSEUM_AI_POLICY_OPTIMAL;
+        sRunState.activeAiFlags = CustomColosseum_ComputeAiFlagsForBattle(
+            (enum CustomColosseumFormat)sRunState.format,
+            aiRank,
+            aiRound,
+            (enum CustomColosseumAiStyle)activeOpp->aiStyle);
     }
 
     // Synthesize activeTrainer struct so battle engine shows authentic Colosseum identity.
@@ -3723,7 +3680,8 @@ u8 CustomColosseum_SelectOpponentIndices(u8 *outIndices, u8 maxOutCount)
             hintCoreMask = (opp != NULL && opp->doublesCoreCount >= 2u) ? 0x03u : 0x01u;
     }
 
-    aceReserveLast = (!isDoubles && (sRunState.activeAiFlags & AI_FLAG_ACE_POKEMON) != 0);
+    // Delegate Singles/Doubles selection order fully to HPTB without ACE_POKEMON lock-in.
+    aceReserveLast = FALSE;
     CustomColosseum_ResolveSelectionVariety(&selCtx, &selSeed);
 
     // Delegate to unified AI selector (HPTB host RPC on Poketopia mGBA, ROM fallback otherwise).
@@ -4272,6 +4230,24 @@ u64 CustomColosseum_GetActiveAiFlags(void)
         return 0;
 
     return sRunState.activeAiFlags;
+}
+
+u8 CustomColosseum_GetActiveAiPolicy(void)
+{
+    // Outside Colosseum battles, let host treat AUTO_MAX as full fair-play search.
+    if (!CustomColosseum_IsBattleActive())
+        return CUSTOM_COLOSSEUM_AI_POLICY_AUTO_MAX;
+
+    return sRunState.activeAiPolicy;
+}
+
+u8 CustomColosseum_GetActiveAiStyle(void)
+{
+    // Outside Colosseum battles, report neutral balanced style.
+    if (!CustomColosseum_IsBattleActive())
+        return CUSTOM_COLOSSEUM_AI_BALANCED;
+
+    return sRunState.activeAiStyle;
 }
 
 bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick)

@@ -1353,6 +1353,65 @@ DOUBLE_BATTLE_TEST("Dynamax: G-Max Wildfire sets a field effect that damages non
     }
 }
 
+DOUBLE_BATTLE_TEST("Dynamax: G-Max Wildfire and Vine Lash stack in FIFO order, swap via Court Change, and expire independently")
+{
+    GIVEN {
+        ASSUME(MoveHasAdditionalEffect(MOVE_G_MAX_WILDFIRE, MOVE_EFFECT_WILDFIRE));
+        ASSUME(MoveHasAdditionalEffect(MOVE_G_MAX_VINE_LASH, MOVE_EFFECT_VINE_LASH));
+        PLAYER(SPECIES_CHARIZARD) { Speed(200); HP(600); MaxHP(600); GigantamaxFactor(TRUE); }
+        PLAYER(SPECIES_WOBBUFFET) { Speed(50); HP(600); MaxHP(600); }
+        OPPONENT(SPECIES_VENUSAUR) { Speed(100); HP(600); MaxHP(600); GigantamaxFactor(TRUE); }
+        OPPONENT(SPECIES_CINDERACE) { Speed(150); HP(600); MaxHP(600); }
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_EMBER, target: opponentLeft, gimmick: GIMMICK_DYNAMAX);
+               MOVE(opponentRight, MOVE_COURT_CHANGE); }
+        TURN { MOVE(opponentLeft, MOVE_VINE_WHIP, target: playerRight, gimmick: GIMMICK_DYNAMAX);
+               MOVE(playerRight, MOVE_RECOVER); }
+        TURN { MOVE(playerRight, MOVE_RECOVER); }
+        TURN { MOVE(playerRight, MOVE_RECOVER); }
+        TURN {}
+        TURN {}
+    } SCENE {
+        // Turn 1: Wildfire set on opponent side, Court Change moves it to player side.
+        MESSAGE("Charizard used G-Max Wildfire!");
+        MESSAGE("The opposing Pokémon were surrounded by fire!");
+        MESSAGE("The opposing Cinderace used Court Change!");
+        NONE_OF { MESSAGE("Charizard is burning up within G-Max Wildfire's flames!"); }
+        MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!");
+        HP_BAR(playerRight);
+        // Turn 2: Vine Lash stacks onto player side (FIFO: Wildfire first, Vine Lash second).
+        MESSAGE("The opposing Venusaur used G-Max Vine Lash!");
+        MESSAGE("Your Pokémon got trapped with vines!");
+        MESSAGE("Wobbuffet used Recover!");
+        HP_BAR(playerRight);
+        NONE_OF { MESSAGE("Charizard is burning up within G-Max Wildfire's flames!"); }
+        MESSAGE("Charizard is hurt by G-Max Vine Lash's ferocious beating!");
+        HP_BAR(playerLeft, damage: 100);
+        MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!");
+        HP_BAR(playerRight, damage: 100);
+        MESSAGE("Wobbuffet is hurt by G-Max Vine Lash's ferocious beating!");
+        HP_BAR(playerRight, damage: 100);
+        // Turn 3: Both continue ticking.
+        MESSAGE("Charizard is hurt by G-Max Vine Lash's ferocious beating!");
+        MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!");
+        MESSAGE("Wobbuffet is hurt by G-Max Vine Lash's ferocious beating!");
+        // Turn 4: 4th (final) Wildfire tick + 3rd Vine Lash tick.
+        MESSAGE("Charizard is hurt by G-Max Vine Lash's ferocious beating!");
+        MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!");
+        MESSAGE("Wobbuffet is hurt by G-Max Vine Lash's ferocious beating!");
+        // Turn 5: Wildfire expired, 4th (final) Vine Lash tick still triggers.
+        NONE_OF { MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!"); }
+        MESSAGE("Charizard is hurt by G-Max Vine Lash's ferocious beating!");
+        MESSAGE("Wobbuffet is hurt by G-Max Vine Lash's ferocious beating!");
+        // Turn 6: Both expired.
+        NONE_OF {
+            MESSAGE("Charizard is hurt by G-Max Vine Lash's ferocious beating!");
+            MESSAGE("Wobbuffet is burning up within G-Max Wildfire's flames!");
+            MESSAGE("Wobbuffet is hurt by G-Max Vine Lash's ferocious beating!");
+        }
+    }
+}
+
 DOUBLE_BATTLE_TEST("Dynamax: G-Max Replenish recycles allies' berries 50% of the time")
 {
     PASSES_RANDOMLY(1, 2, RNG_SECONDARY_EFFECT);

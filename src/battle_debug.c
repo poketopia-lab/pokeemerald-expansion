@@ -1613,7 +1613,27 @@ static void UpdateBattlerValue(struct BattleDebugMenu *data)
         ChangeHazardsValue(data);
         break;
     case VAR_SIDE_STATUS:
-        *GetSideStatusValue(data, TRUE, data->modifyArrows.currValue != 0) = data->modifyArrows.currValue;
+        if (data->currentSecondaryListItemId == LIST_SIDE_DAMAGE_NON_TYPES)
+        {
+            struct SideTimer *sideTimer = &gSideTimers[GetBattlerSide(data->battlerId)];
+            if (data->modifyArrows.currValue != 0)
+            {
+                u32 timer = data->modifyArrows.currValue > GMAX_NON_TYPE_SLOT_TIMER_MASK
+                          ? GMAX_NON_TYPE_SLOT_TIMER_MASK
+                          : data->modifyArrows.currValue;
+                *(u32 *)(data->modifyArrows.modifiedValPtr) |= SIDE_STATUS_DAMAGE_NON_TYPES;
+                SideTimer_SetGmaxNonTypeSlot(sideTimer, 0, GetMoveType(gCurrentMove), timer);
+            }
+            else
+            {
+                *(u32 *)(data->modifyArrows.modifiedValPtr) &= ~SIDE_STATUS_DAMAGE_NON_TYPES;
+                SideTimer_ClearGmaxNonTypes(sideTimer);
+            }
+        }
+        else
+        {
+            *GetSideStatusValue(data, TRUE, data->modifyArrows.currValue != 0) = data->modifyArrows.currValue;
+        }
         break;
     case VAR_SHOW_HP:
         (*(struct BattleSpriteInfo*)(data->modifyArrows.modifiedValPtr)).hpNumbersNoBars = data->modifyArrows.currValue;
@@ -1834,15 +1854,7 @@ static u16 *GetSideStatusValue(struct BattleDebugMenu *data, bool32 changeStatus
         }
         return &sideTimer->luckyChantTimer;
     case LIST_SIDE_DAMAGE_NON_TYPES:
-        if (changeStatus)
-        {
-            if (statusTrue)
-                *(u32 *)(data->modifyArrows.modifiedValPtr) |= SIDE_STATUS_DAMAGE_NON_TYPES;
-            else
-                *(u32 *)(data->modifyArrows.modifiedValPtr) &= ~SIDE_STATUS_DAMAGE_NON_TYPES;
-            sideTimer->damageNonTypesType = GetMoveType(gCurrentMove);
-        }
-        return &sideTimer->damageNonTypesTimer;
+        return NULL;
     case LIST_SIDE_RAINBOW:
         if (changeStatus)
         {
@@ -2067,7 +2079,10 @@ static void SetUpModifyArrows(struct BattleDebugMenu *data)
         data->modifyArrows.maxDigits = 2;
         data->modifyArrows.modifiedValPtr = &gSideStatuses[GetBattlerSide(data->battlerId)];
         data->modifyArrows.typeOfVal = VAR_SIDE_STATUS;
-        data->modifyArrows.currValue = *GetSideStatusValue(data, FALSE, FALSE);
+        if (data->currentSecondaryListItemId == LIST_SIDE_DAMAGE_NON_TYPES)
+            data->modifyArrows.currValue = SideTimer_GetGmaxNonTypeTimer(&gSideTimers[GetBattlerSide(data->battlerId)], 0);
+        else
+            data->modifyArrows.currValue = *GetSideStatusValue(data, FALSE, FALSE);
         break;
     }
 
