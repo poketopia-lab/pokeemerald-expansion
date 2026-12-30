@@ -25,6 +25,11 @@ STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceChampionsMoveOverrides) == CUSTOM_BALANC
               CustomBalanceChampionsMoveOverrideCountMismatch);
 STATIC_ASSERT(ARRAY_COUNT(sCustomBalanceBonusMoves) == CUSTOM_BALANCE_BONUS_MOVE_COUNT,
               CustomBalanceBonusMoveCountMismatch);
+STATIC_ASSERT(CUSTOM_BALANCE_INHERITED_BONUS_SPECIES_COUNT == 0u
+              || ARRAY_COUNT(sCustomBalanceInheritedBonusSpans) == CUSTOM_BALANCE_INHERITED_BONUS_SPECIES_COUNT,
+              CustomBalanceInheritedBonusSpanCountMismatch);
+STATIC_ASSERT(CUSTOM_BALANCE_INHERITED_BONUS_MAX_PER_SPECIES <= CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES,
+              CustomBalanceInheritedBonusMaxPerSpeciesOverflow);
 
 /* ROM-const Champions Mode secondary-effect overrides (indices 0..5 match gCustomBalanceChampionsEffectIdx 1..6). */
 const struct AdditionalEffect gCustomBalanceChampionsEffects[6] = {
@@ -202,6 +207,29 @@ static const struct CustomBalanceBonusMoveEntry *FindBonusMoves(enum Species spe
     // O(1) direct index lookup (0xFFFF marks species without bonus moves).
     idx = sCustomBalanceBonusIndex[species];
     return (idx < CUSTOM_BALANCE_BONUS_MOVE_COUNT) ? &sCustomBalanceBonusMoves[idx] : NULL;
+}
+
+/*
+ * Finds a species pre-evolution inherited bonus move span using the O(1) ROM index table.
+ *
+ * Params:
+ *   species - Species enum key.
+ * Returns:
+ *   Pointer to matching ROM span, or NULL if absent or out of range.
+ */
+static const struct CustomBalanceInheritedBonusSpan *FindInheritedBonusMoves(enum Species species)
+{
+    u16 idx;
+
+    // Reject sentinel and out-of-range IDs before indexing ROM.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return NULL;
+
+    // O(1) direct index lookup (0xFFFF marks species without inherited bonus moves).
+    idx = sCustomBalanceInheritedBonusIndex[species];
+    return (idx < CUSTOM_BALANCE_INHERITED_BONUS_SPECIES_COUNT)
+        ? &sCustomBalanceInheritedBonusSpans[idx]
+        : NULL;
 }
 
 /*
@@ -801,14 +829,63 @@ bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
     return FALSE;
 }
 
+u8 CustomBalance_GetSpeciesInheritedBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)
+{
+    const struct CustomBalanceInheritedBonusSpan *span;
+    u8 copyCount;
+    u8 i;
+
+    // Data-table query ignores CUSTOM_SAVE_FLAG_BONUS_MOVES_ON; return 0 if absent.
+    span = FindInheritedBonusMoves(species);
+    if (span == NULL || span->count == 0u)
+        return 0;
+
+    // Copy at most min(span->count, maxMoves) when the caller supplied a buffer.
+    if (outMoves != NULL)
+    {
+        copyCount = (span->count < maxMoves) ? span->count : maxMoves;
+        for (i = 0; i < copyCount; i++)
+            outMoves[i] = sCustomBalanceInheritedBonusMoves[span->offset + i];
+    }
+
+    // Always report the full inherited bonus move count even if output was truncated.
+    return span->count;
+}
+
+bool32 CustomBalance_IsSpeciesInheritedBonusMove(enum Species species, enum Move move)
+{
+    const struct CustomBalanceInheritedBonusSpan *span;
+    u8 i;
+
+    // Reject MOVE_NONE and out-of-range move IDs to avoid u16 aliasing.
+    if (move == MOVE_NONE || (u32)move >= MOVES_COUNT)
+        return FALSE;
+
+    // Look up the species' pre-evolution inherited span independently of the toggle bit.
+    span = FindInheritedBonusMoves(species);
+    if (span == NULL || span->count == 0u)
+        return FALSE;
+
+    // Scan the compact pre-evolution inherited move span using u32 equality.
+    for (i = 0; i < span->count; i++)
+    {
+        if ((u32)sCustomBalanceInheritedBonusMoves[span->offset + i] == (u32)move)
+            return TRUE;
+    }
+
+    // Move is not in this species' inherited bonus move list.
+    return FALSE;
+}
+
 bool32 CustomBalance_IsDisallowedBonusMoveSlow(enum Species species, enum Move move)
 {
     // Guard sentinel and out-of-range move IDs before table and save checks.
     if (move == MOVE_NONE || (u32)move >= MOVES_COUNT)
         return FALSE;
 
-    // Check O(1) ROM species bonus table first before crossing into SaveBlock3 validation.
-    if (!CustomBalance_IsSpeciesBonusMove(species, move))
+    // Check O(1) ROM own and pre-evolution inherited bonus tables before SaveBlock3 validation.
+    if (!CustomBalance_IsSpeciesBonusMove(species, move)
+     && !CustomBalance_IsSpeciesInheritedBonusMove(species, move))
         return FALSE;
 
     // Never lock moves when save header is invalid or BONUS MOVES is ON (both via gSaveBlock3Ptr).
@@ -1450,6 +1527,21 @@ u8 CustomBalance_GetSpeciesBonusMoves(enum Species species, u16 *outMoves, u8 ma
 }
 
 bool32 CustomBalance_IsSpeciesBonusMove(enum Species species, enum Move move)
+{
+    (void)species;
+    (void)move;
+    return FALSE;
+}
+
+u8 CustomBalance_GetSpeciesInheritedBonusMoves(enum Species species, u16 *outMoves, u8 maxMoves)
+{
+    (void)species;
+    (void)outMoves;
+    (void)maxMoves;
+    return 0;
+}
+
+bool32 CustomBalance_IsSpeciesInheritedBonusMove(enum Species species, enum Move move)
 {
     (void)species;
     (void)move;

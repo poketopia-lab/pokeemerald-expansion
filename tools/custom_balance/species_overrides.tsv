@@ -36,6 +36,7 @@ SPECIES_CORSOLA	85	60	105	85	105	45						Low-rank bulky buff
 SPECIES_DEWGONG	95	75	90	90	100	75						Low-rank balanced bulk buff
 SPECIES_PIKACHU	50	70	50	65	60	100						Iconic partner buff
 SPECIES_PIKACHU_ORIGINAL	60	95	60	105	70	115			ABILITY_STATIC	ABILITY_NONE	ABILITY_NONE	Ash Cap Pikachu x8 (505 BST, Static only, no Light Ball, Last Spark passive)
+SPECIES_PIKACHU_STARTER	55	100	60	95	75	120						Partner Pikachu Let's Go bond lift (505 BST, no Light Ball, Wonder Skin passive)
 SPECIES_RAICHU	70	95	65	105	85	115						Weak-C Electric speed/offense buff
 SPECIES_PARASECT	85	115	95	60	105	50	TYPE_BUG	TYPE_GHOST	ABILITY_EFFECT_SPORE	ABILITY_DRY_SKIN	ABILITY_POISON_HEAL	Low-tier Bug/Ghost Poison Heal buff
 SPECIES_FARFETCHD	72	115	75	58	77	105	TYPE_FIGHTING	TYPE_FLYING	ABILITY_SHARPNESS	ABILITY_INNER_FOCUS	ABILITY_DEFIANT	Low-tier Fighting/Flying Sharpness buff
@@ -62,17 +63,13 @@ SPECIES_DEDENNE	77	63	72	106	82	106			ABILITY_CHEEK_POUCH	ABILITY_PIXILATE	ABILI
 SPECIES_BIBAREL	94	105	80	55	80	91						Low-tier Simple physical Water/Normal buff
 SPECIES_KECLEON	80	110	85	65	120	50						Low-tier Protean bulky breaker buff
 SPECIES_WOBBUFFET	190	33	68	33	68	33						Slight defense bump (no bonus moves)
-SPECIES_FLUTTER_MANE	55	55	55	120	120	125						Paradox S-tier nerf
-SPECIES_IRON_BUNDLE	56	80	104	114	60	126						Paradox S-tier nerf
-SPECIES_IRON_HANDS	144	130	100	50	68	50						Paradox S-tier nerf
-SPECIES_RAGING_BOLT	115	73	86	125	85	75						Paradox S-tier nerf
-SPECIES_GOUGING_FIRE	100	108	113	65	88	86						Paradox S-tier nerf
-SPECIES_IRON_CROWN	85	72	95	114	102	92						Paradox S-tier nerf
-SPECIES_ROARING_MOON	100	128	71	55	95	111						Paradox S-tier nerf
-SPECIES_WALKING_WAKE	95	83	88	115	80	104						Paradox S-tier nerf
-SPECIES_CHIEN_PAO	80	112	80	90	65	128						Ruin S-tier nerf
-SPECIES_URSHIFU_SINGLE_STRIKE	95	122	95	63	60	95						Urshifu S-tier nerf
-SPECIES_URSHIFU_RAPID_STRIKE	95	122	95	63	60	95						Urshifu S-tier nerf
+SPECIES_FLUTTER_MANE	55	55	55	125	125	130						Paradox S+ trim (-25 BST: SpA/SpD/Spe 135->125/125/130; keeps odd parity)
+SPECIES_IRON_BUNDLE	56	80	108	120	60	130						Paradox S+ trim (-16 BST: Def/SpA/Spe 114/124/136->108/120/130; keeps even parity)
+SPECIES_IRON_HANDS	148	132	108	50	68	50						Paradox S- trim (-14 BST: HP/Atk 154/140->148/132; keeps even parity)
+SPECIES_RAGING_BOLT	121	73	91	125	89	75						Paradox S+ trim (-16 BST: HP/SpA 125/137->121/125; keeps odd parity)
+SPECIES_CHIEN_PAO	80	112	80	90	65	128						Ruin S+ trim (-15 BST: snow-leopard Atk/Spe 120/135->112/128)
+SPECIES_TING_LU	145	110	120	55	80	45						Ruin S+ trim (-15 BST: heavy-headed fissure vessel HP/Def 155/125->145/120)
+SPECIES_CHI_YU	55	80	80	127	113	100						Ruin S+ trim (-15 BST: molten-bead fish SpA/SpD 135/120->127/113)
 SPECIES_PIDGEOT_MEGA									ABILITY_CUSTOM_ARCANE_LENS	ABILITY_CUSTOM_ARCANE_LENS	ABILITY_CUSTOM_ARCANE_LENS	Mega ability rescue: Arcane Lens avoids No Guard downside
 SPECIES_ABSOL_MEGA							TYPE_DARK	TYPE_FAIRY	ABILITY_TOUGH_CLAWS	ABILITY_TOUGH_CLAWS	ABILITY_TOUGH_CLAWS	Mega ability/type rescue distinct from Mega Absol Z
 SPECIES_GALLADE_MEGA									ABILITY_SHARPNESS	ABILITY_SHARPNESS	ABILITY_SHARPNESS	Mega ability rescue: retain base Gallade Sharpness
@@ -974,3 +971,13 @@ SPECIES_ARCTIBAX	96	102	70	50	70	72						Ice-mask dorsal-blade dragon restrained
 SPECIES_GIMMIGHOUL_CHEST	54	36	78	88	78	18				ABILITY_GOOD_AS_GOLD		Treasure-chest shop-corner ghost sturdy lift (352 BST < Gholdengo 550) with Good as Gold
 SPECIES_GIMMIGHOUL_ROAMING	54	36	34	88	54	92				ABILITY_INFILTRATOR		Coin-carrying nimble wanderer brisk lift (358 BST < Gholdengo 550) with Infiltrator
 SPECIES_POLTCHAGEIST_COUNTERFEIT	48	50	52	86	62	62						Tea-master matcha spirit (Counterfeit/Artisan) crisp lift (360 BST < Sinistcha 528) keeping Hospitality
+SPECIES_IRON_THORNS	100	140	114	54	94	80						Armored future kaiju trims unused SpA (-16) into Atk/Def/SpD/Spe (582 BST, +12; even parity)
+SPECIES_IRON_MOTH	80	54	76	140	110	110						Solar-panel future moth shifts unused Atk (-16) into Def (570 BST kept; even parity)
+SPECIES_IRON_LEAVES	92	134	94	54	112	114						Shining-blade future guardian trims unused SpA (-16) into HP/Atk/Def/SpD/Spe (600 BST, +10; even parity)
+SPECIES_IRON_BOULDER	92	128	86	54	112	128						Metallic horned future guardian trims unused SpA (-14) into HP/Atk/Def/SpD/Spe (600 BST, +10; even parity)
+SPECIES_IRON_JUGULIS	94	66	92	128	86	114						Cybernetic three-headed flyer trims unused Atk (-14) into Def/SpA/SpD/Spe (580 BST, +10; even parity)
+SPECIES_WO_CHIEN	95	75	110	105	135	60						Dead-leaf wooden-tablet snail trims Atk/Spe (-10/-10) into HP/Def/SpA (580 BST, +10)
+SPECIES_SCREAM_TAIL	119	55	105	75	115	111						Ancient howling fairy trims Atk (-10) into HP/Def/SpA (580 BST, +10; odd parity)
+SPECIES_BRUTE_BONNET	115	131	105	65	105	59						Ancient mushroom-dino trims unused SpA (-14) into HP/Atk/Def/SpD/Spe (580 BST, +10; odd parity)
+SPECIES_SLITHER_WING	89	139	87	67	109	89						Crawling ancient moth trims unused SpA (-18) into HP/Atk/Def/SpD/Spe (580 BST, +10; odd parity)
+SPECIES_SANDY_SHOCKS	87	65	99	129	93	107						Ancient magnetic-legged paradox trims unused Atk (-16) into HP/Def/SpA/SpD/Spe (580 BST, +10; odd parity)

@@ -242,11 +242,11 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 0), TYPE_GRASS);
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 1), TYPE_FAIRY);
 
-    // Paradox nerf: Flutter Mane SpA/SpD/Spe reduced from 135/135/135 to 120/120/125.
+    // Paradox S+ trim: Flutter Mane SpA/SpD/Spe reduced from 135/135/135 to 125/125/130 (-25 BST).
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLUTTER_MANE), 55u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLUTTER_MANE), 120u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_FLUTTER_MANE), 120u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_FLUTTER_MANE), 125u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 130u);
 
     // Unown-B inherits canonical Unown balance stats.
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 78u);
@@ -498,7 +498,9 @@ TEST("CustomBalance move power, accuracy, PP, type, and priority overrides (Cham
     EXPECT_EQ(GetMovePower(MOVE_MOONBLAST), 95u);
     EXPECT_EQ(GetMovePP(MOVE_MOONBLAST), 16u);
     EXPECT_EQ(GetMoveAccuracy(MOVE_FOCUS_BLAST), 80u);
-    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), 22u);
+    // Urshifu signature moves stay vanilla (Champions Unseen Fist already handles Protect nerf).
+    EXPECT_EQ(GetMovePower(MOVE_WICKED_BLOW), gMovesInfo[MOVE_WICKED_BLOW].power);
+    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), gMovesInfo[MOVE_SURGING_STRIKES].power);
 
     // Untouched move keeps Champions PP (20) and vanilla power/acc/type/priority.
     EXPECT_EQ(GetMovePower(MOVE_TACKLE), gMovesInfo[MOVE_TACKLE].power);
@@ -862,6 +864,30 @@ TEST("CustomBalance locks disallowed bonus moves non-destructively in battle che
     EXPECT_EQ(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_DISALLOWED_BONUS, 0u);
     EXPECT_NE(pkt.moves[1].moveFlags & CUSTOM_MGBA_BATTLE_MOVE_FLAG_ZMOVE_OK, 0u);
 #endif
+
+    // Case 3: own=0 evolved species (Solgaleo) locks inherited Cosmog/Cosmoem bonus move in battle & rules when OFF.
+    {
+        const u16 solgaleoMoves[MAX_MON_MOVES] = { MOVE_RECOVER, MOVE_SUNSTEEL_STRIKE, MOVE_NONE, MOVE_NONE };
+        const u8 solgaleoPps[MAX_MON_MOVES] = { 5, 5, 0, 0 };
+        struct CustomBattleRuleResult ruleRes;
+
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        SetupTestPartyMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_SOLGALEO, 50, solgaleoMoves, solgaleoPps, 0x00);
+        PokemonToBattleMon(&gParties[B_TRAINER_PLAYER][0], &gBattleMons[B_BATTLER_0]);
+        gBattleResources->bufferB[B_BATTLER_0][2] = 0;
+        gSelectionBattleScripts[B_BATTLER_0] = NULL;
+        gMoveSelectionCursor[B_BATTLER_0] = 0;
+        EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 1u);
+        EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 1u);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(&gParties[B_TRAINER_PLAYER][0], 1, NULL, &ruleRes), FALSE);
+        EXPECT_EQ(ruleRes.violation, CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE);
+        EXPECT_EQ(ruleRes.offendingMove, MOVE_RECOVER);
+
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        EXPECT_EQ(TrySetCantSelectMoveBattleScript(B_BATTLER_0), 0u);
+        EXPECT_EQ(CheckMoveLimitations(B_BATTLER_0, 0, MOVE_LIMITATION_PLACEHOLDER), 0u);
+        EXPECT_EQ(CustomBattleRules_ValidateParty(&gParties[B_TRAINER_PLAYER][0], 1, NULL, &ruleRes), TRUE);
+    }
 
     for (i = 0; i < MAX_BATTLERS_COUNT; i++)
     {
@@ -2966,17 +2992,30 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WYNAUT), 95);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 45);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 80);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 50);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 75);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 60);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_EEVEE_STARTER), 65);
 
-    /* ON: competitive NFEs bonus-only; Gen 1-2 Eviolite-safe buffs; Huge Power/Thick Club/Wynaut guards. */
+    /* ON: competitive NFEs bonus-only; Partner Pikachu 505 lift; Gen 1-2 Eviolite-safe buffs; Huge Power/Thick Club/Wynaut guards. */
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    /* Competitive C-..A- NFEs + Partner Pikachu keep strictly vanilla stats & abilities while gaining bonus moves. */
+    /* Competitive C-..A- NFEs keep strictly vanilla stats & abilities while gaining bonus moves; Partner Pikachu gains 505 BST lift (no Light Ball) keeping vanilla abilities. */
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PORYGON2), 90);
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_DUSCLOPS), 130);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CHANSEY), 250);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 55);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 100);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 60);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 95);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 75);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 0), ABILITY_STATIC);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 2), ABILITY_LIGHTNING_ROD);
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), FALSE);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PORYGON2, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CLEFAIRY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
@@ -3011,6 +3050,8 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), TRUE);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), 45);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 45);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 80);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
 
     gSaveBlock3Ptr->custom = savedCustom;
@@ -3137,6 +3178,188 @@ TEST("CustomBalance Wave 12 Gen 6-9 NFEs, 6 form groups, Pumpkaboo/Floette/Bunne
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FLOETTE_BLUE, 1), ABILITY_NONE);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 74);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 74);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance Paradox, Ruin, and Urshifu rebalance, vanilla restorations, and bonus moves")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 movesOut[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+
+    CustomSave_InitDefaults();
+
+    /* OFF: vanilla baseline before enabling Balance Mode. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_CROWN), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_FLUTTER_MANE), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHI_YU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 570u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_MOTH), 70u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 60u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_SINGLE_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_RAPID_STRIKE), 550u);
+
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+
+    /* Group A: A-/A+ Paradox and Urshifu restored to vanilla stats and signature move powers. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_CROWN), 590u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_IRON_CROWN), 122u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_IRON_CROWN), 98u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_GOUGING_FIRE), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_WALKING_WAKE), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_ROARING_MOON), 590u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_SINGLE_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_URSHIFU_SINGLE_STRIKE), 130u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_URSHIFU_RAPID_STRIKE), 550u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_URSHIFU_RAPID_STRIKE), 130u);
+    EXPECT_EQ(GetMovePower(MOVE_WICKED_BLOW), 75u);
+    EXPECT_EQ(GetMovePower(MOVE_SURGING_STRIKES), 25u);
+
+    /* Group B: S-/S+ Paradox and Ruin unified into restrained -14..-25 BST trims. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_FLUTTER_MANE), 545u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_BUNDLE), 554u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_HANDS), 556u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_RAGING_BOLT), 574u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHIEN_PAO), 555u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 555u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_TING_LU), 145u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_TING_LU), 120u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHI_YU), 555u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CHI_YU), 127u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_CHI_YU), 113u);
+
+    /* Group C: Underused Paradox/Ruin +10..+12 BST lifts & redistributions; Iron Moth stays 570 BST. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 582u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_THORNS), 140u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_IRON_THORNS), 54u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_IRON_THORNS), 80u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_MOTH), 570u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_IRON_MOTH), 54u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 76u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_LEAVES), 600u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_BOULDER), 600u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_JUGULIS), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_WO_CHIEN), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SCREAM_TAIL), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_BRUTE_BONNET), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SLITHER_WING), 580u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_SANDY_SHOCKS), 580u);
+
+    /* Guard: Iron Valiant remains untouched at vanilla 590 BST. */
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_VALIANT), 590u);
+
+    /* All 11 newly covered species expose 4 bonus moves when BONUS MOVES is ON. */
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_CROWN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GOUGING_FIRE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_WALKING_WAKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ROARING_MOON, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_SINGLE_STRIKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_RAPID_STRIKE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLUTTER_MANE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_BUNDLE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_IRON_HANDS, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_RAGING_BOLT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CHIEN_PAO, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT(!CustomBalance_IsDisallowedBonusMove(SPECIES_IRON_CROWN, MOVE_AURA_SPHERE));
+
+    /* OFF again: verify exact vanilla restoration and disallowed bonus move gate. */
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_TING_LU), 570u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_IRON_THORNS), 570u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_IRON_MOTH), 60u);
+    EXPECT(CustomBalance_IsDisallowedBonusMove(SPECIES_IRON_CROWN, MOVE_AURA_SPHERE));
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance pre-evolution bonus move inheritance, effective bitset, and OFF locks")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    u16 ownMoves[CUSTOM_BALANCE_MAX_BONUS_MOVES];
+    u16 inhMoves[CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES];
+    u8 count;
+
+    CustomSave_InitDefaults();
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // Own bonus-move queries remain strictly own-only (max 4, unchanged contract).
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ARCANINE, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_URSHIFU_SINGLE_STRIKE, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
+    EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SOLGALEO, ownMoves, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_URSHIFU_SINGLE_STRIKE), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasBonusMovesFast(SPECIES_SOLGALEO), FALSE);
+
+    // Inherited queries expose non-vanilla ancestor bonus moves independently of toggle.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_EXTREME_SPEED), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_PARTING_SHOT), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_BEEDRILL, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_BEEDRILL, MOVE_BODY_PRESS), TRUE);
+
+    // All evolutions (including own=0 Solgaleo/Lunala and own=4 Urshifu) inherit ancestor bonus moves.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_URSHIFU_RAPID_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_WISH), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SOLGALEO, MOVE_GRAVITY), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_LUNALA, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_LUNALA, MOVE_MOONBLAST), FALSE);
+
+    // Non-Mega/non-GMax battle/item form-change peers inherit from their evolved base line.
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), TRUE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_AEGISLASH_BLADE, MOVE_LEAF_BLADE), TRUE);
+
+    // Evolution-condition species (Mantyke->Remoraid, Karrablast<->Shelmet) must not leak.
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_REMORAID, NULL, 0u), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SHELMET, NULL, 0u), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_KARRABLAST, NULL, 0u), 0u);
+
+    // Buffer truncation copies at most maxMoves while returning full count; NULL queries count only.
+    memset(inhMoves, 0xAA, sizeof(inhMoves));
+    count = CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SOLGALEO, inhMoves, 1u);
+    EXPECT_EQ(count, 5u);
+    EXPECT_NE(inhMoves[0], 0xAAAAu);
+    EXPECT_EQ(inhMoves[1], 0xAAAAu);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_SOLGALEO, NULL, 0u), 5u);
+
+    // Out-of-range guards return 0 / FALSE safely.
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves(SPECIES_NONE, inhMoves, CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_GetSpeciesInheritedBonusMoves((enum Species)NUM_SPECIES, inhMoves, CUSTOM_BALANCE_MAX_INHERITED_BONUS_MOVES), 0u);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, MOVE_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_IsSpeciesInheritedBonusMove(SPECIES_ARCANINE, (enum Move)MOVES_COUNT), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_NONE), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast((enum Species)NUM_SPECIES), FALSE);
+
+    // Effective species bitset matches (own > 0 || inherited > 0) for every species ID.
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_URSHIFU_SINGLE_STRIKE), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_SOLGALEO), TRUE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_DITTO), FALSE);
+    EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast(SPECIES_WOBBUFFET), FALSE);
+    for (u32 sp = 1; sp < NUM_SPECIES; sp++)
+    {
+        bool32 hasEffective = (CustomBalance_GetSpeciesBonusMoves((enum Species)sp, NULL, 0u) > 0u)
+            || (CustomBalance_GetSpeciesInheritedBonusMoves((enum Species)sp, NULL, 0u) > 0u);
+        EXPECT_EQ(CustomBalance_SpeciesHasEffectiveBonusMovesFast((enum Species)sp), hasEffective);
+    }
+
+    // BONUS MOVES == OFF locks inherited bonus moves without locking vanilla moves.
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_EXTREME_SPEED), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), TRUE);
+
+    // BONUS MOVES == ON unlocks all inherited bonus moves.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_ARCANINE, MOVE_SLACK_OFF), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_URSHIFU_SINGLE_STRIKE, MOVE_POWER_UP_PUNCH), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SOLGALEO, MOVE_RECOVER), FALSE);
+    EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
 }

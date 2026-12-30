@@ -14,6 +14,7 @@
 #include "custom/box_ui.h"
 #include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
+#include "custom/move_editor.h"
 #include "custom/move_editor_ui.h"
 #include "custom/passive.h"
 #include "custom/pokedex_ui.h"
@@ -887,6 +888,55 @@ TEST("CustomPokedexUi: Tab 0 ability focus, detail modal, and vanilla-only abili
     CustomPokedexUi_BuildPacket(&pkt);
     EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_ABILITIES, 0u);
     EXPECT_EQ(pkt.abilitySpecModMask, 0u);
+    CustomPokedexUi_CloseImmediate();
+}
+
+TEST("CustomPokedexUi exposes inherited pre-evolution bonus moves and mod badge on own-0 evolutions")
+{
+    struct CustomMgbaPokedexPacket pkt;
+
+    ResetPokedexTestEnv();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+
+    // OFF: Solgaleo (own=0, inherits Cosmog/Cosmoem bonus moves) has no BONUS_MOVES mod bit.
+    EXPECT_EQ(CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, SPECIES_SOLGALEO, FALSE, FALSE, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.currentModMask & CUSTOM_POKEDEX_MOD_BONUS_MOVES, 0u);
+
+    // ON: BONUS_MOVES mod bit turns on and BONUS move filter exposes all 5 inherited moves.
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.currentModMask & CUSTOM_POKEDEX_MOD_BONUS_MOVES, 0u);
+
+    // Switch to Tab 1 (Moves) and cycle ZR 4 times (with release frames for edge detection) to BONUS.
+    EXPECT_EQ(CustomPokedexUi_StepInput(R_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomPokedexUi_StepInput(0, 0), TRUE);
+    CustomPokedexUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.activeTab, CUSTOM_POKEDEX_TAB_MOVES);
+    EXPECT_EQ(pkt.tab.moves.moveFilter, CUSTOM_POKEDEX_MFILT_BONUS);
+    EXPECT_EQ(pkt.tab.moves.totalMoves, 5u);
+    {
+        u32 i;
+        bool32 sawRecover = FALSE;
+        for (i = 0; i < pkt.tab.moves.moveVisibleCount; i++)
+        {
+            if (pkt.tab.moves.visibleMoves[i].move == MOVE_RECOVER)
+            {
+                EXPECT_EQ(pkt.tab.moves.visibleMoves[i].sourceMask,
+                          (u8)(CUSTOM_MOVE_SRC_BONUS | CUSTOM_MOVE_SRC_PRE_EVO));
+                sawRecover = TRUE;
+            }
+        }
+        EXPECT_EQ(sawRecover, TRUE);
+    }
     CustomPokedexUi_CloseImmediate();
 }
 
