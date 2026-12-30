@@ -2587,9 +2587,12 @@ void BtlController_HandleFaintAnimation(enum BattlerId battler)
             }
             // The player's sprite callback just slides the mon, the opponent's removes the sprite.
             // The player's sprite is removed in Controller_FaintPlayerMon. Controller_FaintOpponentMon only removes the healthbox once the sprite is removed by SpriteCB_FaintOpponentMon.
+            // Launch KO reaction animations once when the faint itself starts; calling this outside
+            // this block double-launches on normal faints and overflows battlerKOAnimsRunning while
+            // waiting for B_ANIM_SUBSTITUTE_TO_MON.
+            AnimateMonAfterKnockout(battler);
         }
     }
-    AnimateMonAfterKnockout(battler);
 }
 
 #undef sSpeedX

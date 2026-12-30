@@ -22,6 +22,9 @@
 #if CUSTOM_OMNI_RING
 #include "custom/omni_ring.h"
 #endif
+#if CUSTOM_MGBA_EXT
+#include "custom/ai_battle.h"
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #if CUSTOM_QUEST
@@ -136,6 +139,9 @@ void SetGimmickAsActivated(enum BattlerId battler, enum Gimmick gimmick)
 #if CUSTOM_QUEST
     if (IsOnPlayerSide(battler))
         CustomQuest_BattleRecordGimmick(gimmick);
+#endif
+#if CUSTOM_MGBA_EXT
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_GIMMICK_USED, battler, gBattlerPartyIndexes[battler], gimmick, 0u, 0u);
 #endif
 }
 

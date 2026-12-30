@@ -418,6 +418,9 @@ void MoveSelectionDestroyCursorAt(enum MoveSlot cursorPosition);
 void PlayerHandleChooseMove(enum BattlerId battler);
 void HandleInputChooseMove(enum BattlerId battler);
 void HandleInputChooseTarget(enum BattlerId battler);
+#if TESTING
+enum Move Test_GetTimerExpiryMove(enum BattlerId battler, u8 slot);
+#endif
 void HandleInputShowEntireFieldTargets(enum BattlerId battler);
 void HandleInputShowTargets(enum BattlerId battler);
 void HandleMoveSwitching(enum BattlerId battler);

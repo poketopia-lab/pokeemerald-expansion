@@ -42,6 +42,9 @@
 #include "trainer_tower.h"
 #include "test_runner.h"
 #include "test/battle.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/ai_battle.h"
+#endif
 
 static void OpponentHandleDrawTrainerPic(enum BattlerId battler);
 static void OpponentHandleTrainerSlideBack(enum BattlerId battler);
@@ -372,6 +375,11 @@ static void OpponentHandleDrawTrainerPic(enum BattlerId battler)
     s16 xPos;
     enum TrainerPicID trainerPicId;
 
+#if CUSTOM_MGBA_EXT
+    if (GetBattlerPosition(battler) == B_POSITION_OPPONENT_LEFT)
+        CustomAiBattle_OnBattleStart();
+#endif
+
     // Sets battle test opponent sprites to Leaf and Red
     if (TESTING)
     {
@@ -420,8 +428,101 @@ static void OpponentHandleTrainerSlideBack(enum BattlerId battler)
     BtlController_HandleTrainerSlideBack(battler, 35, FALSE);
 }
 
+#if CUSTOM_MGBA_EXT
+static void OpponentWaitHostAiDecision(enum BattlerId battler)
+{
+    struct CustomMgbaAiBattleDecision dec;
+
+    if (!CustomAiBattle_StepOpponentPoll(battler, CUSTOM_AIB_PROMPT_ACTION, &dec))
+    {
+        if (CustomAiBattle_IsPollPending(battler))
+            return;
+        AI_TrySwitchOrUseItem(battler);
+        BtlController_Complete(battler);
+        return;
+    }
+
+    if (!CustomAiBattle_ApplyOpponentDecision(battler, CUSTOM_AIB_PROMPT_ACTION, &dec))
+    {
+        AI_TrySwitchOrUseItem(battler);
+        BtlController_Complete(battler);
+    }
+}
+
+static void OpponentEmitVanillaSwitch(enum BattlerId battler)
+{
+    enum PartySlot chosenMonId;
+    enum SwitchType switchType = SWITCH_AFTER_KO;
+
+    if (IsSwitchOutEffect(GetMoveEffect(gCurrentMove)) || gAiLogicData->ejectButtonSwitch || gAiLogicData->ejectPackSwitch)
+        switchType = SWITCH_MID_BATTLE_FORCED;
+
+    SetBattlerAiData(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT), gAiLogicData);
+    if (IsDoubleBattle())
+        SetBattlerAiData(GetBattlerAtPosition(B_POSITION_PLAYER_RIGHT), gAiLogicData);
+
+    chosenMonId = GetMostSuitableMonToSwitchInto(battler, switchType);
+    if (chosenMonId == PARTY_SLOT_NONE)
+    {
+        enum BattlerId battler1, battler2;
+        s32 lastId = GetAILastPartyIndex(battler);
+
+        if (!IsDoubleBattle())
+        {
+            battler2 = battler1 = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+        }
+        else
+        {
+            battler1 = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+            battler2 = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+        }
+
+        for (chosenMonId = PARTY_SLOT_0; chosenMonId < lastId; chosenMonId++)
+        {
+            if (IsMonValidAndAliveForBattle(&gParties[GetBattlerTrainer(battler)][chosenMonId])
+             && !IsPartyMonOnFieldOrChosenToSwitch(battler, chosenMonId, battler1, battler2))
+                break;
+        }
+    }
+
+    gBattleStruct->monToSwitchIntoId[battler] = chosenMonId;
+    #if TESTING
+    TestRunner_Battle_CheckSwitch(battler, chosenMonId);
+    #endif // TESTING
+    BtlController_EmitChosenMonReturnValue(battler, B_COMM_TO_ENGINE, chosenMonId, NULL);
+    BtlController_Complete(battler);
+}
+
+static void OpponentWaitHostAiSwitchDecision(enum BattlerId battler)
+{
+    struct CustomMgbaAiBattleDecision dec;
+    u8 promptType = (IsSwitchOutEffect(GetMoveEffect(gCurrentMove)) || gAiLogicData->ejectButtonSwitch || gAiLogicData->ejectPackSwitch)
+        ? CUSTOM_AIB_PROMPT_FORCED_SWITCH
+        : CUSTOM_AIB_PROMPT_POST_KO_SWITCH;
+
+    if (!CustomAiBattle_StepOpponentPoll(battler, promptType, &dec))
+    {
+        if (CustomAiBattle_IsPollPending(battler))
+            return;
+        OpponentEmitVanillaSwitch(battler);
+        return;
+    }
+
+    if (!CustomAiBattle_ApplyOpponentDecision(battler, promptType, &dec))
+        OpponentEmitVanillaSwitch(battler);
+}
+#endif
+
 static void OpponentHandleChooseAction(enum BattlerId battler)
 {
+#if CUSTOM_MGBA_EXT
+    if (CustomAiBattle_TryStartOpponentAction(battler))
+    {
+        if (CustomAiBattle_IsPollPending(battler))
+            gBattlerControllerFuncs[battler] = OpponentWaitHostAiDecision;
+        return;
+    }
+#endif
     AI_TrySwitchOrUseItem(battler);
     BtlController_Complete(battler);
 }
@@ -526,6 +627,18 @@ static void OpponentHandleChoosePokemon(enum BattlerId battler)
     {
         if (IsSwitchOutEffect(GetMoveEffect(gCurrentMove)) || gAiLogicData->ejectButtonSwitch || gAiLogicData->ejectPackSwitch)
             switchType = SWITCH_MID_BATTLE_FORCED;
+
+#if CUSTOM_MGBA_EXT
+        u8 promptType = (switchType == SWITCH_MID_BATTLE_FORCED)
+            ? CUSTOM_AIB_PROMPT_FORCED_SWITCH
+            : CUSTOM_AIB_PROMPT_POST_KO_SWITCH;
+        if (CustomAiBattle_TryStartOpponentSwitch(battler, promptType))
+        {
+            if (CustomAiBattle_IsPollPending(battler))
+                gBattlerControllerFuncs[battler] = OpponentWaitHostAiSwitchDecision;
+            return;
+        }
+#endif
 
         // reset the AI data to consider the correct on-field state at time of switch
         SetBattlerAiData(GetBattlerAtPosition(B_POSITION_PLAYER_LEFT), gAiLogicData);

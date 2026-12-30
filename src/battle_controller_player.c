@@ -61,6 +61,10 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#include "custom/battle_timer.h"
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 
 static void PlayerHandleLoadMonSprite(enum BattlerId battler);
 static void PlayerHandleDrawTrainerPic(enum BattlerId battler);
@@ -246,12 +250,181 @@ static enum Item GetNextBall(enum Item ballId)
     return ballId;
 }
 
+static void HideAllTargets(void);
+
+static void DismissBattleOverlaysForTimer(enum BattlerId battler)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
+    for (u32 i = 0; i < 2u && CustomBattleHud_IsOpen(); i++)
+        CustomBattleHud_StepInput(B_BUTTON, 0);
+#endif
+#if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
+    CustomBattleUi_ResetInputForTimerExpiry(battler);
+#else
+    (void)battler;
+#endif
+}
+
+static void ClearGimmickAndMoveDescForTimer(void)
+{
+    if (gBattleStruct != NULL)
+    {
+        gBattleStruct->gimmick.playerSelect = FALSE;
+        gBattleStruct->zmove.viewing = FALSE;
+        gBattleStruct->descriptionSubmenu = FALSE;
+    }
+    if (gCategoryIconSpriteId != 0xFF)
+    {
+        DestroySprite(&gSprites[gCategoryIconSpriteId]);
+        gCategoryIconSpriteId = 0xFF;
+    }
+}
+
+static enum BattlerId ResolveAutoTimeoutTarget(enum BattlerId battler, enum Move move)
+{
+    if (move == MOVE_NONE)
+        return CustomBattleTimer_PickRandomLivingFoeTarget(battler, Random());
+
+    enum MoveTarget moveTarget = GetBattlerMoveSelectionTargetType(battler, move);
+    if (GetActiveGimmick(battler) == GIMMICK_DYNAMAX)
+        moveTarget = GetMoveTarget(GetMaxMove(battler, move));
+
+    if (moveTarget == TARGET_USER || moveTarget == TARGET_USER_OR_ALLY
+     || moveTarget == TARGET_USER_AND_ALLY || moveTarget == TARGET_ALLY
+     || IsSpreadMove(moveTarget) || moveTarget == TARGET_OPPONENTS_FIELD
+     || moveTarget == TARGET_ALL_BATTLERS || moveTarget == TARGET_FIELD
+     || moveTarget == TARGET_RANDOM || moveTarget == TARGET_DEPENDS)
+        return GetDefaultSelectionTarget(battler, moveTarget);
+
+    return CustomBattleTimer_PickRandomLivingFoeTarget(battler, Random());
+}
+
+static bool32 HandleTimerExpiryAction(enum BattlerId battler)
+{
+    if (gPaletteFade.active)
+        return FALSE;
+
+    CustomBattleTimer_BeginTurnInput((u16)(gBattleResults.battleTurnCounter + 1u));
+    enum CustomBattleTimerEvent evt = CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_ACTION, battler);
+    if (evt == CUSTOM_BTIMER_EVT_NONE)
+        return FALSE;
+
+    DismissBattleOverlaysForTimer(battler);
+    TryHideLastUsedBallAndBattleInfoMenu();
+    if (evt == CUSTOM_BTIMER_EVT_TOTAL_EXPIRED)
+    {
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_RUN, 0);
+    }
+    else
+    {
+        ClearGimmickAndMoveDescForTimer();
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_USE_MOVE, 0);
+    }
+    BtlController_Complete(battler);
+    return TRUE;
+}
+
+static bool32 HandleTimerExpiryMove(enum BattlerId battler, const struct ChooseMoveStruct *moveInfo)
+{
+    if (gPaletteFade.active)
+        return FALSE;
+
+    CustomBattleTimer_BeginTurnInput((u16)(gBattleResults.battleTurnCounter + 1u));
+    enum CustomBattleTimerEvent evt = CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_MOVE, battler);
+    if (evt == CUSTOM_BTIMER_EVT_NONE)
+        return FALSE;
+
+    DismissBattleOverlaysForTimer(battler);
+    ClearGimmickAndMoveDescForTimer();
+    HideGimmickTriggerSprite();
+    TryToHideMoveInfoWindow();
+    TryHideLastUsedBallAndBattleInfoMenu();
+
+    if (evt == CUSTOM_BTIMER_EVT_TOTAL_EXPIRED)
+    {
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, 0xFFFF);
+    }
+    else
+    {
+        u8 unusableMask = (u8)CheckMoveLimitations(battler, 0, MOVE_LIMITATIONS_ALL);
+        u8 slot = CustomBattleTimer_SelectTopUsableMoveSlot(battler, moveInfo->moves, moveInfo->currentPP, unusableMask);
+        enum BattlerId target = ResolveAutoTimeoutTarget(battler, (unusableMask == 0x0Fu) ? MOVE_NONE : moveInfo->moves[slot]);
+        gMoveSelectionCursor[battler] = slot;
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, slot | (target << 8));
+    }
+    BtlController_Complete(battler);
+    return TRUE;
+}
+
+/* Returns the active battle move slot (safe for Transform/Mimic) for timeout target resolution. */
+static enum Move GetTimerExpiryMove(enum BattlerId battler, u8 slot)
+{
+    return (slot < MAX_MON_MOVES) ? gBattleMons[battler].moves[slot] : MOVE_NONE;
+}
+
+#if TESTING
+enum Move Test_GetTimerExpiryMove(enum BattlerId battler, u8 slot)
+{
+    return GetTimerExpiryMove(battler, slot);
+}
+#endif
+
+static bool32 HandleTimerExpiryTarget(enum BattlerId battler, bool32 hideAll)
+{
+    if (gPaletteFade.active)
+        return FALSE;
+
+    enum CustomBattleTimerEvent evt = CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_TARGET, battler);
+    if (evt == CUSTOM_BTIMER_EVT_NONE)
+        return FALSE;
+
+    DismissBattleOverlaysForTimer(battler);
+    ClearGimmickAndMoveDescForTimer();
+    if (hideAll)
+    {
+        HideAllTargets();
+    }
+    else
+    {
+        gSprites[gBattlerSpriteIds[gMultiUsePlayerCursor]].callback = SpriteCB_HideAsMoveTarget;
+        EndBounceEffect(gMultiUsePlayerCursor, BOUNCE_HEALTHBOX);
+    }
+    HideGimmickTriggerSprite();
+    TryToHideMoveInfoWindow();
+    TryHideLastUsedBallAndBattleInfoMenu();
+
+    if (evt == CUSTOM_BTIMER_EVT_TOTAL_EXPIRED)
+    {
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, 0xFFFF);
+    }
+    else
+    {
+        u8 slot = (gMoveSelectionCursor[battler] < MAX_MON_MOVES) ? gMoveSelectionCursor[battler] : 0u;
+        enum BattlerId target = gMultiUsePlayerCursor;
+        if (!hideAll)
+        {
+            enum Move move = GetTimerExpiryMove(battler, slot);
+            target = ResolveAutoTimeoutTarget(battler, move);
+        }
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_EXEC_SCRIPT, slot | (target << 8));
+    }
+    BtlController_Complete(battler);
+    return TRUE;
+}
+
 static void HandleInputChooseAction(enum BattlerId battler)
 {
     enum Item itemId = gBattleResources->bufferA[battler][2] | (gBattleResources->bufferA[battler][3] << 8);
 
     DoBounceEffect(battler, BOUNCE_HEALTHBOX, 7, 1);
     DoBounceEffect(battler, BOUNCE_MON, 7, 1);
+
+    if (HandleTimerExpiryAction(battler))
+        return;
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
@@ -496,6 +669,9 @@ void HandleInputChooseTarget(enum BattlerId battler)
             EndBounceEffect(i, BOUNCE_HEALTHBOX);
     }
 
+    if (HandleTimerExpiryTarget(battler, FALSE))
+        return;
+
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
         return;
@@ -664,6 +840,8 @@ static void HideAllTargets(void)
 
 void HandleInputShowEntireFieldTargets(enum BattlerId battler)
 {
+    if (HandleTimerExpiryTarget(battler, TRUE))
+        return;
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
         return;
@@ -700,6 +878,8 @@ void HandleInputShowEntireFieldTargets(enum BattlerId battler)
 
 void HandleInputShowTargets(enum BattlerId battler)
 {
+    if (HandleTimerExpiryTarget(battler, TRUE))
+        return;
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
         return;
@@ -769,6 +949,9 @@ void HandleInputChooseMove(enum BattlerId battler)
 {
     u32 canSelectTarget = 0;
     struct ChooseMoveStruct *moveInfo = (struct ChooseMoveStruct *)(&gBattleResources->bufferA[battler][4]);
+
+    if (HandleTimerExpiryMove(battler, moveInfo))
+        return;
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     if (CustomBattleHud_TryHandleBattleInput(battler))
@@ -1702,6 +1885,10 @@ static void OpenPartyMenuToChooseMon(enum BattlerId battler)
         caseId = gTasks[gBattleControllerData[battler]].data[0];
         DestroyTask(gBattleControllerData[battler]);
         CloseMainBattleScreen();
+        if (caseId == PARTY_ACTION_SEND_OUT)
+            CustomBattleTimer_BeginTurnInput((u16)((gBattleResults.battleTurnCounter + 1u) | 0x8000u));
+        else if (caseId == PARTY_ACTION_CHOOSE_MON || caseId == PARTY_ACTION_CANT_SWITCH || caseId == PARTY_ACTION_ABILITY_PREVENTS)
+            CustomBattleTimer_BeginTurnInput((u16)(gBattleResults.battleTurnCounter + 1u));
         OpenPartyMenuInBattle(caseId);
     }
 }

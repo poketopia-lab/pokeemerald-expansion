@@ -5,11 +5,14 @@
 #include "battle_ai_util.h"
 #include "battle_controllers.h"
 #include "battle_gimmick.h"
+#include "battle_setup.h"
 #include "battle_terastal.h"
 #include "battle_util.h"
 #include "data.h"
 #include "item.h"
 #include "pokemon.h"
+#include "random.h"
+#include "test_runner.h"
 #include "constants/abilities.h"
 #include "constants/battle_ai.h"
 #include "constants/battle_move_effects.h"
@@ -21,7 +24,9 @@
 #include "custom/abilities.h"
 #include "custom/ai_battle.h"
 #include "custom/ai_team_select.h"
+#include "custom/balance.h"
 #include "custom/mgba_ext.h"
+#include "custom/passive.h"
 #include "custom/team_preview.h"
 
 #define DOUBLES_SWITCH_MAX_FOE_PCT_CAP      200u
@@ -4595,3 +4600,1305 @@ enum PartySlot CustomAiBattle_GetPrioritySwitchIn(enum BattlerId battler, enum S
 
     return PARTY_SLOT_NONE;
 }
+
+#if CUSTOM_MGBA_EXT
+
+#define CUSTOM_AIB_EVENT_RING_CAP     24u
+#define CUSTOM_AIB_MAX_OPPONENT_SLOTS 2u
+#define CUSTOM_AIB_DEFAULT_SYNC_MS    2500u
+#define CUSTOM_AIB_DEFAULT_ASYNC_MS   5000u
+
+#define AIB_REV_ABILITY   (1u << 0)
+#define AIB_REV_ITEM      (1u << 1)
+#define AIB_REV_PASSIVE   (1u << 2)
+#define AIB_REV_ITEM_LOST (1u << 3)
+
+#define AIB_ACT_MOVE      0u
+#define AIB_ACT_SWITCH    1u
+
+/*
+ * Compact 10-byte queued observation (re-expanded to 16-byte HPTL wire format
+ * on flush) to save 144 B of EWRAM across the 24-entry FIFO ring buffer.
+ */
+struct CompactAiBattleEvent
+{
+    u16 arg0;
+    u16 arg1;
+    u16 arg2;
+    u8 eventType;
+    u8 battler;
+    u8 partySlot;
+    u8 flags;
+};
+
+/*
+ * Compact (~336 B) EWRAM state tracking public observations, queued HPTL
+ * events, async VBlank poll state, and cached Doubles partner decisions.
+ * Never caches hidden player attributes (moves, unrevealed item/ability/IVs).
+ */
+struct CustomAiHostBridge
+{
+    struct CompactAiBattleEvent events[CUSTOM_AIB_EVENT_RING_CAP];
+    struct CustomMgbaAiBattleDecision cachedDec[CUSTOM_AIB_MAX_OPPONENT_SLOTS];
+    u32 nextEventSeq;
+    u16 cachedTurn;
+    u16 pollFrames;
+    u16 oppRevealedAbility[PARTY_SIZE];
+    u16 oppRevealedPassive[PARTY_SIZE];
+    u16 oppRevealedItem[PARTY_SIZE];
+    u16 oppActiveAbility[2];
+    u16 oppActiveItem[2];
+    u16 oppActivePassive[2];
+    u8 oppActiveRevealFlags[2];
+    u8 oppItemLostMask;
+    u8 oppPartySeenMask;
+    u8 oppPartyFaintedMask;
+    u8 oppGimmickUsedMask;
+    u8 selfGimmickUsedMask;
+    u8 lastObservedSlot[MAX_BATTLERS_COUNT];
+    u8 lastObservedAliveMask;
+    u8 eventCount;
+    u8 eventHead;
+    u8 cachedValidMask;
+    u8 initialized;
+    u8 initFailed;
+    u8 pollActive;
+    u8 pollBattler;
+    u8 pollPromptType;
+    u8 pollDeadlineExpired;
+    u8 partnerChosenSwitchSlot;
+    u16 lastTurnSeen;
+    u16 lastPartnerClearTurn;
+};
+
+static EWRAM_DATA struct CustomAiHostBridge sHostAiBridge = {0};
+
+static bool32 IsBattlerIllusionActive(enum BattlerId battler)
+{
+    if (gBattleStruct == NULL || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    return gBattleStruct->illusion[battler].state == ILLUSION_ON
+        && gBattleStruct->illusion[battler].mon != NULL;
+}
+
+static u8 GetPublicPartySlot(enum BattlerId battler)
+{
+    enum BattleTrainer trainer;
+    struct Pokemon *party;
+    struct Pokemon *illusMon;
+
+    if (battler >= MAX_BATTLERS_COUNT)
+        return PARTY_SLOT_NONE;
+
+    if (GetBattlerSide(battler) == B_SIDE_PLAYER && IsBattlerIllusionActive(battler))
+    {
+        trainer = GetBattlerTrainer(battler);
+        if (trainer < MAX_BATTLE_TRAINERS)
+        {
+            party = gParties[trainer];
+            illusMon = gBattleStruct->illusion[battler].mon;
+            if (illusMon >= party && illusMon < party + PARTY_SIZE)
+                return (u8)(illusMon - party);
+        }
+    }
+    return (u8)gBattlerPartyIndexes[battler];
+}
+
+static u8 GetOpponentFlankSlot(enum BattlerId battler)
+{
+    return (GetBattlerPosition(battler) == B_POSITION_OPPONENT_RIGHT) ? 1u : 0u;
+}
+
+static u8 GetPlayerFlankSlot(enum BattlerId battler)
+{
+    return (GetBattlerPosition(battler) == B_POSITION_PLAYER_RIGHT) ? 1u : 0u;
+}
+
+static void ClearPlayerActiveReveals(u8 flank)
+{
+    if (flank >= 2u)
+        return;
+    sHostAiBridge.oppActiveAbility[flank] = 0u;
+    sHostAiBridge.oppActiveItem[flank] = 0u;
+    sHostAiBridge.oppActivePassive[flank] = 0u;
+    sHostAiBridge.oppActiveRevealFlags[flank] = 0u;
+}
+
+static void ExtractPublicSpeciesTypes(enum Species rawSpecies, u16 *outSpecies, u8 *outType1, u8 *outType2, u8 *outPolicy)
+{
+    u8 policy = (u8)CustomMgbaExt_GetTypeDisplayPolicy(rawSpecies);
+
+    *outPolicy = policy;
+    if (policy == TYPE_DISPLAY_HIDDEN)
+    {
+        *outSpecies = (u16)GetBaseSpecies(rawSpecies);
+        *outType1 = TYPE_NONE;
+        *outType2 = TYPE_NONE;
+    }
+    else if (policy == TYPE_DISPLAY_BASE_ONLY)
+    {
+        enum Species baseSpecies = GetBaseSpecies(rawSpecies);
+        *outSpecies = (u16)baseSpecies;
+        *outType1 = GetSpeciesType(baseSpecies, 0);
+        *outType2 = GetSpeciesType(baseSpecies, 1);
+    }
+    else
+    {
+        *outSpecies = (u16)rawSpecies;
+        *outType1 = GetSpeciesType(rawSpecies, 0);
+        *outType2 = GetSpeciesType(rawSpecies, 1);
+    }
+}
+
+static u8 MapWeatherCode(void)
+{
+    if (gBattleWeather & B_WEATHER_RAIN)
+        return 1u;
+    if (gBattleWeather & B_WEATHER_SUN)
+        return 2u;
+    if (gBattleWeather & B_WEATHER_SANDSTORM)
+        return 3u;
+    if (gBattleWeather & B_WEATHER_ICY_ANY)
+        return 4u;
+    return 0u;
+}
+
+static u8 MapHazardsMask(enum BattleSide side)
+{
+    u8 mask = 0u;
+    if (IsHazardOnSide(side, HAZARDS_STEALTH_ROCK))
+        mask |= (1u << 0);
+    if (IsHazardOnSide(side, HAZARDS_SPIKES))
+        mask |= (1u << 1);
+    if (IsHazardOnSide(side, HAZARDS_TOXIC_SPIKES))
+        mask |= (1u << 2);
+    if (IsHazardOnSide(side, HAZARDS_STICKY_WEB))
+        mask |= (1u << 3);
+    return mask;
+}
+
+static u8 ComputePublicHpPct(u32 curHp, u32 maxHp)
+{
+    u8 pct;
+    if (maxHp == 0u || curHp == 0u)
+        return 0u;
+    pct = (u8)((curHp * 100u) / maxHp);
+    if (pct == 0u)
+        pct = 1u;
+    if (pct > 100u)
+        pct = 100u;
+    return pct;
+}
+
+static u32 PackPublicVolatileFlags(const struct BattlePokemon *bMon)
+{
+    u32 flags = 0u;
+    if (bMon->volatiles.confusionTimer > 0u)
+        flags |= (1u << 0);
+    if (bMon->volatiles.flinched)
+        flags |= (1u << 1);
+    if (bMon->volatiles.wrapped)
+        flags |= (1u << 2);
+    if (bMon->volatiles.infatuation != 0u)
+        flags |= (1u << 3);
+    if (bMon->volatiles.substitute)
+        flags |= (1u << 4);
+    if (bMon->volatiles.leechSeed != 0u)
+        flags |= (1u << 5);
+    if (bMon->volatiles.perishSong)
+        flags |= (1u << 6);
+    if (bMon->volatiles.yawn > 0u)
+        flags |= (1u << 7);
+    if (bMon->volatiles.aquaRing)
+        flags |= (1u << 8);
+    if (bMon->volatiles.roostActive)
+        flags |= (1u << 9);
+    flags |= ((u32)(bMon->volatiles.perishSongTimer & 0xFu) << 16);
+    return flags;
+}
+
+/*
+ * Applies fair-play duration masking mirrored from custom_battle_hud.c for the
+ * AI perspective: player-set extended durations (Weather Rocks, Terrain Extender,
+ * Light Clay) hide bonus turns until remaining <= (extendedTotal - baseTotal).
+ */
+static u8 MaskExtendedDurationForAi(enum BattleSide setterSide, u32 remaining, u32 extendedTotal, u8 baseTotal)
+{
+    u32 diff;
+
+    if (remaining == 0u)
+        return 0u;
+
+    if (setterSide == B_SIDE_OPPONENT)
+        return (remaining > 255u) ? 255u : (u8)remaining;
+
+    if (extendedTotal > baseTotal)
+    {
+        diff = extendedTotal - baseTotal;
+        return (remaining > diff) ? (u8)(remaining - diff) : (u8)remaining;
+    }
+
+    /* Defensive cap if an extended timer (> baseTotal) arrives without total set. */
+    if (remaining > baseTotal)
+        return baseTotal;
+    return (u8)remaining;
+}
+
+static void ResetHostBridgeState(void)
+{
+    memset(&sHostAiBridge, 0, sizeof(sHostAiBridge));
+    sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+    sHostAiBridge.lastPartnerClearTurn = 0xFFFFu;
+    for (u32 i = 0; i < MAX_BATTLERS_COUNT; i++)
+        sHostAiBridge.lastObservedSlot[i] = PARTY_SLOT_NONE;
+}
+
+static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
+{
+    u8 oppLimit;
+    u8 oppEnd = 0u;
+    u8 selfLimit;
+    u8 selfEnd = 0u;
+    u8 allowedMask = 0u;
+    enum BattlerId oppLeft;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    outPkt->magic = CUSTOM_MGBA_AI_BATTLE_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->commandId = CUSTOM_MGBA_CMD_AI_BATTLE_V1;
+    outPkt->opCode = CUSTOM_MGBA_AIB_OP_INIT;
+    outPkt->reqMode = CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING;
+
+    /* Preserve raw party indices 0..PARTY_SIZE-1 so slot masks align 1:1. */
+    selfLimit = gPartiesCount[B_TRAINER_OPPONENT_A];
+    if (selfLimit > PARTY_SIZE)
+        selfLimit = PARTY_SIZE;
+    for (u8 i = 0; i < selfLimit; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_OPPONENT_A][i];
+        enum Species species = GetMonData(mon, MON_DATA_SPECIES);
+        if (species != SPECIES_NONE && species < NUM_SPECIES && !GetMonData(mon, MON_DATA_IS_EGG))
+            selfEnd = (u8)(i + 1u);
+    }
+
+    outPkt->payload.init.battleSeed = gRngValue.a ^ gRngValue.b ^ gRngValue.c ^ gRngValue.ctr
+                                    ^ ((u32)TRAINER_BATTLE_PARAM.opponentA << 16)
+                                    ^ gBattleTurnCounter;
+    outPkt->payload.init.format = IsDoubleBattle() ? 1u : 0u;
+    outPkt->payload.init.selfCount = selfEnd;
+    outPkt->payload.init.actingSide = B_SIDE_OPPONENT;
+    outPkt->payload.init.balanceModeMask = CustomBalance_GetActiveModeMask();
+
+    oppLeft = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+    if (gBattleStruct != NULL && oppLeft < MAX_BATTLERS_COUNT)
+    {
+        allowedMask = gBattleStruct->gimmick.usableGimmickMask[oppLeft];
+        if (IsDoubleBattle())
+        {
+            enum BattlerId oppRight = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+            if (oppRight < MAX_BATTLERS_COUNT)
+                allowedMask |= gBattleStruct->gimmick.usableGimmickMask[oppRight];
+        }
+    }
+    outPkt->payload.init.allowedGimmickMask = allowedMask;
+    outPkt->payload.init.difficultyTier = (gAiThinkingStruct != NULL && (gAiThinkingStruct->aiFlags[B_POSITION_OPPONENT_LEFT] & AI_FLAG_SMART_MON_CHOICES)) ? 2u : 1u;
+    outPkt->payload.init.initFlags = CustomMgbaExt_IsHeadlessSyncMode() ? CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS : 0u;
+    outPkt->payload.init.trainerId = TRAINER_BATTLE_PARAM.opponentA;
+    outPkt->payload.init.poolId = 0u;
+    outPkt->payload.init.oppTrainerClass = 0u;
+
+    /* Strict non-peeking: only preview species, level, and policy-redacted types at raw slot i. */
+    oppLimit = gPartiesCount[B_TRAINER_PLAYER];
+    if (oppLimit > PARTY_SIZE)
+        oppLimit = PARTY_SIZE;
+    for (u8 i = 0; i < oppLimit; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+        enum Species rawSpecies = GetMonData(mon, MON_DATA_SPECIES);
+        if (rawSpecies == SPECIES_NONE || rawSpecies >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
+            continue;
+        ExtractPublicSpeciesTypes(rawSpecies,
+                                  &outPkt->payload.init.oppSpecies[i],
+                                  &outPkt->payload.init.oppType1[i],
+                                  &outPkt->payload.init.oppType2[i],
+                                  &outPkt->payload.init.oppRevealPolicy[i]);
+        outPkt->payload.init.oppLevel[i] = (u8)GetMonData(mon, MON_DATA_LEVEL);
+        /* Phase 1: player passive abilities stay hidden until publicly revealed. */
+        outPkt->payload.init.oppPublicPassive[i] = 0u;
+        oppEnd = (u8)(i + 1u);
+    }
+    outPkt->payload.init.oppCount = oppEnd;
+}
+
+static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
+{
+    u8 limit = gPartiesCount[B_TRAINER_OPPONENT_A];
+    u8 selfEnd = 0u;
+    enum BattlerId sideBattler = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+
+    if (limit > PARTY_SIZE)
+        limit = PARTY_SIZE;
+    if (sideBattler >= MAX_BATTLERS_COUNT)
+        sideBattler = B_BATTLER_1;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    outPkt->magic = CUSTOM_MGBA_AI_BATTLE_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->commandId = CUSTOM_MGBA_CMD_AI_BATTLE_V1;
+    outPkt->opCode = CUSTOM_MGBA_AIB_OP_SYNC_SELF;
+    outPkt->reqMode = CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING;
+    outPkt->payload.syncSelf.slotOffset = 0u;
+
+    /* Preserve raw party indices 0..PARTY_SIZE-1; empty/egg holes remain zeroed. */
+    for (u8 i = 0; i < limit; i++)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_OPPONENT_A][i];
+        enum Species species = GetMonData(mon, MON_DATA_SPECIES);
+        struct CustomMgbaAiBattleSelfMon *dst;
+        enum Ability normalAb;
+
+        if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
+            continue;
+
+        dst = &outPkt->payload.syncSelf.mons[i];
+        normalAb = GetMonAbility(mon);
+        dst->species = (u16)species;
+        dst->item = (u16)GetMonData(mon, MON_DATA_HELD_ITEM);
+        dst->ability = (u16)normalAb;
+#if CUSTOM_PASSIVE_ABILITY
+        dst->passiveAbility = (u16)CustomPassive_GetPartySlotPassive(sideBattler, i, species, normalAb);
+#else
+        dst->passiveAbility = 0u;
+#endif
+        dst->moves[0] = (u16)GetMonData(mon, MON_DATA_MOVE1);
+        dst->moves[1] = (u16)GetMonData(mon, MON_DATA_MOVE2);
+        dst->moves[2] = (u16)GetMonData(mon, MON_DATA_MOVE3);
+        dst->moves[3] = (u16)GetMonData(mon, MON_DATA_MOVE4);
+        dst->pp[0] = (u8)GetMonData(mon, MON_DATA_PP1);
+        dst->pp[1] = (u8)GetMonData(mon, MON_DATA_PP2);
+        dst->pp[2] = (u8)GetMonData(mon, MON_DATA_PP3);
+        dst->pp[3] = (u8)GetMonData(mon, MON_DATA_PP4);
+        dst->status1 = GetMonData(mon, MON_DATA_STATUS);
+        dst->curHp = (u16)GetMonData(mon, MON_DATA_HP);
+        dst->maxHp = (u16)GetMonData(mon, MON_DATA_MAX_HP);
+        dst->stats[0] = (u16)GetMonData(mon, MON_DATA_ATK);
+        dst->stats[1] = (u16)GetMonData(mon, MON_DATA_DEF);
+        dst->stats[2] = (u16)GetMonData(mon, MON_DATA_SPATK);
+        dst->stats[3] = (u16)GetMonData(mon, MON_DATA_SPDEF);
+        dst->stats[4] = (u16)GetMonData(mon, MON_DATA_SPEED);
+        dst->level = (u8)GetMonData(mon, MON_DATA_LEVEL);
+        dst->teraType = (u8)GetMonData(mon, MON_DATA_TERA_TYPE);
+        dst->nature = GetNature(mon);
+        if (gBattleStruct != NULL && i < PARTY_SIZE)
+            dst->gimmickFlags = (u8)gBattleStruct->gimmick.activeGimmick[B_TRAINER_OPPONENT_A][i];
+        dst->evPreset = 0u;
+        selfEnd = (u8)(i + 1u);
+    }
+    outPkt->payload.syncSelf.monCount = selfEnd;
+}
+
+static void SyncObservedFieldTransitions(void)
+{
+    u8 aliveNow = 0u;
+    u8 count = gBattlersCount;
+    if (count > MAX_BATTLERS_COUNT)
+        count = MAX_BATTLERS_COUNT;
+
+    for (u8 b = 0; b < count; b++)
+    {
+        bool32 present = ((gAbsentBattlerFlags & (1u << b)) == 0u) && (gBattleMons[b].hp > 0u);
+        u8 pubSlot = GetPublicPartySlot(b);
+        u8 prevSlot = sHostAiBridge.lastObservedSlot[b];
+        bool32 wasAlive = ((sHostAiBridge.lastObservedAliveMask & (1u << b)) != 0u);
+
+        if (present)
+        {
+            aliveNow |= (u8)(1u << b);
+            if (!wasAlive || prevSlot != pubSlot)
+            {
+                u16 pubSpecies = (u16)(IsBattlerIllusionActive(b) && GetBattlerSide(b) == B_SIDE_PLAYER
+                    ? GetIllusionMonSpecies(b)
+                    : gBattleMons[b].species);
+                CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, b, pubSlot, pubSpecies, 0u, 0u);
+            }
+            sHostAiBridge.lastObservedSlot[b] = pubSlot;
+        }
+        else if (wasAlive)
+        {
+            CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_FAINTED, b, prevSlot, 0u, 0u, 0u);
+            sHostAiBridge.lastObservedSlot[b] = PARTY_SLOT_NONE;
+        }
+    }
+    sHostAiBridge.lastObservedAliveMask = aliveNow;
+}
+
+static void FillActiveSlotSnapshot(struct CustomMgbaAiBattleActiveSlot *dst, enum BattlerId battler)
+{
+    const struct BattlePokemon *bMon = &gBattleMons[battler];
+    enum BattleSide side = GetBattlerSide(battler);
+    enum Gimmick activeGimmick = (gBattleStruct != NULL) ? GetActiveGimmick(battler) : GIMMICK_NONE;
+    u8 pct = ComputePublicHpPct(bMon->hp, bMon->maxHP);
+
+    memset(dst, 0, sizeof(*dst));
+    dst->hpPct = pct;
+    dst->status1 = bMon->status1;
+    dst->status2 = PackPublicVolatileFlags(bMon);
+    dst->status3 = 0u;
+    /* Map ATK, DEF, SPATK, SPDEF, SPEED, ACC, EVASION as signed offsets [-6..+6]. */
+    dst->statStages[0] = (s8)(bMon->statStages[STAT_ATK] - DEFAULT_STAT_STAGE);
+    dst->statStages[1] = (s8)(bMon->statStages[STAT_DEF] - DEFAULT_STAT_STAGE);
+    dst->statStages[2] = (s8)(bMon->statStages[STAT_SPATK] - DEFAULT_STAT_STAGE);
+    dst->statStages[3] = (s8)(bMon->statStages[STAT_SPDEF] - DEFAULT_STAT_STAGE);
+    dst->statStages[4] = (s8)(bMon->statStages[STAT_SPEED] - DEFAULT_STAT_STAGE);
+    dst->statStages[5] = (s8)(bMon->statStages[STAT_ACC] - DEFAULT_STAT_STAGE);
+    dst->statStages[6] = (s8)(bMon->statStages[STAT_EVASION] - DEFAULT_STAT_STAGE);
+    dst->activeGimmick = (u8)activeGimmick;
+    dst->protectStreak = (u8)bMon->volatiles.consecutiveMoveUses;
+    dst->tauntTurns = (u8)bMon->volatiles.tauntTimer;
+    dst->encoreTurns = (u8)bMon->volatiles.encoreTimer;
+    dst->disableTurns = (u8)bMon->volatiles.disableTimer;
+    dst->transformedFlag = bMon->volatiles.transformed ? 1u : 0u;
+
+    if (side == B_SIDE_PLAYER)
+    {
+        /* Strict non-peeking: scale HP to 0..100, expose only revealed traits. */
+        u8 flank = GetPlayerFlankSlot(battler);
+        bool32 illusionOn = IsBattlerIllusionActive(battler);
+        enum Species visualSpecies = illusionOn ? GetIllusionMonSpecies(battler) : bMon->species;
+        u8 pubSlot = GetPublicPartySlot(battler);
+        u8 t1 = TYPE_NONE;
+        u8 t2 = TYPE_NONE;
+        u8 policy = TYPE_DISPLAY_PUBLIC;
+
+        ExtractPublicSpeciesTypes(visualSpecies, &dst->species, &t1, &t2, &policy);
+        dst->partySlot = pubSlot;
+        dst->curHp = pct;
+        dst->maxHp = 100u;
+        dst->hpScaled = 1u;
+        dst->substituteHp = bMon->volatiles.substitute ? 1u : 0u;
+        dst->choicedMove_or_0 = 0u;
+        dst->teraType = (activeGimmick == GIMMICK_TERA) ? (u8)GetBattlerTeraType(battler) : (u8)TYPE_NONE;
+
+        if (!illusionOn)
+        {
+            u8 revFlags = sHostAiBridge.oppActiveRevealFlags[flank];
+            if (revFlags & AIB_REV_ABILITY)
+                dst->ability_or_0 = sHostAiBridge.oppActiveAbility[flank];
+            else if (pubSlot < PARTY_SIZE)
+                dst->ability_or_0 = sHostAiBridge.oppRevealedAbility[pubSlot];
+
+            if (revFlags & AIB_REV_PASSIVE)
+                dst->passive_or_0 = sHostAiBridge.oppActivePassive[flank];
+            else if (pubSlot < PARTY_SIZE)
+                dst->passive_or_0 = sHostAiBridge.oppRevealedPassive[pubSlot];
+
+            if (revFlags & AIB_REV_ITEM_LOST)
+                dst->item_or_0 = 0u;
+            else if (revFlags & AIB_REV_ITEM)
+                dst->item_or_0 = sHostAiBridge.oppActiveItem[flank];
+            else if (pubSlot < PARTY_SIZE && !(sHostAiBridge.oppItemLostMask & (1u << pubSlot)))
+                dst->item_or_0 = sHostAiBridge.oppRevealedItem[pubSlot];
+        }
+
+        if (policy == TYPE_DISPLAY_PUBLIC && !illusionOn)
+        {
+            dst->typeOverride[0] = (u8)bMon->types[0];
+            dst->typeOverride[1] = (u8)bMon->types[1];
+        }
+        else if (activeGimmick == GIMMICK_TERA)
+        {
+            dst->typeOverride[0] = dst->teraType;
+            dst->typeOverride[1] = dst->teraType;
+        }
+        else
+        {
+            dst->typeOverride[0] = t1;
+            dst->typeOverride[1] = t2;
+        }
+    }
+    else
+    {
+        /* AI's own slot carries exact known HP, ability, passive, item, and lock. */
+        dst->species = (u16)bMon->species;
+        dst->ability_or_0 = (u16)bMon->ability;
+        dst->item_or_0 = (u16)bMon->item;
+#if CUSTOM_PASSIVE_ABILITY
+        dst->passive_or_0 = (u16)CustomPassive_GetBattlerPassive(battler);
+#else
+        dst->passive_or_0 = 0u;
+#endif
+        dst->curHp = bMon->hp;
+        dst->maxHp = bMon->maxHP;
+        dst->hpScaled = 0u;
+        dst->substituteHp = bMon->volatiles.substitute ? (u16)bMon->volatiles.substituteHP : 0u;
+        dst->choicedMove_or_0 = (gBattleStruct != NULL) ? (u16)gBattleStruct->choicedMove[battler] : 0u;
+        dst->partySlot = (u8)gBattlerPartyIndexes[battler];
+        dst->teraType = (u8)GetBattlerTeraType(battler);
+        dst->typeOverride[0] = (u8)bMon->types[0];
+        dst->typeOverride[1] = (u8)bMon->types[1];
+    }
+}
+
+static void BuildThinkPacket(struct CustomMgbaAiBattlePacket *outPkt, enum BattlerId actingBattler, u8 promptType)
+{
+    u8 activeMask = 0u;
+    u8 selfAliveMask = 0u;
+    u8 selfLimit;
+    u8 oppCount = gBattlersCount;
+    bool32 isSync = CustomMgbaExt_IsHeadlessSyncMode();
+
+    if (oppCount > MAX_BATTLERS_COUNT)
+        oppCount = MAX_BATTLERS_COUNT;
+
+    memset(outPkt, 0, sizeof(*outPkt));
+    outPkt->magic = CUSTOM_MGBA_AI_BATTLE_MAGIC;
+    outPkt->version = CUSTOM_MGBA_EXT_ABI_VERSION;
+    outPkt->commandId = CUSTOM_MGBA_CMD_AI_BATTLE_V1;
+    outPkt->opCode = CUSTOM_MGBA_AIB_OP_THINK_START;
+    outPkt->reqMode = isSync ? CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING : CUSTOM_MGBA_AIB_REQ_ASYNC;
+
+    outPkt->payload.think.turnNumber = gBattleTurnCounter;
+    outPkt->payload.think.timeBudgetMs = isSync ? CUSTOM_AIB_DEFAULT_SYNC_MS : CUSTOM_AIB_DEFAULT_ASYNC_MS;
+    outPkt->payload.think.promptType = promptType;
+    outPkt->payload.think.weather = MapWeatherCode();
+    outPkt->payload.think.weatherTurns = (gBattleStruct != NULL)
+        ? MaskExtendedDurationForAi((enum BattleSide)gBattleStruct->weatherSide,
+                                    gBattleStruct->weatherDuration,
+                                    gBattleStruct->weatherDurationTotal,
+                                    5u)
+        : 0u;
+    outPkt->payload.think.terrain = gFieldTimers.terrain;
+    outPkt->payload.think.terrainTurns = MaskExtendedDurationForAi((enum BattleSide)gFieldTimers.terrainSide,
+                                                                   gFieldTimers.terrainTimer,
+                                                                   gFieldTimers.terrainTimerTotal,
+                                                                   5u);
+    outPkt->payload.think.trickRoomTurns = gFieldTimers.trickRoomTimer;
+    outPkt->payload.think.gravityTurns = gFieldTimers.gravityTimer;
+
+    for (u8 side = 0; side < NUM_BATTLE_SIDES; side++)
+    {
+        outPkt->payload.think.sideScreens[side][0] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].reflectTimer,
+                                                                               gSideTimers[side].reflectTimerTotal,
+                                                                               5u);
+        outPkt->payload.think.sideScreens[side][1] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].lightscreenTimer,
+                                                                               gSideTimers[side].lightscreenTimerTotal,
+                                                                               5u);
+        outPkt->payload.think.sideScreens[side][2] = MaskExtendedDurationForAi((enum BattleSide)side,
+                                                                               gSideTimers[side].auroraVeilTimer,
+                                                                               gSideTimers[side].auroraVeilTimerTotal,
+                                                                               5u);
+        outPkt->payload.think.sideScreens[side][3] = (u8)gSideTimers[side].tailwindTimer;
+        outPkt->payload.think.sideHazards[side] = MapHazardsMask((enum BattleSide)side);
+    }
+
+    for (u8 b = 0; b < oppCount; b++)
+    {
+        enum BattlerPosition pos = GetBattlerPosition(b);
+        if ((u32)pos >= (u32)MAX_BATTLERS_COUNT)
+            continue;
+        if ((gAbsentBattlerFlags & (1u << b)) != 0u || gBattleMons[b].hp == 0u)
+            continue;
+        activeMask |= (u8)(1u << pos);
+        FillActiveSlotSnapshot(&outPkt->payload.think.active[pos], b);
+        if (GetBattlerSide(b) == B_SIDE_OPPONENT)
+        {
+            u8 flank = GetOpponentFlankSlot(b);
+            if (promptType == CUSTOM_AIB_PROMPT_ACTION)
+                outPkt->payload.think.slotOrderNeeded |= (u8)(1u << flank);
+            else if (b == actingBattler)
+                outPkt->payload.think.slotOrderNeeded |= (u8)(1u << flank);
+
+            if (promptType == CUSTOM_AIB_PROMPT_ACTION && !IsSwitchinValid(b))
+                outPkt->payload.think.selfSwitchForbiddenMask |= (u8)(1u << flank);
+        }
+    }
+
+    if (promptType != CUSTOM_AIB_PROMPT_ACTION && actingBattler < MAX_BATTLERS_COUNT)
+    {
+        u8 flank = GetOpponentFlankSlot(actingBattler);
+        outPkt->payload.think.slotOrderNeeded = (u8)(1u << flank);
+        outPkt->payload.think.forcedSwitchSlotMask = (u16)(1u << flank);
+    }
+
+    selfLimit = gPartiesCount[B_TRAINER_OPPONENT_A];
+    if (selfLimit > PARTY_SIZE)
+        selfLimit = PARTY_SIZE;
+    for (u8 i = 0; i < selfLimit; i++)
+    {
+        if (IsMonValidAndAliveForBattle(&gParties[B_TRAINER_OPPONENT_A][i]))
+            selfAliveMask |= (u8)(1u << i);
+    }
+
+    outPkt->payload.think.activeMask = activeMask;
+    outPkt->payload.think.oppPartyFaintedMask = sHostAiBridge.oppPartyFaintedMask;
+    outPkt->payload.think.oppPartySeenMask = sHostAiBridge.oppPartySeenMask;
+    outPkt->payload.think.oppGimmickUsedMask = sHostAiBridge.oppGimmickUsedMask;
+    outPkt->payload.think.selfGimmickUsedMask = sHostAiBridge.selfGimmickUsedMask;
+    outPkt->payload.think.selfPartyAliveMask = selfAliveMask;
+}
+
+/*
+ * Expands ring entry at logical offset `index` (0 = oldest queued) into the
+ * 16-byte HPTL wire event struct without mutating the ring buffer.
+ */
+static void FillWireObserveEvent(u8 index, struct CustomMgbaAiBattleEvent *dst)
+{
+    u8 idx = (u8)((sHostAiBridge.eventHead + index) % CUSTOM_AIB_EVENT_RING_CAP);
+    const struct CompactAiBattleEvent *src = &sHostAiBridge.events[idx];
+
+    dst->eventSeq = sHostAiBridge.nextEventSeq + index + 1u;
+    dst->eventType = src->eventType;
+    dst->battler = src->battler;
+    dst->partySlot = src->partySlot;
+    dst->flags = src->flags;
+    dst->arg0 = src->arg0;
+    dst->arg1 = src->arg1;
+    dst->arg2 = src->arg2;
+    dst->arg3 = 0u;
+}
+
+static bool32 FlushPendingEvents(void)
+{
+    struct CustomMgbaAiBattlePacket *pkt;
+    u8 sendCount;
+    bool32 handled;
+
+    if (sHostAiBridge.eventCount == 0u)
+        return TRUE;
+
+    pkt = CustomMgbaExt_GetAiBattleBuf();
+    memset(pkt, 0, sizeof(*pkt));
+    pkt->opCode = CUSTOM_MGBA_AIB_OP_OBSERVE_EVENTS;
+    pkt->reqMode = CUSTOM_MGBA_AIB_REQ_SYNC_BLOCKING;
+
+    sendCount = sHostAiBridge.eventCount;
+    if (sendCount > CUSTOM_AIB_EVENT_RING_CAP)
+        sendCount = CUSTOM_AIB_EVENT_RING_CAP;
+
+    for (u8 i = 0; i < sendCount; i++)
+        FillWireObserveEvent(i, &pkt->payload.observe.events[i]);
+    pkt->payload.observe.eventCount = sendCount;
+
+    handled = CustomMgbaExt_SendAiBattleRpc(pkt);
+    /* Commit dequeue only after host explicitly acknowledges OK. */
+    if (!handled || pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_OK)
+        return FALSE;
+
+    sHostAiBridge.nextEventSeq += sendCount;
+    sHostAiBridge.eventHead = 0u;
+    sHostAiBridge.eventCount = 0u;
+    return TRUE;
+}
+
+static bool32 EnsureHostInitialized(void)
+{
+    struct CustomMgbaAiBattlePacket *pkt;
+
+    if (sHostAiBridge.initialized)
+        return TRUE;
+    if (sHostAiBridge.initFailed)
+        return FALSE;
+
+    pkt = CustomMgbaExt_GetAiBattleBuf();
+    BuildInitPacket(pkt);
+    if (!CustomMgbaExt_SendAiBattleRpc(pkt)
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_INVALID)
+    {
+        sHostAiBridge.initFailed = TRUE;
+        return FALSE;
+    }
+
+    sHostAiBridge.initialized = TRUE;
+    return TRUE;
+}
+
+static bool32 SyncSelfParty(void)
+{
+    struct CustomMgbaAiBattlePacket *pkt = CustomMgbaExt_GetAiBattleBuf();
+    BuildSyncSelfPacket(pkt);
+    if (!CustomMgbaExt_SendAiBattleRpc(pkt))
+        return FALSE;
+    return pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB
+        && pkt->outStatus != CUSTOM_MGBA_AIB_STATUS_ERR_INVALID;
+}
+
+static bool32 IsLegalSwitchSlot(enum BattlerId battler, u8 slot, bool32 checkTrapped)
+{
+    enum BattlerId battler1, battler2;
+    s32 lastId = GetAILastPartyIndex(battler);
+    enum BattleTrainer trainer = GetBattlerTrainer(battler);
+
+    if (slot >= PARTY_SIZE || (s32)slot >= lastId || trainer >= MAX_BATTLE_TRAINERS)
+        return FALSE;
+    if (checkTrapped && !IsSwitchinValid(battler))
+        return FALSE;
+    if (!IsMonValidAndAliveForBattle(&gParties[trainer][slot]))
+        return FALSE;
+
+    if (!IsDoubleBattle())
+    {
+        battler1 = battler2 = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+    }
+    else
+    {
+        battler1 = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+        battler2 = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+    }
+
+    if (IsPartyMonOnFieldOrChosenToSwitch(battler, (enum PartySlot)slot, battler1, battler2))
+        return FALSE;
+    if (slot == sHostAiBridge.partnerChosenSwitchSlot)
+        return FALSE;
+    return TRUE;
+}
+
+static bool32 IsLegalMoveDecision(enum BattlerId battler, const struct CustomMgbaAiBattleDecision *dec, enum BattlerId *outTarget)
+{
+    u32 limitations;
+    enum Move move;
+    enum MoveTarget targetType;
+    enum BattlerId target;
+
+    if (dec->moveSlot >= MAX_MON_MOVES)
+        return FALSE;
+    move = gBattleMons[battler].moves[dec->moveSlot];
+    if (move == MOVE_NONE)
+        return FALSE;
+
+    limitations = CheckMoveLimitations(battler, 0u, MOVE_LIMITATIONS_ALL);
+    if ((limitations & (1u << dec->moveSlot)) != 0u)
+        return FALSE;
+
+    if (dec->targetBattler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    target = (enum BattlerId)dec->targetBattler;
+    targetType = GetBattlerMoveSelectionTargetType(battler, move);
+
+    if (targetType == TARGET_SELECTED)
+    {
+        if (target >= gBattlersCount || target == battler || !CanTargetBattler(battler, target, move))
+            return FALSE;
+    }
+    else if (targetType == TARGET_ALLY)
+    {
+        target = GetPartnerBattler(battler);
+        if (target >= gBattlersCount || !CanTargetBattler(battler, target, move))
+            return FALSE;
+    }
+    else if (targetType == TARGET_USER_OR_ALLY)
+    {
+        if (!IsBattlerAlly(battler, target) || !CanTargetBattler(battler, target, move))
+            target = battler;
+    }
+    else if (targetType == TARGET_USER || targetType == TARGET_ALL_BATTLERS || targetType == TARGET_FIELD)
+    {
+        target = battler;
+    }
+    else if (target >= gBattlersCount || !CanTargetBattler(battler, target, move))
+    {
+        target = GetDefaultSelectionTarget(battler, targetType);
+    }
+
+    *outTarget = target;
+    return TRUE;
+}
+
+static void CacheTurnDecisions(const struct CustomMgbaAiBattlePacket *pkt, u8 promptType)
+{
+    if (promptType != CUSTOM_AIB_PROMPT_ACTION)
+        return;
+    sHostAiBridge.cachedTurn = gBattleTurnCounter;
+    sHostAiBridge.cachedDec[0] = pkt->outDecisions[0];
+    sHostAiBridge.cachedDec[1] = pkt->outDecisions[1];
+    sHostAiBridge.cachedValidMask = 0x3u;
+}
+
+static bool32 MaybeResetOnNewBattle(void)
+{
+    if (sHostAiBridge.initialized && gBattleTurnCounter == 0u && sHostAiBridge.lastTurnSeen > 0u)
+    {
+        ResetHostBridgeState();
+        return TRUE;
+    }
+    sHostAiBridge.lastTurnSeen = gBattleTurnCounter;
+    return FALSE;
+}
+
+void CustomAiBattle_OnBattleStart(void)
+{
+    ResetHostBridgeState();
+}
+
+void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 partySlot, u16 arg0, u16 arg1, u16 arg2)
+{
+    u8 idx;
+    u8 flags = 0u;
+    struct CompactAiBattleEvent *ev;
+
+    if (eventType == 0u || battler >= MAX_BATTLERS_COUNT)
+        return;
+
+    if (eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED)
+    {
+        if (arg0 == ABILITY_NONE || arg0 >= ABILITIES_COUNT)
+            return;
+        if ((arg1 & 1u) != 0u)
+        {
+            if (gBattleMons[battler].volatiles.gastroAcid
+             && (!gAbilitiesInfo[arg0].cantBeSuppressed
+              || (gBattleMons[battler].volatiles.transformed && arg0 == ABILITY_COMATOSE)))
+                return;
+            flags |= CUSTOM_AIB_EVENT_FLAG_PASSIVE;
+        }
+    }
+
+    /* Update local non-peeking reveal state for player-side slots. */
+    if (GetBattlerSide(battler) == B_SIDE_PLAYER)
+    {
+        u8 flank = GetPlayerFlankSlot(battler);
+        bool32 illusionOn = IsBattlerIllusionActive(battler);
+
+        /* Under active player Illusion, suppress secret payloads and never enqueue the real partySlot. */
+        if (illusionOn)
+        {
+            if (eventType == CUSTOM_AIB_EVT_MOVE_USED
+             || eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED
+             || eventType == CUSTOM_AIB_EVT_ITEM_REVEALED
+             || eventType == CUSTOM_AIB_EVT_ITEM_LOST
+             || eventType == CUSTOM_AIB_EVT_GIMMICK_USED)
+            {
+                return;
+            }
+            if (eventType == CUSTOM_AIB_EVT_SWITCH_IN || eventType == CUSTOM_AIB_EVT_FAINTED)
+            {
+                partySlot = GetPublicPartySlot(battler);
+                if (eventType == CUSTOM_AIB_EVT_SWITCH_IN)
+                    arg0 = (u16)GetIllusionMonSpecies(battler);
+            }
+        }
+
+        switch (eventType)
+        {
+        case CUSTOM_AIB_EVT_SWITCH_IN:
+            ClearPlayerActiveReveals(flank);
+            if (!illusionOn && partySlot < PARTY_SIZE)
+                sHostAiBridge.oppPartySeenMask |= (u8)(1u << partySlot);
+            break;
+        case CUSTOM_AIB_EVT_ABILITY_REVEALED:
+            if (!illusionOn)
+            {
+                if (flags & CUSTOM_AIB_EVENT_FLAG_PASSIVE)
+                {
+                    sHostAiBridge.oppActivePassive[flank] = arg0;
+                    sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_PASSIVE;
+                    /* Skip HPTL enqueue so transient transformed passives never corrupt host party beliefs. */
+                    if (gBattleMons[battler].volatiles.transformed)
+                        return;
+                    if (partySlot < PARTY_SIZE)
+                        sHostAiBridge.oppRevealedPassive[partySlot] = arg0;
+                }
+                else
+                {
+                    sHostAiBridge.oppActiveAbility[flank] = arg0;
+                    sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ABILITY;
+                    /* Skip HPTL enqueue so transformed, suppressed, or overwritten abilities stay transient. */
+                    if (gBattleMons[battler].volatiles.transformed
+                     || gBattleMons[battler].volatiles.gastroAcid
+                     || gBattleMons[battler].volatiles.overwrittenAbility != ABILITY_NONE)
+                        return;
+                    if (partySlot < PARTY_SIZE)
+                        sHostAiBridge.oppRevealedAbility[partySlot] = arg0;
+                }
+            }
+            break;
+        case CUSTOM_AIB_EVT_ITEM_REVEALED:
+            if (!illusionOn && arg0 != ITEM_NONE)
+            {
+                sHostAiBridge.oppActiveItem[flank] = arg0;
+                sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ITEM;
+                sHostAiBridge.oppActiveRevealFlags[flank] &= (u8)~AIB_REV_ITEM_LOST;
+                if (partySlot < PARTY_SIZE)
+                {
+                    sHostAiBridge.oppRevealedItem[partySlot] = arg0;
+                    sHostAiBridge.oppItemLostMask &= (u8)~(1u << partySlot);
+                }
+            }
+            break;
+        case CUSTOM_AIB_EVT_ITEM_LOST:
+            if (!illusionOn)
+            {
+                sHostAiBridge.oppActiveItem[flank] = ITEM_NONE;
+                sHostAiBridge.oppActiveRevealFlags[flank] &= (u8)~AIB_REV_ITEM;
+                sHostAiBridge.oppActiveRevealFlags[flank] |= AIB_REV_ITEM_LOST;
+                if (partySlot < PARTY_SIZE)
+                {
+                    sHostAiBridge.oppRevealedItem[partySlot] = ITEM_NONE;
+                    sHostAiBridge.oppItemLostMask |= (u8)(1u << partySlot);
+                }
+            }
+            break;
+        case CUSTOM_AIB_EVT_GIMMICK_USED:
+            if (!illusionOn && arg0 < 8u)
+                sHostAiBridge.oppGimmickUsedMask |= (u8)(1u << arg0);
+            break;
+        case CUSTOM_AIB_EVT_ILLUSION_BREAK:
+            ClearPlayerActiveReveals(flank);
+            if (partySlot < PARTY_SIZE)
+                sHostAiBridge.oppPartySeenMask |= (u8)(1u << partySlot);
+            break;
+        case CUSTOM_AIB_EVT_FAINTED:
+            ClearPlayerActiveReveals(flank);
+            if (!illusionOn && partySlot < PARTY_SIZE)
+                sHostAiBridge.oppPartyFaintedMask |= (u8)(1u << partySlot);
+            break;
+        default:
+            break;
+        }
+    }
+    else if (eventType == CUSTOM_AIB_EVT_GIMMICK_USED && arg0 < 8u)
+    {
+        sHostAiBridge.selfGimmickUsedMask |= (u8)(1u << arg0);
+    }
+
+    /* FIFO ring buffer capped at 24 entries; oldest entry overwritten when full. */
+    if (sHostAiBridge.eventCount < CUSTOM_AIB_EVENT_RING_CAP)
+    {
+        idx = (u8)((sHostAiBridge.eventHead + sHostAiBridge.eventCount) % CUSTOM_AIB_EVENT_RING_CAP);
+        sHostAiBridge.eventCount++;
+    }
+    else
+    {
+        idx = sHostAiBridge.eventHead;
+        sHostAiBridge.eventHead = (u8)((sHostAiBridge.eventHead + 1u) % CUSTOM_AIB_EVENT_RING_CAP);
+        sHostAiBridge.nextEventSeq++;
+    }
+
+    ev = &sHostAiBridge.events[idx];
+    ev->eventType = eventType;
+    ev->battler = (u8)battler;
+    ev->partySlot = partySlot;
+    ev->flags = flags;
+    ev->arg0 = arg0;
+    ev->arg1 = arg1;
+    ev->arg2 = arg2;
+}
+
+bool32 CustomAiBattle_BuildFallbackDecision(enum BattlerId battler, u8 promptType, struct CustomMgbaAiBattleDecision *outDec)
+{
+    if (outDec == NULL || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    memset(outDec, 0, sizeof(*outDec));
+    if (promptType == CUSTOM_AIB_PROMPT_ACTION)
+    {
+        u32 limitations = CheckMoveLimitations(battler, 0u, MOVE_LIMITATIONS_ALL);
+        for (u8 slot = 0; slot < MAX_MON_MOVES; slot++)
+        {
+            enum Move move = gBattleMons[battler].moves[slot];
+            if (move == MOVE_NONE || (limitations & (1u << slot)) != 0u)
+                continue;
+            outDec->actionType = AIB_ACT_MOVE;
+            outDec->moveSlot = slot;
+            outDec->targetBattler = (u8)GetDefaultSelectionTarget(battler, GetBattlerMoveSelectionTargetType(battler, move));
+            outDec->switchPartySlot = PARTY_SLOT_NONE;
+            outDec->reasonCode = 0xFEu;
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    for (u8 slot = 0; slot < PARTY_SIZE; slot++)
+    {
+        if (IsLegalSwitchSlot(battler, slot, FALSE))
+        {
+            outDec->actionType = AIB_ACT_SWITCH;
+            outDec->switchPartySlot = slot;
+            outDec->reasonCode = 0xFEu;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+bool32 CustomAiBattle_ApplyOpponentDecision(enum BattlerId battler, u8 promptType, const struct CustomMgbaAiBattleDecision *dec)
+{
+    if (dec == NULL || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+
+    if (promptType == CUSTOM_AIB_PROMPT_ACTION && dec->actionType == AIB_ACT_MOVE)
+    {
+        enum BattlerId target = B_BATTLER_0;
+        enum Gimmick usableGimmick;
+
+        if (!IsLegalMoveDecision(battler, dec, &target))
+            return FALSE;
+
+        usableGimmick = (gBattleStruct != NULL) ? gBattleStruct->gimmick.usableGimmick[battler] : GIMMICK_NONE;
+        if (dec->gimmickFlags != 0u
+         && usableGimmick != GIMMICK_NONE
+         && (dec->gimmickFlags & (1u << usableGimmick)) != 0u
+         && !HasTrainerUsedGimmick(battler, usableGimmick))
+        {
+            SetAIUsingGimmick(battler, USE_GIMMICK);
+        }
+        else
+        {
+            SetAIUsingGimmick(battler, NO_GIMMICK);
+        }
+
+        gAiBattleData->chosenMoveIndex[battler] = (enum MoveSlot)dec->moveSlot;
+        gAiBattleData->chosenTarget[battler] = target;
+        BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_USE_MOVE, (u16)(target << 8));
+        BtlController_Complete(battler);
+        return TRUE;
+    }
+
+    if (dec->actionType == AIB_ACT_SWITCH)
+    {
+        bool32 checkTrapped = (promptType == CUSTOM_AIB_PROMPT_ACTION);
+        if (!IsLegalSwitchSlot(battler, dec->switchPartySlot, checkTrapped))
+            return FALSE;
+
+        if (promptType == CUSTOM_AIB_PROMPT_ACTION)
+        {
+            gBattleStruct->AI_monToSwitchIntoId[battler] = (enum PartySlot)dec->switchPartySlot;
+            gBattleStruct->monToSwitchIntoId[battler] = (enum PartySlot)dec->switchPartySlot;
+            gAiLogicData->monToSwitchInId[battler] = (enum PartySlot)dec->switchPartySlot;
+            if (GetOpponentFlankSlot(battler) == 0u)
+                sHostAiBridge.partnerChosenSwitchSlot = dec->switchPartySlot;
+            SetAIUsingGimmick(battler, NO_GIMMICK);
+            BtlController_EmitTwoReturnValues(battler, B_COMM_TO_ENGINE, B_ACTION_SWITCH, 0);
+            BtlController_Complete(battler);
+            return TRUE;
+        }
+        else
+        {
+            gBattleStruct->AI_monToSwitchIntoId[battler] = PARTY_SLOT_NONE;
+            gBattleStruct->monToSwitchIntoId[battler] = (enum PartySlot)dec->switchPartySlot;
+#if TESTING
+            TestRunner_Battle_CheckSwitch(battler, (enum PartySlot)dec->switchPartySlot);
+#endif
+            BtlController_EmitChosenMonReturnValue(battler, B_COMM_TO_ENGINE, (enum PartySlot)dec->switchPartySlot, NULL);
+            BtlController_Complete(battler);
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static bool32 StartHostThink(enum BattlerId battler, u8 promptType)
+{
+    struct CustomMgbaAiBattlePacket *pkt;
+    u8 flank = GetOpponentFlankSlot(battler);
+
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+
+    MaybeResetOnNewBattle();
+    if (sHostAiBridge.lastPartnerClearTurn != gBattleTurnCounter)
+    {
+        sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+        sHostAiBridge.lastPartnerClearTurn = gBattleTurnCounter;
+    }
+
+    if (!EnsureHostInitialized())
+        return FALSE;
+    if (!SyncSelfParty())
+        return FALSE;
+
+    SyncObservedFieldTransitions();
+    if (!FlushPendingEvents())
+        return FALSE;
+
+    pkt = CustomMgbaExt_GetAiBattleBuf();
+    BuildThinkPacket(pkt, battler, promptType);
+    if (!CustomMgbaExt_SendAiBattleRpc(pkt))
+        return FALSE;
+
+    if (pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_INVALID)
+    {
+        return FALSE;
+    }
+
+    if (pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_PENDING)
+    {
+        sHostAiBridge.pollActive = TRUE;
+        sHostAiBridge.pollBattler = (u8)battler;
+        sHostAiBridge.pollPromptType = promptType;
+        sHostAiBridge.pollFrames = 0u;
+        return TRUE;
+    }
+
+    if (pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_OK
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_TIMEOUT_BEST)
+    {
+        CacheTurnDecisions(pkt, promptType);
+        if (CustomAiBattle_ApplyOpponentDecision(battler, promptType, &pkt->outDecisions[flank]))
+        {
+            sHostAiBridge.cachedValidMask &= (u8)~(1u << flank);
+            return TRUE;
+        }
+        sHostAiBridge.cachedValidMask &= (u8)~(1u << flank);
+        return FALSE;
+    }
+
+    return FALSE;
+}
+
+bool32 CustomAiBattle_TryStartOpponentAction(enum BattlerId battler)
+{
+    u8 flank;
+
+    if (!CustomMgbaExt_Probe() || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE | BATTLE_TYPE_MULTI | BATTLE_TYPE_TWO_OPPONENTS))
+        return FALSE;
+
+    MaybeResetOnNewBattle();
+    if (sHostAiBridge.lastPartnerClearTurn != gBattleTurnCounter)
+    {
+        sHostAiBridge.partnerChosenSwitchSlot = PARTY_SLOT_NONE;
+        sHostAiBridge.lastPartnerClearTurn = gBattleTurnCounter;
+    }
+    flank = GetOpponentFlankSlot(battler);
+
+    /* Reuse Doubles partner decision computed jointly during Left's think step. */
+    if (IsDoubleBattle()
+     && flank == 1u
+     && sHostAiBridge.cachedTurn == gBattleTurnCounter
+     && (sHostAiBridge.cachedValidMask & (1u << 1)) != 0u)
+    {
+        sHostAiBridge.cachedValidMask &= (u8)~(1u << 1);
+        if (CustomAiBattle_ApplyOpponentDecision(battler, CUSTOM_AIB_PROMPT_ACTION, &sHostAiBridge.cachedDec[1]))
+            return TRUE;
+    }
+
+    return StartHostThink(battler, CUSTOM_AIB_PROMPT_ACTION);
+}
+
+bool32 CustomAiBattle_TryStartOpponentSwitch(enum BattlerId battler, u8 promptType)
+{
+    if (!CustomMgbaExt_Probe() || battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (!IsTrainerBattle() || HasAnyBattleFlags(BATTLE_TYPE_PALACE | BATTLE_TYPE_MULTI | BATTLE_TYPE_TWO_OPPONENTS))
+        return FALSE;
+
+    return StartHostThink(battler, promptType);
+}
+
+bool32 CustomAiBattle_StepOpponentPoll(enum BattlerId battler, u8 promptType, struct CustomMgbaAiBattleDecision *outDec)
+{
+    struct CustomMgbaAiBattlePacket *pkt;
+    u8 flank;
+
+    if (outDec == NULL || battler >= MAX_BATTLERS_COUNT)
+    {
+        sHostAiBridge.pollActive = FALSE;
+        return FALSE;
+    }
+
+    if (sHostAiBridge.pollDeadlineExpired || sHostAiBridge.pollFrames >= CUSTOM_AIB_POLL_DEADLINE_FRAMES)
+    {
+        sHostAiBridge.pollActive = FALSE;
+        sHostAiBridge.pollFrames = 0u;
+        sHostAiBridge.pollDeadlineExpired = FALSE;
+        return CustomAiBattle_BuildFallbackDecision(battler, promptType, outDec);
+    }
+
+    sHostAiBridge.pollFrames++;
+    pkt = CustomMgbaExt_GetAiBattleBuf();
+    memset(pkt, 0, sizeof(*pkt));
+    pkt->opCode = CUSTOM_MGBA_AIB_OP_THINK_POLL;
+    pkt->reqMode = CUSTOM_MGBA_AIB_REQ_ASYNC;
+
+    if (!CustomMgbaExt_SendAiBattleRpc(pkt)
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_NO_DB
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_ERR_INVALID)
+    {
+        sHostAiBridge.pollActive = FALSE;
+        sHostAiBridge.pollFrames = 0u;
+        return CustomAiBattle_BuildFallbackDecision(battler, promptType, outDec);
+    }
+
+    if (pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_PENDING)
+    {
+        if (sHostAiBridge.pollFrames >= CUSTOM_AIB_POLL_DEADLINE_FRAMES)
+        {
+            sHostAiBridge.pollActive = FALSE;
+            sHostAiBridge.pollFrames = 0u;
+            return CustomAiBattle_BuildFallbackDecision(battler, promptType, outDec);
+        }
+        return FALSE;
+    }
+
+    sHostAiBridge.pollActive = FALSE;
+    sHostAiBridge.pollFrames = 0u;
+    flank = GetOpponentFlankSlot(battler);
+
+    if (pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_OK
+     || pkt->outStatus == CUSTOM_MGBA_AIB_STATUS_TIMEOUT_BEST)
+    {
+        CacheTurnDecisions(pkt, promptType);
+        *outDec = pkt->outDecisions[flank];
+        sHostAiBridge.cachedValidMask &= (u8)~(1u << flank);
+        return TRUE;
+    }
+
+    return CustomAiBattle_BuildFallbackDecision(battler, promptType, outDec);
+}
+
+bool32 CustomAiBattle_IsPollPending(enum BattlerId battler)
+{
+    return sHostAiBridge.pollActive && sHostAiBridge.pollBattler == (u8)battler;
+}
+
+void CustomAiBattle_ResetHostBridgeForTest(void)
+{
+    ResetHostBridgeState();
+}
+
+void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outPkt)
+{
+    if (outPkt != NULL)
+        BuildInitPacket(outPkt);
+}
+
+void CustomAiBattle_BuildSyncSelfPacketForTest(struct CustomMgbaAiBattlePacket *outPkt)
+{
+    if (outPkt != NULL)
+        BuildSyncSelfPacket(outPkt);
+}
+
+void CustomAiBattle_BuildThinkPacketForTest(struct CustomMgbaAiBattlePacket *outPkt, enum BattlerId actingBattler, u8 promptType)
+{
+    if (outPkt != NULL)
+        BuildThinkPacket(outPkt, actingBattler, promptType);
+}
+
+u8 CustomAiBattle_GetPendingEventCountForTest(void)
+{
+    return sHostAiBridge.eventCount;
+}
+
+bool32 CustomAiBattle_GetPendingEventForTest(u8 index, struct CustomMgbaAiBattleEvent *outEvent)
+{
+    if (outEvent == NULL || index >= sHostAiBridge.eventCount)
+        return FALSE;
+
+    FillWireObserveEvent(index, outEvent);
+    return TRUE;
+}
+
+void CustomAiBattle_SetPollDeadlineExpiredForTest(bool32 expired)
+{
+    sHostAiBridge.pollDeadlineExpired = expired ? 1u : 0u;
+    if (expired)
+        sHostAiBridge.pollActive = TRUE;
+}
+
+#endif // CUSTOM_MGBA_EXT

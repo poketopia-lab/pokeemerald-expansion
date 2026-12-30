@@ -20,6 +20,7 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_hud.h"
+#include "custom/battle_timer.h"
 #include "custom/colosseum.h"
 #include "custom/party_ui.h"
 #include "custom/pokedex_ui.h"
@@ -1015,6 +1016,8 @@ void CustomPartyUi_BuildPacket(struct CustomMgbaPartyUiPacket *outPkt,
     isWild = (isBattle && (gBattleTypeFlags & BATTLE_TYPE_TRAINER) == 0);
 
     outPkt->mode = isBattle ? CUSTOM_MGBA_PARTY_MODE_IN_BATTLE : CUSTOM_MGBA_PARTY_MODE_FIELD;
+    if (isBattle)
+        CustomBattleTimer_GetHudSnapshot(&outPkt->timerTurnTenths, &outPkt->timerTotalSeconds, &outPkt->timerFlags);
     outPkt->subState = (snap != NULL) ? snap->subState : CUSTOM_MGBA_PARTY_SUB_BROWSE;
     outPkt->isDoubles = isDoubles ? 1 : 0;
     outPkt->isWild = isWild ? 1 : 0;
@@ -1358,6 +1361,19 @@ bool32 CustomPartyUi_TryStepBattleHudSubOverlay(u16 rawVkeys)
 void CustomPartyUi_LatchVkeys(u16 rawVkeys)
 {
     sPartyUi.prevVkeys = rawVkeys;
+}
+
+void CustomPartyUi_DismissOverlaysForTimer(void)
+{
+#if CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
+#endif
+#if CUSTOM_BATTLE_HUD
+    for (u32 i = 0u; i < 2u && CustomBattleHud_IsOpen(); i++)
+        CustomBattleHud_StepInput(B_BUTTON, 0);
+#endif
+    CustomPartyUi_Hide();
 }
 
 u16 CustomPartyUi_ConsumeShortcutVkeys(u16 rawVkeys)

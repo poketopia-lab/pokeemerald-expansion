@@ -489,6 +489,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_BATTLE_TIMER,
+        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .label = COMPOUND_STRING("BATTLE TIMER"),
+        .description = COMPOUND_STRING("60s/turn & 15m total (0s=defeat)."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_CLOSE,
         .category = CUSTOM_OPTION_CAT_ALL,
         .label = COMPOUND_STRING("SAVE & EXIT"),
@@ -707,6 +714,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->passiveAbility = FALSE;
     draft->passiveAllUnlocked = FALSE;
 #endif
+    draft->battleTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF) ? FALSE : TRUE;
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -794,6 +802,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     CustomPassive_SetEnabled(draft->passiveAbility != FALSE);
     CustomPassive_SetAllUnlockedMode(draft->passiveAllUnlocked != FALSE);
 #endif
+    if (draft->battleTimerEnabled != FALSE)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -865,6 +877,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->passiveAbility ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_PASSIVE_ALL_UNLOCKED:
         return draft->passiveAllUnlocked ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BATTLE_TIMER:
+        return draft->battleTimerEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -969,6 +983,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_PASSIVE_ALL_UNLOCKED:
         draft->passiveAllUnlocked = (choice == 0);
+        break;
+    case CUSTOM_OPT_BATTLE_TIMER:
+        draft->battleTimerEnabled = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -1155,6 +1172,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_BONUS_MOVES:
     case CUSTOM_OPT_PASSIVE_ABILITY:
     case CUSTOM_OPT_PASSIVE_ALL_UNLOCKED:
+    case CUSTOM_OPT_BATTLE_TIMER:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:

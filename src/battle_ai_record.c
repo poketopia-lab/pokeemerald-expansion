@@ -13,6 +13,10 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 #endif
+#if CUSTOM_MGBA_EXT
+#include "item.h"
+#include "custom/ai_battle.h"
+#endif
 
 void RecordLastUsedMoveBy(enum BattlerId battlerId, enum Move move)
 {
@@ -50,6 +54,7 @@ void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)
 #if CUSTOM_PASSIVE_ABILITY
     if (CustomPassive_IsPassiveTrigger(battlerId, abilityId))
     {
+        /* MarkBattlerRevealed owns active-slot deduplication and HPTL event emission. */
         CustomPassive_MarkBattlerRevealed(battlerId);
         return;
     }
@@ -59,12 +64,29 @@ void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_RecordPublicAbility(battlerId, abilityId);
 #endif
+#if CUSTOM_MGBA_EXT
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, battlerId, gBattlerPartyIndexes[battlerId], abilityId, 0u, 0u);
+#endif
 }
 
 void RecordItemEffectBattle(enum BattlerId battlerId, enum HoldEffect itemEffect)
 {
     gBattleHistory->itemEffects[battlerId] = itemEffect;
     GetRecordedPartyMonData(battlerId)->holdEffect = itemEffect;
+#if CUSTOM_MGBA_EXT
+    if (itemEffect == HOLD_EFFECT_NONE)
+    {
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_LOST, battlerId, gBattlerPartyIndexes[battlerId], 0u, 0u, 0u);
+    }
+    else
+    {
+        enum Item item = gBattleMons[battlerId].item;
+        if (item == ITEM_NONE || GetItemHoldEffect(item) != itemEffect)
+            item = (GetItemHoldEffect(gLastUsedItem) == itemEffect) ? gLastUsedItem : ITEM_NONE;
+        if (item != ITEM_NONE)
+            CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ITEM_REVEALED, battlerId, gBattlerPartyIndexes[battlerId], item, 0u, 0u);
+    }
+#endif
 }
 
 void ClearBattlerAbilityHistory(enum BattlerId battlerId)

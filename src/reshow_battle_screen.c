@@ -40,6 +40,11 @@ void ReshowBattleScreenAfterMenu(void)
     SetGpuReg(REG_OFFSET_MOSAIC, 0);
     gBattleScripting.reshowMainState = 0;
     gBattleScripting.reshowHelperState = 0;
+    // Menus (party/bag/battle info) call ResetTasks() and ResetSpriteData(), which drop active
+    // Task_HandleMonAnimation instances before they can decrement battlerKOAnimsRunning. Clear it
+    // here so Cmd_waitanimation cannot deadlock after returning to battle.
+    if (gBattleStruct != NULL)
+        gBattleStruct->battlerKOAnimsRunning = 0;
     SetMainCallback2(CB2_ReshowBattleScreenAfterMenu);
 }
 
@@ -183,6 +188,9 @@ void ReshowBlankBattleScreenAfterMenu(void)
     SetGpuReg(REG_OFFSET_MOSAIC, 0);
     gBattleScripting.reshowMainState = 0;
     gBattleScripting.reshowHelperState = 0;
+    // Same task/sprite reset invariant as ReshowBattleScreenAfterMenu().
+    if (gBattleStruct != NULL)
+        gBattleStruct->battlerKOAnimsRunning = 0;
     SetMainCallback2(CB2_ReshowBlankBattleScreenAfterMenu);
 }
 

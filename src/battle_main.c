@@ -85,6 +85,7 @@
 #endif
 #include "custom/abilities.h"
 #include "custom/passive.h"
+#include "custom/battle_timer.h"
 #include "text.h"
 #include "trainer_util.h"
 #include "trig.h"
@@ -608,6 +609,7 @@ static void CB2_InitBattleInternal(void)
     gReservedSpritePaletteCount = MAX_BATTLERS_COUNT;
     SetVBlankCallback(VBlankCB_Battle);
     SetUpBattleVarsAndBirchZigzagoon();
+    CustomBattleTimer_InitBattle(!CustomBattleTimer_IsBattleTypeSupported());
 
     if (HasAnyBattleFlags(BATTLE_TYPE_MULTI)
      && (TESTING || HasAnyBattleFlags(BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_INGAME_PARTNER)))
@@ -1777,6 +1779,7 @@ void BattleMainCB2(void)
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_SyncOverlay();
 #endif
+    CustomBattleTimer_PauseLivePhase();
 #if CUSTOM_MGBA_EXT
     CustomBattleMsgHd_Tick();
 #endif
@@ -1799,6 +1802,7 @@ void BattleMainCB2(void)
 
 static void FreeRestoreBattleData(void)
 {
+    CustomBattleTimer_InitBattle(TRUE);
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_Reset();
 #endif
@@ -3884,9 +3888,36 @@ enum
     STATE_SELECTION_SCRIPT_MAY_RUN
 };
 
+static void TriggerTimerForfeitImmediate(void)
+{
+    gBattleControllerExecFlags = 0;
+    gCurrentTurnActionNumber = gBattlersCount;
+    gBattlerAttacker = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+    gBattleOutcome = B_OUTCOME_RAN;
+    gCurrentActionFuncId = B_ACTION_FINISHED;
+    if (gBattleResources != NULL && gBattleResources->battleScriptsStack != NULL)
+        gBattleResources->battleScriptsStack->size = 0;
+    HandleEndTurn_RanFromBattle();
+    if (gBattleOutcome != B_OUTCOME_FORFEITED)
+    {
+        gBattlescriptCurrInstr = BattleScript_PrintPlayerForfeited;
+        gBattleOutcome = B_OUTCOME_FORFEITED;
+    }
+}
+
 static void HandleTurnActionSelectionState(void)
 {
     s32 i;
+
+    if (gMain.callback2 == BattleMainCB2
+     && !gPaletteFade.active
+     && gBattleControllerExecFlags == 0
+     && gBattleOutcome == 0
+     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+    {
+        TriggerTimerForfeitImmediate();
+        return;
+    }
 
     gBattleCommunication[ACTIONS_CONFIRMED_COUNT] = 0;
     for (enum BattlerId battlerIndex = 0; battlerIndex < gBattlersCount; battlerIndex++)
@@ -4139,13 +4170,17 @@ static void HandleTurnActionSelectionState(void)
                         )
                     && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
-                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
+                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
+#else
+                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+#endif
                     {
                         gBattleCommunication[battler]++;
                         return;
                     }
-#endif
                     gSelectionBattleScripts[battler] = BattleScript_AskIfWantsToForfeitMatch;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;
@@ -4154,13 +4189,17 @@ static void HandleTurnActionSelectionState(void)
                 }
                 else if (CanPlayerForfeitNormalTrainerBattle() && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
-                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
+                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
+#else
+                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+#endif
                     {
                         gBattleCommunication[battler]++;
                         return;
                     }
-#endif
                     gSelectionBattleScripts[battler] = BattleScript_QuestionForfeitBattle;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;
@@ -4867,6 +4906,7 @@ static void SetActionsAndBattlersTurnOrder(void)
     s32 turnOrderId = 0;
     enum BattlerId battler, battler2;
 
+    CustomBattleTimer_PauseLivePhase();
     gBattleStruct->gimmick.activatedThisTurn = 0;
 
     if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI))
@@ -5276,6 +5316,17 @@ static void CheckChangingTurnOrderEffects(void)
 
 static void RunTurnActionsFunctions(void)
 {
+    CustomBattleTimer_PauseLivePhase();
+    if (gMain.callback2 == BattleMainCB2
+     && !gPaletteFade.active
+     && gBattleControllerExecFlags == 0
+     && gBattleOutcome == 0
+     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+    {
+        TriggerTimerForfeitImmediate();
+        return;
+    }
+
     if (gBattleOutcome != 0)
         gCurrentActionFuncId = B_ACTION_FINISHED;
 
@@ -5719,6 +5770,7 @@ static void ReturnFromBattleToOverworld(void)
     }
 
     m4aSongNumStop(SE_LOW_HEALTH);
+    CustomBattleTimer_InitBattle(TRUE);
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_Reset();
 #endif
