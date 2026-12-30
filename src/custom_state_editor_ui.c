@@ -2024,6 +2024,45 @@ static void Task_CustomStateEditorUi(u8 taskId)
         return;
     }
 
+    // Deferred 2-frame Auto-Save countdown (data[2] == 1: mid-session commit, 2: exit after save).
+    if (gTasks[taskId].data[1] > 0)
+    {
+        gTasks[taskId].data[1]--;
+        if (gTasks[taskId].data[1] == 0)
+        {
+            s16 mode = gTasks[taskId].data[2];
+            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(sUiState.launchedFromHome, TRUE);
+
+            gTasks[taskId].data[2] = 0;
+            CustomEditorSession_ClearAutosaveFlags();
+
+            if (mode == 2)
+            {
+                bool8 fromScript = sUiState.launchedFromScript;
+                bool8 fromHome = sUiState.launchedFromHome;
+
+                sUiState.launchedFromHome = FALSE;
+                CustomMgbaExt_HideOverlay();
+                PlaySE(SE_PC_OFF);
+                DestroyTask(taskId);
+                if (fromHome)
+                    CustomHome_OnSubOverlayClosed();
+                else if (fromScript)
+                    ScriptContext_Enable();
+                return;
+            }
+
+            SetStatusFeedback(
+                saveOk ? CUSTOM_STATE_EDIT_OK : CUSTOM_STATE_EDIT_ERR_INVALID_MON,
+                saveOk
+                    ? (const u8 *)"確定しました（オートセーブ済）"
+                    : (const u8 *)"オートセーブ失敗（手動保存を）");
+            if (!sUiState.editingMoves)
+                CustomStateEditorUi_Publish();
+        }
+        return;
+    }
+
     // Allow smooth D-Pad key repeat for dialing EVs/IVs/Level/Friendship while keeping action buttons edge-only.
     // When embedded HPTK Pokedex is active, use its slower dedicated repeat throttle instead of vanilla 5-frame speed.
     if (CustomPokedexUi_IsOpen())
@@ -2032,16 +2071,43 @@ static void Task_CustomStateEditorUi(u8 taskId)
         inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
     if (!CustomStateEditorUi_StepInput(inputKeys, vkeys))
     {
-        bool8 fromScript = sUiState.launchedFromScript;
-        bool8 fromHome = sUiState.launchedFromHome;
+        if (CustomEditorSession_NeedsAutosave())
+        {
+            // Keep screen visible briefly while flushing Training Auto-Save before returning.
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"オートセーブ中…");
+            CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+            CustomStateEditorUi_Publish();
+            gTasks[taskId].data[1] = 2;
+            gTasks[taskId].data[2] = 2;
+            return;
+        }
 
-        sUiState.launchedFromHome = FALSE;
-        PlaySE(SE_PC_OFF);
-        DestroyTask(taskId);
-        if (fromHome)
-            CustomHome_OnSubOverlayClosed();
-        else if (fromScript)
-            ScriptContext_Enable();
+        {
+            bool8 fromScript = sUiState.launchedFromScript;
+            bool8 fromHome = sUiState.launchedFromHome;
+
+            sUiState.launchedFromHome = FALSE;
+            PlaySE(SE_PC_OFF);
+            DestroyTask(taskId);
+            if (fromHome)
+                CustomHome_OnSubOverlayClosed();
+            else if (fromScript)
+                ScriptContext_Enable();
+        }
+        return;
+    }
+
+    // Flush immediate post-commit Auto-Save when player committed edits without exiting Training.
+    if (CustomEditorSession_NeedsCommitAutosave())
+    {
+        CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+        if (!sUiState.editingMoves)
+        {
+            SetStatusFeedback(CUSTOM_STATE_EDIT_OK, (const u8 *)"確定（オートセーブ中…）");
+            CustomStateEditorUi_Publish();
+        }
+        gTasks[taskId].data[1] = 2;
+        gTasks[taskId].data[2] = 1;
     }
 }
 

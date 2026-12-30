@@ -192,4 +192,22 @@ void CustomEditorSession_Discard(void);
  */
 void CustomEditorSession_FormatShortfallToast(u8 *dst, u32 dstSize, u16 shortfall);
 
+/*
+ * Reports whether committed status/move edits or synced held-item swaps have
+ * not yet been persisted via Auto-Save (only TRUE when Auto-Save is enabled).
+ */
+bool32 CustomEditorSession_NeedsAutosave(void);
+
+/*
+ * Reports whether an explicit TryCommit() wrote dirty status/move changes that
+ * should trigger immediate post-commit Auto-Save (only TRUE when Auto-Save is ON).
+ */
+bool32 CustomEditorSession_NeedsCommitAutosave(void);
+
+/*
+ * Clears both pending Training Auto-Save flags once Flash save finishes or is
+ * acknowledged by the runtime task / unit test.
+ */
+void CustomEditorSession_ClearAutosaveFlags(void);
+
 #endif // GUARD_CUSTOM_EDITOR_SESSION_H

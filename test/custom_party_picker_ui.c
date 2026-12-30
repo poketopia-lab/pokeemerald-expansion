@@ -359,4 +359,43 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms pur
     ResetPickerTestEnv();
 }
 
+TEST("CustomPartyPickerUi HPTJ serializes multi-slot NG masks and duplicate groups cleanly")
+{
+    struct CustomMgbaPartyPickerPacket pkt;
+    u16 itemLeftovers = ITEM_LEFTOVERS;
+    u16 itemChoiceScarf = ITEM_CHOICE_SCARF;
+
+    ResetPickerTestEnv();
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_GARCHOMP, 50, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_DRAGONITE, 50, 0x11111112u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][2], SPECIES_ZAPDOS, 50, 0x11111113u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][3], SPECIES_TYRANITAR, 50, 0x11111114u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HELD_ITEM, &itemLeftovers);
+    SetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_HELD_ITEM, &itemLeftovers);
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HELD_ITEM, &itemChoiceScarf);
+    SetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_HELD_ITEM, &itemChoiceScarf);
+
+    CustomPartyPickerUi_Init(
+        CUSTOM_COLOSSEUM_GATE,
+        CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_ENTRY_PARTY,
+        0,
+        TRUE);
+    CustomPartyPickerUi_BuildPacket(&pkt);
+
+    EXPECT_EQ(pkt.focusedValid, 0u);
+    EXPECT_EQ(pkt.focusedViolation, CUSTOM_RULE_ERR_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.focusedNgIssueCount, 2u);
+    EXPECT_EQ(pkt.focusedSlotNgMask[0], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.focusedSlotNgMask[1], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.focusedSlotNgMask[2], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.focusedSlotNgMask[3], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.focusedSlotDupGroup[0] & CUSTOM_DUP_GROUP_ITEM_MASK, 1u);
+    EXPECT_EQ(pkt.focusedSlotDupGroup[2] & CUSTOM_DUP_GROUP_ITEM_MASK, 1u);
+    EXPECT_EQ(pkt.focusedSlotDupGroup[1] & CUSTOM_DUP_GROUP_ITEM_MASK, 2u);
+    EXPECT_EQ(pkt.focusedSlotDupGroup[3] & CUSTOM_DUP_GROUP_ITEM_MASK, 2u);
+
+    ResetPickerTestEnv();
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM

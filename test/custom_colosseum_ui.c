@@ -1,5 +1,6 @@
 #include "global.h"
 #include "item.h"
+#include "task.h"
 #include "constants/battle.h"
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
@@ -18,6 +19,7 @@ static void ResetColosseumUiTestEnv(void)
     CustomSave_InitDefaults();
     ZeroPlayerPartyMons();
     ClearBag();
+    ResetTasks();
 }
 
 TEST("CustomColosseumUi HPT7 packet ABI is 464 bytes and serializes Lobby state cleanly")
@@ -146,12 +148,14 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
     CustomColosseumUi_Init();
 
-    /* Enter Setup (lands on Row 4 Start with valid own hand party), press START twice (1st confirms intensity band, 2nd launches) */
+    /* Enter Setup (lands on Row 4 Start with valid own hand party), press START twice (1st confirms intensity band, 2nd triggers default Auto-Save -> launch) */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->intensityConfirmed, TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
 
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, 0);
@@ -191,6 +195,8 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
 
     /* Start another run and confirm 2-step retire (B -> B) ends cleanly on Result screen with 4-option retry bar */
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
@@ -315,7 +321,8 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival su
         EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 10u);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Confirm intensity */
-    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch -> Autosave */
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(pkt.cauldronLevel, 10u);
@@ -359,7 +366,8 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival su
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_SURVIVAL);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Confirm intensity */
-    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch -> Autosave */
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
 
     /* Damage slot 0 via survival sync, win Round 1, then press [Y] -> [A] to heal +50%. */
     CustomColosseum_RecordSelectedSlots(picked, 3);
@@ -390,7 +398,8 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival su
     EXPECT_EQ(CustomColosseumUi_GetState()->selectedCup, CUSTOM_COLOSSEUM_NEON);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Confirm intensity */
-    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch -> Autosave */
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
 
     CustomColosseumUi_BuildPacket(&pkt);
@@ -478,7 +487,8 @@ TEST("CustomColosseumUi Factory Team Preview allows START confirmation on GS and
                 EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
             EXPECT_EQ(CustomColosseumUi_GetState()->entryValid, 1u);
             EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Confirm intensity */
-            EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch Run -> Intermission */
+            EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE); /* Launch Run -> Autosave -> Intermission */
+            CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
             EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
 
             /* Intermission [A] queues HPT1 preview -> BeginPendingTeamPreview opens it -> pick restricted slots + START. */
@@ -522,7 +532,8 @@ TEST("CustomColosseumUi Neon Trade restricted mon passes Team Preview START conf
     while (CustomColosseumUi_GetState()->cauldronLevel != CUSTOM_COLOSSEUM_CAULDRON_MAX)
         EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);/* Confirm intensity */
-    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);/* Start Run */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);/* Start Run -> Autosave */
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
 
     /* Find a Restricted Legendary or Mythical from the defeated Unrestricted opponent roster and Neon-trade into slot 0. */
@@ -568,11 +579,13 @@ TEST("CustomColosseumUi emits diagnostic events on rejected start, run start, an
     EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_COLOSSEUM_START_REJECTED);
     EXPECT_EQ(diag->detail, CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION);
 
-    /* Seeding a valid party and starting must emit COLOSSEUM_RUN_START. */
+    /* Seeding a valid party and starting must emit COLOSSEUM_RUN_START after pre-entry Auto-Save. */
     SeedUiValidParty();
     CustomColosseumUi_Init();
     CustomMgbaExt_ClearLastDiagEvent();
     EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     diag = CustomMgbaExt_GetLastDiagEvent();
     EXPECT_EQ(diag->eventId, CUSTOM_MGBA_DIAG_COLOSSEUM_RUN_START);
     EXPECT_EQ(diag->detail & 0xFu, CUSTOM_COLOSSEUM_GATE);
@@ -710,9 +723,11 @@ TEST("CustomColosseumUi enforces Setup intensity confirmation, serializes HPT7 0
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING, 0u);
 
-    /* Two [A] presses confirm and launch Intermission at step 2 (50%). */
+    /* Two [A] presses confirm and launch Intermission at step 2 (50%) via default Auto-Save. */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(CustomColosseum_GetRunState()->cauldronLevel, 2u);
 
@@ -737,6 +752,128 @@ TEST("CustomColosseumUi enforces Setup intensity confirmation, serializes HPT7 0
     EXPECT_EQ(pkt.cauldronMaxUnlocked, 2u);
     EXPECT_EQ(pkt.cauldronSpilledFrom, 2u);
     EXPECT_NE(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED, 0u);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi audits multi-slot NG violations and opens Return-to-Training modal")
+{
+    struct CustomMgbaColosseumPacket pkt;
+    u16 itemLeftovers = ITEM_LEFTOVERS;
+    u16 itemSash = ITEM_FOCUS_SASH;
+
+    ResetColosseumUiTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+
+    /* Build a party with 2 distinct duplicate item pairs + 1 duplicate species simultaneously:
+     * Slot 0: Garchomp @ Leftovers   (Item dup grp 1 + Species dup grp 1)
+     * Slot 1: Dragonite @ Focus Sash (Item dup grp 2)
+     * Slot 2: Garchomp @ Leftovers   (Item dup grp 1 + Species dup grp 1)
+     * Slot 3: Zapdos @ Focus Sash    (Item dup grp 2)
+     * Slot 4: Tyranitar @ none       (clean)
+     * Slot 5: Metagross @ none       (clean)
+     */
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_GARCHOMP, 50, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_DRAGONITE, 50, 0x11111112u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][2], SPECIES_GARCHOMP, 50, 0x11111113u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][3], SPECIES_ZAPDOS, 50, 0x11111114u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][4], SPECIES_TYRANITAR, 50, 0x11111115u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][5], SPECIES_METAGROSS, 50, 0x11111116u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HELD_ITEM, &itemLeftovers);
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HELD_ITEM, &itemSash);
+    SetMonData(&gParties[B_TRAINER_PLAYER][2], MON_DATA_HELD_ITEM, &itemLeftovers);
+    SetMonData(&gParties[B_TRAINER_PLAYER][3], MON_DATA_HELD_ITEM, &itemSash);
+
+    CustomColosseumUi_Init();
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.entryValid, 0u);
+    EXPECT_EQ(pkt.lobbyNgIssueCount, 3u); /* 1 species dup + 2 item dup groups */
+    EXPECT_EQ(pkt.lobbySlotNgMask[0], CUSTOM_SLOT_NG_DUPLICATE_SPECIES | CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.lobbySlotNgMask[1], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.lobbySlotNgMask[2], CUSTOM_SLOT_NG_DUPLICATE_SPECIES | CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.lobbySlotNgMask[3], CUSTOM_SLOT_NG_DUPLICATE_ITEM);
+    EXPECT_EQ(pkt.lobbySlotNgMask[4], CUSTOM_SLOT_NG_NONE);
+    EXPECT_EQ(pkt.lobbySlotNgMask[5], CUSTOM_SLOT_NG_NONE);
+    /* Group IDs distinguish the two item duplicate pairs cleanly. */
+    EXPECT_EQ(pkt.lobbySlotDupGroup[0] & CUSTOM_DUP_GROUP_ITEM_MASK, 1u);
+    EXPECT_EQ(pkt.lobbySlotDupGroup[2] & CUSTOM_DUP_GROUP_ITEM_MASK, 1u);
+    EXPECT_EQ(pkt.lobbySlotDupGroup[1] & CUSTOM_DUP_GROUP_ITEM_MASK, 2u);
+    EXPECT_EQ(pkt.lobbySlotDupGroup[3] & CUSTOM_DUP_GROUP_ITEM_MASK, 2u);
+    EXPECT_EQ((pkt.lobbySlotDupGroup[0] & CUSTOM_DUP_GROUP_SPECIES_MASK) >> CUSTOM_DUP_GROUP_SPECIES_SHIFT, 1u);
+    EXPECT_EQ((pkt.lobbySlotDupGroup[2] & CUSTOM_DUP_GROUP_SPECIES_MASK) >> CUSTOM_DUP_GROUP_SPECIES_SHIFT, 1u);
+
+    /* Pressing START with NG party opens NG Return-to-Training modal instead of bare toast. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_NG_RETURN_TRAINING);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalCursor, 0u);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_NG_RETURN_TRAINING);
+
+    /* Pressing B dismisses modal back to Lobby cleanly. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_NONE);
+
+    /* Inside Home Hub, confirming cursor 0 ("トレーニングへ戻る") exits with EXIT_TO_TRAINING targeting slot 0. */
+    CustomColosseumUi_StartFromHome(CUSTOM_MGBA_COLOSSEUM_TAB_SETUP);
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_NG_RETURN_TRAINING);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->exitAction, CUSTOM_COLOSSEUM_EXIT_TO_TRAINING);
+    EXPECT_EQ(CustomColosseumUi_GetState()->exitTrainingKind, CUSTOM_MGBA_STATUS_SOURCE_PARTY);
+    EXPECT_EQ(CustomColosseumUi_GetState()->exitTrainingSlot, 0u);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi handles manual pre-entry Report confirm (Autosave OFF) and post-run Auto-Save (ON)")
+{
+    struct CustomMgbaColosseumPacket pkt;
+
+    ResetColosseumUiTestEnv();
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomSave_SetAutosaveEnabled(FALSE);
+    CustomColosseumUi_Init();
+
+    /* Autosave OFF -> START opens SAVE_CONFIRM modal (0=Yes, 1=No, 2=Back). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_CONFIRM);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalCursor, 0u);
+
+    /* Cursor 0 (Yes) -> SAVE_WRITING -> ApplyPreStartSaveResult(TRUE) -> SAVE_DONE -> [A] starts Intermission! */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_WRITING);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->lobbyModalKind, CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_DONE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+
+    /* Losing with Autosave OFF must NOT arm post-run autosave. */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), FALSE);
+
+    /* Return to Lobby, test cursor 1 (No, start without saving) starts immediately. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE); /* cursor 0 -> 3 Back to Lobby */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* cursor 1: No */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+
+    /* Re-enable Autosave ON and finish run -> post-run autosave arms RESFLAG_AUTOSAVING -> RESFLAG_AUTOSAVED. */
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING, 0u);
+    CustomColosseumUi_ApplyPostRunSaveResult(TRUE);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), FALSE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING, 0u);
+    EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVED, 0u);
 
     ResetColosseumUiTestEnv();
 }

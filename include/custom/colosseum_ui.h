@@ -28,6 +28,7 @@ enum CustomColosseumUiExitAction
     CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY,
     CUSTOM_COLOSSEUM_EXIT_TO_BOX_SETUP,
     CUSTOM_COLOSSEUM_EXIT_TO_TEAM_EDITOR,
+    CUSTOM_COLOSSEUM_EXIT_TO_TRAINING,
 };
 
 struct CustomColosseumUiState
@@ -83,6 +84,23 @@ struct CustomColosseumUiState
     u8 resultFlags;          /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
     u8 exitAction;           /* enum CustomColosseumUiExitAction */
     u8 exitTeamId;           /* Target Battle Team ID when EXIT_TO_TEAM_EDITOR */
+    u8 exitTrainingKind;     /* Target sourceKind (PARTY/BOX/0xFF) when EXIT_TO_TRAINING */
+    u8 exitTrainingBoxId;    /* Target boxId when EXIT_TO_TRAINING */
+    u8 exitTrainingSlot;     /* Target slot when EXIT_TO_TRAINING */
+    u8 lobbyModalKind;       /* enum CustomMgbaColosseumLobbyModal */
+    u8 lobbyModalCursor;     /* Active modal choice [0..2] */
+    bool8 pendingPreStartSave;     /* TRUE while deferred Flash save before cup start is armed */
+    bool8 pendingPostRunAutosave;  /* TRUE while deferred post-run Flash autosave is armed */
+    bool8 btHasItemOverride;       /* TRUE when offending Battle Team slot uses a per-team item override */
+    u8 lobbySlotNgMask[PARTY_SIZE];   /* Multi-slot CUSTOM_SLOT_NG_* bitmask */
+    u8 lobbySlotDupGroup[PARTY_SIZE]; /* Multi-slot packed dup groups (lo4=item, hi4=species) */
+    u8 lobbyPartyNgMask;              /* CUSTOM_PARTY_NG_* bitmask */
+    u8 lobbyNgIssueCount;             /* Distinct NG issue count */
+    u8 firstOffendingSlot;            /* Lowest offending slot index [0..5], or 0xFF */
+    u8 restrictedCount;               /* Restricted Legendary count in preview party */
+    u8 restrictedCap;                 /* Restricted cap (0, 2, or 0xFF=unlimited) */
+    u16 lobbyOffendingMove;           /* First disallowed bonus move ID, or MOVE_NONE */
+    u8 previewRawSlotMap[PARTY_SIZE]; /* Compact previewTeam index -> raw party/BT slot index */
     u8 newlyUnlockedMask;    /* CUSTOM_MGBA_COLOSSEUM_NEW_* */
     u8 entryValid;           /* 1 = current entry passes cup rules */
     u8 entryViolation;       /* enum CustomBattleRuleViolation or 0xFF */
@@ -235,6 +253,35 @@ bool32 CustomColosseumUi_StartSparringFromBox(enum CustomColosseumFormat format,
  * a Colosseum battle returns via CB2_PoketopiaHome_ResumeColosseum().
  */
 void CustomColosseumUi_ResumeInHome(void);
+
+/*
+ * Reports whether a pre-entry Flash save (manual or autosave) is waiting for
+ * Task_CustomColosseumUi (or a unit test harness) to execute and report back.
+ */
+bool32 CustomColosseumUi_HasPendingPreStartSave(void);
+
+/*
+ * Completes a pending pre-entry Flash save requested from Lobby Setup/Cups.
+ *
+ * Params:
+ *   saveOk - TRUE when TrySavingData() returned SAVE_STATUS_OK; FALSE on Flash error.
+ * Postconditions:
+ *   - Autosave ON + saveOk TRUE: clears modal and immediately starts the 7-battle run.
+ *   - Autosave OFF + saveOk TRUE: enters MODAL_SAVE_DONE so [A] starts the run.
+ *   - saveOk FALSE: enters MODAL_SAVE_ERROR with Proceed / Back choices.
+ */
+void CustomColosseumUi_ApplyPreStartSaveResult(bool32 saveOk);
+
+/*
+ * Reports whether a post-run Result autosave is pending execution.
+ */
+bool32 CustomColosseumUi_HasPendingPostRunAutosave(void);
+
+/*
+ * Completes a pending post-run Result autosave and updates HPT7 resultFlags
+ * (RESFLAG_AUTOSAVED on TRUE, RESFLAG_AUTOSAVE_ERR on FALSE).
+ */
+void CustomColosseumUi_ApplyPostRunSaveResult(bool32 saveOk);
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
 

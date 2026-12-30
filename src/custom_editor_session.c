@@ -7,6 +7,7 @@
 #include "custom/economy.h"
 #include "custom/editor_session.h"
 #include "custom/mgba_ext.h"
+#include "custom/save_data.h"
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
@@ -30,6 +31,8 @@ struct CustomEditorSessionState
 };
 
 static EWRAM_DATA struct CustomEditorSessionState sEditorSession = {0};
+static EWRAM_DATA bool8 sSessionNeedsAutosave = FALSE;
+static EWRAM_DATA bool8 sSessionCommitAutosave = FALSE;
 
 static bool32 IsEditablePartySlot(u8 slot)
 {
@@ -199,9 +202,12 @@ void CustomEditorSession_SaveDraft(const struct Pokemon *mon)
 void CustomEditorSession_SyncHeldItem(u16 heldItem)
 {
     struct Pokemon backing;
+    u16 prevItem;
 
     if (!sEditorSession.active)
         return;
+
+    prevItem = (u16)GetMonData(&sEditorSession.snapshot, MON_DATA_HELD_ITEM);
 
     // Update draft, snapshot, and backing slot together so 0-BP item swaps keep Vanilla Bag consistent.
     SetMonData(&sEditorSession.draft, MON_DATA_HELD_ITEM, &heldItem);
@@ -211,6 +217,10 @@ void CustomEditorSession_SyncHeldItem(u16 heldItem)
         SetMonData(&backing, MON_DATA_HELD_ITEM, &heldItem);
         WriteBackingSlot(sEditorSession.sourceKind, sEditorSession.sourceBoxId, sEditorSession.sourceSlot, &backing);
     }
+
+    // Mark session for Auto-Save on Training exit whenever held item actually changed.
+    if (prevItem != heldItem)
+        sSessionNeedsAutosave = TRUE;
 }
 
 void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
@@ -472,6 +482,8 @@ bool32 CustomEditorSession_TryCommit(u16 *outPaidBp, u16 *outShortfallBp)
     CalculateMonStats(&sEditorSession.draft);
     WriteBackingSlot(sEditorSession.sourceKind, sEditorSession.sourceBoxId, sEditorSession.sourceSlot, &sEditorSession.draft);
     sEditorSession.snapshot = sEditorSession.draft;
+    sSessionNeedsAutosave = TRUE;
+    sSessionCommitAutosave = TRUE;
     if (outPaidBp != NULL)
         *outPaidBp = (u16)(paidState + paidMove);
 #if CUSTOM_QUEST
@@ -527,6 +539,22 @@ void CustomEditorSession_FormatShortfallToast(u8 *dst, u32 dstSize, u16 shortfal
     for (i = 0; sSuffix[i] != '\0' && pos + 1u < dstSize; i++)
         dst[pos++] = (u8)sSuffix[i];
     dst[pos] = 0;
+}
+
+bool32 CustomEditorSession_NeedsAutosave(void)
+{
+    return (sSessionNeedsAutosave && CustomSave_IsAutosaveEnabled()) ? TRUE : FALSE;
+}
+
+bool32 CustomEditorSession_NeedsCommitAutosave(void)
+{
+    return (sSessionCommitAutosave && CustomSave_IsAutosaveEnabled()) ? TRUE : FALSE;
+}
+
+void CustomEditorSession_ClearAutosaveFlags(void)
+{
+    sSessionNeedsAutosave = FALSE;
+    sSessionCommitAutosave = FALSE;
 }
 
 #endif // CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)

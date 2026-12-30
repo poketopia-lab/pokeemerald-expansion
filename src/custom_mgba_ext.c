@@ -1299,4 +1299,10 @@ bool32 CustomMgbaExt_IsHeadlessSyncMode(void)
     return ((*REG_CUSTOM_MGBA_EXT_CAPS & CUSTOM_MGBA_EXT_CAP_HEADLESS_SYNC) != 0u);
 }
 
+void CustomMgbaExt_NotifySaveIndicator(u8 saveIndState)
+{
+    // Emit structured save state signal (safe no-op on stock mGBA/hardware).
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_SAVE_STATE, saveIndState, 0u);
+}
+
 #endif // CUSTOM_MGBA_EXT

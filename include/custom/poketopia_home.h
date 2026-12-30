@@ -186,6 +186,45 @@ void CustomHome_LaunchBoxForColosseumRetry(void);
 void CustomHome_LaunchTeamEditorForColosseumSetup(u8 teamId);
 
 /*
+ * Opens HPT3 Training (Status/Held Item/Move Editor) directly on the requested
+ * Party or Box slot from HPT7 Colosseum Setup inside Home Hub; exiting HPT3
+ * returns directly to HPT7 Setup with refreshed eligibility.
+ *
+ * Params:
+ *   sourceKind  - CUSTOM_MGBA_STATUS_SOURCE_PARTY or CUSTOM_MGBA_STATUS_SOURCE_BOX
+ *                 (0xFF falls back to auto-selected first editable Pokemon).
+ *   sourceBoxId - PC Box index when sourceKind == BOX; ignored for PARTY.
+ *   sourceSlot  - Party slot [0..5] or Box slot [0..29].
+ */
+void CustomHome_LaunchTrainingForColosseumSetup(u8 sourceKind, u8 sourceBoxId, u8 sourceSlot);
+
+/*
+ * Executes a full 128 KiB GBA Flash save cleanly from any Poketopia overlay.
+ *
+ * Params:
+ *   markPoketopiaHomeActive - TRUE when called from standalone CB2_PoketopiaHome
+ *                             (sets POKETOPIA_HOME_ACTIVE and anchors Lobby warp);
+ *                             FALSE when called from overworld script context so
+ *                             existing overworld coordinates remain untouched.
+ * Returns:
+ *   TRUE when TrySavingData() returned SAVE_STATUS_OK; FALSE on Flash write error.
+ */
+bool32 CustomHome_ExecuteSafeSave(bool32 markPoketopiaHomeActive);
+
+/*
+ * Executes a full 128 KiB Flash save like CustomHome_ExecuteSafeSave() while
+ * also tagging the mGBA host Report indicator as Auto-Save vs Manual Report.
+ *
+ * Params:
+ *   markPoketopiaHomeActive - TRUE when called from standalone Home Hub so reload
+ *                             resumes directly in Home Hub; FALSE in overworld.
+ *   isAutosave              - TRUE for Auto-Save triggers; FALSE for manual Report.
+ * Returns:
+ *   TRUE when TrySavingData() returned SAVE_STATUS_OK; FALSE on Flash write error.
+ */
+bool32 CustomHome_ExecuteSafeSaveKind(bool32 markPoketopiaHomeActive, bool32 isAutosave);
+
+/*
  * Restores standalone Home Hub CB2 and re-opens HPTD on its preserved Box and
  * cursor immediately after a zero-stakes Sparring test battle completes.
  */

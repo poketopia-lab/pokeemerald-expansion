@@ -90,7 +90,16 @@ enum CustomMgbaDiagEvent
     CUSTOM_MGBA_DIAG_COLOSSEUM_BATTLE_RESULT = 5,
     CUSTOM_MGBA_DIAG_PARTY_PICKER_REJECTED = 6,
     CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL = 7,
+    CUSTOM_MGBA_DIAG_SAVE_STATE = 8,
 };
+
+/* Detail payloads for CUSTOM_MGBA_DIAG_SAVE_STATE (drives top-right Report icon toast). */
+#define CUSTOM_MGBA_SAVE_IND_MANUAL_WRITING 0u
+#define CUSTOM_MGBA_SAVE_IND_MANUAL_DONE    1u
+#define CUSTOM_MGBA_SAVE_IND_MANUAL_ERROR   2u
+#define CUSTOM_MGBA_SAVE_IND_AUTO_WRITING   3u
+#define CUSTOM_MGBA_SAVE_IND_AUTO_DONE      4u
+#define CUSTOM_MGBA_SAVE_IND_AUTO_ERROR     5u
 
 struct CustomMgbaDiagRecord
 {
@@ -890,11 +899,33 @@ enum CustomMgbaColosseumSpecialKind
     CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING = 2, /* Zero-stakes HPTD 1-battle sparring */
 };
 
-/* Result/Intro action capability flags (HPT7 offset 0x1A3). */
-#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_SKIPPABLE    (1u << 0)
-#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM    (1u << 1)
-#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP     (1u << 2)
-#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED (1u << 3)
+/* Result/Intro action capability flags (HPT7 offset 0x197 in Result/Intermission). */
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_SKIPPABLE     (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM     (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP      (1u << 2)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED  (1u << 3)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING    (1u << 4)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVED     (1u << 5)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVE_ERR  (1u << 6)
+
+/* Lobby modal overlays hosted through HPT7 v1 (offset 0x1CA when screenMode == LOBBY). */
+enum CustomMgbaColosseumLobbyModal
+{
+    CUSTOM_MGBA_COLOSSEUM_MODAL_NONE               = 0,
+    CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_CONFIRM       = 1, /* Autosave OFF: Ask Yes/No/Back before entry */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_WRITING       = 2, /* Manual save in progress (2-frame visual) */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_DONE          = 3, /* Manual save succeeded; [A] starts Colosseum */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_ERROR         = 4, /* Flash save error; Proceed / Back */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_AUTOSAVE_WRITING   = 5, /* Autosave ON: saving automatically before entry */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_NG_RETURN_TRAINING = 6, /* Party NG breakdown + return to Training prompt */
+};
+
+/* Lobby audit capability/meta bits (HPT7 offset 0x197 when screenMode == LOBBY). */
+#define CUSTOM_MGBA_COLOSSEUM_LFLAG_AUTOSAVE_ON       (1u << 0)
+#define CUSTOM_MGBA_COLOSSEUM_LFLAG_CAN_JUMP_TRAINING (1u << 1)
+#define CUSTOM_MGBA_COLOSSEUM_LFLAG_FIRST_NG_SHIFT    2u
+#define CUSTOM_MGBA_COLOSSEUM_LFLAG_FIRST_NG_MASK     (0x07u << 2) /* 0..5 = slot, 7 = none */
+#define CUSTOM_MGBA_COLOSSEUM_LFLAG_BT_ITEM_OVERRIDE  (1u << 5)
 
 /* Intensity UI state flags (HPT7 offset 0x187). */
 #define CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING (1u << 0) /* Awaiting second [A] to confirm opponent rank band */
@@ -984,22 +1015,59 @@ struct CustomMgbaColosseumPacket
     /*0x185*/ u8 cauldronDefaultStep;   /* Default intensity step [0..14] for selected cup */
     /*0x186*/ u8 cauldronSpilledFrom;   /* Pre-defeat intensity step [0..14], or 0xFF if none */
     /*0x187*/ u8 intensityUiFlags;      /* CUSTOM_MGBA_COLOSSEUM_IFLAG_* */
-    /*0x188*/ u32 moneyEarnedInRun;     /* Cumulative prize money earned in active/finished run */
-    /*0x18C*/ u32 lastBattleMoneyAwarded; /* Prize money awarded from most recent round */
-    /*0x190*/ u16 bonusMoneyAwarded;    /* Opening Exhibition win (+3000) or participation (+1000) yen */
-    /*0x192*/ u16 bonusBpAwarded;       /* Opening Exhibition win (+10) or participation (+5) BP */
+    union
+    {
+        struct
+        {
+            /*0x188*/ u32 moneyEarnedInRun;       /* Intermission/Result: cumulative prize money */
+            /*0x18C*/ u32 lastBattleMoneyAwarded; /* Intermission/Result: most recent round prize money */
+            /*0x190*/ u16 bonusMoneyAwarded;      /* Result: Opening win (+3000) or participation (+1000) yen */
+            /*0x192*/ u16 bonusBpAwarded;         /* Result: Opening win (+10) or participation (+5) BP */
+        };
+        struct
+        {
+            /*0x188*/ u8 lobbySlotNgMask[6];      /* Lobby: per-slot CUSTOM_SLOT_NG_* bitmask */
+            /*0x18E*/ u8 lobbySlotDupGroup[6];    /* Lobby: lo4=item dup group [1..7], hi4=species dup group [1..7] */
+        };
+    };
     /*0x194*/ u8 specialBattleKind;     /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
-    /*0x195*/ u8 resultActionCursor;    /* Selected retry/result action [0..3] */
-    /*0x196*/ u8 resultActionCount;     /* 0=standard single OK, 2=Opening loss, 4=Cup defeat retry */
-    /*0x197*/ u8 resultFlags;           /* CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
+    union
+    {
+        struct
+        {
+            /*0x195*/ u8 resultActionCursor;      /* Result: selected retry/result action [0..3] */
+            /*0x196*/ u8 resultActionCount;       /* Result: 0=single OK, 2=Opening loss, 4=Cup defeat retry */
+            /*0x197*/ u8 resultFlags;             /* Result: CUSTOM_MGBA_COLOSSEUM_RESFLAG_* */
+        } __attribute__((packed));
+        struct
+        {
+            /*0x195*/ u8 lobbyPartyNgMask;        /* Lobby: CUSTOM_PARTY_NG_* party-wide bitmask */
+            /*0x196*/ u8 lobbyNgIssueCount;       /* Lobby: total distinct NG rule issues */
+            /*0x197*/ u8 lobbyAuditFlags;         /* Lobby: CUSTOM_MGBA_COLOSSEUM_LFLAG_* */
+        } __attribute__((packed));
+    } __attribute__((packed));
     /*0x198*/ struct CustomMgbaColosseumCupView extraCups[CUSTOM_MGBA_COLOSSEUM_EXTRA_CUP_COUNT]; /* cups[5..8] */
     /*0x1C8*/ u8 specialRuleMode;       /* enum CustomColosseumSpecialRule (0..3) */
     /*0x1C9*/ u8 cauldronLevel;         /* Fiend's Cauldron 25% intensity step [0..14] (0%..350%) */
-    /*0x1CA*/ u8 survivalHealsLeft;     /* Remaining Survival supply uses [0..2] */
-    /*0x1CB*/ u8 intermissionSubMode;   /* enum CustomMgbaColosseumIntermissionSubMode (0..3) */
-    /*0x1CC*/ u8 intermissionSubCursor; /* Active cursor in Supply [0..2] or Neon Trade [0..5] */
-    /*0x1CD*/ u8 tradeOppPickedSlot;    /* Selected defeated opponent slot [0..5], or 0xFF */
-    /*0x1CE*/ u8 survivalAliveMask;     /* Bits 0..5: alive status in Survival playerRoster */
+    union
+    {
+        struct
+        {
+            /*0x1CA*/ u8 survivalHealsLeft;       /* Intermission: remaining Survival supply uses [0..2] */
+            /*0x1CB*/ u8 intermissionSubMode;     /* Intermission: enum CustomMgbaColosseumIntermissionSubMode */
+            /*0x1CC*/ u8 intermissionSubCursor;   /* Intermission: cursor in Supply [0..2] or Neon Trade [0..5] */
+            /*0x1CD*/ u8 tradeOppPickedSlot;      /* Intermission: selected defeated opponent slot [0..5], or 0xFF */
+            /*0x1CE*/ u8 survivalAliveMask;       /* Intermission: bits 0..5 alive status in Survival */
+        } __attribute__((packed));
+        struct
+        {
+            /*0x1CA*/ u8 lobbyModalKind;          /* Lobby: enum CustomMgbaColosseumLobbyModal */
+            /*0x1CB*/ u8 lobbyModalCursor;        /* Lobby: active choice inside Lobby modal [0..2] */
+            /*0x1CC*/ u8 lobbyOffendingMoveLo;    /* Lobby: LE16 low byte of first disallowed bonus move */
+            /*0x1CD*/ u8 lobbyOffendingMoveHi;    /* Lobby: LE16 high byte of first disallowed bonus move */
+            /*0x1CE*/ u8 lobbyRestrictedMeta;     /* Lobby: lo4=restrictedCount, hi4=restrictedCap (15=unlimited) */
+        } __attribute__((packed));
+    } __attribute__((packed));
     /*0x1CF*/ u8 phaseCFlags;           /* CUSTOM_MGBA_COLOSSEUM_PFLAG_* */
 };
 
@@ -2691,7 +2759,7 @@ const struct CustomMgbaBattleMsgPacket *CustomMgbaExt_GetLastBattleMsgPacket(voi
  * HPTH v1 (0x0011) — 720x480 Japanese HD Option Menu Packet (464 B)
  * ========================================================================= */
 
-#define CUSTOM_MGBA_OPTION_MAX_ITEMS        32u
+#define CUSTOM_MGBA_OPTION_MAX_ITEMS        48u
 #define CUSTOM_MGBA_OPTION_HD_VISIBLE_ROWS  8u
 #define CUSTOM_MGBA_OPTION_FLAG_DIRTY       (1u << 0)
 
@@ -2709,18 +2777,18 @@ struct CustomMgbaOptionPacket
     /*0x00C*/ u8 category;                /* enum CustomOptionCategory (0=ALL, 1=GAME, 2=CUSTOM) */
     /*0x00D*/ u8 cursor;                  /* Active row index [0..itemCount-1] */
     /*0x00E*/ u8 scrollOffset;            /* Top visible row index */
-    /*0x00F*/ u8 itemCount;               /* Total entries in active category (<= 32) */
+    /*0x00F*/ u8 itemCount;               /* Total entries in active category (<= 48) */
     /*0x010*/ u8 visibleRows;             /* Viewport row count (8 in HD) */
     /*0x011*/ u8 windowFrameType;         /* Live GBA frame preview index [0..19] */
     /*0x012*/ u8 flags;                   /* CUSTOM_MGBA_OPTION_FLAG_* */
     /*0x013*/ u8 pad0;
 
     /*0x014*/ u8 entryIds[CUSTOM_MGBA_OPTION_MAX_ITEMS];     /* enum CustomOptionId per row */
-    /*0x034*/ u8 choices[CUSTOM_MGBA_OPTION_MAX_ITEMS];      /* Current choice index per row */
-    /*0x054*/ u8 choiceCounts[CUSTOM_MGBA_OPTION_MAX_ITEMS]; /* Choice count (0 = SAVE & EXIT) */
-    /*0x074*/ u8 categories[CUSTOM_MGBA_OPTION_MAX_ITEMS];   /* Entry category per row */
+    /*0x044*/ u8 choices[CUSTOM_MGBA_OPTION_MAX_ITEMS];      /* Current choice index per row */
+    /*0x074*/ u8 choiceCounts[CUSTOM_MGBA_OPTION_MAX_ITEMS]; /* Choice count (0 = SAVE & EXIT) */
+    /*0x0A4*/ u8 categories[CUSTOM_MGBA_OPTION_MAX_ITEMS];   /* Entry category per row */
 
-    /*0x094*/ u8 reserved[316];           /* Zero padding to exact 464 B */
+    /*0x0D4*/ u8 reserved[252];           /* Zero padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaOptionPacket) == 464, CustomMgbaOptionPacketAbiSize);
@@ -2939,7 +3007,12 @@ struct CustomMgbaPartyPickerPacket
     /*0x0E8*/ u8 focusedTitleUtf8[48];    /* ROM-authoritative focused entry title */
     /*0x118*/ u8 conceptUtf8[96];         /* ROM-authoritative concept / role summary */
     /*0x178*/ u8 statusUtf8[64];          /* Transient feedback or rejection toast */
-    /*0x1B8*/ u8 reserved[24];            /* Explicit zero padding to exact 464 B */
+    /*0x1B8*/ u8 focusedSlotNgMask[6];    /* Per-slot CUSTOM_SLOT_NG_* bitmask for focused candidate */
+    /*0x1BE*/ u8 focusedSlotDupGroup[6];  /* Per-slot packed dup groups (lo4=item, hi4=species) */
+    /*0x1C4*/ u8 focusedPartyNgMask;      /* CUSTOM_PARTY_NG_* bitmask for focused candidate */
+    /*0x1C5*/ u8 focusedNgIssueCount;     /* Distinct NG issue count for focused candidate */
+    /*0x1C6*/ u16 focusedOffendingMove;   /* First disallowed bonus move ID, or 0 */
+    /*0x1C8*/ u8 reserved[8];             /* Explicit zero padding to exact 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaPartyPickerRow) == 16, CustomMgbaPartyPickerRowAbiSize);
@@ -2986,6 +3059,16 @@ const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void);
  * Clears the cached last diagnostic event record (used by unit tests).
  */
 void CustomMgbaExt_ClearLastDiagEvent(void);
+
+/*
+ * Notifies the Poketopia mGBA host of live Report / Auto-Save state changes
+ * (WRITING / DONE / ERROR) to drive the top-right Report icon indicator across
+ * all screens without modifying EWRAM overlay packets.
+ *
+ * Params:
+ *   saveIndState - One of CUSTOM_MGBA_SAVE_IND_* (0..5).
+ */
+void CustomMgbaExt_NotifySaveIndicator(u8 saveIndState);
 
 /* =========================================================================
  * HPTK v1 (0x0015) — 720x480 Unified HD Poketopia Pokedex Packet (464 B)

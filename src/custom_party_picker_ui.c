@@ -226,7 +226,7 @@ static u8 ComputeMonGimmickFlags(const struct Pokemon *mon, u8 allowedGimmickMas
     return flags;
 }
 
-static u8 EvaluateEntryCandidate(
+static u8 EvaluateEntryCandidateAudit(
     enum CustomColosseumId cupId,
     enum CustomColosseumFormat format,
     enum CustomColosseumEntrySource source,
@@ -235,11 +235,12 @@ static u8 EvaluateEntryCandidate(
     u8 maxCount,
     bool32 *outValid,
     u8 *outViolation,
-    u8 *outItemCount)
+    u8 *outItemCount,
+    struct CustomBattleRuleAudit *outAudit)
 {
     const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef(cupId);
     struct CustomBattleRules rules;
-    struct CustomBattleRuleResult ruleResult;
+    struct CustomBattleRuleAudit audit;
     struct Pokemon tempParty[PARTY_SIZE];
     u8 count = 0;
     u8 itemCount = 0;
@@ -247,19 +248,23 @@ static u8 EvaluateEntryCandidate(
     u32 i;
 
     // Initialize outputs conservatively so callers always see deterministic values.
+    memset(&audit, 0, sizeof(audit));
+    audit.firstOffendingSlot = CUSTOM_RULE_SLOT_NONE;
+    audit.restrictedCap = 0xFFu;
     if (outValid != NULL)
         *outValid = FALSE;
     if (outViolation != NULL)
         *outViolation = CUSTOM_RULE_ERR_INVALID_PARTY;
     if (outItemCount != NULL)
         *outItemCount = 0;
+    if (outAudit != NULL)
+        *outAudit = audit;
 
     // Reject unknown cup definitions before building rule sets.
     if (cup == NULL)
         return 0;
 
     CustomColosseum_BuildBattleRules(cupId, format, &rules);
-    memset(&ruleResult, 0, sizeof(ruleResult));
     memset(tempParty, 0, sizeof(tempParty));
 
     // Materialize non-mutating Lv50 copies according to entry source.
@@ -275,20 +280,33 @@ static u8 EvaluateEntryCandidate(
                 CustomBattleRules_NormalizeMonLevel(&copy, rules.normalizeLevel);
             tempParty[count++] = copy;
         }
-        valid = (!cup->rentalOnly)
-            && CustomBattleRules_ValidateParty(tempParty, count, &rules, &ruleResult);
+        valid = CustomBattleRules_AuditParty(tempParty, count, &rules, &audit);
+        if (cup->rentalOnly)
+        {
+            valid = FALSE;
+            audit.partyNgMask |= CUSTOM_PARTY_NG_SOURCE_LOCKED;
+            if (audit.issueCount == 0)
+                audit.issueCount = 1u;
+        }
     }
     else if (source == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
     {
         if (index < CUSTOM_BATTLE_TEAM_COUNT)
         {
             count = CustomBattleTeams_BuildParty(index, tempParty, PARTY_SIZE, &rules);
-            valid = (!cup->rentalOnly)
-                && CustomBattleRules_ValidateParty(tempParty, count, &rules, &ruleResult);
+            valid = CustomBattleRules_AuditParty(tempParty, count, &rules, &audit);
+            if (cup->rentalOnly)
+            {
+                valid = FALSE;
+                audit.partyNgMask |= CUSTOM_PARTY_NG_SOURCE_LOCKED;
+                if (audit.issueCount == 0)
+                    audit.issueCount = 1u;
+            }
         }
         else
         {
-            ruleResult.violation = CUSTOM_RULE_ERR_INVALID_PARTY;
+            audit.firstResult.violation = CUSTOM_RULE_ERR_INVALID_PARTY;
+            audit.issueCount = 1u;
         }
     }
     else if (source == CUSTOM_COLOSSEUM_ENTRY_RENTAL)
@@ -302,23 +320,28 @@ static u8 EvaluateEntryCandidate(
             if (!CustomColosseum_IsRentalUnlocked(index))
             {
                 valid = FALSE;
-                ruleResult.violation = (enum CustomBattleRuleViolation)CUSTOM_PARTY_PICKER_VIOLATION_LOCKED_RENTAL;
+                audit.firstResult.violation = (enum CustomBattleRuleViolation)CUSTOM_PARTY_PICKER_VIOLATION_LOCKED_RENTAL;
+                audit.partyNgMask |= CUSTOM_PARTY_NG_LOCKED_RENTAL;
+                audit.issueCount = 1u;
             }
             else if (!CustomColosseum_IsRentalEligibleForCup(index, cupId))
             {
                 valid = FALSE;
-                ruleResult.violation = (enum CustomBattleRuleViolation)CUSTOM_PARTY_PICKER_VIOLATION_INELIGIBLE_RENTAL;
+                audit.firstResult.violation = (enum CustomBattleRuleViolation)CUSTOM_PARTY_PICKER_VIOLATION_INELIGIBLE_RENTAL;
+                audit.partyNgMask |= CUSTOM_PARTY_NG_LOCKED_RENTAL;
+                audit.issueCount = 1u;
             }
             else
             {
                 if (cup->rentalOnly && rental != NULL)
                     rules.restrictedPolicy = rental->restrictedPolicy;
-                valid = CustomBattleRules_ValidateParty(tempParty, count, &rules, &ruleResult);
+                valid = CustomBattleRules_AuditParty(tempParty, count, &rules, &audit);
             }
         }
         else
         {
-            ruleResult.violation = CUSTOM_RULE_ERR_INVALID_PARTY;
+            audit.firstResult.violation = CUSTOM_RULE_ERR_INVALID_PARTY;
+            audit.issueCount = 1u;
         }
     }
 
@@ -334,12 +357,29 @@ static u8 EvaluateEntryCandidate(
     if (outValid != NULL)
         *outValid = valid;
     if (outViolation != NULL)
-        *outViolation = (u8)ruleResult.violation;
+        *outViolation = (u8)audit.firstResult.violation;
     if (outItemCount != NULL)
         *outItemCount = itemCount;
+    if (outAudit != NULL)
+        *outAudit = audit;
 
     // Returns total valid Pokemon materialized into tempParty (0..PARTY_SIZE).
     return count;
+}
+
+static u8 EvaluateEntryCandidate(
+    enum CustomColosseumId cupId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumEntrySource source,
+    u8 index,
+    struct Pokemon *outParty,
+    u8 maxCount,
+    bool32 *outValid,
+    u8 *outViolation,
+    u8 *outItemCount)
+{
+    return EvaluateEntryCandidateAudit(
+        cupId, format, source, index, outParty, maxCount, outValid, outViolation, outItemCount, NULL);
 }
 
 static u8 GetRowCountForCategory(u8 category)
@@ -407,6 +447,12 @@ static const char *DescribePickerRejection(u8 category, u8 violation)
         return "幻のポケモンはこのカップに参加できません";
     case CUSTOM_RULE_ERR_EMPTY_OR_EGG_SLOT:
         return "タマゴまたは空き枠が含まれています";
+    case CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED:
+        return "単体コスト上限を超えるポケモンが含まれています";
+    case CUSTOM_RULE_ERR_COST_LIMIT_EXCEEDED:
+        return "合計コスト上限を超えています";
+    case CUSTOM_RULE_ERR_DISALLOWED_BONUS_MOVE:
+        return "無効な追加タマゴ技を覚えたポケモンが含まれます";
     default:
         return "このカップの参加条件を満たしていません";
     }
@@ -781,17 +827,28 @@ void CustomPartyPickerUi_BuildPacket(struct CustomMgbaPartyPickerPacket *outPkt)
     outPkt->rentalUsableCount = rentalsUsable;
 
     // Populate all candidate rows with zero-lag metadata (only the focused row materializes full Pokemon).
-    memset(focusedMons, 0, sizeof(focusedMons));
-    focusedCount = EvaluateEntryCandidate(
-        (enum CustomColosseumId)sPickerState.cupId,
-        (enum CustomColosseumFormat)sPickerState.format,
-        (enum CustomColosseumEntrySource)sPickerState.category,
-        sPickerState.listCursor,
-        focusedMons,
-        PARTY_SIZE,
-        &focusedValid,
-        &focusedViolation,
-        &focusedItems);
+    {
+        struct CustomBattleRuleAudit focusedAudit;
+
+        memset(focusedMons, 0, sizeof(focusedMons));
+        memset(&focusedAudit, 0, sizeof(focusedAudit));
+        focusedCount = EvaluateEntryCandidateAudit(
+            (enum CustomColosseumId)sPickerState.cupId,
+            (enum CustomColosseumFormat)sPickerState.format,
+            (enum CustomColosseumEntrySource)sPickerState.category,
+            sPickerState.listCursor,
+            focusedMons,
+            PARTY_SIZE,
+            &focusedValid,
+            &focusedViolation,
+            &focusedItems,
+            &focusedAudit);
+        memcpy(outPkt->focusedSlotNgMask, focusedAudit.slotNgMask, sizeof(outPkt->focusedSlotNgMask));
+        memcpy(outPkt->focusedSlotDupGroup, focusedAudit.slotDupGroup, sizeof(outPkt->focusedSlotDupGroup));
+        outPkt->focusedPartyNgMask = focusedAudit.partyNgMask;
+        outPkt->focusedNgIssueCount = focusedAudit.issueCount;
+        outPkt->focusedOffendingMove = (u16)focusedAudit.firstBonusMove;
+    }
 
     for (i = 0; i < rowCount && i < CUSTOM_MGBA_PICKER_MAX_ROWS; i++)
     {

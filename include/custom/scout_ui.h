@@ -29,6 +29,7 @@ struct CustomScoutUiState
     bool8 fromHomeHub;
     bool8 pendingSummary;
     bool8 viewingPokedex;
+    bool8 pendingAutosave;
     u8 mode;           /* enum CustomMgbaScoutMode */
     u8 phase;          /* enum CustomMgbaScoutPhase */
     u8 selectedTier;   /* 0..3 */
@@ -90,6 +91,19 @@ const struct CustomScoutUiState *CustomScoutUi_GetState(void);
  * transition (exposed for unit tests inspecting Summary round-trip state).
  */
 void CustomScoutUi_AckPendingSummary(void);
+
+/*
+ * Reports whether a Scout completion Auto-Save is pending execution.
+ */
+bool32 CustomScoutUi_HasPendingAutosave(void);
+
+/*
+ * Completes a pending Scout Auto-Save and updates the Result toast message.
+ *
+ * Params:
+ *   saveOk - TRUE when TrySavingData() succeeded; FALSE on Flash error.
+ */
+void CustomScoutUi_ApplyAutosaveResult(bool32 saveOk);
 
 /*
  * Script callnative entry point used by PoketopiaLobby Scout Reception NPC and
