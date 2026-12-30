@@ -219,6 +219,19 @@ enum CustomColosseumAiStyle
 };
 
 /*
+ * Host-side battle AI policy tiers forwarded in HPTL OP_INIT (0x00A).
+ * Values match CUSTOM_MGBA_AIB_POLICY_* / POKE_AIB_POLICY_* identically so
+ * -DCUSTOM_MGBA_EXT=0 builds remain self-contained without mgba_ext.h.
+ */
+enum CustomColosseumAiPolicy
+{
+    CUSTOM_COLOSSEUM_AI_POLICY_AUTO_MAX = 0,
+    CUSTOM_COLOSSEUM_AI_POLICY_OPENING = 1,
+    CUSTOM_COLOSSEUM_AI_POLICY_STANDARD = 2,
+    CUSTOM_COLOSSEUM_AI_POLICY_OPTIMAL = 3,
+};
+
+/*
  * Roster variation policy controlling whether an opponent rotates across 3
  * distinct 6-Pokemon patterns (A/B/C) on retries and rematches or stays fixed.
  */
@@ -477,7 +490,9 @@ struct CustomColosseumRunState
     u8 battleOppPassiveMask;     /* Bits 0..5: remapped gEnemyParty slots eligible in live battle */
     u8 lastBattlePassiveExpGained; /* Passive EXP awarded to selected slots on most recent win */
     u8 lastBattlePassiveUnlockedCount; /* Count of species newly unlocking passive on most recent win */
-    u64 activeAiFlags;           /* Cached u64 AI flags for active battle hooks */
+    u8 activeAiPolicy;           /* Cached CUSTOM_MGBA_AIB_POLICY_* for active HPTL battle */
+    u8 activeAiStyle;            /* Cached enum CustomColosseumAiStyle for active battle */
+    u64 activeAiFlags;           /* Cached u64 fallback AI flags for active battle hooks */
     bool8 activeSynthOppValid;   /* TRUE when activeSynthOppDef holds a 3-layer synthesized roster */
     u8 activeBattleCoreMask;     /* Bits 0..5: opening core hint mask for current opponent */
     u8 activeDecoyMask;          /* Bits 0..5: bluff/decoy slot mask forwarded via HPTB 0x130 */
@@ -1015,6 +1030,18 @@ const struct Trainer *CustomColosseum_GetActiveTrainerStruct(void);
  */
 const char *CustomColosseum_GetActiveTrainerNameUtf8(void);
 u64 CustomColosseum_GetActiveAiFlags(void);
+/*
+ * Returns the host-side HPTL policy tier (CUSTOM_MGBA_AIB_POLICY_*) for the
+ * active Colosseum battle. Returns CUSTOM_MGBA_AIB_POLICY_AUTO_MAX outside an
+ * active Colosseum battle so non-Colosseum battles default to full host search.
+ */
+u8 CustomColosseum_GetActiveAiPolicy(void);
+/*
+ * Returns the opponent's archetype style hint (enum CustomColosseumAiStyle)
+ * for the active Colosseum battle, or CUSTOM_COLOSSEUM_AI_BALANCED outside an
+ * active Colosseum battle.
+ */
+u8 CustomColosseum_GetActiveAiStyle(void);
 bool32 CustomColosseum_IsGimmickAllowed(enum Gimmick gimmick);
 
 /* -------------------------------------------------------------------------

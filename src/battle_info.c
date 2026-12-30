@@ -2520,25 +2520,31 @@ static enum BattleInfoLabels GetInfoFromSemiInvulnerableState(u32 semiInvulnerab
 
 static void TryAddActiveDamageNonTypes(enum BattleSide side)
 {
+    u8 count;
+
     if (!(gSideStatuses[side] & SIDE_STATUS_DAMAGE_NON_TYPES))
         return;
 
-    switch (gSideTimers[side].damageNonTypesType)
+    count = SideTimer_GetGmaxNonTypeCount(&gSideTimers[side]);
+    for (u8 i = 0; i < count; i++)
     {
-    case TYPE_FIRE:
-        TryAddActiveStatus(INFO_G_MAX_WILDFIRE, PERMANENT_STATUS, side);
-        break;
-    case TYPE_ROCK:
-        TryAddActiveStatus(INFO_G_MAX_VOLCALITH, PERMANENT_STATUS, side);
-        break;
-    case TYPE_GRASS:
-        TryAddActiveStatus(INFO_G_MAX_VINE_LASH, PERMANENT_STATUS, side);
-        break;
-    case TYPE_WATER:
-        TryAddActiveStatus(INFO_G_MAX_CANNONADE, PERMANENT_STATUS, side);
-        break;
-    default:
-        break;
+        switch (SideTimer_GetGmaxNonType(&gSideTimers[side], i))
+        {
+        case TYPE_FIRE:
+            TryAddActiveStatus(INFO_G_MAX_WILDFIRE, PERMANENT_STATUS, side);
+            break;
+        case TYPE_ROCK:
+            TryAddActiveStatus(INFO_G_MAX_VOLCALITH, PERMANENT_STATUS, side);
+            break;
+        case TYPE_GRASS:
+            TryAddActiveStatus(INFO_G_MAX_VINE_LASH, PERMANENT_STATUS, side);
+            break;
+        case TYPE_WATER:
+            TryAddActiveStatus(INFO_G_MAX_CANNONADE, PERMANENT_STATUS, side);
+            break;
+        default:
+            break;
+        }
     }
 }
 

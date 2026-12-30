@@ -12,6 +12,7 @@
 #include "constants/species.h"
 #include "custom/ai_battle.h"
 #include "custom/balance.h"
+#include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
 #include "custom/passive.h"
 #include "custom/save_data.h"
@@ -784,6 +785,56 @@ TEST("CustomAiBattle: transient player ability reveals (Transform/overwritten/Ga
     EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
     CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
     EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].ability_or_0, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: OP_INIT forwards HPTL policyTier, aiStyleHint, and non-peeking policyFlags")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+
+    EXPECT_EQ(offsetof(struct CustomMgbaAiBattlePacket, payload.init.difficultyTier), 0x01Au);
+    EXPECT_EQ(offsetof(struct CustomMgbaAiBattlePacket, payload.init.aiStyleHint), 0x051u);
+    EXPECT_EQ(offsetof(struct CustomMgbaAiBattlePacket, payload.init.policyFlags), 0x052u);
+
+    /* Outside Colosseum -> AUTO_MAX policy, balanced style, strict non-peeking (0). */
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.difficultyTier, CUSTOM_MGBA_AIB_POLICY_AUTO_MAX);
+    EXPECT_EQ(initPkt.payload.init.aiStyleHint, CUSTOM_COLOSSEUM_AI_BALANCED);
+    EXPECT_EQ(initPkt.payload.init.policyFlags, CUSTOM_MGBA_AIB_POLICY_FLAG_NONE);
+
+    /* Opening Exhibition -> OPENING policy tier so host scales down strength. */
+    EXPECT_EQ(CustomColosseum_StartOpeningExhibition(), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.difficultyTier, CUSTOM_MGBA_AIB_POLICY_OPENING);
+    EXPECT_EQ(initPkt.payload.init.policyFlags, CUSTOM_MGBA_AIB_POLICY_FLAG_NONE);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
+
+    /* Self sync forwards Gigantamax Factor via monFlags bit 0 without growing 44 B struct. */
+    {
+        struct CustomMgbaAiBattlePacket syncPkt;
+        bool32 gmaxOn = TRUE;
+        SetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_GIGANTAMAX_FACTOR, &gmaxOn);
+        CustomAiBattle_BuildSyncSelfPacketForTest(&syncPkt);
+        EXPECT_EQ(syncPkt.payload.syncSelf.mons[0].monFlags, 0u);
+        EXPECT_EQ(syncPkt.payload.syncSelf.mons[1].monFlags, CUSTOM_MGBA_AIB_SELF_FLAG_GMAX_FACTOR);
+    }
+
+    /* Standard Colosseum battle -> OPTIMAL policy tier + opponent style hint. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.difficultyTier, CUSTOM_MGBA_AIB_POLICY_OPTIMAL);
+    EXPECT_EQ(initPkt.payload.init.aiStyleHint, CustomColosseum_GetActiveAiStyle());
+    EXPECT_EQ(initPkt.payload.init.policyFlags, CUSTOM_MGBA_AIB_POLICY_FLAG_NONE);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
 
     TeardownAiBattleFixture(fx);
 }

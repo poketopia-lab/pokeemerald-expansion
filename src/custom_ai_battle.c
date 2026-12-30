@@ -25,6 +25,7 @@
 #include "custom/ai_battle.h"
 #include "custom/ai_team_select.h"
 #include "custom/balance.h"
+#include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
 #include "custom/passive.h"
 #include "custom/team_preview.h"
@@ -4901,7 +4902,14 @@ static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
         }
     }
     outPkt->payload.init.allowedGimmickMask = allowedMask;
-    outPkt->payload.init.difficultyTier = (gAiThinkingStruct != NULL && (gAiThinkingStruct->aiFlags[B_POSITION_OPPONENT_LEFT] & AI_FLAG_SMART_MON_CHOICES)) ? 2u : 1u;
+#if CUSTOM_COLOSSEUM
+    outPkt->payload.init.difficultyTier = CustomColosseum_GetActiveAiPolicy();
+    outPkt->payload.init.aiStyleHint = CustomColosseum_GetActiveAiStyle();
+#else
+    outPkt->payload.init.difficultyTier = CUSTOM_MGBA_AIB_POLICY_AUTO_MAX;
+    outPkt->payload.init.aiStyleHint = 0u;
+#endif
+    outPkt->payload.init.policyFlags = CUSTOM_MGBA_AIB_POLICY_FLAG_NONE;
     outPkt->payload.init.initFlags = CustomMgbaExt_IsHeadlessSyncMode() ? CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS : 0u;
     outPkt->payload.init.trainerId = TRAINER_BATTLE_PARAM.opponentA;
     outPkt->payload.init.poolId = 0u;
@@ -4992,6 +5000,7 @@ static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)
         if (gBattleStruct != NULL && i < PARTY_SIZE)
             dst->gimmickFlags = (u8)gBattleStruct->gimmick.activeGimmick[B_TRAINER_OPPONENT_A][i];
         dst->evPreset = 0u;
+        dst->monFlags = GetMonData(mon, MON_DATA_GIGANTAMAX_FACTOR) ? CUSTOM_MGBA_AIB_SELF_FLAG_GMAX_FACTOR : 0u;
         selfEnd = (u8)(i + 1u);
     }
     outPkt->payload.syncSelf.monCount = selfEnd;

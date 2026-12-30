@@ -1554,12 +1554,19 @@ static void HandleSetEffectTerrain(struct BattleCalcValues *cv, struct SetEffect
 static void HandleSetEffectGmaxNonTypeDamage(struct BattleCalcValues *cv, struct SetEffect *se)
 {
     enum BattleSide side = GetBattlerSide(se->effectBattler);
-    if (!(gSideStatuses[side] & SIDE_STATUS_DAMAGE_NON_TYPES))
+    enum Type moveType = GetMoveType(cv->move);
+    u8 count = SideTimer_GetGmaxNonTypeCount(&gSideTimers[side]);
+
+    for (u8 i = 0; i < count; i++)
     {
-        u32 moveType = GetMoveType(cv->move);
+        if (SideTimer_GetGmaxNonType(&gSideTimers[side], i) == moveType)
+            return;
+    }
+
+    if (count < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS)
+    {
         gSideStatuses[side] |= SIDE_STATUS_DAMAGE_NON_TYPES;
-        gSideTimers[side].damageNonTypesTimer = 5;
-        gSideTimers[side].damageNonTypesType = moveType;
+        SideTimer_SetGmaxNonTypeSlot(&gSideTimers[side], count, moveType, 5);
         BattleScriptPush(se->script);
         ChooseDamageNonTypesString(moveType);
         gBattlescriptCurrInstr = BattleScript_MoveEffectDamageNonTypes;
@@ -3935,7 +3942,14 @@ static void HandleSetEffectCourtChange(struct BattleCalcValues *cv, struct SetEf
     SWAP(sideTimerPlayer->auroraVeilTimerTotal, sideTimerOpp->auroraVeilTimerTotal, temp);
     // Lucky Chant doesn't exist in gen 8, but seems like it should be affected by Court Change
     COURTCHANGE_SWAP(SIDE_STATUS_LUCKY_CHANT, luckyChantTimer, temp);
-    COURTCHANGE_SWAP(SIDE_STATUS_DAMAGE_NON_TYPES, damageNonTypesTimer, temp);
+    {
+        u32 maskPlayer = gSideStatuses[B_SIDE_PLAYER] & SIDE_STATUS_DAMAGE_NON_TYPES;
+        u32 maskOpp = gSideStatuses[B_SIDE_OPPONENT] & SIDE_STATUS_DAMAGE_NON_TYPES;
+        gSideStatuses[B_SIDE_PLAYER] = (gSideStatuses[B_SIDE_PLAYER] & ~SIDE_STATUS_DAMAGE_NON_TYPES) | maskOpp;
+        gSideStatuses[B_SIDE_OPPONENT] = (gSideStatuses[B_SIDE_OPPONENT] & ~SIDE_STATUS_DAMAGE_NON_TYPES) | maskPlayer;
+        for (u32 i = 0; i < GMAX_NON_TYPE_DAMAGE_MAX_SLOTS; i++)
+            SWAP(sideTimerPlayer->damageNonTypesSlots[i], sideTimerOpp->damageNonTypesSlots[i], temp);
+    }
     // Track Pledge effect side
     COURTCHANGE_SWAP(SIDE_STATUS_RAINBOW, rainbowTimer, temp);
     COURTCHANGE_SWAP(SIDE_STATUS_SEA_OF_FIRE, seaOfFireTimer, temp);
@@ -3958,9 +3972,6 @@ static void HandleSetEffectCourtChange(struct BattleCalcValues *cv, struct SetEf
 
     // Track which side originally set the Sticky Web
     SWAP(sideTimerPlayer->stickyWebBattlerSide, sideTimerOpp->stickyWebBattlerSide, temp);
-
-    // Swap what type set the Gigantamax damage over time effect
-    SWAP(sideTimerPlayer->damageNonTypesType, sideTimerOpp->damageNonTypesType, temp);
 
     PrepareStringBattleWithWait(STRINGID_COURTCHANGE, se->effectBattler);
     BattleScriptPushAndSet(se->script, BattleScript_WaitMessage);

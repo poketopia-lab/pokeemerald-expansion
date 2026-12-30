@@ -3284,6 +3284,18 @@ const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void);
 
 #define CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS (1u << 0)
 
+/* Host-side HPTL policy tiers carried in OP_INIT payload.init.difficultyTier (0x00A). */
+#define CUSTOM_MGBA_AIB_POLICY_AUTO_MAX         0u /* Legacy/unset -> treated as OPTIMAL on host */
+#define CUSTOM_MGBA_AIB_POLICY_OPENING          1u /* Opening Exhibition beginner battle */
+#define CUSTOM_MGBA_AIB_POLICY_STANDARD         2u /* Optional moderated tier */
+#define CUSTOM_MGBA_AIB_POLICY_OPTIMAL          3u /* Full Expectiminimax+PIMC fair-play strength */
+
+/* Host-side HPTL policy flags carried in OP_INIT payload.init.policyFlags (0x042). */
+#define CUSTOM_MGBA_AIB_POLICY_FLAG_NONE        0u /* Strict non-peeking fair-play boundary */
+
+/* Per-mon self sync flags carried in struct CustomMgbaAiBattleSelfMon.monFlags (0x2B). */
+#define CUSTOM_MGBA_AIB_SELF_FLAG_GMAX_FACTOR   (1u << 0)
+
 /*
  * 44-byte full-knowledge snapshot of one AI-controlled party member (HPTL).
  * Mirrored byte-for-byte by mGBA struct PoketopiaAiBattleSelfMon.
@@ -3305,7 +3317,7 @@ struct CustomMgbaAiBattleSelfMon
     /*0x28*/ u8 nature;
     /*0x29*/ u8 gimmickFlags;
     /*0x2A*/ u8 evPreset;
-    /*0x2B*/ u8 pad;
+    /*0x2B*/ u8 monFlags;
 };
 
 /*
@@ -3410,7 +3422,9 @@ struct CustomMgbaAiBattlePacket
             u8 oppRevealPolicy[6];
             u16 oppPublicPassive[6];
             u8 oppTrainerClass;
-            u8 padInit[335];
+            u8 aiStyleHint;
+            u8 policyFlags;
+            u8 padInit[333];
         } init;
 
         struct

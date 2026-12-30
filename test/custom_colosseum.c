@@ -483,19 +483,20 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT_EQ(CustomColosseum_IsGimmickAllowed(GIMMICK_MEGA), TRUE);
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_TERA), FALSE); /* Empty bag -> FALSE outside Colosseum */
 
-    /* Verify tiered AI flag escalation */
+    /* Verify unified clean fallback AI flags (HPTL owns strength/policy) */
     stdSinglesAi = CustomColosseum_ComputeAiFlags(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, FALSE);
     masterDoublesLeaderAi = CustomColosseum_ComputeAiFlags(CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_MASTER, TRUE);
     EXPECT((stdSinglesAi & AI_FLAG_SMART_SWITCHING) != 0);
     EXPECT((stdSinglesAi & AI_FLAG_SMART_TERA) != 0);
     EXPECT((stdSinglesAi & AI_FLAG_KNOW_OPPONENT_PARTY) != 0);
+    EXPECT((stdSinglesAi & AI_FLAG_PP_STALL_PREVENTION) != 0);
     EXPECT((stdSinglesAi & AI_FLAG_OMNISCIENT) == 0);
     EXPECT((stdSinglesAi & AI_FLAG_DOUBLE_BATTLE) == 0);
+    EXPECT((stdSinglesAi & (AI_FLAG_CONSERVATIVE | AI_FLAG_RANDOMIZE_SWITCHIN | AI_FLAG_PREDICTION | AI_FLAG_ACE_POKEMON)) == 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_DOUBLE_BATTLE) != 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_DEEP_PARTNER_THINKING) == 0);
-    EXPECT((masterDoublesLeaderAi & AI_FLAG_POWERFUL_STATUS) != 0);
     EXPECT((masterDoublesLeaderAi & AI_FLAG_PP_STALL_PREVENTION) != 0);
-    EXPECT((masterDoublesLeaderAi & AI_FLAG_PREDICTION) != 0);
+    EXPECT((masterDoublesLeaderAi & (AI_FLAG_CONSERVATIVE | AI_FLAG_RANDOMIZE_SWITCHIN | AI_FLAG_PREDICTION | AI_FLAG_ACE_POKEMON)) == 0);
 
     /* Sunset Colosseum (No Gimmicks): blocks all gimmicks for player and AI */
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
@@ -575,7 +576,7 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
 
-    /* 1. Round-by-round & archetype AI flag scaling */
+    /* 1. Unified fallback AI flags omit self-handicapping/buggy flags across all rounds & styles */
     earlyStd = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, CUSTOM_COLOSSEUM_AI_BALANCED);
     midStd = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 2, CUSTOM_COLOSSEUM_AI_BALANCED);
     lateBulky = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, 4, CUSTOM_COLOSSEUM_AI_BULKY_CYCLE);
@@ -583,21 +584,21 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     singlesLeader = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX, CUSTOM_COLOSSEUM_AI_BALANCED);
     masterLeaderDbl = CustomColosseum_ComputeAiFlagsForBattle(CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX, CUSTOM_COLOSSEUM_AI_SETUP_SWEEP);
 
+    EXPECT_EQ(earlyStd, midStd);
+    EXPECT_EQ(earlyStd, lateBulky);
+    EXPECT_EQ(earlyStd, singlesLeader);
+    EXPECT_EQ(trickRoomEarly, masterLeaderDbl);
     EXPECT((earlyStd & AI_FLAG_SMART_MON_CHOICES) != 0);
-    EXPECT((earlyStd & AI_FLAG_SMART_SWITCHING) == 0);
-    EXPECT((earlyStd & AI_FLAG_PP_STALL_PREVENTION) == 0);
+    EXPECT((earlyStd & AI_FLAG_SMART_SWITCHING) != 0);
+    EXPECT((earlyStd & AI_FLAG_ASSUMPTIONS) != 0);
+    EXPECT((earlyStd & AI_FLAG_PP_STALL_PREVENTION) != 0);
     EXPECT((earlyStd & AI_FLAG_OMNISCIENT) == 0);
-
-    EXPECT((midStd & AI_FLAG_SMART_SWITCHING) != 0);
-    EXPECT((midStd & AI_FLAG_ASSUMPTIONS) != 0);
-    EXPECT((lateBulky & AI_FLAG_PP_STALL_PREVENTION) != 0);
-    EXPECT((lateBulky & AI_FLAG_CONSERVATIVE) != 0);
-    EXPECT((trickRoomEarly & AI_FLAG_POWERFUL_STATUS) != 0);
-    EXPECT((singlesLeader & AI_FLAG_ACE_POKEMON) != 0);
+    EXPECT((lateBulky & AI_FLAG_CONSERVATIVE) == 0);
+    EXPECT((singlesLeader & AI_FLAG_ACE_POKEMON) == 0);
     EXPECT((masterLeaderDbl & AI_FLAG_DOUBLE_BATTLE) != 0);
     EXPECT((masterLeaderDbl & AI_FLAG_DEEP_PARTNER_THINKING) == 0);
-    EXPECT((masterLeaderDbl & AI_FLAG_POWERFUL_STATUS) != 0);
-    EXPECT((masterLeaderDbl & AI_FLAG_PREDICTION) != 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_RANDOMIZE_SWITCHIN) == 0);
+    EXPECT((masterLeaderDbl & AI_FLAG_PREDICTION) == 0);
 
     /* 2. Master Rank Battle 7 loads distinct upgraded Master Leader rosters */
     for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
