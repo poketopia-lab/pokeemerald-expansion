@@ -674,7 +674,13 @@ static void PopulatePlayerSlot(struct CustomMgbaPartySlot *out,
     out->type2 = isEgg ? TYPE_NONE : GetSpeciesType(sp, 1);
     out->statusAilment = isEgg ? CUSTOM_MGBA_BATTLE_STATUS_NONE : EncodeStatus1(GetMonData(mon, MON_DATA_STATUS));
     out->pokeball = (u8)GetMonData(mon, MON_DATA_POKEBALL);
+#if CUSTOM_COLOSSEUM
+    out->teraType = (isEgg || (isBattle && !CustomColosseum_IsGimmickAllowed(GIMMICK_TERA)))
+        ? TYPE_NONE
+        : (u8)GetMonData(mon, MON_DATA_TERA_TYPE);
+#else
     out->teraType = isEgg ? TYPE_NONE : (u8)GetMonData(mon, MON_DATA_TERA_TYPE);
+#endif
     out->hpPercent = isEgg ? 0 : ComputeHpPercent(hp, maxHp);
 
     if (isEgg)

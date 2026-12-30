@@ -35,6 +35,9 @@
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
 #include "custom/owned_items.h"
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 #include "custom/save_data.h"
 #include "custom/team_preview.h"
 
@@ -239,6 +242,11 @@ bool32 CustomTeamPreview_InitFromParties(const struct Pokemon *playerParty, u8 p
     sPreviewState.focusSlot = 0;
     sPreviewState.detailTab = CUSTOM_MGBA_TAB_MOVES;
     sPreviewState.teamId = CUSTOM_TEAM_PREVIEW_TEAM_NONE;
+    sPreviewState.timerFrames = CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES;
+    sPreviewState.lastPublishedTenths = (u16)(CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES / 6u);
+    sPreviewState.timerEnabled = FALSE;
+    sPreviewState.timerPauseAllowed = CustomTeamPreview_IsTimerPauseAllowed() ? TRUE : FALSE;
+    sPreviewState.timerPaused = FALSE;
     sPreviewState.allowCancel = TRUE;
     sPreviewState.active = TRUE;
     sPreviewState.dirty = TRUE;
@@ -395,6 +403,137 @@ bool32 CustomTeamPreview_BuildSelectedParty(struct Pokemon *outParty, u8 maxOutC
     return TRUE;
 }
 
+static u16 ComputeTimerTenthsRoundedUp(u16 frames)
+{
+    u16 tenths = (u16)((frames + 5u) / 6u);
+
+    if (tenths > 1200u)
+        tenths = 1200u;
+    return tenths;
+}
+
+static bool32 TryConfirmSelectedPartyInternal(bool32 playFailureSe)
+{
+    if (sPreviewState.selectedCount == sPreviewState.pickCount
+     && CustomTeamPreview_BuildSelectedParty(
+            sPreviewState.builtEntryParty,
+            PARTY_SIZE,
+            &sPreviewState.builtEntryCount,
+            &sPreviewState.lastRuleResult))
+    {
+#if CUSTOM_MGBA_EXT
+        u16 s0 = (sPreviewState.builtEntryCount > 0) ? (sPreviewState.selectedSlots[0] & 7u) : 7u;
+        u16 s1 = (sPreviewState.builtEntryCount > 1) ? (sPreviewState.selectedSlots[1] & 7u) : 7u;
+        u16 s2 = (sPreviewState.builtEntryCount > 2) ? (sPreviewState.selectedSlots[2] & 7u) : 7u;
+        u16 s3 = (sPreviewState.builtEntryCount > 3) ? (sPreviewState.selectedSlots[3] & 7u) : 7u;
+        u16 packed = (u16)(s0 | (s1 << 3) | (s2 << 6) | (s3 << 9)
+                         | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 12));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED, sPreviewState.builtEntryCount, packed);
+#endif
+        sPreviewState.timerPaused = FALSE;
+        sPreviewState.confirmed = TRUE;
+        sPreviewState.active = FALSE;
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_HideOverlay();
+#endif
+        return TRUE;
+    }
+
+#if CUSTOM_MGBA_EXT
+    {
+        u8 reason = (sPreviewState.selectedCount != sPreviewState.pickCount)
+            ? 0xFFu
+            : (u8)sPreviewState.lastRuleResult.violation;
+        u16 packed = (u16)((sPreviewState.selectedCount & 0xFu)
+                         | ((sPreviewState.pickCount & 0xFu) << 4)
+                         | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 8));
+        CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED, reason, packed);
+    }
+#endif
+    if (playFailureSe)
+        PlaySE(SE_FAILURE);
+    return FALSE;
+}
+
+static void AutoFillRemainingPicksOnTimeout(void)
+{
+    u32 i;
+
+    for (i = 0; i < sPreviewState.playerCount && sPreviewState.selectedCount < sPreviewState.pickCount; i++)
+    {
+        if (sPreviewState.selectionOrder[i] == 0u)
+            CustomTeamPreview_TogglePick((u8)i);
+    }
+}
+
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+static enum Species SanitizePreviewOpponentPokedexSpecies(enum Species species)
+{
+    u16 natDex;
+
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return SPECIES_NONE;
+
+    // Conceal Arceus Plate and Silvally Memory forms during Team Preview even when holding nothing.
+    natDex = SpeciesToNationalPokedexNum(species);
+    if (natDex == NATIONAL_DEX_ARCEUS)
+        return SPECIES_ARCEUS_NORMAL;
+    if (natDex == NATIONAL_DEX_SILVALLY)
+        return SPECIES_SILVALLY_NORMAL;
+
+    return species;
+}
+
+static bool32 TryOpenPokedexFromTeamPreview(u16 rawVkeys)
+{
+    struct CustomPokedexBattleEntry entries[CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES];
+    u8 count = 0u;
+    u8 initialIdx = 0u;
+    u32 i;
+
+    for (i = 0; i < sPreviewState.playerCount && count < CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES; i++)
+    {
+        struct Pokemon copy = sPreviewState.playerParty[i];
+        enum Species sp = (enum Species)GetMonData(&copy, MON_DATA_SPECIES);
+
+        if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+            continue;
+        if (sPreviewState.focusSide == 0u && sPreviewState.focusSlot == i)
+            initialIdx = count;
+        entries[count].species = (u16)sp;
+        entries[count].isOpponent = FALSE;
+        entries[count].allowForms = TRUE;
+        count++;
+    }
+
+    for (i = 0; i < sPreviewState.opponentCount && count < CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES; i++)
+    {
+        struct Pokemon copy = sPreviewState.opponentParty[i];
+        enum Species sp = SanitizePreviewOpponentPokedexSpecies((enum Species)GetMonData(&copy, MON_DATA_SPECIES));
+
+        if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
+            continue;
+        if (sPreviewState.focusSide == 1u && sPreviewState.focusSlot == i)
+            initialIdx = count;
+        entries[count].species = (u16)sp;
+        entries[count].isOpponent = TRUE;
+        entries[count].allowForms = FALSE;
+        count++;
+    }
+
+    if (count == 0u)
+        return FALSE;
+
+    if (CustomPokedexUi_OpenBattleRestricted(entries, count, initialIdx, rawVkeys))
+    {
+        PlaySE(SE_SELECT);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+#endif
+
 void CustomTeamPreview_Publish(void)
 {
 #if CUSTOM_MGBA_EXT
@@ -410,19 +549,115 @@ void CustomTeamPreview_Publish(void)
         sPreviewState.pickCount,
         NULL);
 #endif
+    sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
     sPreviewState.dirty = FALSE;
+}
+
+bool32 CustomTeamPreview_StepTimerFrame(void)
+{
+    u16 tenths;
+    bool32 shouldRefresh = FALSE;
+
+    if (!sPreviewState.active)
+        return FALSE;
+    if (!sPreviewState.timerEnabled || sPreviewState.timerPaused)
+        return TRUE;
+
+    if (sPreviewState.timerFrames > 0u)
+        sPreviewState.timerFrames--;
+
+    if (sPreviewState.timerFrames == 0u)
+    {
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+        if (CustomPokedexUi_IsOpen())
+            CustomPokedexUi_CloseImmediate();
+#endif
+        AutoFillRemainingPicksOnTimeout();
+        if (TryConfirmSelectedPartyInternal(FALSE))
+            return FALSE;
+        return TRUE;
+    }
+
+    tenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
+    if (sPreviewState.timerFrames <= CUSTOM_TEAM_PREVIEW_TIMER_WARN_FRAMES)
+        shouldRefresh = (tenths != sPreviewState.lastPublishedTenths);
+    else
+        shouldRefresh = ((tenths / 10u) != (sPreviewState.lastPublishedTenths / 10u));
+
+    if (shouldRefresh)
+    {
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+        if (!CustomPokedexUi_IsOpen())
+#endif
+            sPreviewState.dirty = TRUE;
+    }
+
+    return TRUE;
 }
 
 bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
 {
     u16 newVkeys;
     u8 sideCount;
+    bool32 pausePressed;
 
     if (!sPreviewState.active)
         return FALSE;
 
     newVkeys = (u16)(vkeysNow & (u16)(~sPreviewState.prevVkeys));
     sPreviewState.prevVkeys = vkeysNow;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+    if (CustomPokedexUi_IsOpen())
+    {
+        if (!CustomTeamPreview_StepTimerFrame())
+            return FALSE;
+        if (!CustomPokedexUi_StepInput(gbaNewKeys, vkeysNow))
+        {
+            sPreviewState.dirty = TRUE;
+            CustomTeamPreview_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
+    // Pause toggle ([ZL] or simultaneous L+R) hides the preview board while stopping the clock.
+    pausePressed = ((newVkeys & CUSTOM_MGBA_VKEY_ZL) != 0u)
+        || (((gbaNewKeys & (L_BUTTON | R_BUTTON)) != 0u)
+            && ((gMain.heldKeys & (L_BUTTON | R_BUTTON)) == (L_BUTTON | R_BUTTON)));
+
+    if (sPreviewState.timerPaused)
+    {
+        if (pausePressed || (gbaNewKeys & START_BUTTON))
+        {
+            sPreviewState.timerPaused = FALSE;
+            sPreviewState.dirty = TRUE;
+            PlaySE(SE_SELECT);
+            CustomTeamPreview_Publish();
+        }
+        return TRUE;
+    }
+
+    if (sPreviewState.timerEnabled && sPreviewState.timerPauseAllowed && pausePressed)
+    {
+        sPreviewState.timerPaused = TRUE;
+        sPreviewState.dirty = TRUE;
+        PlaySE(SE_SELECT);
+        CustomTeamPreview_Publish();
+        return TRUE;
+    }
+
+    if (!CustomTeamPreview_StepTimerFrame())
+        return FALSE;
+
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+    if ((gbaNewKeys & SELECT_BUTTON)
+     || (newVkeys & (CUSTOM_MGBA_VKEY_ZR | CUSTOM_MGBA_VKEY_POKEDEX)))
+    {
+        if (TryOpenPokedexFromTeamPreview(vkeysNow))
+            return TRUE;
+    }
+#endif
 
     // Cursor navigation
     if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT))
@@ -509,42 +744,8 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     // [START] confirms once pickCount slots are selected
     if (gbaNewKeys & START_BUTTON)
     {
-        if (sPreviewState.selectedCount == sPreviewState.pickCount
-         && CustomTeamPreview_BuildSelectedParty(
-                sPreviewState.builtEntryParty,
-                PARTY_SIZE,
-                &sPreviewState.builtEntryCount,
-                &sPreviewState.lastRuleResult))
-        {
-#if CUSTOM_MGBA_EXT
-            u16 s0 = (sPreviewState.builtEntryCount > 0) ? (sPreviewState.selectedSlots[0] & 7u) : 7u;
-            u16 s1 = (sPreviewState.builtEntryCount > 1) ? (sPreviewState.selectedSlots[1] & 7u) : 7u;
-            u16 s2 = (sPreviewState.builtEntryCount > 2) ? (sPreviewState.selectedSlots[2] & 7u) : 7u;
-            u16 s3 = (sPreviewState.builtEntryCount > 3) ? (sPreviewState.selectedSlots[3] & 7u) : 7u;
-            u16 packed = (u16)(s0 | (s1 << 3) | (s2 << 6) | (s3 << 9)
-                             | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 12));
-            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_CONFIRMED, sPreviewState.builtEntryCount, packed);
-#endif
-            sPreviewState.confirmed = TRUE;
-            sPreviewState.active = FALSE;
-#if CUSTOM_MGBA_EXT
-            CustomMgbaExt_HideOverlay();
-#endif
+        if (TryConfirmSelectedPartyInternal(TRUE))
             return FALSE;
-        }
-#if CUSTOM_MGBA_EXT
-        {
-            u8 reason = (sPreviewState.selectedCount != sPreviewState.pickCount)
-                ? 0xFFu
-                : (u8)sPreviewState.lastRuleResult.violation;
-            u16 packed = (u16)((sPreviewState.selectedCount & 0xFu)
-                             | ((sPreviewState.pickCount & 0xFu) << 4)
-                             | ((sPreviewState.rules.restrictedPolicy & 0xFu) << 8));
-            CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_PREVIEW_START_REJECTED, reason, packed);
-        }
-#endif
-        // Play failure feedback so rejected START presses never appear silently ignored.
-        PlaySE(SE_FAILURE);
     }
 
     if (sPreviewState.dirty)
@@ -586,6 +787,77 @@ bool32 CustomTeamPreview_ToggleBattleAutoEnabled(void)
     bool32 next = !CustomTeamPreview_IsBattleAutoEnabled();
     CustomTeamPreview_SetBattleAutoEnabled(next);
     return next;
+}
+
+bool32 CustomTeamPreview_IsTimerEnabled(void)
+{
+    if (!CustomSave_IsValid())
+        return TRUE;
+
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF) ? FALSE : TRUE;
+}
+
+void CustomTeamPreview_SetTimerEnabled(bool32 enabled)
+{
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (enabled)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF);
+}
+
+bool32 CustomTeamPreview_IsTimerPauseAllowed(void)
+{
+    if (!CustomSave_IsValid())
+        return TRUE;
+
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE) ? FALSE : TRUE;
+}
+
+void CustomTeamPreview_SetTimerPauseAllowed(bool32 allowed)
+{
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (allowed)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
+}
+
+void CustomTeamPreview_GetTimerHudSnapshot(u16 *outTenths, u8 *outFlags)
+{
+    u16 tenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
+    u8 flags = 0u;
+
+    if (sPreviewState.timerEnabled)
+    {
+        flags |= CUSTOM_MGBA_PREVIEW_TIMER_ENABLED;
+        if (sPreviewState.timerPaused)
+            flags |= CUSTOM_MGBA_PREVIEW_TIMER_PAUSED;
+        if (sPreviewState.timerFrames <= CUSTOM_TEAM_PREVIEW_TIMER_WARN_FRAMES)
+            flags |= CUSTOM_MGBA_PREVIEW_TIMER_WARN;
+        if (sPreviewState.timerPauseAllowed)
+            flags |= CUSTOM_MGBA_PREVIEW_TIMER_PAUSE_ALLOWED;
+    }
+
+    if (outTenths != NULL)
+        *outTenths = tenths;
+    if (outFlags != NULL)
+        *outFlags = flags;
+}
+
+void CustomTeamPreview_SetTimerConfigForTest(bool32 enabled, bool32 pauseAllowed, u16 remainingFrames)
+{
+    sPreviewState.timerEnabled = enabled ? TRUE : FALSE;
+    sPreviewState.timerPauseAllowed = pauseAllowed ? TRUE : FALSE;
+    sPreviewState.timerPaused = FALSE;
+    sPreviewState.timerFrames = (remainingFrames > CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES)
+        ? CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES
+        : remainingFrames;
+    sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
 }
 
 bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 requireHostProbe)
@@ -694,6 +966,15 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
         return FALSE;
 
     sPreviewState.allowCancel = allowCancel ? TRUE : FALSE;
+#if !TESTING
+    sPreviewState.timerEnabled = CustomTeamPreview_IsTimerEnabled() ? TRUE : FALSE;
+#else
+    sPreviewState.timerEnabled = FALSE;
+#endif
+    sPreviewState.timerPauseAllowed = CustomTeamPreview_IsTimerPauseAllowed() ? TRUE : FALSE;
+    sPreviewState.timerPaused = FALSE;
+    sPreviewState.timerFrames = CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES;
+    sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
     SnapshotCurrentPlayerPartyToSession();
     memcpy(sBattleSession.originalSlotMap, origSlotMap, sizeof(origSlotMap));
     sBattleSession.retainBattleChanges = retainBattleChanges ? TRUE : FALSE;
@@ -1114,8 +1395,14 @@ static void Task_CustomTeamPreview(u8 taskId)
         return;
     }
 
-    if (!CustomTeamPreview_StepInput(gMain.newKeys, vkeys))
     {
+        u16 stepKeys = gMain.newKeys;
+#if CUSTOM_MGBA_EXT && CUSTOM_POKEDEX_HD_UI
+        if (CustomPokedexUi_IsOpen())
+            stepKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+#endif
+        if (!CustomTeamPreview_StepInput(stepKeys, vkeys))
+        {
         if (sBattleSession.pendingBattleLaunch)
         {
             if (sPreviewState.confirmed)
@@ -1171,6 +1458,7 @@ static void Task_CustomTeamPreview(u8 taskId)
         }
         DestroyTask(taskId);
         ScriptContext_Enable();
+        }
     }
 }
 

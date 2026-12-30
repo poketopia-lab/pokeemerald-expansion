@@ -238,17 +238,28 @@ struct CustomMgbaPreviewMon
 /* Special HPTF toast category indicating a newly unlocked species passive ability. */
 #define CUSTOM_MGBA_TOAST_CAT_PASSIVE_UNLOCK   0xFEu
 
+/* HPT1 preview metadata flags packed inside the tail 8 bytes of the title slot. */
+#define CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT      0x80u /* bit 7 set => bits 0..5 carry active gimmick mask */
+#define CUSTOM_MGBA_PREVIEW_TIMER_ENABLED         (1u << 0)
+#define CUSTOM_MGBA_PREVIEW_TIMER_PAUSED          (1u << 1)
+#define CUSTOM_MGBA_PREVIEW_TIMER_WARN            (1u << 2) /* <= 15s remaining */
+#define CUSTOM_MGBA_PREVIEW_TIMER_PAUSE_ALLOWED   (1u << 3) /* pause toggle [ZL]/[L+R] is enabled */
+
 struct CustomMgbaExtPacket
 {
-    u32 magic;            /* CUSTOM_MGBA_EXT_PKT_MAGIC ("HPT1") */
-    u16 version;          /* CUSTOM_MGBA_EXT_ABI_VERSION */
-    u16 screenId;         /* CUSTOM_MGBA_CMD_* */
-    u32 sequence;         /* Monotonic update counter */
-    u8 focusSide;         /* 0 = player, 1 = opponent */
-    u8 focusSlot;         /* 0..5 */
-    u8 detailTab;         /* enum CustomMgbaDetailTab */
-    u8 pickCount;         /* 4 for 6->4 doubles, 3 for 6->3 singles */
-    u8 titleUtf8[64];     /* NUL-terminated UTF-8 title string for host renderer */
+    u32 magic;               /* CUSTOM_MGBA_EXT_PKT_MAGIC ("HPT1") */
+    u16 version;             /* CUSTOM_MGBA_EXT_ABI_VERSION */
+    u16 screenId;            /* CUSTOM_MGBA_CMD_* */
+    u32 sequence;            /* Monotonic update counter */
+    u8 focusSide;            /* 0 = player, 1 = opponent */
+    u8 focusSlot;            /* 0..5 */
+    u8 detailTab;            /* enum CustomMgbaDetailTab */
+    u8 pickCount;            /* 4 for 6->4 doubles, 3 for 6->3 singles */
+    u8 titleUtf8[56];        /* NUL-terminated UTF-8 title string for host renderer */
+    u8 allowedGimmickMask;   /* CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT | active gimmick bitmask */
+    u8 previewTimerFlags;    /* Bitmask of CUSTOM_MGBA_PREVIEW_TIMER_* */
+    u16 previewTimerTenths;  /* Remaining Team Preview clock in 0.1s [0..1200] */
+    u8 reservedMeta[4];      /* Explicit 0 padding keeping 464 B ABI unchanged */
     struct CustomMgbaPreviewMon playerParty[6];
     struct CustomMgbaPreviewMon opponentParty[6];
 };

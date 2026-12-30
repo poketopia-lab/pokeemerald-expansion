@@ -26,6 +26,9 @@
 #if CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
@@ -965,7 +968,13 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
         out->maxHp = mon->maxHP;
         out->ability = (u16)((gBattleStruct != NULL) ? GetBattlerAbility(battler) : mon->ability);
         out->heldItem = (u16)mon->item;
+#if CUSTOM_COLOSSEUM
+        out->teraType = (u8)((gBattleStruct != NULL && CustomColosseum_IsGimmickAllowed(GIMMICK_TERA))
+            ? GetBattlerTeraType(battler)
+            : TYPE_NONE);
+#else
         out->teraType = (u8)((gBattleStruct != NULL) ? GetBattlerTeraType(battler) : TYPE_NONE);
+#endif
 
         for (i = 0; i < MAX_MON_MOVES; i++)
         {

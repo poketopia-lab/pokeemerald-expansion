@@ -241,8 +241,31 @@ static bool32 PickUnusedFromRarityInSubBand(
     u16 i;
     u16 targetOrdinal;
     u16 seen = 0;
+    u32 probe;
 
-    // Pass 1: count distinct-dex entries matching rarity and sub-band.
+    // Guard empty table.
+    if (tableCount == 0)
+        return FALSE;
+
+    // Fast path: uniform rejection sampling (exact 1/|eligible| distribution) avoids
+    // scanning 1,100+ ROM entries twice per Gacha candidate on ARM7TDMI.
+    for (probe = 0; probe < 32u; probe++)
+    {
+        u16 cand = (u16)(Random() % tableCount);
+        u16 dexNum;
+
+        if (table[cand].rarity != targetRarity)
+            continue;
+        if (!MatchesRaritySubBand(table[cand].species, subBand))
+            continue;
+        dexNum = SpeciesToNationalPokedexNum(table[cand].species);
+        if (IsDexAlreadyPicked(pickedDex, pickedCount, dexNum))
+            continue;
+        *outCatalogIndex = cand;
+        return TRUE;
+    }
+
+    // Fallback Pass 1: count distinct-dex entries matching rarity and sub-band.
     for (i = 0; i < tableCount; i++)
     {
         u16 dexNum;

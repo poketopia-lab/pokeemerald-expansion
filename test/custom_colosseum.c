@@ -132,19 +132,35 @@ TEST("CustomBattleRules enforces Restricted Legendary and Mythical policies clea
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), TRUE);
     EXPECT_EQ(result.violation, CUSTOM_RULE_OK);
 
-    /* Mythical rejected under Standard, GS, and NO_MYTHICAL, allowed under UNLIMITED */
-    MakeTestMon(&party[5], SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 50);
+    /* Mythicals <= S+ (e.g. Mew) allowed under Standard/GS; EX/SS- Mythicals blocked by S+ rank cap or NO_MYTHICAL. */
+    MakeTestMon(&party[5], SPECIES_MEW, ITEM_LUM_BERRY, 50);
     EXPECT_EQ(CustomBattleRules_CountMythical(party, 6), 1);
-    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), FALSE);
-    EXPECT_EQ(result.violation, CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED);
-    EXPECT_EQ(result.slotA, 5);
-    EXPECT_EQ(result.dupSpecies, SPECIES_ARCEUS_FAIRY);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), TRUE);
+    EXPECT_EQ(result.violation, CUSTOM_RULE_OK);
 
+    /* Explicit NO_MYTHICAL still rejects all Mythicals. */
     rules.restrictedPolicy = CUSTOM_RESTRICTED_NO_MYTHICAL;
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), FALSE);
     EXPECT_EQ(result.violation, CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED);
 
+    /* Standard cup rules allow S+ Mythicals (Mew, Marshadow) but reject SS-/EX (Arceus) via base rank cap. */
+    CustomColosseum_BuildBattleRules(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules);
+    EXPECT_EQ(rules.maxSpeciesCostQuarter, CUSTOM_RULE_COST_MAX_BELOW_SS_MINUS);
+    MakeTestMon(&party[0], SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 50);
+    MakeTestMon(&party[1], SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 50);
+    MakeTestMon(&party[2], SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 50);
+    MakeTestMon(&party[3], SPECIES_URSHIFU_RAPID_STRIKE, ITEM_CHOICE_SCARF, 50);
+    MakeTestMon(&party[4], SPECIES_AMOONGUSS, ITEM_ROCKY_HELMET, 50);
+    MakeTestMon(&party[5], SPECIES_MEW, ITEM_LUM_BERRY, 50);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), TRUE);
+
+    MakeTestMon(&party[5], SPECIES_ARCEUS_FAIRY, ITEM_PIXIE_PLATE, 50);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), FALSE);
+    EXPECT_EQ(result.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
+    EXPECT_EQ(result.slotA, 5);
+
     rules.restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+    rules.maxSpeciesCostQuarter = 0;
     EXPECT_EQ(CustomBattleRules_ValidateParty(party, 6, &rules, &result), TRUE);
 }
 
@@ -329,10 +345,27 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(rec->singlesClearRank, 0);
     EXPECT_EQ(rec->singlesClears, 0);
     EXPECT_EQ(CustomColosseum_IsRankUnlocked(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER), TRUE);
-    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
+    /* 1 clear opens Reverse & Neon (+2), while Survival/Prism (2), Castle (3), Starview (all 8) stay locked. */
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), FALSE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), FALSE);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), FALSE);
 
-    /* Clearing Castle unlocks Starview */
+    /* 2nd clear unlocks Survival & Prism (+2); 3rd unlocks Castle & retires Castle Pass naturally. */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].doublesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_SURVIVAL), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), FALSE);
+    EXPECT_EQ(CustomColosseum_IsShopItemPurchased(2), FALSE);
+
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_FACTORY].doublesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemPurchased(2), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), FALSE);
+
+    /* Clearing Castle alone (4/8 total) does not yet unlock Starview; all 8 other cups are required. */
     EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
     for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
@@ -341,9 +374,17 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
         EXPECT_EQ(CustomColosseum_BuildOpponentBattleSlice(oppSlice, PARTY_SIZE), CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     }
-    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), FALSE);
     EXPECT_EQ(CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_CASTLE)->singlesClearRank, 1);
     EXPECT_EQ(CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_CASTLE)->doublesClearRank, 0);
+
+    /* Once Reverse, Survival, Neon, and Prism are also cleared (8/8), Starview opens and its pass retires. */
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_REVERSE)->singlesClearRank = 1;
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_SURVIVAL)->singlesClearRank = 1;
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_NEON)->singlesClearRank = 1;
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_PRISM)->singlesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), TRUE);
+    EXPECT_EQ(CustomColosseum_IsShopItemPurchased(3), TRUE);
 
     ResetColosseumTestEnv();
 }
@@ -2452,7 +2493,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
 
                 CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
                 activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
-                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                if (activeOpp->trainerClass != TRAINER_CLASS_LEADER_FRLG
                  && activeOpp->members[0].species == SPECIES_BASCULIN_RED_STRIPED)
                 {
                     sawPassiveSpecialPool = TRUE;
@@ -2479,7 +2520,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
 
                 CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
                 activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
-                if (strcmp(activeOpp->nameUtf8, "カスミ") == 0
+                if (activeOpp->trainerClass != TRAINER_CLASS_LEADER_FRLG
                  && activeOpp->members[1].species == SPECIES_BASCULIN_RED_STRIPED
                  && (CustomColosseum_GetRunState()->oppPassiveEligibleMask & (1u << 1)) != 0u)
                 {
@@ -2872,7 +2913,9 @@ TEST("CustomColosseum 25-percent intensity scale enforces progressive unlocks, 0
     EXPECT_EQ(CustomColosseum_GetBp(), 0u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 0u);
     EXPECT_EQ(CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_GATE)->singlesClearRank, 1u);
-    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_REVERSE), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_NEON), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), FALSE);
     EXPECT_EQ(CustomColosseum_HasClearedIntensity(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, &clearedStep), TRUE);
     EXPECT_EQ(clearedStep, 0u);
     EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES), 4u);
@@ -2909,6 +2952,142 @@ TEST("CustomColosseum 25-percent intensity scale enforces progressive unlocks, 0
     CustomColosseum_AbortRun();
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 5u, NULL), CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum enforces strict NPC Item Clause across all 7 rounds and base S+ Mythical cap")
+{
+    struct Pokemon oppRoster[PARTY_SIZE];
+    struct Pokemon party[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    struct CustomBattleRuleResult result;
+    u8 oppCount = 0;
+    u32 r, i, j;
+
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+
+    /* 1. Standard cup (Sunset 100%, generated/intensity path): zero duplicate non-empty held items in all 7 battles. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            u16 itemI = GetMonData(&oppRoster[i], MON_DATA_HELD_ITEM);
+            if (itemI == ITEM_NONE)
+                continue;
+            for (j = i + 1u; j < PARTY_SIZE; j++)
+                EXPECT_NE(itemI, GetMonData(&oppRoster[j], MON_DATA_HELD_ITEM));
+        }
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+
+    /* 2. GS Cup (Castle 100%, generated 3-layer pool path): zero duplicate non-empty held items in all 7 battles. */
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_GATE)->doublesClearRank = 1;
+    CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_FACTORY)->doublesClearRank = 1;
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            u16 itemI = GetMonData(&oppRoster[i], MON_DATA_HELD_ITEM);
+            if (itemI == ITEM_NONE)
+                continue;
+            for (j = i + 1u; j < PARTY_SIZE; j++)
+                EXPECT_NE(itemI, GetMonData(&oppRoster[j], MON_DATA_HELD_ITEM));
+        }
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+
+    /* 3. Base S+ cap allows S+ Mythicals (Mew, Marshadow, Magearna) while rejecting SS-/EX (Arceus). */
+    EXPECT_EQ(CustomColosseum_BuildBattleRules(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules), TRUE);
+    EXPECT_EQ(rules.maxSpeciesCostQuarter, CUSTOM_RULE_COST_MAX_BELOW_SS_MINUS);
+    EXPECT(rules.useBaseSpeciesCap);
+    MakeTestMon(&party[0], SPECIES_INCINEROAR, ITEM_SITRUS_BERRY, 50);
+    MakeTestMon(&party[1], SPECIES_RILLABOOM, ITEM_ASSAULT_VEST, 50);
+    MakeTestMon(&party[2], SPECIES_FLUTTER_MANE, ITEM_BOOSTER_ENERGY, 50);
+    MakeTestMon(&party[3], SPECIES_MEW, ITEM_LUM_BERRY, 50);
+    MakeTestMon(&party[4], SPECIES_MARSHADOW, ITEM_FOCUS_SASH, 50);
+    MakeTestMon(&party[5], SPECIES_MAGEARNA, ITEM_LEFTOVERS, 50);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, PARTY_SIZE, &rules, &result), TRUE);
+
+    MakeTestMon(&party[5], SPECIES_ARCEUS_NORMAL, ITEM_SILK_SCARF, 50);
+    EXPECT_EQ(CustomBattleRules_ValidateParty(party, PARTY_SIZE, &rules, &result), FALSE);
+    EXPECT_EQ(result.violation, CUSTOM_RULE_ERR_SPECIES_COST_EXCEEDED);
+    EXPECT_EQ(result.slotA, 5);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum separates R1-5 regular NPCs, R6 Semifinal Leader +1, and R7 fixed@100% vs dynamic+2")
+{
+    struct Pokemon oppRoster[PARTY_SIZE];
+    u8 oppCount = 0;
+    const char *seenNames[CUSTOM_COLOSSEUM_BATTLES_PER_CUP];
+    u32 r, prev;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+
+    /* 1. Sunset 100% (step 4): R1-5 regular non-VIP NPCs, R6 Gym Leader/E4, R7 fixed signature Brock. */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        const struct CustomColosseumOpponentDef *activeOpp;
+
+        CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+        activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+        EXPECT_NE(activeOpp, NULL);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        for (prev = 0; prev < r; prev++)
+            EXPECT(strcmp(seenNames[prev], activeOpp->nameUtf8) != 0);
+        seenNames[r] = activeOpp->nameUtf8;
+
+        if (r < 5u)
+        {
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_LEADER_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_ELITE_FOUR_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_CHAMPION_FRLG);
+            EXPECT_NE(activeOpp->trainerClass, TRAINER_CLASS_BOSS_FRLG);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+        }
+        else if (r == 5u)
+        {
+            EXPECT(activeOpp->trainerClass == TRAINER_CLASS_LEADER_FRLG
+                || activeOpp->trainerClass == TRAINER_CLASS_ELITE_FOUR_FRLG);
+            EXPECT_EQ(activeOpp->isLeader, FALSE);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+        }
+        else
+        {
+            EXPECT_EQ(activeOpp->isLeader, TRUE);
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, FALSE);
+            EXPECT_NE(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+        }
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+
+    /* 2. Sunset 125% (step 5, non-100% dynamic): R7 Brock draws dynamically at +2 tiers. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 5u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT_EQ(CustomColosseum_GetActiveOpponentVariantDef()->isLeader, TRUE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+    EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
 
     ResetColosseumTestEnv();
 }

@@ -341,6 +341,20 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
     {
+        .id = CUSTOM_OPT_PREVIEW_TIMER,
+        .category = CUSTOM_OPTION_CAT_UI,
+        .label = COMPOUND_STRING("PREVIEW TIMER"),
+        .description = COMPOUND_STRING("120s Team Preview clock (auto-pick on 0s)."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_PREVIEW_TIMER_PAUSE,
+        .category = CUSTOM_OPTION_CAT_UI,
+        .label = COMPOUND_STRING("TIMER PAUSE"),
+        .description = COMPOUND_STRING("Allow pausing Preview Timer (hides board)."),
+        .choiceCount = 2,
+    },
+    {
         .id = CUSTOM_OPT_AUTOSAVE,
         .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("AUTO-SAVE"),
@@ -735,6 +749,8 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
 #endif
     draft->battleTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF) ? FALSE : TRUE;
     draft->autosaveEnabled = CustomSave_IsAutosaveEnabled() ? TRUE : FALSE;
+    draft->previewTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF) ? FALSE : TRUE;
+    draft->previewTimerPauseAllowed = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE) ? FALSE : TRUE;
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -827,6 +843,14 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
     else
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
     CustomSave_SetAutosaveEnabled(draft->autosaveEnabled != FALSE);
+    if (draft->previewTimerEnabled != FALSE)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF);
+    if (draft->previewTimerPauseAllowed != FALSE)
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
+    else
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -902,6 +926,10 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->battleTimerEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_AUTOSAVE:
         return draft->autosaveEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_PREVIEW_TIMER:
+        return draft->previewTimerEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
+        return draft->previewTimerPauseAllowed ? 0u : 1u; /* 0 = ALLOW, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -1012,6 +1040,12 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_AUTOSAVE:
         draft->autosaveEnabled = (choice == 0);
+        break;
+    case CUSTOM_OPT_PREVIEW_TIMER:
+        draft->previewTimerEnabled = (choice == 0);
+        break;
+    case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
+        draft->previewTimerPauseAllowed = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -1201,6 +1235,8 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_PASSIVE_ALL_UNLOCKED:
     case CUSTOM_OPT_BATTLE_TIMER:
     case CUSTOM_OPT_AUTOSAVE:
+    case CUSTOM_OPT_PREVIEW_TIMER:
+    case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:

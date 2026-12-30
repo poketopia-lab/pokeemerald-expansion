@@ -548,8 +548,10 @@ TEST("CustomSpeciesRank Scout eligibility and metadata flags")
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_PORYGON2), TRUE);
     EXPECT_NE(CustomSpeciesRank_GetFlags(SPECIES_PORYGON2) & CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION, 0);
 
-    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_CATERPIE), FALSE);
-    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_COSMOG), FALSE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_CATERPIE), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_GetFlags(SPECIES_CATERPIE) & CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE, 0);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_COSMOG), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_GetFlags(SPECIES_COSMOG) & CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE, 0);
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_RAYQUAZA_MEGA), FALSE);
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_NECROZMA_ULTRA), FALSE);
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_GROUDON_PRIMAL), FALSE);

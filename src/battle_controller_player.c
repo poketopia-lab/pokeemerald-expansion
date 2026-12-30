@@ -1043,12 +1043,16 @@ void HandleInputChooseMove(enum BattlerId battler)
         case 1:
             gBattlerControllerFuncs[battler] = HandleInputChooseTarget;
 
+#if CUSTOM_BATTLE_HD_UI
+            gMultiUsePlayerCursor = CustomBattleUi_GetDefaultDoublesTarget(battler, moveTarget);
+#else
             if (moveTarget == TARGET_USER || moveTarget == TARGET_USER_OR_ALLY)
                 gMultiUsePlayerCursor = battler;
             else if (!IsBattlerAlive(GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT)))
                 gMultiUsePlayerCursor = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
             else
                 gMultiUsePlayerCursor = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+#endif
             if (B_SHOW_EFFECTIVENESS)
                 MoveSelectionDisplayMoveEffectiveness(CheckTypeEffectiveness(battler, gMultiUsePlayerCursor), battler);
 

@@ -198,14 +198,16 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
         CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
     }
 
-    /* Result screen celebrates 7/7 clear at Gate default 100% (34 BP) + Master Rank & Castle newly unlocked */
+    /* Result screen celebrates 7/7 clear at Gate default 100% (34 BP) + Master Rank, Reverse & Neon newly unlocked */
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(pkt.runCleared, 1);
     EXPECT_EQ(pkt.battlesWonInRun, 7);
     EXPECT_EQ(pkt.bpEarnedInRun, 34);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_MASTER) != 0);
-    EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE) != 0);
+    EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE) != 0);
+    EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_NEON) != 0);
+    EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_CASTLE) == 0);
 
     /* A returns to Lobby with updated clear badge */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);

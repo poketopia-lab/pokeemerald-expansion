@@ -511,7 +511,11 @@ static void RefreshLobbyPreviewAndEligibility(void)
                 else
                 {
                     if (cup != NULL && cup->rentalOnly)
+                    {
                         rules.restrictedPolicy = rental->restrictedPolicy;
+                        if (rules.restrictedPolicy != CUSTOM_RESTRICTED_NONE)
+                            rules.maxSpeciesCostQuarter = 0u;
+                    }
                     valid = CustomBattleRules_AuditParty(tempParty, count, &rules, &audit);
                 }
             }

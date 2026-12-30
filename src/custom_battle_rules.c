@@ -308,23 +308,27 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
         else if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_MAX_2)
             restrictedCap = 2;
 
-        // Reject any Mythical species first whenever a non-unlimited policy is active.
-        for (i = 0; i < count; i++)
+        // Reject Mythical species only under explicit NO_MYTHICAL policy; standard/GS cups
+        // allow Mythicals and control EX/SS- outliers (e.g. Arceus, Mega Magearna) via rank cap.
+        if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_NO_MYTHICAL)
         {
-            enum Species species = ReadMonSpeciesConstSafe(&party[i]);
-
-            if (species == SPECIES_NONE)
-                continue;
-
-            if (CustomBattleRules_IsMythicalSpecies(species))
+            for (i = 0; i < count; i++)
             {
-                if (outResult != NULL)
+                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+
+                if (species == SPECIES_NONE)
+                    continue;
+
+                if (CustomBattleRules_IsMythicalSpecies(species))
                 {
-                    outResult->violation = CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED;
-                    outResult->slotA = i;
-                    outResult->dupSpecies = species;
+                    if (outResult != NULL)
+                    {
+                        outResult->violation = CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED;
+                        outResult->slotA = i;
+                        outResult->dupSpecies = species;
+                    }
+                    return FALSE;
                 }
-                return FALSE;
             }
         }
 
@@ -414,7 +418,7 @@ bool32 CustomBattleRules_ValidateParty(const struct Pokemon *party, u8 count, co
                 if (species == SPECIES_NONE)
                     continue;
 
-                cost = effectiveRules.useContextCost
+                cost = (effectiveRules.useContextCost && !effectiveRules.useBaseSpeciesCap)
                     ? CustomSpeciesRank_GetCostQuarterForContext(
                         species, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
                     : CustomSpeciesRank_GetCostQuarter(species);
@@ -635,21 +639,24 @@ bool32 CustomBattleRules_AuditParty(const struct Pokemon *party, u8 count, const
                 restrictedCap = 2;
             audit->restrictedCap = restrictedCap;
 
-            for (i = 0; i < scanCount; i++)
+            if (effectiveRules.restrictedPolicy == CUSTOM_RESTRICTED_NO_MYTHICAL)
             {
-                enum Species species = ReadMonSpeciesConstSafe(&party[i]);
-                if (species == SPECIES_NONE)
-                    continue;
-                if (CustomBattleRules_IsMythicalSpecies(species))
+                for (i = 0; i < scanCount; i++)
                 {
-                    audit->slotNgMask[i] |= CUSTOM_SLOT_NG_MYTHICAL;
-                    if (!anyMythical)
+                    enum Species species = ReadMonSpeciesConstSafe(&party[i]);
+                    if (species == SPECIES_NONE)
+                        continue;
+                    if (CustomBattleRules_IsMythicalSpecies(species))
                     {
-                        anyMythical = TRUE;
-                        audit->issueCount++;
+                        audit->slotNgMask[i] |= CUSTOM_SLOT_NG_MYTHICAL;
+                        if (!anyMythical)
+                        {
+                            anyMythical = TRUE;
+                            audit->issueCount++;
+                        }
+                        RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
+                            i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, species, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
                     }
-                    RecordFirstRuleResult(&audit->firstResult, CUSTOM_RULE_ERR_MYTHICAL_DISALLOWED,
-                        i, CUSTOM_RULE_SLOT_NONE, ITEM_NONE, species, 0, MOVE_NONE, CUSTOM_RULE_SLOT_NONE);
                 }
             }
 
@@ -742,7 +749,7 @@ bool32 CustomBattleRules_AuditParty(const struct Pokemon *party, u8 count, const
                     if (species == SPECIES_NONE)
                         continue;
 
-                    cost = effectiveRules.useContextCost
+                    cost = (effectiveRules.useContextCost && !effectiveRules.useBaseSpeciesCap)
                         ? CustomSpeciesRank_GetCostQuarterForContext(
                             species, effectiveRules.isDoublesRule, effectiveRules.isInverseRule, effectiveRules.allowedGimmickMask)
                         : CustomSpeciesRank_GetCostQuarter(species);

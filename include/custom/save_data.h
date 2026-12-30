@@ -94,6 +94,8 @@
 #define CUSTOM_SAVE_FLAG_PASSIVE_ALL_UNLOCKED     32u /* 0 = per-species EXP unlock (default), 1 = all species passives unlocked */
 #define CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF         33u /* 0 = Battle Timer ON (60s/turn & 15m total, default), 1 = OFF */
 #define CUSTOM_SAVE_FLAG_AUTOSAVE_OFF             34u /* 0 = Auto-Save ON (default), 1 = OFF (manual save confirm before Colosseum) */
+#define CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF        35u /* 0 = Team Preview Timer ON (120s, default), 1 = OFF */
+#define CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE   36u /* 0 = Team Preview Timer Pause Allowed (screen hidden, default), 1 = Disallowed */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

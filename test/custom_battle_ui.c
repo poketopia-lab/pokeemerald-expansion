@@ -1007,4 +1007,25 @@ TEST("CustomBattleUi HPT8 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
 }
 #endif // CUSTOM_BALANCE
 
+TEST("CustomBattleUi_GetDefaultDoublesTarget defaults to screen-left foe (B_POSITION_OPPONENT_RIGHT) before falling back")
+{
+    static const enum Move sMoves[4] = { MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE };
+
+    BeginBattleUiFixture(TRUE, FALSE);
+    SeedUiBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_CHARIZARD, 150, 150, ABILITY_BLAZE, ITEM_NONE, TYPE_FIRE, sMoves);
+    SeedUiBattleMon(B_BATTLER_2, B_TRAINER_PLAYER, 1, SPECIES_BLASTOISE, 150, 150, ABILITY_TORRENT, ITEM_NONE, TYPE_WATER, sMoves);
+    SeedUiBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_PIKACHU, 120, 120, ABILITY_STATIC, ITEM_NONE, TYPE_ELECTRIC, sMoves);
+    SeedUiBattleMon(B_BATTLER_3, B_TRAINER_OPPONENT_A, 1, SPECIES_RAICHU, 120, 120, ABILITY_LIGHTNING_ROD, ITEM_NONE, TYPE_ELECTRIC, sMoves);
+
+    /* Self target stays on acting battler; enemy target defaults to screen-left (B_POSITION_OPPONENT_RIGHT = battler 3). */
+    EXPECT_EQ(CustomBattleUi_GetDefaultDoublesTarget(B_BATTLER_0, TARGET_USER), B_BATTLER_0);
+    EXPECT_EQ(CustomBattleUi_GetDefaultDoublesTarget(B_BATTLER_0, TARGET_SELECTED), GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT));
+
+    /* If screen-left foe faints, fall back cleanly to screen-right foe (B_POSITION_OPPONENT_LEFT = battler 1). */
+    gBattleMons[GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT)].hp = 0;
+    EXPECT_EQ(CustomBattleUi_GetDefaultDoublesTarget(B_BATTLER_0, TARGET_SELECTED), GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT));
+
+    EndBattleUiFixture();
+}
+
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI

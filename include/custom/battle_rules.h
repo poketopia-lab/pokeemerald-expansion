@@ -117,15 +117,19 @@ struct CustomBattleRules
     bool8 useContextCost:1;          /* TRUE evaluates per-rule context cost; FALSE uses default anchor cost */
     bool8 isDoublesRule:1;           /* TRUE for Doubles context when useContextCost is TRUE */
     bool8 isInverseRule:1;           /* TRUE for Inverse Battle context when useContextCost is TRUE */
-    u8 reservedFlags:2;
+    bool8 useBaseSpeciesCap:1;       /* TRUE compares maxSpeciesCostQuarter against base anchor cost (ignoring gimmick deltas) */
+    u8 reservedFlags:1;
     u8 minPartySize;               /* 0 disables minimum check; e.g. 3 (Singles) or 4 (Doubles) */
     u8 maxPartySize;               /* 0 disables maximum check; e.g. 6 */
     u8 normalizeLevel;             /* 0 keeps original level; e.g. 50 normalizes battle copies to Lv50 */
     u8 restrictedPolicy;           /* enum CustomRestrictedPolicy (0 = unlimited default) */
     u8 allowedGimmickMask;         /* enum Gimmick bitmask when useContextCost is TRUE */
     u16 maxTotalCostQuarter;       /* 0 disables total cost limit; e.g. 40 = 10.0 max (when CUSTOM_SPECIES_RANK) */
-    u8 maxSpeciesCostQuarter;      /* 0 disables per-species cost limit; e.g. 14 = 3.5 / Tier C+ max (when CUSTOM_SPECIES_RANK) */
+    u8 maxSpeciesCostQuarter;      /* 0 disables per-species cost limit; e.g. 26 = S+ max (blocks SS- >= 27) */
 };
+
+/* Base rank cap matching S+ max (blocks SS- / SS+ / EX species such as Arceus & Mega Magearna). */
+#define CUSTOM_RULE_COST_MAX_BELOW_SS_MINUS 26u
 
 /*
  * Scans a party or selected team slice for duplicate non-empty held items.
