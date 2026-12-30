@@ -12,6 +12,7 @@
 #include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/save_data.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_COLOSSEUM
 
@@ -149,6 +150,14 @@ static bool32 PassesShopFilter(bool32 owned, bool32 unlocked)
     }
 }
 
+static bool32 IsBattleItemOwnedForUi(enum Item item)
+{
+    if (sItemUi.mode != CUSTOM_MGBA_ITEM_UI_MODE_SHOP
+     && CustomSave_GetOwnedItemsMode() != CUSTOM_OWNED_ITEMS_MODE_ON)
+        return (CheckBagHasItem(item, 1) || sItemUi.currentHeldItem == (u16)item);
+    return CustomColosseum_IsBattleItemOwned(item);
+}
+
 static bool32 PassesEquipFilter(bool32 owned, bool32 unlocked)
 {
     if (!sItemUi.allowInlineBuy)
@@ -247,7 +256,7 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
              && (u8)(ent->category + 1u) != sItemUi.category)
                 continue;
 
-            owned = CustomColosseum_IsBattleItemOwned((enum Item)ent->item);
+            owned = IsBattleItemOwnedForUi((enum Item)ent->item);
             unlocked = CustomColosseum_IsBattleItemUnlocked((enum Item)ent->item);
             if (!PassesEquipFilter(owned, unlocked))
                 continue;
@@ -350,7 +359,9 @@ void CustomItemUi_InitEquip(
     sItemUi.currentHeldItem = currentHeldItem;
     sItemUi.draftDirty = draftDirty ? TRUE : FALSE;
     sItemUi.editorPendingBp = editorPendingBp;
-    sItemUi.allowInlineBuy = allowInlineBuy ? TRUE : FALSE;
+    sItemUi.allowInlineBuy = (allowInlineBuy && CustomSave_GetOwnedItemsMode() == CUSTOM_OWNED_ITEMS_MODE_ON)
+        ? TRUE
+        : FALSE;
     sItemUi.active = TRUE;
     sItemUi.dirty = TRUE;
 
@@ -532,7 +543,7 @@ static enum CustomItemUiAction HandleConfirmPressOnFocusedRow(void)
         enum Item item = (enum Item)encoded;
         const struct CustomColosseumBattleItemEntry *ent = CustomColosseum_FindBattleItem(item);
         bool32 owned = (ent != NULL)
-            ? CustomColosseum_IsBattleItemOwned(item)
+            ? IsBattleItemOwnedForUi(item)
             : CustomOwnedItems_IsHeldItemCandidate(item, CUSTOM_HELD_ITEM_CAT_ALL);
 
         if (sItemUi.mode != CUSTOM_MGBA_ITEM_UI_MODE_SHOP && owned)
@@ -881,7 +892,7 @@ void CustomItemUi_BuildPacket(struct CustomMgbaItemUiPacket *outPkt)
             enum Item item = (enum Item)encoded;
             const struct CustomColosseumBattleItemEntry *ent = CustomColosseum_FindBattleItem(item);
             bool32 owned = (ent != NULL)
-                ? CustomColosseum_IsBattleItemOwned(item)
+                ? IsBattleItemOwnedForUi(item)
                 : CustomOwnedItems_IsHeldItemCandidate(item, CUSTOM_HELD_ITEM_CAT_ALL);
             bool32 unlocked = (ent != NULL) ? CustomColosseum_IsBattleItemUnlocked(item) : TRUE;
             u16 cost = (ent != NULL && !owned) ? CustomColosseum_GetBattleItemEffectiveCostBp(item) : 0u;

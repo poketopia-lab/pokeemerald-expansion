@@ -6,8 +6,10 @@
 #include "constants/moves.h"
 #include "constants/species.h"
 #include "custom/battle_teams.h"
+#include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
+#include "custom/pokedex_ui.h"
 #include "custom/save_data.h"
 #include "custom/team_editor.h"
 #include "test/test.h"
@@ -27,6 +29,8 @@ static void PutTestBoxMon(u8 boxId, u8 pos, enum Species species, enum Item held
 
 static void ResetTeamEditorTestState(void)
 {
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
     ClearBag();
     CustomSave_InitDefaults();
     ResetPokemonStorageSystem();
@@ -65,7 +69,7 @@ TEST("CustomTeamEditor HPT2 packet ABI matches 464 bytes and serializes box grid
     EXPECT_EQ(pkt.teamCounts[0], 0);
 }
 
-TEST("CustomTeamEditor registers from Box, rejects same-team duplicate, swaps via Y, and removes via SELECT")
+TEST("CustomTeamEditor registers from Box, rejects same-team duplicate, swaps via Y, and removes via Y+Y")
 {
     struct CustomMgbaTeamEditorPacket pkt;
     struct CustomBattleTeamSlot slot;
@@ -113,8 +117,11 @@ TEST("CustomTeamEditor registers from Box, rejects same-team duplicate, swaps vi
     EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 1, &slot), TRUE);
     EXPECT_EQ(slot.boxPosition, 0); /* Koraidon now in slot 1 */
 
-    /* Remove slot 1 via SELECT */
-    EXPECT_EQ(CustomTeamEditor_StepInput(SELECT_BUTTON, 0), TRUE);
+    /* Remove slot 1 via Option 3 deliberate double-[Y] on the same slot ([B] cancels safely). */
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomBattleTeams_GetRegisteredCount(0), 1);
     EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 1, NULL), FALSE);
 
@@ -122,27 +129,28 @@ TEST("CustomTeamEditor registers from Box, rejects same-team duplicate, swaps vi
     EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), FALSE);
 }
 
-TEST("CustomTeamEditor Held Item Override picker sets and clears overrides without mutating Box")
+TEST("CustomTeamEditor Held Item Override picker uses shared HPTM via SELECT without mutating Box")
 {
-    struct CustomMgbaTeamEditorPacket pkt;
+    struct CustomMgbaItemUiPacket itemPkt;
     struct CustomBattleTeamSlot slot;
 
     ResetTeamEditorTestState();
     EXPECT_EQ(CustomBattleTeams_TryRegister(0, 0, 0, 0), TRUE); /* Koraidon holding Clear Amulet */
     CustomTeamEditor_Init(0);
 
-    /* Open Item Override picker via virtual X */
-    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER);
-    EXPECT_EQ(pkt.visibleItems[0], ITEM_NONE);
-    EXPECT_GE(pkt.itemTotalCount, 5); /* ITEM_NONE + 4 granted held items */
+    /* Option 3: [SELECT] opens unified HPTM in MODE_TEAM_OVR. */
+    EXPECT_EQ(CustomTeamEditor_StepInput(SELECT_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingItemOvr(), TRUE);
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.mode, CUSTOM_MGBA_ITEM_UI_MODE_TEAM_OVR);
+    EXPECT_EQ(itemPkt.rows[0].itemOrShopId, ITEM_NONE);
+    EXPECT_GE(itemPkt.totalCount, 5u); /* ITEM_NONE + 4 granted held items */
 
-    /* Move to first non-NONE owned item and confirm with A */
-    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
+    /* Move down to first non-NONE owned item and confirm with A */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomItemUi_BuildPacket(&itemPkt);
     {
-        u16 expectedItem = pkt.visibleItems[1];
+        u16 expectedItem = itemPkt.rows[1].itemOrShopId;
         EXPECT_NE(expectedItem, ITEM_NONE);
         EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
         EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &slot), TRUE);
@@ -151,42 +159,32 @@ TEST("CustomTeamEditor Held Item Override picker sets and clears overrides witho
         EXPECT_EQ(GetBoxMonData(&gPokemonStoragePtr->boxes[0][0], MON_DATA_HELD_ITEM), ITEM_CLEAR_AMULET);
     }
 
-    /* Re-open via START fallback, jump back to index 0 (Clear), and confirm */
-    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomTeamEditor_StepInput(L_BUTTON, 0), TRUE);
+    /* Move back to row 0 ("なし") and confirm -> clears override back to ITEM_NONE */
+    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_UP, 0), TRUE);
     EXPECT_EQ(CustomTeamEditor_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomBattleTeams_TryGetMember(0, 0, &slot), TRUE);
     EXPECT_EQ(slot.heldItemOverride, ITEM_NONE);
 
-    /* Verify unified category cycling (All -> Battle -> Berries) and SELECT reset inside HPT2 picker */
-    CustomOwnedItems_GrantItem(ITEM_POTION);
+    /* L/R switch HPTM categories (ALL -> GENERAL -> BERRY) */
     CustomOwnedItems_GrantItem(ITEM_SITRUS_BERRY);
+    EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE); /* ALL -> GENERAL */
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.category, CUSTOM_ITEM_UI_EQUIP_CAT_GENERAL);
+
+    EXPECT_EQ(CustomTeamEditor_StepInput(R_BUTTON, 0), TRUE); /* GENERAL -> BERRY */
+    CustomItemUi_BuildPacket(&itemPkt);
+    EXPECT_EQ(itemPkt.category, CUSTOM_ITEM_UI_EQUIP_CAT_BERRY);
+    EXPECT_EQ(itemPkt.totalCount, 2u); /* ITEM_NONE + Sitrus Berry */
+    EXPECT_EQ(itemPkt.rows[1].itemOrShopId, ITEM_SITRUS_BERRY);
+
+    /* [B] exits HPTM cleanly back to Team Editor */
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_IsEditingItemOvr(), FALSE);
+
+    /* Option 3: [X] opens inline HPTI Summary and closes on [B] */
     EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.pane, CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
-    EXPECT_EQ(pkt.itemTotalCount, 7); /* ITEM_NONE + 4 battle + Potion + Sitrus Berry */
-
-    /* [X] cycles ALL -> BATTLE (release X first so edge-trigger fires cleanly) */
-    EXPECT_EQ(CustomTeamEditor_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomTeamEditor_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BATTLE);
-    EXPECT_EQ(pkt.itemTotalCount, 5); /* ITEM_NONE + 4 battle items */
-
-    /* START cycles BATTLE -> BERRIES (only ITEM_NONE + Sitrus Berry) */
-    EXPECT_EQ(CustomTeamEditor_StepInput(START_BUTTON, 0), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_BERRIES);
-    EXPECT_EQ(pkt.itemTotalCount, 2);
-    EXPECT_EQ(pkt.visibleItems[1], ITEM_SITRUS_BERRY);
-
-    /* SELECT resets category back to ALL and snaps cursor to index 0 */
-    EXPECT_EQ(CustomTeamEditor_StepInput(DPAD_RIGHT, 0), TRUE);
-    EXPECT_EQ(CustomTeamEditor_StepInput(SELECT_BUTTON, 0), TRUE);
-    CustomTeamEditor_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.itemCategory, CUSTOM_MGBA_ITEM_CAT_ALL);
-    EXPECT_EQ(pkt.itemCursor, 0);
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomTeamEditor_StepInput(B_BUTTON, 0), FALSE);
 }
 
 TEST("CustomTeamEditor maps sparse-slot Species and Item Clause violations and tracks team switches")

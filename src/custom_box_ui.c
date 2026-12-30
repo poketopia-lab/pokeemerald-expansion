@@ -28,6 +28,9 @@
 #include "custom/save_data.h"
 #include "custom/species_rank.h"
 #include "custom/state_editor_ui.h"
+#if CUSTOM_SUMMARY_HD_UI
+#include "custom/summary_ui.h"
+#endif
 
 #if CUSTOM_BOX_HD_UI && CUSTOM_MGBA_EXT
 
@@ -35,6 +38,9 @@
 #define BOX_SORT_FILTER_ROWS  5u
 
 static EWRAM_DATA struct CustomBoxUiState sBoxUi = {0};
+#if CUSTOM_SUMMARY_HD_UI
+static EWRAM_DATA struct Pokemon sBoxSummaryMon = {0};
+#endif
 
 /*
  * Real Pokemon types in canonical UI cycle order (skipping TYPE_MYSTERY = 10).
@@ -945,6 +951,74 @@ static bool32 TryLaunchEmbeddedMoveEditor(u16 rawVkeys)
     return TRUE;
 }
 
+static bool32 TryLaunchEmbeddedItemEditor(u16 rawVkeys)
+{
+    bool32 ok;
+
+    if (sBoxUi.pane == CUSTOM_BOX_PANE_PARTY)
+        ok = CustomStateEditorUi_InitForPartyOnItems(sBoxUi.partyCursor);
+    else
+        ok = CustomStateEditorUi_InitForBoxOnItems(sBoxUi.boxId, sBoxUi.boxCursor);
+
+    if (!ok)
+    {
+        PlaySE(SE_BOO);
+        SetStatus(CUSTOM_BOX_STATUS_ERR, "この枠の持ち物は変更できません");
+        CustomBoxUi_Publish();
+        return FALSE;
+    }
+
+    sBoxUi.editingStatus = TRUE;
+    sBoxUi.modalKind = CUSTOM_BOX_MODAL_NONE;
+    sBoxUi.modalCursor = 0;
+    CancelHolding(FALSE);
+    CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+    PlaySE(SE_SELECT);
+    CustomStateEditorUi_Publish();
+    return TRUE;
+}
+
+#if CUSTOM_SUMMARY_HD_UI
+static bool32 TryOpenSummaryFromBox(u16 rawVkeys)
+{
+    if (sBoxUi.pane == CUSTOM_BOX_PANE_PARTY && sBoxUi.partyCursor < PARTY_SIZE)
+    {
+        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][sBoxUi.partyCursor];
+        if (!GetMonData(mon, MON_DATA_SANITY_HAS_SPECIES) || GetMonData(mon, MON_DATA_IS_EGG))
+            goto fail;
+        sBoxSummaryMon = *mon;
+    }
+    else if (gPokemonStoragePtr != NULL && sBoxUi.boxId < TOTAL_BOXES_COUNT && sBoxUi.boxCursor < IN_BOX_COUNT)
+    {
+        struct BoxPokemon *bmon = &gPokemonStoragePtr->boxes[sBoxUi.boxId][sBoxUi.boxCursor];
+        if (!GetBoxMonData(bmon, MON_DATA_SANITY_HAS_SPECIES) || GetBoxMonData(bmon, MON_DATA_IS_EGG))
+            goto fail;
+        BoxMonToMon(bmon, &sBoxSummaryMon);
+    }
+    else
+    {
+        goto fail;
+    }
+
+    if (!CustomSummaryUi_InitState(SUMMARY_MODE_LOCK_MOVES, &sBoxSummaryMon, 0, 0, NULL))
+        goto fail;
+
+    sBoxUi.viewingSummary = TRUE;
+    sBoxUi.prevVkeys = rawVkeys;
+    PlaySE(SE_SELECT);
+    {
+        struct CustomMgbaSummaryPacket sumPkt;
+        CustomSummaryUi_BuildPacket(&sumPkt);
+        CustomMgbaExt_PublishSummaryUi(&sumPkt);
+    }
+    return TRUE;
+
+fail:
+    PlaySE(SE_BOO);
+    return FALSE;
+}
+#endif
+
 /* =========================================================================
  * Pure State Machine & Packet Builder
  * ========================================================================= */
@@ -1365,8 +1439,20 @@ static bool32 StepModalInput(u16 newKeys, u16 rawVkeys)
                 return TryLaunchEmbeddedStatusEditor(rawVkeys) ? FALSE : TRUE;
             case CUSTOM_BOX_ACT_MOVES_HPT4:
                 return TryLaunchEmbeddedMoveEditor(rawVkeys) ? FALSE : TRUE;
-            case CUSTOM_BOX_ACT_POKEDEX:
-                return TryOpenPokedexFromBox(rawVkeys) ? FALSE : TRUE;
+            case CUSTOM_BOX_ACT_ITEMS_HPTM:
+                return TryLaunchEmbeddedItemEditor(rawVkeys) ? FALSE : TRUE;
+            case CUSTOM_BOX_ACT_SORT_FILTER:
+                sBoxUi.modalKind = CUSTOM_BOX_MODAL_SORT_FILTER;
+                sBoxUi.modalCursor = 0;
+                ClearStatus();
+                PlaySE(SE_SELECT);
+                return TRUE;
+            case CUSTOM_BOX_ACT_ASSIST:
+                sBoxUi.modalKind = CUSTOM_BOX_MODAL_ASSIST;
+                sBoxUi.modalCursor = CUSTOM_BOX_ASSIST_AUTO_BALANCED;
+                ClearStatus();
+                PlaySE(SE_SELECT);
+                return TRUE;
             case CUSTOM_BOX_ACT_RELEASE:
             {
                 const char *reason = NULL;
@@ -1709,6 +1795,28 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
     if (!sBoxUi.active)
         return FALSE;
 
+#if CUSTOM_SUMMARY_HD_UI
+    /* Forward all inputs into inline HPTI Summary ([X]) until closed via [B] or [X]. */
+    if (sBoxUi.viewingSummary)
+    {
+        u16 sumNewVkeys = (u16)(vkeys & (u16)(~sBoxUi.prevVkeys));
+        sBoxUi.prevVkeys = vkeys;
+        if ((sumNewVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys != 0 && !CustomSummaryUi_StepInput(newKeys)))
+        {
+            sBoxUi.viewingSummary = FALSE;
+            PlaySE(SE_SELECT);
+            CustomBoxUi_Publish();
+        }
+        else if (newKeys != 0)
+        {
+            struct CustomMgbaSummaryPacket sumPkt;
+            CustomSummaryUi_BuildPacket(&sumPkt);
+            CustomMgbaExt_PublishSummaryUi(&sumPkt);
+        }
+        return TRUE;
+    }
+#endif
+
     /* Forward all inputs into embedded HPTK Pokedex while active. */
     if (sBoxUi.viewingPokedex)
     {
@@ -1789,24 +1897,44 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
-        /* Direct launch into embedded HPT3 Status/Nature/Tera/Item Editor. */
+        /* Option 3: Direct launch into embedded HPT3 Status/Nature/Tera Editor. */
         TryLaunchEmbeddedStatusEditor(vkeys);
         return TRUE;
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_ZR)
     {
-        /* Direct launch into embedded HPT4 Move Editor. */
+        /* Option 3: Direct launch into embedded HPT4 Move Editor. */
         TryLaunchEmbeddedMoveEditor(vkeys);
         return TRUE;
     }
-    else if (newVkeys & CUSTOM_MGBA_VKEY_POKEDEX)
+    else if (newKeys & SELECT_BUTTON)
     {
-        if (TryOpenPokedexFromBox(vkeys))
+        /* Option 3: Direct launch into shared HPTM [道具] tab. */
+        if (sBoxUi.holdingActive)
+        {
+            PlaySE(SE_BOO);
+        }
+        else
+        {
+            TryLaunchEmbeddedItemEditor(vkeys);
+        }
+        return TRUE;
+    }
+    else if ((newKeys & START_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        /* Option 3: [START] (or [R3] fallback) opens HPTK Pokedex on focused Pokemon. */
+        if (sBoxUi.holdingActive)
+        {
+            PlaySE(SE_BOO);
+        }
+        else if (TryOpenPokedexFromBox(vkeys))
+        {
             return TRUE;
+        }
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_Y)
     {
-        /* 1-button quick pickup / place / swap across Party and all 14 Boxes. */
+        /* Option 3: 1-button quick pickup / place / swap across Party and all 14 Boxes. */
         if (sBoxUi.holdingActive)
             CommitMoveOrSwapToCurrent();
         else
@@ -1815,48 +1943,18 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_X)
     {
-        /* Sort & Filter modal (ignored while holding a Pokemon to avoid losing pickup). */
+        /* Option 3: [X] opens inline HPTI Summary on the focused occupied slot. */
         if (sBoxUi.holdingActive)
         {
             PlaySE(SE_BOO);
         }
         else
         {
-            sBoxUi.modalKind = CUSTOM_BOX_MODAL_SORT_FILTER;
-            sBoxUi.modalCursor = 0;
-            ClearStatus();
-            PlaySE(SE_SELECT);
+#if CUSTOM_SUMMARY_HD_UI
+            TryOpenSummaryFromBox(vkeys);
+#endif
         }
-        dirty = TRUE;
-    }
-    else if (newKeys & START_BUTTON)
-    {
-        /* [START] opens Phase B.5 Assist modal (Auto-Party / Kanto Recall / 1-Battle Sparring). */
-        if (sBoxUi.holdingActive)
-        {
-            PlaySE(SE_BOO);
-        }
-        else
-        {
-            sBoxUi.modalKind = CUSTOM_BOX_MODAL_ASSIST;
-            sBoxUi.modalCursor = CUSTOM_BOX_ASSIST_AUTO_BALANCED;
-            ClearStatus();
-            PlaySE(SE_SELECT);
-        }
-        dirty = TRUE;
-    }
-    else if (newKeys & SELECT_BUTTON)
-    {
-        /* 1-button instant deposit (Party -> Box) or withdraw (Box -> Party). */
-        if (sBoxUi.holdingActive)
-        {
-            PlaySE(SE_BOO);
-        }
-        else
-        {
-            ExecuteQuickTransfer();
-        }
-        dirty = TRUE;
+        return TRUE;
     }
     else if (newKeys & A_BUTTON)
     {
@@ -1873,7 +1971,11 @@ bool32 CustomBoxUi_StepInput(u16 newKeys, u16 vkeys)
         }
         else
         {
-            PlaySE(SE_BOO);
+            /* On an empty slot, [A] opens Sort & Filter modal cleanly. */
+            sBoxUi.modalKind = CUSTOM_BOX_MODAL_SORT_FILTER;
+            sBoxUi.modalCursor = 0;
+            ClearStatus();
+            PlaySE(SE_SELECT);
         }
         dirty = TRUE;
     }

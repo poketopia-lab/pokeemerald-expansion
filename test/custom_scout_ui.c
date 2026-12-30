@@ -14,6 +14,7 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 #endif
+#include "custom/pokedex_ui.h"
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -24,6 +25,8 @@
 
 static void ResetScoutUiTestEnv(void)
 {
+    if (CustomPokedexUi_IsOpen())
+        CustomPokedexUi_CloseImmediate();
     CustomScout_DiscardSession();
     CustomSave_InitDefaults();
     ZeroPlayerPartyMons();
@@ -113,10 +116,11 @@ TEST("CustomScoutUi drives Gacha SETUP -> PICK9 -> Summary -> CONFIRM -> RESULT 
         snapSpecies[i] = (u16)GetMonData(&copy, MON_DATA_SPECIES);
     }
 
-    /* SELECT requests Summary while preserving exact 9 candidates and cursor == 4 */
-    EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
+    /* Option 3: [X] requests Summary while preserving exact 9 candidates and cursor == 4 */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->pendingSummary, TRUE);
     CustomScoutUi_AckPendingSummary();
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_PICK9);
     EXPECT_EQ(CustomScoutUi_GetState()->gachaCursor, 4u);
     for (i = 0; i < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; i++)
@@ -299,14 +303,13 @@ TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump opera
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directCursor, 637u);
 
-    /* Cycle [X] through all 10 filter states: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0 (ALL) */
+    /* Cycle [SELECT] through all 10 filter states: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0 (ALL) */
     for (filterState = 1; filterState <= CUSTOM_SPECIES_MACRO_COUNT; filterState++)
     {
         u8 expectedVis = (expectedCounts[filterState] < CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE)
             ? (u8)expectedCounts[filterState]
             : CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE;
-        EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-        EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+        EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
         CustomScoutUi_BuildPacket(&pkt);
         EXPECT_EQ(pkt.directRankFilter, filterState);
         EXPECT_EQ(pkt.directCursor, 0u);
@@ -319,16 +322,21 @@ TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump opera
     }
 
     /* Wrap back to 0 (ALL) */
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.directRankFilter, 0u);
     EXPECT_EQ(pkt.directTotal, 678u);
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[0]), 0);
 
-    /* Filter to Rank F (1) and confirm direct purchase grants the filtered Rank F species */
+    /* Option 3: [X] opens inline HPTK Pokedex species detail and [B] returns cleanly */
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, FALSE);
+
+    /* Filter to Rank F (1) via [SELECT] and confirm direct purchase grants the filtered Rank F species */
+    EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.directRankFilter, 1u);
     boughtSpecies = pkt.directRows[0].species;

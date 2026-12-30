@@ -28,13 +28,20 @@
 #include "custom/battle_teams.h"
 #if CUSTOM_COLOSSEUM
 #include "custom/colosseum.h"
+#include "custom/item_ui.h"
 #endif
 #include "custom/mgba_ext.h"
 #include "custom/move_editor_ui.h"
 #include "custom/owned_items.h"
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 #include "custom/poketopia_home.h"
 #include "custom/save_data.h"
 #include "custom/state_editor_ui.h"
+#if CUSTOM_SUMMARY_HD_UI
+#include "custom/summary_ui.h"
+#endif
 #include "custom/team_editor.h"
 
 #if CUSTOM_MGBA_EXT
@@ -72,11 +79,8 @@ static const u8 sMsgSwapped[] = {
     0x82, 0x92, 0xE5, 0x85, 0xA5, 0xE3, 0x82, 0x8C, 0xE6, 0x9B, 0xBF, 0xE3, 0x81, 0x88, 0xE3, 0x81,
     0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00
 };
-static const u8 sMsgSwapPickTarget[] = {
-    0xE5, 0x85, 0xA5, 0xE6, 0x9B, 0xBF, 0xE5, 0x85, 0x88, 0xE3, 0x82, 0x92, 0xE9, 0x81, 0xB8, 0xE3,
-    0x82, 0x93, 0xE3, 0x81, 0xA7, 0x41, 0x2F, 0x59, 0xE3, 0x81, 0xA7, 0xE7, 0xA2, 0xBA, 0xE5, 0xAE,
-    0x9A, 0x00
-};
+static const u8 sMsgSwapPickTarget[] =
+    "先を選び[A]入替 / 同枠[Y]で外す";
 static const u8 sMsgOverrideSet[] = {
     0xE6, 0x8C, 0x81, 0xE3, 0x81, 0xA1, 0xE7, 0x89, 0xA9, 0xE3, 0x81, 0xAE, 0xE4, 0xB8, 0x8A, 0xE6,
     0x9B, 0xB8, 0xE3, 0x81, 0x8D, 0xE3, 0x82, 0x92, 0xE8, 0xA8, 0xAD, 0xE5, 0xAE, 0x9A, 0xE3, 0x81,
@@ -114,21 +118,6 @@ static const u8 sMsgMovesUpdated[] = {
     0xE6, 0x8A, 0x80, 0xE7, 0xB7, 0xA8, 0xE9, 0x9B, 0x86, 0xE3, 0x82, 0x92, 0xE5, 0x8F, 0x8D, 0xE6,
     0x98, 0xA0, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0xBE, 0xE3, 0x81, 0x97, 0xE3, 0x81, 0x9F, 0x00
 };
-/* 分類: すべて (18 B) */
-static const u8 sMsgCatAll[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x99, 0xE3, 0x81, 0xB9, 0xE3, 0x81, 0xA6, 0x00 };
-/* 分類: 対戦道具 (21 B) */
-static const u8 sMsgCatBattle[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE5, 0xAF, 0xBE, 0xE6, 0x88, 0xA6, 0xE9, 0x81, 0x93, 0xE5, 0x85, 0xB7, 0x00 };
-/* 分類: きのみ (18 B) */
-static const u8 sMsgCatBerries[] = { 0xE5, 0x88, 0x86, 0xE9, 0xA1, 0x9E, 0x3A, 0x20, 0xE3, 0x81, 0x8D, 0xE3, 0x81, 0xAE, 0xE3, 0x81, 0xBF, 0x00 };
-
-static const u8 *const sItemCatMessages[CUSTOM_MGBA_ITEM_CAT_COUNT] =
-{
-    [CUSTOM_MGBA_ITEM_CAT_ALL]     = sMsgCatAll,
-    [CUSTOM_MGBA_ITEM_CAT_BATTLE]  = sMsgCatBattle,
-    [CUSTOM_MGBA_ITEM_CAT_BERRIES] = sMsgCatBerries,
-};
-
-STATIC_ASSERT((u32)CUSTOM_MGBA_ITEM_CAT_COUNT == (u32)CUSTOM_HELD_ITEM_CAT_COUNT, TeamEditorItemCatMatch);
 
 struct CustomTeamEditorState
 {
@@ -138,20 +127,21 @@ struct CustomTeamEditorState
     u8 boxId;
     u8 boxCursor;
     u8 swapSourceSlot;
-    u8 itemCategory;
     u16 prevVkeys;
-    u16 itemCount;
-    u16 itemCursor;
-    u16 itemScrollOffset;
-    u16 itemCandidates[CUSTOM_TEAM_EDITOR_MAX_ITEMS];
     u8 statusUtf8[48];
     bool8 launchedFromScript;
     bool8 launchedFromHome;
     bool8 editingStatus;
     bool8 editingMoves;
+    bool8 editingItemOvr;
+    bool8 viewingSummary;
+    bool8 viewingPokedex;
 };
 
 static EWRAM_DATA struct CustomTeamEditorState sEditorState = {0};
+#if CUSTOM_SUMMARY_HD_UI
+static EWRAM_DATA struct Pokemon sTeamSummaryMon = {0};
+#endif
 
 static void SetStatusMessage(const u8 *utf8)
 {
@@ -212,67 +202,6 @@ static void DecodeGbaBoxNameToAscii(const u8 *gbaStr, u8 *outAscii, u32 maxBytes
         o = 3;
     }
     outAscii[o] = 0;
-}
-
-static bool32 IsEligibleHeldOverrideCandidate(enum Item item)
-{
-    // Delegate to the shared owned-items held-item category predicate used by HPT2 and HPT3.
-    return CustomOwnedItems_IsHeldItemCandidate(item, (enum CustomHeldItemCategory)sEditorState.itemCategory);
-}
-
-static void RebuildItemCandidates(enum Item currentOverride)
-{
-    enum Item item;
-    u16 count = 0;
-    u16 selectedIdx = 0;
-
-    // Index 0 always clears the override and reverts to the Box Pokemon's held item.
-#if CUSTOM_COLOSSEUM
-    CustomColosseum_SyncUnlockedItemPacks();
-#endif
-    sEditorState.itemCandidates[count++] = ITEM_NONE;
-
-    for (item = ITEM_NONE + 1; item < ITEMS_COUNT && count < CUSTOM_TEAM_EDITOR_MAX_ITEMS; item++)
-    {
-        if (!IsEligibleHeldOverrideCandidate(item))
-            continue;
-        if (item == currentOverride)
-            selectedIdx = count;
-        sEditorState.itemCandidates[count++] = (u16)item;
-    }
-
-    sEditorState.itemCount = count;
-    sEditorState.itemCursor = selectedIdx;
-    sEditorState.itemScrollOffset = (selectedIdx >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-        ? (u16)(selectedIdx - (selectedIdx % CUSTOM_MGBA_EDITOR_ITEM_VISIBLE))
-        : 0u;
-}
-
-static void NormalizeItemScroll(void)
-{
-    u16 visible = CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-    u16 cur = sEditorState.itemCursor;
-    u16 scroll = sEditorState.itemScrollOffset;
-
-    if (sEditorState.itemCount <= visible)
-    {
-        sEditorState.itemScrollOffset = 0;
-        return;
-    }
-
-    if (cur < scroll)
-        scroll = (u16)(cur - (cur % 2u));
-    else if (cur >= scroll + visible)
-        scroll = (u16)((cur - visible + 2u) & ~1u);
-
-    if (scroll + visible > sEditorState.itemCount)
-    {
-        u16 maxScroll = (u16)(sEditorState.itemCount - visible);
-        if (scroll > maxScroll)
-            scroll = maxScroll;
-    }
-
-    sEditorState.itemScrollOffset = scroll;
 }
 
 static void BuildFocusedMonDetail(struct CustomMgbaPreviewMon *outMon)
@@ -473,34 +402,123 @@ void CustomTeamEditor_BuildPacket(struct CustomMgbaTeamEditorPacket *outPkt)
         outPkt->boxOccupiedCount = occupied;
     }
 
-    // Populate Item Override Picker visible slice when active.
-    if (sEditorState.pane == CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER)
-    {
-        u8 vis = 0;
-        outPkt->itemCategory = sEditorState.itemCategory;
-        outPkt->itemTotalCount = sEditorState.itemCount;
-        outPkt->itemCursor = sEditorState.itemCursor;
-        outPkt->itemScrollOffset = sEditorState.itemScrollOffset;
-        for (i = 0; i < CUSTOM_MGBA_EDITOR_ITEM_VISIBLE; i++)
-        {
-            u16 idx = (u16)(sEditorState.itemScrollOffset + i);
-            if (idx >= sEditorState.itemCount)
-                break;
-            outPkt->visibleItems[vis++] = sEditorState.itemCandidates[idx];
-        }
-        outPkt->itemVisibleCount = vis;
-    }
-
     memcpy(outPkt->statusUtf8, sEditorState.statusUtf8, sizeof(outPkt->statusUtf8));
     BuildFocusedMonDetail(&outPkt->focusedMon);
 }
 
 void CustomTeamEditor_Publish(void)
 {
-    struct CustomMgbaTeamEditorPacket pkt;
+#if CUSTOM_COLOSSEUM
+    if (sEditorState.editingItemOvr)
+    {
+        CustomItemUi_Publish();
+        return;
+    }
+#endif
+#if CUSTOM_SUMMARY_HD_UI
+    if (sEditorState.viewingSummary)
+    {
+        struct CustomMgbaSummaryPacket sumPkt;
+        CustomSummaryUi_BuildPacket(&sumPkt);
+        CustomMgbaExt_PublishSummaryUi(&sumPkt);
+        return;
+    }
+#endif
+    {
+        struct CustomMgbaTeamEditorPacket pkt;
+        CustomTeamEditor_BuildPacket(&pkt);
+        CustomMgbaExt_PublishTeamEditor(&pkt);
+    }
+}
 
-    CustomTeamEditor_BuildPacket(&pkt);
-    CustomMgbaExt_PublishTeamEditor(&pkt);
+static bool32 LoadFocusedMonInto(struct Pokemon *outMon)
+{
+    if (outMon == NULL || gPokemonStoragePtr == NULL)
+        return FALSE;
+
+    if (sEditorState.pane == CUSTOM_MGBA_EDITOR_PANE_BOX)
+    {
+        if (sEditorState.boxId >= TOTAL_BOXES_COUNT || sEditorState.boxCursor >= IN_BOX_COUNT)
+            return FALSE;
+        if (!CustomBattleTeams_CanRegisterBoxSlot(sEditorState.boxId, sEditorState.boxCursor))
+            return FALSE;
+        BoxMonToMon(&gPokemonStoragePtr->boxes[sEditorState.boxId][sEditorState.boxCursor], outMon);
+        return TRUE;
+    }
+
+    {
+        struct CustomBattleTeamSlot slot;
+        if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
+            return FALSE;
+        BoxMonToMon(&gPokemonStoragePtr->boxes[slot.boxId][slot.boxPosition], outMon);
+        if (slot.heldItemOverride != ITEM_NONE)
+        {
+            u16 ov = slot.heldItemOverride;
+            SetMonData(outMon, MON_DATA_HELD_ITEM, &ov);
+        }
+        return TRUE;
+    }
+}
+
+#if CUSTOM_SUMMARY_HD_UI
+static bool32 TryOpenSummaryForFocusedSlot(u16 rawVkeys)
+{
+    if (!LoadFocusedMonInto(&sTeamSummaryMon)
+     || !CustomSummaryUi_InitState(SUMMARY_MODE_LOCK_MOVES, &sTeamSummaryMon, 0, 0, NULL))
+    {
+        SetStatusMessage(sMsgEmptySlotAction);
+        PlaySE(SE_BOO);
+        CustomTeamEditor_Publish();
+        return FALSE;
+    }
+
+    sEditorState.viewingSummary = TRUE;
+    sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
+    sEditorState.prevVkeys = rawVkeys;
+    PlaySE(SE_SELECT);
+    CustomTeamEditor_Publish();
+    return TRUE;
+}
+#endif
+
+#if CUSTOM_POKEDEX_HD_UI
+static bool32 TryOpenPokedexForFocusedSlot(u16 rawVkeys)
+{
+    struct Pokemon mon;
+    enum Species focusSp = SPECIES_NONE;
+
+    if (LoadFocusedMonInto(&mon))
+        focusSp = (enum Species)GetMonData(&mon, MON_DATA_SPECIES);
+
+    if (!CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, focusSp, FALSE, FALSE, rawVkeys))
+    {
+        PlaySE(SE_BOO);
+        return FALSE;
+    }
+
+    sEditorState.viewingPokedex = TRUE;
+    sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
+    PlaySE(SE_SELECT);
+    return TRUE;
+}
+#endif
+
+static bool32 TryLaunchItemEditorForBox(u8 boxId, u8 boxPos, u16 rawVkeys)
+{
+    if (!CustomStateEditorUi_InitForBoxOnItems(boxId, boxPos))
+    {
+        SetStatusMessage(sMsgEditInvalidSlot);
+        PlaySE(SE_BOO);
+        CustomTeamEditor_Publish();
+        return FALSE;
+    }
+
+    sEditorState.editingStatus = TRUE;
+    sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
+    CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+    PlaySE(SE_SELECT);
+    CustomStateEditorUi_Publish();
+    return TRUE;
 }
 
 static bool32 TryLaunchStatusEditorForBox(u8 boxId, u8 boxPos, u16 rawVkeys)
@@ -630,14 +648,22 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
         return TRUE;
     }
 
-    // Virtual [Y] begins or confirms slot reordering.
+    // Option 3: Virtual [Y] begins reordering, swaps with another slot, or removes on a 2nd [Y] on the same slot.
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
         if (sEditorState.swapSourceSlot == CUSTOM_TEAM_EDITOR_SWAP_NONE)
         {
-            sEditorState.swapSourceSlot = sEditorState.teamCursor;
-            SetStatusMessage(sMsgSwapPickTarget);
-            PlaySE(SE_SELECT);
+            if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, NULL))
+            {
+                SetStatusMessage(sMsgEmptySlotAction);
+                PlaySE(SE_BOO);
+            }
+            else
+            {
+                sEditorState.swapSourceSlot = sEditorState.teamCursor;
+                SetStatusMessage(sMsgSwapPickTarget);
+                PlaySE(SE_SELECT);
+            }
         }
         else
         {
@@ -645,51 +671,53 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
             {
                 CustomBattleTeams_SwapSlots(sEditorState.activeTeam, sEditorState.swapSourceSlot, sEditorState.teamCursor);
                 SetStatusMessage(sMsgSwapped);
+                PlaySE(SE_SELECT);
+            }
+            else if (CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, NULL))
+            {
+                // Deliberate 2nd [Y] on the grabbed slot removes it from the team ([B] cancels safely).
+                CustomBattleTeams_ClearSlot(sEditorState.activeTeam, sEditorState.teamCursor);
+                SetStatusMessage(sMsgRemoved);
+                PlaySE(SE_SELECT);
             }
             else
             {
                 SetStatusMessage(NULL);
+                PlaySE(SE_SELECT);
             }
             sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
-            PlaySE(SE_SELECT);
         }
         CustomTeamEditor_Publish();
         return TRUE;
     }
 
-    // SELECT removes the member from the focused team slot.
+    // Option 3: [SELECT] opens the shared HPTM Held-Item Override picker (MODE_TEAM_OVR).
     if (newKeys & SELECT_BUTTON)
     {
-        if (CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, NULL))
-        {
-            CustomBattleTeams_ClearSlot(sEditorState.activeTeam, sEditorState.teamCursor);
-            sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
-            SetStatusMessage(sMsgRemoved);
-            PlaySE(SE_SELECT);
-        }
-        else
-        {
-            SetStatusMessage(sMsgEmptySlotAction);
-            PlaySE(SE_BOO);
-        }
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    // Virtual [X] or START opens the per-team Held Item Override Picker for an occupied slot.
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
-    {
+#if CUSTOM_COLOSSEUM
         struct CustomBattleTeamSlot slot;
-        if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
+        struct Pokemon mon;
+
+        if (!CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot)
+         || gPokemonStoragePtr == NULL)
         {
             SetStatusMessage(sMsgEmptySlotAction);
             PlaySE(SE_BOO);
             CustomTeamEditor_Publish();
             return TRUE;
         }
-        sEditorState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
-        RebuildItemCandidates(slot.heldItemOverride);
-        if (sEditorState.itemCount <= 1 && slot.heldItemOverride == ITEM_NONE)
+        BoxMonToMon(&gPokemonStoragePtr->boxes[slot.boxId][slot.boxPosition], &mon);
+        CustomItemUi_InitEquip(
+            CUSTOM_MGBA_ITEM_UI_MODE_TEAM_OVR,
+            &mon,
+            slot.heldItemOverride,
+            sEditorState.activeTeam,
+            FALSE,
+            0u,
+            TRUE);
+        if (!CustomItemUi_GetState()->allowInlineBuy
+         && CustomItemUi_GetState()->filteredCount <= 1u
+         && slot.heldItemOverride == ITEM_NONE)
         {
             SetStatusMessage(sMsgNoOwnedItems);
             PlaySE(SE_BOO);
@@ -697,12 +725,31 @@ static bool32 HandleTeamPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVke
             return TRUE;
         }
         sEditorState.swapSourceSlot = CUSTOM_TEAM_EDITOR_SWAP_NONE;
-        sEditorState.pane = CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER;
+        sEditorState.editingItemOvr = TRUE;
         SetStatusMessage(NULL);
         PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
+        CustomItemUi_Publish();
+#endif
         return TRUE;
     }
+
+#if CUSTOM_SUMMARY_HD_UI
+    // Option 3: Virtual [X] opens inline HPTI Summary on the focused team slot.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        TryOpenSummaryForFocusedSlot(rawVkeys);
+        return TRUE;
+    }
+#endif
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Option 3: [START] (or [R3] fallback) opens HPTK Pokedex on the focused team slot.
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexForFocusedSlot(rawVkeys);
+        return TRUE;
+    }
+#endif
 
     // A (or DPAD_RIGHT when not swapping) enters Box selection or confirms a pending swap.
     if ((newKeys & A_BUTTON) || ((newKeys & DPAD_RIGHT) && sEditorState.swapSourceSlot == CUSTOM_TEAM_EDITOR_SWAP_NONE))
@@ -801,8 +848,8 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
         return TRUE;
     }
 
-    // ZL, X, or START opens HPT3 Status Editor; ZR opens HPT4 Move Editor directly on the focused Box Pokemon.
-    if ((newlyPressedVkeys & (CUSTOM_MGBA_VKEY_ZL | CUSTOM_MGBA_VKEY_X)) || (newKeys & START_BUTTON))
+    // Option 3: Identical controls on Box pane: [ZL]=能力, [ZR]=技, [SELECT]=道具, [X]=つよさ, [START]=図鑑.
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZL)
     {
         TryLaunchStatusEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
         return TRUE;
@@ -811,6 +858,25 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_ZR)
     {
         TryLaunchMoveEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
+        return TRUE;
+    }
+#endif
+    if (newKeys & SELECT_BUTTON)
+    {
+        TryLaunchItemEditorForBox(sEditorState.boxId, sEditorState.boxCursor, rawVkeys);
+        return TRUE;
+    }
+#if CUSTOM_SUMMARY_HD_UI
+    if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_X)
+    {
+        TryOpenSummaryForFocusedSlot(rawVkeys);
+        return TRUE;
+    }
+#endif
+#if CUSTOM_POKEDEX_HD_UI
+    if ((newKeys & START_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+    {
+        TryOpenPokedexForFocusedSlot(rawVkeys);
         return TRUE;
     }
 #endif
@@ -870,131 +936,6 @@ static bool32 HandleBoxPaneInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkey
     return TRUE;
 }
 
-static bool32 HandleItemPickerInput(u16 newKeys, u16 newlyPressedVkeys)
-{
-    if (newKeys & B_BUTTON)
-    {
-        sEditorState.pane = CUSTOM_MGBA_EDITOR_PANE_TEAM;
-        SetStatusMessage(NULL);
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    // [X] or START cycles the shared item category filter (All -> Battle -> Berries).
-    if ((newlyPressedVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys & START_BUTTON))
-    {
-        struct CustomBattleTeamSlot slot;
-        enum Item curOverride = ITEM_NONE;
-
-        if (CustomBattleTeams_TryGetMember(sEditorState.activeTeam, sEditorState.teamCursor, &slot))
-            curOverride = slot.heldItemOverride;
-        sEditorState.itemCategory = (u8)((sEditorState.itemCategory + 1u) % CUSTOM_MGBA_ITEM_CAT_COUNT);
-        RebuildItemCandidates(curOverride);
-        SetStatusMessage(sItemCatMessages[sEditorState.itemCategory]);
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    // SELECT resets category to All and jumps directly to index 0 (Clear Override).
-    if (newKeys & SELECT_BUTTON)
-    {
-        sEditorState.itemCategory = CUSTOM_MGBA_ITEM_CAT_ALL;
-        RebuildItemCandidates(ITEM_NONE);
-        SetStatusMessage(sMsgCatAll);
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    if (sEditorState.itemCount == 0)
-        return TRUE;
-
-    if (newKeys & DPAD_UP)
-    {
-        if (sEditorState.itemCursor >= 2)
-            sEditorState.itemCursor -= 2;
-        else
-            sEditorState.itemCursor = (u16)(sEditorState.itemCount - 1);
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_DOWN)
-    {
-        if (sEditorState.itemCursor + 2 < sEditorState.itemCount)
-            sEditorState.itemCursor += 2;
-        else
-            sEditorState.itemCursor = 0;
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_LEFT)
-    {
-        if (sEditorState.itemCursor > 0)
-            sEditorState.itemCursor--;
-        else
-            sEditorState.itemCursor = (u16)(sEditorState.itemCount - 1);
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-    if (newKeys & DPAD_RIGHT)
-    {
-        sEditorState.itemCursor = (u16)((sEditorState.itemCursor + 1) % sEditorState.itemCount);
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-    if (newKeys & L_BUTTON)
-    {
-        if (sEditorState.itemCursor >= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE)
-            sEditorState.itemCursor -= CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sEditorState.itemCursor = 0;
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-    if (newKeys & R_BUTTON)
-    {
-        if (sEditorState.itemCursor + CUSTOM_MGBA_EDITOR_ITEM_VISIBLE < sEditorState.itemCount)
-            sEditorState.itemCursor += CUSTOM_MGBA_EDITOR_ITEM_VISIBLE;
-        else
-            sEditorState.itemCursor = (u16)(sEditorState.itemCount - 1);
-        NormalizeItemScroll();
-        PlaySE(SE_SELECT);
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    if (newKeys & A_BUTTON)
-    {
-        enum Item chosen = (enum Item)sEditorState.itemCandidates[sEditorState.itemCursor];
-        if (CustomBattleTeams_TrySetHeldItemOverride(sEditorState.activeTeam, sEditorState.teamCursor, chosen))
-        {
-            SetStatusMessage(chosen == ITEM_NONE ? sMsgOverrideCleared : sMsgOverrideSet);
-            PlaySE(SE_SELECT);
-        }
-        else
-        {
-            PlaySE(SE_BOO);
-        }
-        sEditorState.pane = CUSTOM_MGBA_EDITOR_PANE_TEAM;
-        CustomTeamEditor_Publish();
-        return TRUE;
-    }
-
-    return TRUE;
-}
-
 bool32 CustomTeamEditor_IsEditingStatus(void)
 {
     return sEditorState.editingStatus != FALSE;
@@ -1006,11 +947,51 @@ bool32 CustomTeamEditor_IsEditingMoves(void)
     return sEditorState.editingMoves != FALSE;
 }
 
+bool32 CustomTeamEditor_IsEditingItemOvr(void)
+{
+    // Report whether shared HPTM Held-Item Override picker owns input focus inside HPT2.
+    return sEditorState.editingItemOvr != FALSE;
+}
+
 bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
 {
     u16 newlyPressedVkeys;
 
-    // Route all input to embedded HPT3 Status Editor until the player exits with B.
+#if CUSTOM_SUMMARY_HD_UI
+    // Route all input to inline HPTI Summary ([X]) until closed via [B] or [X].
+    if (sEditorState.viewingSummary)
+    {
+        u16 sumNewVkeys = (u16)(vkeys & (u16)(~sEditorState.prevVkeys));
+        sEditorState.prevVkeys = vkeys;
+        if ((sumNewVkeys & CUSTOM_MGBA_VKEY_X) || (newKeys != 0 && !CustomSummaryUi_StepInput(newKeys)))
+        {
+            sEditorState.viewingSummary = FALSE;
+            PlaySE(SE_SELECT);
+            CustomTeamEditor_Publish();
+        }
+        else if (newKeys != 0)
+        {
+            CustomTeamEditor_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
+#if CUSTOM_POKEDEX_HD_UI
+    // Route all input to embedded HPTK Pokedex ([START]) until closed with [B].
+    if (sEditorState.viewingPokedex)
+    {
+        if (!CustomPokedexUi_StepInput(newKeys, vkeys))
+        {
+            sEditorState.viewingPokedex = FALSE;
+            sEditorState.prevVkeys = vkeys;
+            CustomTeamEditor_Publish();
+        }
+        return TRUE;
+    }
+#endif
+
+    // Route all input to embedded HPT3 Status Editor / HPTM EQUIP until the player exits with B.
     if (sEditorState.editingStatus)
     {
         if (!CustomStateEditorUi_StepInput(newKeys, vkeys))
@@ -1043,12 +1024,49 @@ bool32 CustomTeamEditor_StepInput(u16 newKeys, u16 vkeys)
     newlyPressedVkeys = (u16)(vkeys & (u16)(~sEditorState.prevVkeys));
     sEditorState.prevVkeys = vkeys;
 
+#if CUSTOM_COLOSSEUM
+    // Route all input to shared HPTM Held-Item Override picker (MODE_TEAM_OVR) while active.
+    if (sEditorState.editingItemOvr)
+    {
+        enum CustomItemUiAction act = CustomItemUi_StepInput(newKeys, newlyPressedVkeys);
+        switch (act)
+        {
+        case CUSTOM_ITEM_UI_ACTION_EQUIP:
+        {
+            enum Item chosen = (enum Item)CustomItemUi_GetChosenItem();
+            if (CustomBattleTeams_TrySetHeldItemOverride(sEditorState.activeTeam, sEditorState.teamCursor, chosen))
+            {
+                const u8 *msg = (chosen == ITEM_NONE) ? sMsgOverrideCleared : sMsgOverrideSet;
+                SetStatusMessage(msg);
+                CustomItemUi_SyncEquipTarget((u16)chosen, FALSE, 0u);
+                CustomItemUi_SetStatusText((const char *)msg);
+                PlaySE(SE_SELECT);
+            }
+            else
+            {
+                PlaySE(SE_BOO);
+            }
+            CustomItemUi_Publish();
+            return TRUE;
+        }
+        case CUSTOM_ITEM_UI_ACTION_EXIT:
+            sEditorState.editingItemOvr = FALSE;
+            PlaySE(SE_SELECT);
+            CustomTeamEditor_Publish();
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_STAY:
+        default:
+            if (CustomItemUi_GetState()->dirty)
+                CustomItemUi_Publish();
+            return TRUE;
+        }
+    }
+#endif
+
     switch (sEditorState.pane)
     {
     case CUSTOM_MGBA_EDITOR_PANE_BOX:
         return HandleBoxPaneInput(newKeys, newlyPressedVkeys, vkeys);
-    case CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER:
-        return HandleItemPickerInput(newKeys, newlyPressedVkeys);
     case CUSTOM_MGBA_EDITOR_PANE_TEAM:
     default:
         return HandleTeamPaneInput(newKeys, newlyPressedVkeys, vkeys);
@@ -1068,8 +1086,7 @@ static void Task_CustomTeamEditor(u8 taskId)
         return;
     }
 
-    inputKeys = (sEditorState.editingStatus || sEditorState.editingMoves
-              || sEditorState.pane == CUSTOM_MGBA_EDITOR_PANE_ITEM_PICKER)
+    inputKeys = (sEditorState.editingStatus || sEditorState.editingMoves || sEditorState.editingItemOvr)
         ? (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY))
         : gMain.newKeys;
 

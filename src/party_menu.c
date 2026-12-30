@@ -92,6 +92,9 @@
 #include "custom/mgba_ext.h"
 #include "custom/state_editor_ui.h"
 #include "custom/move_editor_ui.h"
+#if CUSTOM_POKEDEX_HD_UI
+#include "custom/pokedex_ui.h"
+#endif
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
 #include "custom/party_ui.h"
@@ -516,7 +519,7 @@ static void CursorCb_CustomMoves(u8);
 #endif
 #if CUSTOM_MGBA_EXT && (CUSTOM_STATE_EDITOR || CUSTOM_MOVE_EDITOR)
 static bool32 CanOpenCustomHdEditorFromPartyMenu(s8 slot);
-static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openMoves, u16 rawVkeys);
+static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, u8 startMode, u16 rawVkeys);
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
 static EWRAM_DATA u8 sPartyUiBannerMsgId = 0;
@@ -1629,7 +1632,14 @@ void Task_HandleChooseMonInput(u8 taskId)
             if (newVkeys & CUSTOM_MGBA_VKEY_ZL)
             {
                 PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
-                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, FALSE, vkeys))
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, 0, vkeys))
+                    return;
+                DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+            }
+            if (JOY_NEW(SELECT_BUTTON))
+            {
+                PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, 2, vkeys))
                     return;
                 DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
             }
@@ -1638,7 +1648,17 @@ void Task_HandleChooseMonInput(u8 taskId)
             if (newVkeys & CUSTOM_MGBA_VKEY_ZR)
             {
                 PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
-                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, TRUE, vkeys))
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, 1, vkeys))
+                    return;
+                DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
+            }
+#endif
+#if CUSTOM_POKEDEX_HD_UI
+            if ((!sPartyMenuInternal->chooseNumber && JOY_NEW(START_BUTTON))
+             || (newVkeys & CUSTOM_MGBA_VKEY_POKEDEX))
+            {
+                PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
+                if (LaunchCustomHdEditorFromPartyMenu(taskId, (u8)*slotPtr, 3, vkeys))
                     return;
                 DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
             }
@@ -3385,22 +3405,32 @@ static void Task_PartyMenuCustomHdEditor(u8 taskId)
     u16 inputKeys;
     bool32 keepOpen = FALSE;
 
-    // Debounce opening frame so the A/ZL/ZR button that launched the overlay does not immediately act.
+    // Debounce opening frame so the A/ZL/ZR/SELECT/START button that launched the overlay does not immediately act.
     if (gTasks[taskId].data[0] != 0)
     {
         gTasks[taskId].data[0] = 0;
         if (gTasks[taskId].data[1] == 0)
             CustomStateEditorUi_SyncInitialVkeys(vkeys);
-        else
+        else if (gTasks[taskId].data[1] == 1)
             CustomMoveEditorUi_SyncInitialVkeys(vkeys);
         return;
     }
 
-    inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
-    if (gTasks[taskId].data[1] == 0)
-        keepOpen = CustomStateEditorUi_StepInput(inputKeys, vkeys);
+#if CUSTOM_POKEDEX_HD_UI
+    if (gTasks[taskId].data[1] == 2)
+    {
+        inputKeys = CustomPokedexUi_FilterLiveKeys(gMain.newKeys, gMain.heldKeys);
+        keepOpen = CustomPokedexUi_StepInput(inputKeys, vkeys);
+    }
     else
-        keepOpen = CustomMoveEditorUi_StepInput(inputKeys, vkeys);
+#endif
+    {
+        inputKeys = (u16)(gMain.newKeys | (gMain.newAndRepeatedKeys & DPAD_ANY));
+        if (gTasks[taskId].data[1] == 0)
+            keepOpen = CustomStateEditorUi_StepInput(inputKeys, vkeys);
+        else
+            keepOpen = CustomMoveEditorUi_StepInput(inputKeys, vkeys);
+    }
 
     if (!keepOpen)
     {
@@ -3426,15 +3456,17 @@ static void Task_PartyMenuCustomHdEditor(u8 taskId)
     }
 }
 
-static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openMoves, u16 rawVkeys)
+static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, u8 startMode, u16 rawVkeys)
 {
     bool32 ok = FALSE;
+    s16 taskMode = 0;
 
 #if CUSTOM_PARTY_HD_UI
     CustomPartyUi_NotifyYieldedToSubOverlay();
 #endif
     // Initialize requested HD editor directly on the selected party slot.
-    if (!openMoves)
+    // startMode: 0 = HPT3 (能力), 1 = HPT4 (技), 2 = HPTM (道具), 3 = HPTK (図鑑).
+    if (startMode == 0)
     {
 #if CUSTOM_STATE_EDITOR
         ok = CustomStateEditorUi_InitForParty(slot);
@@ -3444,8 +3476,9 @@ static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openM
             CustomStateEditorUi_Publish();
         }
 #endif
+        taskMode = 0;
     }
-    else
+    else if (startMode == 1)
     {
 #if CUSTOM_MOVE_EDITOR
         ok = CustomMoveEditorUi_InitForParty(slot);
@@ -3455,6 +3488,27 @@ static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openM
             CustomMoveEditorUi_Publish();
         }
 #endif
+        taskMode = 1;
+    }
+    else if (startMode == 2)
+    {
+#if CUSTOM_STATE_EDITOR
+        ok = CustomStateEditorUi_InitForPartyOnItems(slot);
+        if (ok)
+        {
+            CustomStateEditorUi_SyncInitialVkeys(rawVkeys);
+            CustomStateEditorUi_Publish();
+        }
+#endif
+        taskMode = 0;
+    }
+    else if (startMode == 3)
+    {
+#if CUSTOM_POKEDEX_HD_UI
+        enum Species sp = (enum Species)GetMonData(&gParties[B_TRAINER_PLAYER][slot], MON_DATA_SPECIES);
+        ok = CustomPokedexUi_OpenEmbedded(CUSTOM_POKEDEX_MODE_FULL, sp, FALSE, FALSE, rawVkeys);
+#endif
+        taskMode = 2;
     }
 
     if (!ok)
@@ -3465,7 +3519,7 @@ static bool32 LaunchCustomHdEditorFromPartyMenu(u8 taskId, u8 slot, bool32 openM
 
     PlaySE(SE_SELECT);
     gTasks[taskId].data[0] = 1;
-    gTasks[taskId].data[1] = openMoves ? 1 : 0;
+    gTasks[taskId].data[1] = taskMode;
     gTasks[taskId].func = Task_PartyMenuCustomHdEditor;
     return TRUE;
 }
@@ -3477,7 +3531,7 @@ static void CursorCb_CustomStatus(u8 taskId)
 
     PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[0]);
     PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
-    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, FALSE, vkeys))
+    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, 0, vkeys))
     {
         DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
         gTasks[taskId].func = Task_HandleChooseMonInput;
@@ -3492,7 +3546,7 @@ static void CursorCb_CustomMoves(u8 taskId)
 
     PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[0]);
     PartyMenuRemoveWindow(&sPartyMenuInternal->windowId[1]);
-    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, TRUE, vkeys))
+    if (!LaunchCustomHdEditorFromPartyMenu(taskId, gPartyMenu.slotId, 1, vkeys))
     {
         DisplayPartyMenuStdMessage(PARTY_MSG_CHOOSE_MON);
         gTasks[taskId].func = Task_HandleChooseMonInput;

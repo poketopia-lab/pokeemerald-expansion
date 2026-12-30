@@ -2205,9 +2205,11 @@ enum CustomMgbaBoxActionItem
     CUSTOM_BOX_ACT_TRANSFER         = 1,
     CUSTOM_BOX_ACT_STATUS_HPT3      = 2,
     CUSTOM_BOX_ACT_MOVES_HPT4       = 3,
-    CUSTOM_BOX_ACT_POKEDEX          = 4,
-    CUSTOM_BOX_ACT_RELEASE          = 5,
-    CUSTOM_BOX_ACT_COUNT            = 6,
+    CUSTOM_BOX_ACT_ITEMS_HPTM       = 4,
+    CUSTOM_BOX_ACT_SORT_FILTER      = 5,
+    CUSTOM_BOX_ACT_ASSIST           = 6,
+    CUSTOM_BOX_ACT_RELEASE          = 7,
+    CUSTOM_BOX_ACT_COUNT            = 8,
 };
 
 enum CustomMgbaBoxFilterAttr

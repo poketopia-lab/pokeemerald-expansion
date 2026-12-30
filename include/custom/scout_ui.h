@@ -27,6 +27,7 @@ struct CustomScoutUiState
     bool8 active;
     bool8 fromHomeHub;
     bool8 pendingSummary;
+    bool8 viewingPokedex;
     u8 mode;           /* enum CustomMgbaScoutMode */
     u8 phase;          /* enum CustomMgbaScoutPhase */
     u8 selectedTier;   /* 0..3 */
