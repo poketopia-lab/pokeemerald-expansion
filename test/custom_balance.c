@@ -2968,17 +2968,30 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WYNAUT), 95);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 45);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 80);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 50);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 75);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 60);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_EEVEE_STARTER), 65);
 
-    /* ON: competitive NFEs bonus-only; Gen 1-2 Eviolite-safe buffs; Huge Power/Thick Club/Wynaut guards. */
+    /* ON: competitive NFEs bonus-only; Partner Pikachu 505 lift; Gen 1-2 Eviolite-safe buffs; Huge Power/Thick Club/Wynaut guards. */
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    /* Competitive C-..A- NFEs + Partner Pikachu keep strictly vanilla stats & abilities while gaining bonus moves. */
+    /* Competitive C-..A- NFEs keep strictly vanilla stats & abilities while gaining bonus moves; Partner Pikachu gains 505 BST lift (no Light Ball) keeping vanilla abilities. */
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PORYGON2), 90);
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_DUSCLOPS), 130);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CHANSEY), 250);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 55);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 100);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 60);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 95);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 75);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 0), ABILITY_STATIC);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 2), ABILITY_LIGHTNING_ROD);
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), FALSE);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PORYGON2, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CLEFAIRY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
@@ -3013,6 +3026,8 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_PORYGON2, MOVE_CALM_MIND), TRUE);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BULBASAUR), 45);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 45);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 80);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 20);
 
     gSaveBlock3Ptr->custom = savedCustom;

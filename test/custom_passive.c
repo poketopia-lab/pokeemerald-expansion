@@ -212,6 +212,10 @@ TEST("CustomPassive table lookup covers F..EX curated species, bounds, and zero 
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_BUTTERFREE), ABILITY_MAGIC_GUARD);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_MAGCARGO), ABILITY_WATER_ABSORB);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU), ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_STARTER), ABILITY_WONDER_SKIN);
+#if CUSTOM_ABILITIES
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_ORIGINAL), ABILITY_CUSTOM_LAST_SPARK);
+#endif
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_RAICHU), ABILITY_LEVITATE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_CHARIZARD), ABILITY_WIND_RIDER);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GARCHOMP), ABILITY_SAND_FORCE);
@@ -4629,4 +4633,31 @@ TEST("CustomPassive opponent Cauldron/Leader/Starview masks and locked vs unlock
     EndPassiveBattleFixture(fx);
     Free(fx);
     gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomPassive Partner Pikachu Wonder Skin caps status move accuracy at 50% when ON")
+{
+    bool32 enabled;
+    u32 expectedAcc;
+    PARAMETRIZE { enabled = FALSE; expectedAcc = 85; }
+    PARAMETRIZE { enabled = TRUE;  expectedAcc = 50; }
+    PASSES_RANDOMLY(expectedAcc, 100, RNG_ACCURACY);
+    GIVEN {
+        ASSUME(GetMoveAccuracy(MOVE_WILL_O_WISP) == 85);
+        CustomSave_InitDefaults();
+        CustomPassive_SetEnabled(enabled);
+        CustomPassive_SetAllUnlockedMode(enabled);
+        PLAYER(SPECIES_PIKACHU_STARTER) { Ability(ABILITY_STATIC); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Moves(MOVE_WILL_O_WISP); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_WILL_O_WISP); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_WILL_O_WISP, opponent);
+        STATUS_ICON(player, burn: TRUE);
+    } THEN {
+        enum BattlerId playerId = BattlerIdFromMon(player);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), enabled ? ABILITY_WONDER_SKIN : ABILITY_NONE);
+        CustomPassive_SetAllUnlockedMode(FALSE);
+        CustomPassive_SetEnabled(FALSE);
+    }
 }
