@@ -3,6 +3,7 @@
 #include "battle_gimmick.h"
 #include "battle_main.h"
 #include "event_data.h"
+#include "item.h"
 #include "main.h"
 #include "m4a.h"
 #include "money.h"
@@ -38,9 +39,6 @@
 #define COLOSSEUM_TIER_GS           1u
 #define COLOSSEUM_TIER_UNRESTRICTED 2u
 #define COLOSSEUM_TIER_COUNT        3u
-
-STATIC_ASSERT(CUSTOM_COLOSSEUM_ITEM_PACK_COUNT == CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT,
-              CustomColosseumItemPackShopCountMismatch);
 
 static EWRAM_DATA struct CustomColosseumRunState sRunState = {0};
 static EWRAM_DATA u8 sSparringAttempts = 0u;
@@ -1092,73 +1090,30 @@ static const struct CustomColosseumOpponentDef sMasterLeaderOpponents[CUSTOM_COL
 #include "data/custom/generated_colosseum_rosters.h"
 
 /* =========================================================================
- * BP Exchange Catalog (Ranked Item Packs, Berries, Phased Mega/Z Tiers,
- * Legendary Gear, Rentals, Cup Passes)
+ * BP Exchange Non-Item Catalog (Rentals & Cup Passes)
  *
- * All 353 competitive held items are defined in tools/custom_item_rank/item_rank.tsv
- * and generated into data/custom/generated_item_packs.h. Mega Stones (92) use
- * max(BASE_S_NORMAL, BASE_D_NORMAL) from generated_species_rank.h plus curated
- * hybrid overrides; staples (Focus Sash, Choice, Sitrus) and Legendary Gear
- * (Red/Blue Orbs, Origin Orbs, Rusted Sword/Shield, Masks, Plates) are gated.
+ * All 353 competitive held items are purchased individually via
+ * CustomColosseum_PurchaseBattleItem() backed by sCustomColosseumBattleItems[]
+ * (generated from tools/custom_item_rank/item_rank.tsv). Item packs are retired.
  * ========================================================================= */
 
 static const struct CustomColosseumShopDef sShopDefs[CUSTOM_COLOSSEUM_SHOP_COUNT] =
 {
-    { 0,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK,  8, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1,      COLOSSEUM_ITEM_PACK_ITEM_1,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "対戦道具①: 開拓・メモリ", "くっつきバリ/ヌケガラ/破壊遺伝子/メモリ/カセット等43種" },
-    { 1,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_2,      COLOSSEUM_ITEM_PACK_ITEM_2,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "対戦道具②: 中堅・タイプ", "力ハチ/物知り/レンズ/天候岩/シード/タイプ強化等50種" },
-    { 2,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_3,      COLOSSEUM_ITEM_PACK_ITEM_3,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "対戦道具③: 展開・対策",   "脱出/ハーブ/保険/ダイス/マント/チャーム/ジュエル等43種" },
-    { 3,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 26, CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_4,      COLOSSEUM_ITEM_PACK_ITEM_4,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "対戦道具④: 環境最定番",   "タスキ/こだわり3種/珠/残飯/チョッキ/ゴツメ/エナジー等11種" },
-    { 4,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK,  6, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_1,     COLOSSEUM_ITEM_PACK_BERRY_1,     CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "きのみ①: 単一・特殊系",   "オレン/単一状態異常/ミクル/ナゾ/ジャポ/レンブ等14種" },
-    { 5,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 12, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_2,     COLOSSEUM_ITEM_PACK_BERRY_2,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "きのみ②: 半減・ピンチ系", "タイプ半減18種/チイラ〜ズア/イバン/アッキ/タラプ等26種" },
-    { 6,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 18, CUSTOM_COLOSSEUM_UNLOCK_PACK_BERRY_3,     COLOSSEUM_ITEM_PACK_BERRY_3,     CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "きのみ③: 主力回復・ラム", "オボンのみ/ラムのみ/フィラ系5種の定番きのみ7種" },
-    { 7,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_1,      COLOSSEUM_ITEM_PACK_MEGA_1,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "メガ石①: 開拓・低ランク", "タブンネ/オニゴーリ/ドリュウズ/ヤミラミ/通常ガブ等18種" },
-    { 8,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 15, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_2,      COLOSSEUM_ITEM_PACK_MEGA_2,      CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "メガ石②: 中堅ランク帯",   "デンリュウ/ヘルガー/チルタリス/ハガネール/ZA中堅等22種" },
-    { 9,  CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 22, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_3,      COLOSSEUM_ITEM_PACK_MEGA_3,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "メガ石③: 上位・X先行",    "リザX/ハッサム/ギャラ/ミミロップ/サーナイト等24種" },
-    { 10, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_4,      COLOSSEUM_ITEM_PACK_MEGA_4,      CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "メガ石④: 最上位・Y後発",  "リザY/マンダ/ゲンガー/ガルーラ/クチート/フラエッテ等18種" },
-    { 11, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 40, CUSTOM_COLOSSEUM_UNLOCK_PACK_MEGA_5,      COLOSSEUM_ITEM_PACK_MEGA_5,      CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3,  "メガ石⑤: 伝説・幻メガ",   "ミュウツーXY/ジガルデ/マギアナ/ラティ/ディアンシー等10種" },
-    { 12, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 10, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_1,         COLOSSEUM_ITEM_PACK_Z_1,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "Zクリスタル①: 開拓専用Z", "ガオガエンZ/カビゴンZ/ジュナイパーZ/カプZ等7種" },
-    { 13, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 20, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_2,         COLOSSEUM_ITEM_PACK_Z_2,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1,      "Zクリスタル②: 汎用＋中堅","汎用18タイプZ＋アシレーヌZ/ルガルガンZ等22種" },
-    { 14, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 30, CUSTOM_COLOSSEUM_UNLOCK_PACK_Z_3,         COLOSSEUM_ITEM_PACK_Z_3,         CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2,      "Zクリスタル③: 上位・禁伝","ミミッキュZ/ジャラランガZ/ネクロZ/マーシャドーZ等6種" },
-    { 15, CUSTOM_COLOSSEUM_SHOP_ITEM_PACK, 45, CUSTOM_COLOSSEUM_UNLOCK_PACK_LEGEND_GEAR, COLOSSEUM_ITEM_PACK_LEGEND_GEAR, CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR, "伝説専用道具パック",       "べに・あいいろの玉/くちた剣盾/オリジン玉/お面/プレート32種" },
-    { 16, CUSTOM_COLOSSEUM_SHOP_RENTAL,    20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,         3,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: ハイパー攻め",   "サーフゴー＋カイリュー＋オーガポン構築を解放" },
-    { 17, CUSTOM_COLOSSEUM_SHOP_RENTAL,    30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,         5,                               CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "レンタル: オールスター",   "全ギミック対応ファクトリー構築を解放" },
-    { 18, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,      CUSTOM_COLOSSEUM_CASTLE,         CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "キャッスル招待状",         "GSルール・キャッスルコロシアムを即時解放" },
-    { 19, CUSTOM_COLOSSEUM_SHOP_CUP_PASS,  40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,    CUSTOM_COLOSSEUM_STARVIEW,       CUSTOM_COLOSSEUM_SHOP_GATE_NONE,         "スタービュー招待状",       "全解禁・スタービューコロシアムを即時解放" },
+    { 0, CUSTOM_COLOSSEUM_SHOP_RENTAL,   20, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_3,      3,                        CUSTOM_COLOSSEUM_SHOP_GATE_NONE, "レンタル: ハイパー攻め", "サーフゴー＋カイリュー＋オーガポン構築を解放" },
+    { 1, CUSTOM_COLOSSEUM_SHOP_RENTAL,   30, CUSTOM_COLOSSEUM_UNLOCK_RENTAL_5,      5,                        CUSTOM_COLOSSEUM_SHOP_GATE_NONE, "レンタル: オールスター", "全ギミック対応ファクトリー構築を解放" },
+    { 2, CUSTOM_COLOSSEUM_SHOP_CUP_PASS, 25, CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,   CUSTOM_COLOSSEUM_CASTLE,  CUSTOM_COLOSSEUM_SHOP_GATE_NONE, "キャッスル招待状",       "GSルール・キャッスルコロシアムを即時解放" },
+    { 3, CUSTOM_COLOSSEUM_SHOP_CUP_PASS, 40, CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW, CUSTOM_COLOSSEUM_STARVIEW,CUSTOM_COLOSSEUM_SHOP_GATE_NONE, "スタービュー招待状",     "全解禁・スタービューコロシアムを即時解放" },
 };
 
 /* =========================================================================
  * Internal helpers
  * ========================================================================= */
 
-static void GrantItemPack(u8 packId);
-
-static void SyncUnlockedItemPacksInternal(void)
-{
-    u32 i;
-    u32 unlockFlags;
-
-    // Never touch uninitialized or corrupted SaveBlock3 data during passive sync.
-    if (!CustomSave_IsValid())
-        return;
-
-    unlockFlags = gSaveBlock3Ptr->custom.colosseum.unlockFlags;
-    for (i = 0; i < CUSTOM_COLOSSEUM_SHOP_COUNT; i++)
-    {
-        const struct CustomColosseumShopDef *shop = &sShopDefs[i];
-
-        if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK
-         && (unlockFlags & shop->unlockFlagBit) != 0)
-            GrantItemPack(shop->targetId);
-    }
-}
-
 static void EnsureSaveReady(void)
 {
-    // Cold-boot or test invocations must always observe valid CustomSaveData v5.
+    // Cold-boot or test invocations must always observe valid CustomSaveData.
     if (!CustomSave_IsValid())
         CustomSave_InitDefaults();
-    // Backfill newly expanded pack entries for saves that unlocked a pack earlier.
-    SyncUnlockedItemPacksInternal();
 }
 
 static u8 GetTierForColosseum(enum CustomColosseumId colosseumId)
@@ -1503,21 +1458,6 @@ static void ApplyRosterOverlayToSlot(
         *ioCoreFlag = ovl->battleCore;
     if ((mask & COLOSSEUM_OVL_FIELD_DECOY_FLAG) != 0u && ioDecoyFlag != NULL)
         *ioDecoyFlag = ovl->decoyFlag;
-}
-
-static void GrantItemPack(u8 packId)
-{
-    const struct CustomColosseumItemPackSpan *span;
-    u32 i;
-
-    // Guard out-of-range pack ID before indexing ROM span table.
-    if (packId >= CUSTOM_COLOSSEUM_ITEM_PACK_COUNT)
-        return;
-
-    span = &sCustomColosseumItemPackSpans[packId];
-    // Grant every item in the TSV-generated span into CustomOwnedItems.
-    for (i = 0; i < span->count; i++)
-        CustomOwnedItems_GrantItem((enum Item)sCustomColosseumItemPackPool[span->offset + i]);
 }
 
 static void ShuffleOpponentOrder(u8 order[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP])
@@ -1930,20 +1870,168 @@ enum CustomItemRankTier CustomColosseum_GetItemRankTier(enum Item item)
     return (enum CustomItemRankTier)sCustomItemRankTier[item];
 }
 
-u8 CustomColosseum_GetItemPackId(enum Item item)
+u16 CustomColosseum_GetBattleItemCount(void)
 {
-    u8 plusOne;
+    return CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT;
+}
 
-    // Return sentinel for ITEM_NONE or out-of-range item IDs.
+const struct CustomColosseumBattleItemEntry *CustomColosseum_GetBattleItemByIndex(u16 index)
+{
+    if (index >= CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT)
+        return NULL;
+
+    return &sCustomColosseumBattleItems[index];
+}
+
+const struct CustomColosseumBattleItemEntry *CustomColosseum_FindBattleItem(enum Item item)
+{
+    u16 plusOne;
+
+    // Reject ITEM_NONE and out-of-range item IDs before indexing ROM table.
     if (item == ITEM_NONE || item >= ITEMS_COUNT)
-        return CUSTOM_COLOSSEUM_ITEM_PACK_NONE;
+        return NULL;
 
-    // Unranked / excluded items store 0 in the plus-one lookup table.
-    plusOne = sCustomItemPackIndexPlusOne[item];
-    if (plusOne == 0u)
-        return CUSTOM_COLOSSEUM_ITEM_PACK_NONE;
+    plusOne = sCustomItemCatalogIndexPlusOne[item];
+    if (plusOne == 0u || plusOne > CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT)
+        return NULL;
 
-    return (u8)(plusOne - 1u);
+    return &sCustomColosseumBattleItems[plusOne - 1u];
+}
+
+u8 CustomColosseum_CountClearedBaseCups(void)
+{
+    EnsureSaveReady();
+    return CountClearedBaseCups();
+}
+
+bool32 CustomColosseum_IsCastleCleared(void)
+{
+    const struct CustomColosseumSaveData *save;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+    return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
+         || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0);
+}
+
+bool32 CustomColosseum_IsShopGateSatisfied(enum CustomColosseumShopGate gate)
+{
+    EnsureSaveReady();
+    if (CustomColosseum_IsSandboxUnlocked())
+        return TRUE;
+
+    switch (gate)
+    {
+    case CUSTOM_COLOSSEUM_SHOP_GATE_NONE:
+        return TRUE;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1:
+        return CountClearedBaseCups() >= 1u;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2:
+        return CountClearedBaseCups() >= 2u;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
+        return CustomColosseum_IsCastleCleared() || CountClearedBaseCups() >= 3u;
+    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR:
+        return CustomColosseum_IsCastleCleared();
+    default:
+        return FALSE;
+    }
+}
+
+bool32 CustomColosseum_IsBattleItemOwned(enum Item item)
+{
+    if (CustomColosseum_FindBattleItem(item) == NULL)
+        return FALSE;
+
+    EnsureSaveReady();
+    if (CustomOwnedItems_IsManagedItem(item))
+        return CustomOwnedItems_HasItem(item);
+
+    return CheckBagHasItem(item, 1);
+}
+
+bool32 CustomColosseum_IsBattleItemUnlocked(enum Item item)
+{
+    const struct CustomColosseumBattleItemEntry *entry = CustomColosseum_FindBattleItem(item);
+
+    if (entry == NULL)
+        return FALSE;
+
+    EnsureSaveReady();
+    if (CustomColosseum_IsBattleItemOwned(item))
+        return TRUE;
+
+    return CustomColosseum_IsShopGateSatisfied((enum CustomColosseumShopGate)entry->gate);
+}
+
+u16 CustomColosseum_GetBattleItemEffectiveCostBp(enum Item item)
+{
+    const struct CustomColosseumBattleItemEntry *entry = CustomColosseum_FindBattleItem(item);
+
+    if (entry == NULL)
+        return 0u;
+
+    EnsureSaveReady();
+#if CUSTOM_ECONOMY
+    return CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_ITEM_PACK, entry->costBp);
+#else
+    return entry->costBp;
+#endif
+}
+
+enum CustomColosseumResult CustomColosseum_PurchaseBattleItem(enum Item item)
+{
+    const struct CustomColosseumBattleItemEntry *entry = CustomColosseum_FindBattleItem(item);
+
+    // Reject unknown or non-competitive items.
+    if (entry == NULL)
+        return CUSTOM_COLOSSEUM_ERR_INVALID_ARG;
+
+    EnsureSaveReady();
+
+    // Prevent double purchase of an already-owned item.
+    if (CustomColosseum_IsBattleItemOwned(item))
+        return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
+
+    // Require Colosseum progression unlock gate before allowing BP purchase.
+    if (!CustomColosseum_IsShopGateSatisfied((enum CustomColosseumShopGate)entry->gate))
+        return CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP;
+
+    // Deduct BP atomically, honoring ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11).
+#if CUSTOM_ECONOMY
+    if (!CustomEconomy_TrySpendBp(CUSTOM_ECON_CAT_ITEM_PACK, entry->costBp, NULL))
+        return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+#else
+    if (!CustomColosseum_TrySpendBp(entry->costBp))
+        return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
+#endif
+
+    // Grant ownership in 1-bit infinite pool (and vanilla bag when Owned Items mode is OFF).
+    if (CustomOwnedItems_IsManagedItem(item))
+        CustomOwnedItems_GrantItem(item);
+    else
+        AddBagItem(item, 1);
+
+#if CUSTOM_QUEST
+    CustomQuest_EvaluateAndNotify();
+#endif
+
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+u16 CustomColosseum_CountOwnedBattleItems(void)
+{
+    u16 i;
+    u16 count = 0u;
+
+    if (!CustomSave_IsValid())
+        return 0u;
+
+    for (i = 0u; i < CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT; i++)
+    {
+        if (CustomColosseum_IsBattleItemOwned((enum Item)sCustomColosseumBattleItems[i].item))
+            count++;
+    }
+    return count;
 }
 
 const struct CustomColosseumOpponentDef *CustomColosseum_GetRegularOpponentDef(u8 tier, u8 index)
@@ -2796,10 +2884,6 @@ u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId)
     shop = &sShopDefs[shopId];
 
 #if CUSTOM_ECONOMY
-    // Item packs follow ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11).
-    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
-        return CustomEconomy_GetEffectiveBpCost(CUSTOM_ECON_CAT_ITEM_PACK, shop->costBp);
-
     if (CustomEconomy_IsSandboxAllFree())
         return 0;
 #endif
@@ -2821,33 +2905,17 @@ bool32 CustomColosseum_IsShopItemUnlocked(u8 shopId)
     save = &gSaveBlock3Ptr->custom.colosseum;
 
     // Already-owned entries and Sandbox Unlock always satisfy progression gates.
-    if ((save->unlockFlags & shop->unlockFlagBit) != 0 || CustomColosseum_IsSandboxUnlocked())
+    if ((save->unlockFlags & shop->unlockFlagBit) != 0)
         return TRUE;
 
-    switch (shop->progressionGate)
-    {
-    case CUSTOM_COLOSSEUM_SHOP_GATE_NONE:
-        return TRUE;
-    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1:
-        return CountClearedBaseCups() >= 1u;
-    case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2:
-        return CountClearedBaseCups() >= 2u;
-    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
-        return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
-             || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0
-             || CountClearedBaseCups() >= 3u);
-    case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR:
-        return (save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
-             || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0);
-    default:
-        return FALSE;
-    }
+    return CustomColosseum_IsShopGateSatisfied(shop->progressionGate);
 }
 
 void CustomColosseum_SyncUnlockedItemPacks(void)
 {
-    // Idempotent 1-bit backfill; leaves BP, unlockFlags, and SaveBlock1.bag untouched.
-    SyncUnlockedItemPacksInternal();
+    // No-op: item packs are retired in favor of individual battle-item purchases
+    // persisted directly in SaveBlock3.custom.ownedItemFlags. Retained as a safe
+    // link stub so upstream src/save.c hooks remain untouched.
 }
 
 enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
@@ -2864,36 +2932,20 @@ enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
     shop = &sShopDefs[shopId];
     save = &gSaveBlock3Ptr->custom.colosseum;
 
-    // Prevent double purchase of already-unlocked packs, rentals, or passes.
+    // Prevent double purchase of already-unlocked rentals or cup passes.
     if ((save->unlockFlags & shop->unlockFlagBit) != 0)
         return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
 
-    // Enforce progression gates before deducting any BP (SANDBOX_UNLOCK bypasses inside helper).
+    // Enforce progression gates before deducting any BP.
     if (!CustomColosseum_IsShopItemUnlocked(shopId))
         return CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP;
 
-    // Deduct BP atomically before applying unlock effects, honoring custom_economy free flags.
-#if CUSTOM_ECONOMY
-    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
-    {
-        if (!CustomEconomy_TrySpendBp(CUSTOM_ECON_CAT_ITEM_PACK, shop->costBp, NULL))
-            return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
-    }
-    else
-    {
-        effectiveCost = CustomColosseum_GetShopEffectiveCostBp(shopId);
-        if (effectiveCost > 0 && !CustomColosseum_TrySpendBp(effectiveCost))
-            return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
-    }
-#else
-    effectiveCost = shop->costBp;
-    if (!CustomColosseum_TrySpendBp(effectiveCost))
+    // Deduct BP atomically before applying unlock bit.
+    effectiveCost = CustomColosseum_GetShopEffectiveCostBp(shopId);
+    if (effectiveCost > 0 && !CustomColosseum_TrySpendBp(effectiveCost))
         return CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP;
-#endif
 
     save->unlockFlags |= shop->unlockFlagBit;
-    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK)
-        GrantItemPack(shop->targetId);
 
 #if CUSTOM_QUEST
     CustomQuest_EvaluateAndNotify();

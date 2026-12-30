@@ -155,8 +155,8 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
     CustomColosseum_AddBp(100);
     CustomEconomy_AddMoney(50000);
 
-    // Purchasing a BP item pack (shop 0 = Choice & Offense Pack) triggers Q33 (id 32) automatically.
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK);
+    // Purchasing an individual BP battle item triggers Q32 (id 32) automatically.
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomQuest_IsCompleted(32), TRUE);
 
     // Direct Scout triggers Q29 (id 28) automatically.

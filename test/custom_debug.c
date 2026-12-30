@@ -45,8 +45,9 @@ TEST("CustomDebug ResetItemsAndPacks clears packs, owned items, and non-key bag 
     gSaveBlock3Ptr->custom.quest.completedBits[0] = 0x05u;
     gSaveBlock3Ptr->custom.quest.totalCompleted = 2u;
 
-    // Purchase the first BP item pack (shopId 0) and grant an extra owned item.
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK);
+    // Purchase an individual battle item and also seed a legacy pack bit to verify reset clears both.
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK);
+    gSaveBlock3Ptr->custom.colosseum.unlockFlags |= CUSTOM_COLOSSEUM_UNLOCK_PACK_ITEM_1;
     EXPECT_GT(CustomSave_CountOwnedItems(), 0u);
     EXPECT_NE(gSaveBlock3Ptr->custom.colosseum.unlockFlags & CUSTOM_COLOSSEUM_UNLOCK_ALL_PACKS_MASK, 0u);
 
@@ -129,8 +130,8 @@ TEST("CustomDebug SoftResetKeepQuest restores starter state while keeping quests
     gSaveBlock3Ptr->custom.quest.completedBits[0] = 0x0Fu;
     gSaveBlock3Ptr->custom.quest.totalCompleted = 4u;
 
-    // Purchase a pack, grant an extra owned item, and register a PC Box Pokemon with heldItemOverride.
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK);
+    // Purchase an individual battle item, grant an extra owned item, and register a PC Box Pokemon with heldItemOverride.
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK);
     CustomOwnedItems_GrantItem(ITEM_LEFTOVERS);
     CreateMon(&boxMon, SPECIES_PIKACHU, 50, 0, OTID_STRUCT_PLAYER_ID);
     gPokemonStoragePtr->boxes[0][0] = boxMon.box;

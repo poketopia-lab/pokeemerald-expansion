@@ -29,6 +29,7 @@
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
+#include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/passive.h"
 #include "custom/party_picker_ui.h"
@@ -830,6 +831,15 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                 sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
                 MaybeAutoOpenPartyFaqOnFirstSetup();
             }
+            else if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SHOP)
+            {
+                CustomItemUi_InitShop(CUSTOM_ITEM_UI_SHOP_CAT_GENERAL, 0xFFu, FALSE, FALSE);
+                sUiState.inItemShop = TRUE;
+                PlaySE(SE_SELECT);
+                CustomItemUi_Publish();
+                sUiState.dirty = FALSE;
+                return TRUE;
+            }
             SetStatusText("");
             PlaySE(SE_SELECT);
             sUiState.dirty = TRUE;
@@ -842,6 +852,15 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             {
                 sUiState.setupCursor = sUiState.entryValid ? CUSTOM_COLOSSEUM_SETUP_ROW_START : CUSTOM_COLOSSEUM_SETUP_ROW_PARTY;
                 MaybeAutoOpenPartyFaqOnFirstSetup();
+            }
+            else if (sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_SHOP)
+            {
+                CustomItemUi_InitShop(CUSTOM_ITEM_UI_SHOP_CAT_GENERAL, 0xFFu, FALSE, FALSE);
+                sUiState.inItemShop = TRUE;
+                PlaySE(SE_SELECT);
+                CustomItemUi_Publish();
+                sUiState.dirty = FALSE;
+                return TRUE;
             }
             SetStatusText("");
             PlaySE(SE_SELECT);
@@ -1710,6 +1729,53 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     }
 #endif
 
+    // HPTM Individual BP Exchange sub-mode (353 battle items + 4 rentals/passes).
+    if (sUiState.inItemShop)
+    {
+        enum CustomItemUiAction act = CustomItemUi_StepInput(gbaNewKeys, newVkeys);
+
+        switch (act)
+        {
+        case CUSTOM_ITEM_UI_ACTION_PURCHASED:
+            RefreshLobbyPreviewAndEligibility();
+            CustomItemUi_Publish();
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_EXIT:
+            sUiState.inItemShop = FALSE;
+            if (sUiState.shopReturnToPicker)
+            {
+                sUiState.shopReturnToPicker = FALSE;
+                sUiState.activeTab = sUiState.shopReturnTab;
+                RefreshLobbyPreviewAndEligibility();
+                CustomPartyPickerUi_ResumeFromShop();
+                sUiState.inPartyPicker = TRUE;
+                sUiState.dirty = FALSE;
+                CustomPartyPickerUi_Publish();
+                PlaySE(SE_PC_OFF);
+                return TRUE;
+            }
+            if (sUiState.standaloneTabMode)
+            {
+                sUiState.active = FALSE;
+                CustomMgbaExt_HideOverlay();
+                PlaySE(SE_PC_OFF);
+                return FALSE;
+            }
+            sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+            RefreshLobbyPreviewAndEligibility();
+            SetStatusText("");
+            CustomColosseumUi_Publish();
+            sUiState.dirty = FALSE;
+            PlaySE(SE_PC_OFF);
+            return TRUE;
+        case CUSTOM_ITEM_UI_ACTION_STAY:
+        default:
+            if (CustomItemUi_GetState()->dirty)
+                CustomItemUi_Publish();
+            return TRUE;
+        }
+    }
+
     // HPTJ Party Picker sub-mode: 3-category comparison, inspect, and edit/shop jump.
     if (sUiState.inPartyPicker)
     {
@@ -1765,8 +1831,13 @@ bool32 CustomColosseumUi_StepInput(u16 gbaNewKeys, u16 vkeysNow)
             sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SHOP;
             if (shopIdx < CUSTOM_COLOSSEUM_SHOP_COUNT)
                 sUiState.shopCursor = shopIdx;
-            SetStatusText("BP交換でこのレンタル構築を解放できます（Bでパーティ一覧へ）");
-            CustomColosseumUi_Publish();
+            CustomItemUi_InitShop(
+                CUSTOM_ITEM_UI_SHOP_CAT_SPECIAL,
+                (shopIdx < CUSTOM_COLOSSEUM_SHOP_COUNT) ? shopIdx : 0xFFu,
+                FALSE,
+                TRUE);
+            sUiState.inItemShop = TRUE;
+            CustomItemUi_Publish();
             sUiState.dirty = FALSE;
             return TRUE;
         }
@@ -2131,6 +2202,12 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
 void CustomColosseumUi_Publish(void)
 {
     struct CustomMgbaColosseumPacket pkt;
+
+    if (sUiState.inItemShop)
+    {
+        CustomItemUi_Publish();
+        return;
+    }
 
     CustomColosseumUi_BuildPacket(&pkt);
     CustomMgbaExt_PublishColosseum(&pkt);
@@ -2557,7 +2634,8 @@ static void Task_CustomColosseumUi(u8 taskId)
 
     {
         u16 stepKeys = gMain.newKeys;
-        if (sUiState.inSummaryInspect && (gMain.newAndRepeatedKeys & (DPAD_UP | DPAD_DOWN)))
+        if ((sUiState.inSummaryInspect || sUiState.inItemShop)
+         && (gMain.newAndRepeatedKeys & (DPAD_UP | DPAD_DOWN)))
             stepKeys |= (gMain.newAndRepeatedKeys & (DPAD_UP | DPAD_DOWN));
         if (!CustomColosseumUi_StepInput(stepKeys, vkeys))
         {
@@ -2653,7 +2731,9 @@ void CustomColosseumUi_InitOnTab(u8 initialTab)
             : "参加パーティを選んでください（Aで一覧比較・詳細確認）");
         break;
     case CUSTOM_MGBA_COLOSSEUM_TAB_SHOP:
-        SetStatusText("交換する景品を選んでください");
+        CustomItemUi_InitShop(CUSTOM_ITEM_UI_SHOP_CAT_GENERAL, 0xFFu, TRUE, FALSE);
+        sUiState.inItemShop = TRUE;
+        SetStatusText("解放済みの道具をBPで購入できます");
         break;
     case CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS:
         SetStatusText("各コロシアムの戦績と解放状況を確認できます");

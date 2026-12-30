@@ -501,8 +501,8 @@ static const struct CustomQuestDef sQuestDefs[CUSTOM_QUEST_ACTIVE_COUNT] =
         .rewardBp = 15,
         .rewardMoneyHundred = 25,
         .rewardUnlockBit = 0,
-        .nameUtf8 = "道具パック初解放",
-        .conditionUtf8 = "BP 交換で対戦道具パックを 1 つ解放する",
+        .nameUtf8 = "対戦道具初購入",
+        .conditionUtf8 = "BP 交換で対戦道具を 1 種購入する",
         .rewardNoteUtf8 = "¥2,500 / 15 BP",
     },
     {
@@ -511,12 +511,12 @@ static const struct CustomQuestDef sQuestDefs[CUSTOM_QUEST_ACTIVE_COUNT] =
         .prereqQuestId = 32,
         .ruleKind = CUSTOM_QUEST_RULE_PACK_COUNT,
         .ruleParam = 0,
-        .targetValue = CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT,
+        .targetValue = CUSTOM_COLOSSEUM_ITEM_QUEST_TARGET,
         .rewardBp = 40,
         .rewardMoneyHundred = 100,
         .rewardUnlockBit = 0,
         .nameUtf8 = "道具コレクター",
-        .conditionUtf8 = "BP 交換の対戦道具パック全 16 種をすべて解放する",
+        .conditionUtf8 = "BP 交換で対戦道具を 30 種購入する",
         .rewardNoteUtf8 = "¥10,000 / 40 BP",
     },
     {
@@ -830,22 +830,9 @@ static u16 ComputeMaxStreak(void)
 
 static u16 CountUnlockedItemPacks(void)
 {
-    u32 flags;
-    u16 count = 0;
-    u32 i;
-
     if (!CustomSave_IsValid())
         return 0;
-    flags = gSaveBlock3Ptr->custom.colosseum.unlockFlags & QUEST_PACK_ALL_MASK;
-    for (i = 0; i < CUSTOM_COLOSSEUM_SHOP_COUNT; i++)
-    {
-        const struct CustomColosseumShopDef *shop = CustomColosseum_GetShopDef((u8)i);
-        if (shop != NULL
-         && shop->kind == CUSTOM_COLOSSEUM_SHOP_ITEM_PACK
-         && (flags & shop->unlockFlagBit) != 0)
-            count++;
-    }
-    return count;
+    return CustomColosseum_CountOwnedBattleItems();
 }
 
 static u16 CountFullBattleTeams(void)

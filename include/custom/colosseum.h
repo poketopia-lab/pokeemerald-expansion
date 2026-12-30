@@ -35,9 +35,8 @@
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
 #define CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER  10u
 #define CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT   3u
-#define CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT   16u
-#define CUSTOM_COLOSSEUM_SHOP_COUNT             20u
-#define CUSTOM_COLOSSEUM_ITEM_PACK_NONE         0xFFu
+#define CUSTOM_COLOSSEUM_SHOP_COUNT             4u
+#define CUSTOM_COLOSSEUM_ITEM_QUEST_TARGET      30u
 #define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
@@ -181,9 +180,33 @@ enum CustomColosseumEntrySource
 
 enum CustomColosseumShopKind
 {
-    CUSTOM_COLOSSEUM_SHOP_ITEM_PACK = 0,
     CUSTOM_COLOSSEUM_SHOP_RENTAL = 1,
     CUSTOM_COLOSSEUM_SHOP_CUP_PASS = 2,
+};
+
+/*
+ * Category buckets for individual BP battle items in tools/custom_item_rank/item_rank.tsv.
+ */
+enum CustomBattleItemCategory
+{
+    CUSTOM_BATTLE_ITEM_CAT_GENERAL = 0,
+    CUSTOM_BATTLE_ITEM_CAT_BERRY = 1,
+    CUSTOM_BATTLE_ITEM_CAT_MEGA = 2,
+    CUSTOM_BATTLE_ITEM_CAT_Z_CRYSTAL = 3,
+    CUSTOM_BATTLE_ITEM_CAT_LEGEND_GEAR = 4,
+    CUSTOM_BATTLE_ITEM_CAT_COUNT = 5,
+};
+
+/*
+ * Static ROM catalog row for one individually purchasable competitive held item.
+ */
+struct CustomColosseumBattleItemEntry
+{
+    u16 item;
+    u8 category; /* enum CustomBattleItemCategory */
+    u8 rankTier; /* enum CustomItemRankTier */
+    u8 gate;     /* enum CustomColosseumShopGate */
+    u8 costBp;   /* Base individual BP price (before free flags) */
 };
 
 /*
@@ -543,8 +566,8 @@ const struct CustomColosseumCupDef *CustomColosseum_GetCupDef(enum CustomColosse
 const struct CustomColosseumRentalDef *CustomColosseum_GetRentalDef(u8 rentalId);
 
 /*
- * Returns the static definition for shopId in [0, CUSTOM_COLOSSEUM_SHOP_COUNT),
- * or NULL if out of range.
+ * Returns the static definition for non-item shopId in [0, CUSTOM_COLOSSEUM_SHOP_COUNT)
+ * (Rentals and Cup Passes), or NULL if out of range.
  */
 const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId);
 
@@ -560,15 +583,79 @@ const struct CustomColosseumShopDef *CustomColosseum_GetShopDef(u8 shopId);
 enum CustomItemRankTier CustomColosseum_GetItemRankTier(enum Item item);
 
 /*
- * Returns the zero-based BP item pack index [0..CUSTOM_COLOSSEUM_ITEM_PACK_SHOP_COUNT-1]
- * that grants item, or CUSTOM_COLOSSEUM_ITEM_PACK_NONE (0xFF) if unranked/out of range.
+ * Returns the total number of individually purchasable competitive battle items
+ * generated from tools/custom_item_rank/item_rank.tsv (353).
+ */
+u16 CustomColosseum_GetBattleItemCount(void);
+
+/*
+ * Returns the static catalog entry at zero-based index in
+ * [0, CustomColosseum_GetBattleItemCount()), or NULL if out of range.
+ */
+const struct CustomColosseumBattleItemEntry *CustomColosseum_GetBattleItemByIndex(u16 index);
+
+/*
+ * Looks up the static catalog entry for enum Item in O(1), or returns NULL
+ * when item is not in the 353-item competitive BP shop catalog.
+ */
+const struct CustomColosseumBattleItemEntry *CustomColosseum_FindBattleItem(enum Item item);
+
+/*
+ * Reports how many of the 5 base Colosseums (Gate..Starview) have been cleared
+ * at least once in either Singles or Doubles.
+ */
+u8 CustomColosseum_CountClearedBaseCups(void);
+
+/*
+ * Reports whether Castle Colosseum (GS rules) has been cleared in Singles or Doubles.
+ */
+bool32 CustomColosseum_IsCastleCleared(void);
+
+/*
+ * Evaluates whether progression gate `gate` is satisfied on the active save
+ * (SANDBOX_UNLOCK bypasses all gates).
+ */
+bool32 CustomColosseum_IsShopGateSatisfied(enum CustomColosseumShopGate gate);
+
+/*
+ * Reports whether competitive battle item `item` is currently owned by the player
+ * (via ownedItemFlags when Owned Items mode is ON, or SaveBlock1.bag when OFF).
+ */
+bool32 CustomColosseum_IsBattleItemOwned(enum Item item);
+
+/*
+ * Reports whether competitive battle item `item` has passed its Colosseum
+ * progression unlock gate (already-owned items and SANDBOX_UNLOCK return TRUE).
+ */
+bool32 CustomColosseum_IsBattleItemUnlocked(enum Item item);
+
+/*
+ * Returns the effective individual BP cost for competitive battle item `item`
+ * after applying ITEM_PACK_FREE (bit 19) and SANDBOX_UNLOCK (bit 11).
+ * Returns 0 when free or when `item` is not in the battle-item catalog.
+ */
+u16 CustomColosseum_GetBattleItemEffectiveCostBp(enum Item item);
+
+/*
+ * Purchases a single competitive battle item with BP once its Colosseum
+ * progression gate is satisfied. Grants ownership in SaveBlock3 ownedItemFlags
+ * (or SaveBlock1.bag when Owned Items mode is OFF).
  *
  * Params:
- *   item - Upstream enum Item ID.
+ *   item - Competitive enum Item ID from the 353-item catalog.
  * Returns:
- *   Pack index [0..15] on match, or CUSTOM_COLOSSEUM_ITEM_PACK_NONE.
+ *   CUSTOM_COLOSSEUM_OK on purchase;
+ *   CUSTOM_COLOSSEUM_ERR_INVALID_ARG if not in catalog;
+ *   CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED if already owned;
+ *   CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP if progression gate is unmet;
+ *   CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP if BP is short.
  */
-u8 CustomColosseum_GetItemPackId(enum Item item);
+enum CustomColosseumResult CustomColosseum_PurchaseBattleItem(enum Item item);
+
+/*
+ * Counts how many of the 353 competitive battle items the player currently owns.
+ */
+u16 CustomColosseum_CountOwnedBattleItems(void);
 
 /*
  * Returns the static opponent roster definition for a regular pool tier

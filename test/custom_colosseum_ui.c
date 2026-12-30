@@ -4,6 +4,7 @@
 #include "custom/colosseum.h"
 #include "custom/colosseum_ui.h"
 #include "custom/economy.h"
+#include "custom/item_ui.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
 #include "custom/poketopia_home.h"
@@ -85,31 +86,47 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->faqOpen, FALSE);
 
-    /* R -> Tab 2 (BP Shop), purchase Item Tier 1 Pack (item 0, 8 BP) and Castle Pass (item 18, 25 BP) */
+    /* R -> Tab 2 (HPTM Individual BP Shop), buy first GENERAL item (D=3 BP) with confirm dialog */
     EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomColosseumUi_GetState()->inItemShop, TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->active, TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_GENERAL);
+    /* First [A] opens confirm modal defaulted to NO (confirmYes == FALSE) */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 52);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BUG_MEMORY), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BURN_DRIVE), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmYes, FALSE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 60);
+    /* Toggle to YES and confirm -> deducts 3 BP and grants exactly 1 battle item */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmYes, TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, FALSE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 57);
+    EXPECT_EQ(CustomColosseum_CountOwnedBattleItems(), 1u);
 
-    /* Jump to shop item 18 (2x UP from 0 -> 19 -> 18) and buy Castle Pass */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 18);
+    /* [L] wraps to category 5 (Special: Rentals & Cup Passes), navigate to Castle Pass (idx 2, 25 BP) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_SPECIAL);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 27);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 32);
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
 
-    /* R -> Tab 3 (Records), B -> Tab 0 (Cups), B -> Exit (returns FALSE) */
-    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
+    /* [B] exits HPTM back to Tab 0 (Cups); [L] goes to Tab 3 (Records); verify HPT7 snapshot */
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->inItemShop, FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
     CustomColosseumUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.battlePoints, 27);
+    EXPECT_EQ(pkt.battlePoints, 32);
     EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_CASTLE].unlocked, 1);
-    EXPECT((pkt.shopPurchasedMask & (1u << 0)) != 0);
-    EXPECT((pkt.shopPurchasedMask & (1u << 18)) != 0);
+    EXPECT((pkt.shopPurchasedMask & (1u << 2)) != 0);
 
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
@@ -563,25 +580,46 @@ TEST("CustomColosseumUi standalone BP Shop and Records lock L/R and exit directl
     CustomColosseum_AddBp(20);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
 
-    /* Direct launch on BP Shop sets standaloneTabMode, hides tab switching, and exits directly on B. */
+    /* Direct launch on BP Shop opens HPTM in standalone mode; L/R switch categories, B exits directly. */
     CustomColosseumUi_InitOnTab(CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
     EXPECT_EQ(CustomColosseumUi_GetState()->standaloneTabMode, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->inItemShop, TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopReturnToPicker, FALSE);
-    CustomColosseumUi_BuildPacket(&pkt);
-    EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_STANDALONE_TAB, 0u);
-    EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_RETURN_TO_PICKER, 0u);
+    EXPECT_EQ(CustomItemUi_GetState()->standalone, TRUE);
 
-    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    /* L/R cycle HPTM shop categories while remaining inside standalone BP Shop */
     EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_SHOP);
+    EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_BERRY);
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_GENERAL);
+    /* [X] opens and closes detail modal; [ZL]/[ZR] fast-jumps rows */
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->detailOpen, TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->detailOpen, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->cursor, 9u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_ZL), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->cursor, 0u);
+    EXPECT_EQ(CustomColosseumUi_StepInput(0, 0), TRUE);
 
-    /* Purchasing an item pack still works normally in standalone BP Shop (Item Tier 1: 8 BP). */
+    /* Purchasing an individual D-tier item requires confirmation (default NO -> toggle YES -> 3 BP). */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 12u);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BUG_MEMORY), TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
+    EXPECT_EQ(CustomItemUi_GetState()->confirmYes, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Confirming NO cancels safely */
+    EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, FALSE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u);
+
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 17u);
+    EXPECT_EQ(CustomColosseum_CountOwnedBattleItems(), 1u);
 
     /* Single [B] exits immediately back to caller instead of jumping to Colosseum Cups. */
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), FALSE);
