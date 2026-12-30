@@ -174,13 +174,20 @@ TEST("CustomBattleUi: Battle Mode default hides Bag; Normal Mode reveals Bag and
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), FALSE);
     EXPECT_EQ(CustomBattleUi_GetSurrenderMode(), CUSTOM_SURRENDER_MODE_DIALOG);
 
-    // Battle Mode (bagEnabled=FALSE): [Left: POKEMON (2)] [Right: FIGHT (0)].
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    // Battle Mode (bagEnabled=FALSE): [Ctr-Bot: POKEMON (2)] [Right: FIGHT (0)].
+    // Both DOWN/LEFT move to POKEMON and UP/RIGHT return to FIGHT.
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, FALSE, FALSE));
     EXPECT_EQ(cursor, 2u); /* POKEMON */
-    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, FALSE, FALSE));
     EXPECT_EQ(cursor, 2u); /* Cannot reach BAG (1) or RUN (3) */
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, FALSE, FALSE));
+    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    EXPECT_EQ(cursor, 2u);
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, FALSE, FALSE));
     EXPECT_EQ(cursor, 0u); /* FIGHT */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, FALSE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* POKEMON via LEFT */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, FALSE, FALSE));
+    EXPECT_EQ(cursor, 0u); /* FIGHT via RIGHT */
 
     // Invalid stale cursor (BAG=1 or RUN=3) snaps cleanly back to FIGHT (0) in Battle Mode.
     cursor = 1u;
@@ -191,35 +198,55 @@ TEST("CustomBattleUi: Battle Mode default hides Bag; Normal Mode reveals Bag and
     EXPECT_EQ(cursor, 0u);
 
     // Normal Mode Trainer (bagEnabled=TRUE, isWild=FALSE):
-    //   [Top-Left: POKEMON (2)] [Right: FIGHT (0)]
-    //   [Bot-Left: BAG (1)]     [Right: FIGHT (0)]; RUN (3) unreachable.
+    //   [Top-Left: Context] [Ctr-Top: BAG (1)]     [Right: FIGHT (0)]
+    //   [Bot-Left: Cancel]  [Ctr-Bot: POKEMON (2)] [Right: FIGHT (0)]; RUN (3) unreachable.
     CustomBattleUi_SetBattleBagEnabled(TRUE);
     EXPECT_EQ(CustomBattleUi_IsBattleBagEnabled(), TRUE);
     cursor = 0u;
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, FALSE));
-    EXPECT_EQ(cursor, 2u); /* POKEMON */
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, FALSE));
-    EXPECT_EQ(cursor, 1u); /* BAG */
-    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, FALSE));
-    EXPECT_EQ(cursor, 1u); /* RUN forbidden in Trainer main dock */
+    EXPECT_EQ(cursor, 2u); /* FIGHT -> DOWN -> POKEMON */
+    EXPECT(!CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* RUN forbidden in Trainer main dock */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, TRUE, FALSE));
+    EXPECT_EQ(cursor, 1u); /* POKEMON -> UP -> BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, FALSE));
+    EXPECT_EQ(cursor, 2u); /* BAG -> DOWN -> POKEMON */
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, FALSE));
-    EXPECT_EQ(cursor, 0u); /* FIGHT */
+    EXPECT_EQ(cursor, 0u); /* POKEMON -> RIGHT -> FIGHT */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, FALSE));
+    EXPECT_EQ(cursor, 1u); /* FIGHT -> LEFT -> BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, FALSE));
+    EXPECT_EQ(cursor, 0u); /* BAG -> RIGHT -> FIGHT */
     cursor = 3u;
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, 0, TRUE, FALSE));
     EXPECT_EQ(cursor, 0u);
 
     // Normal Mode Wild (bagEnabled=TRUE, isWild=TRUE):
-    //   [Top-Left: POKEMON (2)] [Context]        [Right: FIGHT (0)]
-    //   [Bot-Left: BAG (1)]     [Ctr-Bot: RUN 3] [Right: FIGHT (0)]
+    //   [Top-Left: Context] [Ctr-Top: BAG (1)]     [Right: FIGHT (0)]
+    //   [Bot-Left: RUN (3)] [Ctr-Bot: POKEMON (2)] [Right: FIGHT (0)]
     cursor = 0u;
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, TRUE));
-    EXPECT_EQ(cursor, 3u); /* RUN */
+    EXPECT_EQ(cursor, 2u); /* FIGHT -> DOWN -> POKEMON */
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, TRUE));
-    EXPECT_EQ(cursor, 1u); /* BAG */
-    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, TRUE, TRUE));
-    EXPECT_EQ(cursor, 2u); /* POKEMON */
+    EXPECT_EQ(cursor, 3u); /* POKEMON -> LEFT -> RUN */
     EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, TRUE));
-    EXPECT_EQ(cursor, 0u); /* FIGHT */
+    EXPECT_EQ(cursor, 2u); /* RUN -> RIGHT -> POKEMON */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 3u); /* RUN */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, TRUE, TRUE));
+    EXPECT_EQ(cursor, 1u); /* RUN -> UP -> BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 3u); /* BAG -> LEFT -> RUN */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_UP, TRUE, TRUE));
+    EXPECT_EQ(cursor, 1u); /* BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 0u); /* BAG -> RIGHT -> FIGHT */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_LEFT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 1u); /* FIGHT -> LEFT -> BAG */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_DOWN, TRUE, TRUE));
+    EXPECT_EQ(cursor, 2u); /* BAG -> DOWN -> POKEMON */
+    EXPECT(CustomBattleUi_StepActionCursor(&cursor, DPAD_RIGHT, TRUE, TRUE));
+    EXPECT_EQ(cursor, 0u); /* POKEMON -> RIGHT -> FIGHT */
 
     CustomSave_InitDefaults();
 }

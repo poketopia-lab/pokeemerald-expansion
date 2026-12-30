@@ -236,9 +236,15 @@ void CustomBattleUi_CancelSurrenderHoldAndLatchKeys(u16 rawVkeys);
 bool32 CustomBattleUi_StepSurrenderInput(u16 newKeys, u16 vkeys, bool32 *outConfirmedSurrender, u16 *outSeId);
 
 /*
- * Pure deterministic D-Pad action-cursor navigator honoring Battle Mode (2 slots:
- * FIGHT/POKEMON), Normal Trainer Mode (3 slots: FIGHT/POKEMON/BAG), and Normal
- * Wild Mode (4 slots: FIGHT/POKEMON/BAG/RUN).
+ * Pure deterministic D-Pad action-cursor navigator honoring the HPT8 bottom-center
+ * POKEMON layout across Battle Mode (2 slots: FIGHT/POKEMON), Normal Trainer Mode
+ * (3 slots: FIGHT/BAG/POKEMON), and Normal Wild Mode (4 slots: FIGHT/BAG/POKEMON/RUN).
+ *
+ * Precondition:
+ *   cursor points to the current action slot (or NULL for a safe no-op).
+ * Postcondition:
+ *   *cursor is always a valid slot for the active mode; DPAD_DOWN from FIGHT (0)
+ *   moves to POKEMON (2) consistently in all three modes.
  *
  * Params:
  *   cursor     - In/out cursor value (0=FIGHT, 1=BAG, 2=POKEMON, 3=RUN); no-op if NULL.
