@@ -13,11 +13,12 @@ struct ScriptContext;
  * - Delegates all economy checks, tier unlock checks, 9-candidate gacha draws,
  *   Direct Scout catalog purchases, and Party/PC grants strictly to
  *   include/custom/scout.h and include/custom/economy.h.
- * - Supports Gacha (SETUP -> PICK9 3x3 -> CONFIRM -> RESULT, with SELECT opening
- *   standard GBA Pokemon Summary Screen and returning to the exact 9 candidates
- *   and cursor, plus B opening a safe-default EXIT_CONFIRM no-refund dialog)
- *   and Direct Scout (L/R tab switch, [Y]/SELECT sort cycling, locked-tier
- *   rejection, CONFIRM -> RESULT).
+ * - Supports Gacha (SETUP -> PICK9 3x3 -> CONFIRM -> RESULT, with [X]/[SELECT]
+ *   opening Pokemon Summary Screen, [START]/POKEDEX opening inline HPTK HD
+ *   Pokedex while preserving the 9 candidates and cursor, and [B] opening a
+ *   safe-default EXIT_CONFIRM no-refund dialog) and Direct Scout (L/R tab
+ *   switch, [X]/[START]/POKEDEX inline HPTK Pokedex, [SELECT] rank filter,
+ *   [Y] sort cycling, [ZL/ZR] 5-page jump, locked-tier rejection, CONFIRM -> RESULT).
  * - Safely bypasses on stock mGBA / real GBA hardware when CustomMgbaExt_Probe()
  *   returns FALSE (sets gSpecialVar_Result = FALSE so callers show fallback text).
  */

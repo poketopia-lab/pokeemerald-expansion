@@ -14,7 +14,9 @@
 #if CUSTOM_PASSIVE_ABILITY
 #include "custom/passive.h"
 #endif
+#if CUSTOM_POKEDEX_HD_UI
 #include "custom/pokedex_ui.h"
+#endif
 #include "custom/save_data.h"
 #include "custom/scout.h"
 #include "custom/scout_ui.h"
@@ -48,8 +50,19 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(sizeof(struct CustomMgbaScoutPacket), 464u);
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directRankFilter), 0x188u);
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, balanceModeMask), 0x189u);
-    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x18Au);
-    EXPECT_EQ(sizeof(pkt.reserved), 70u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, candidatePassiveAbilities), 0x18Au);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directPassiveAbilities), 0x19Cu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, candidatePassiveUnlockedMask), 0x1ACu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, candidateModMasks), 0x1AEu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directModMasks), 0x1B7u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directPassiveUnlockedMask), 0x1BFu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedEffStats), 0x1C0u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedVanillaStats), 0x1C6u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedTeraType), 0x1CCu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedAbilitySpecModMask), 0x1CDu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedPassiveFlags), 0x1CEu);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x1CFu);
+    EXPECT_EQ(sizeof(pkt.reserved), 1u);
 
     CustomScoutUi_Init();
     CustomScoutUi_BuildPacket(&pkt);
@@ -116,7 +129,7 @@ TEST("CustomScoutUi drives Gacha SETUP -> PICK9 -> Summary -> CONFIRM -> RESULT 
         snapSpecies[i] = (u16)GetMonData(&copy, MON_DATA_SPECIES);
     }
 
-    /* Option 3: [X] requests Summary while preserving exact 9 candidates and cursor == 4 */
+    /* Option 3: [X] (or legacy SELECT) requests Summary while preserving exact 9 candidates and cursor == 4 */
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->pendingSummary, TRUE);
     CustomScoutUi_AckPendingSummary();
@@ -128,6 +141,24 @@ TEST("CustomScoutUi drives Gacha SETUP -> PICK9 -> Summary -> CONFIRM -> RESULT 
         struct Pokemon copy = CustomScout_GetSession()->candidates[i];
         EXPECT_EQ(GetMonData(&copy, MON_DATA_SPECIES), snapSpecies[i]);
     }
+
+#if CUSTOM_POKEDEX_HD_UI
+    /* Unified [START] opens inline HPTK Pokedex focused on cursor 4 and [B] returns with session intact */
+    EXPECT_EQ(CustomScoutUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, TRUE);
+    EXPECT_EQ(CustomPokedexUi_IsOpen(), TRUE);
+    EXPECT_EQ(CustomMgbaExt_GetLastPokedexPacket()->currentSpecies, snapSpecies[4]);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, FALSE);
+    EXPECT_EQ(CustomPokedexUi_IsOpen(), FALSE);
+    EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_PICK9);
+    EXPECT_EQ(CustomScoutUi_GetState()->gachaCursor, 4u);
+    for (i = 0; i < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; i++)
+    {
+        struct Pokemon copy = CustomScout_GetSession()->candidates[i];
+        EXPECT_EQ(GetMonData(&copy, MON_DATA_SPECIES), snapSpecies[i]);
+    }
+#endif
 
     /* A opens CONFIRM; A confirms grant into Party and enters RESULT */
     expectedSpecies = snapSpecies[4];
@@ -239,7 +270,7 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPECIES), firstSpecies);
 }
 
-TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump operate over ROM sort order")
+TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and [ZL]/[ZR] 5-page jump")
 {
     u16 expectedCounts[CUSTOM_SPECIES_MACRO_COUNT + 1] = { 0 };
     static const char *const sExpectedToasts[CUSTOM_SPECIES_MACRO_COUNT + 1] = {
@@ -328,13 +359,20 @@ TEST("CustomScoutUi Direct Scout [X] rank filter and [ZL]/[ZR] 5-page jump opera
     EXPECT_EQ(pkt.directTotal, 678u);
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[0]), 0);
 
-    /* Option 3: [X] opens inline HPTK Pokedex species detail and [B] returns cleanly */
+#if CUSTOM_POKEDEX_HD_UI
+    /* Option 3: [X] and [START] both open inline HPTK Pokedex focused on directCursor and [B] returns */
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_X), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, TRUE);
+    EXPECT_EQ(CustomMgbaExt_GetLastPokedexPacket()->currentSpecies, pkt.directRows[0].species);
     EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, FALSE);
 
+    EXPECT_EQ(CustomScoutUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, FALSE);
+#endif
     /* Filter to Rank F (1) via [SELECT] and confirm direct purchase grants the filtered Rank F species */
     EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
@@ -487,6 +525,113 @@ TEST("CustomScoutUi Direct Scout HPTA reflects Balance Mode OFF -> ON -> OFF abi
     ResetScoutUiTestEnv();
     gSaveBlock3Ptr->custom = savedCustom;
 }
+
+#if CUSTOM_PASSIVE_ABILITY
+TEST("CustomScoutUi HPTA populates passive, unlock flags, modMasks, BST deltas, and Gacha SETUP Pokedex")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomMgbaScoutPacket pkt;
+    struct CustomMgbaScoutCatalogRow row;
+    u8 mask = 0;
+    u32 i;
+    enum Ability expectedLedianPassive;
+    u8 reqExp;
+
+    ResetScoutUiTestEnv();
+    CustomEconomy_AddMoney(20000u);
+
+    /* Gacha SETUP [START] opens inline HPTK Pokedex and [B] returns cleanly to SETUP */
+#if CUSTOM_POKEDEX_HD_UI
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(START_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, TRUE);
+    EXPECT_EQ(CustomPokedexUi_IsOpen(), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->viewingPokedex, FALSE);
+    EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_SETUP);
+#endif
+
+    /* Baseline OFF: passive slots are 0, modMasks are 0, focused eff == vanilla stats */
+    CustomBalance_SetChampionsModeEnabled(FALSE);
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomPassive_SetEnabled(FALSE);
+    CustomPassive_SetAllUnlockedMode(FALSE);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.balanceModeMask, 0x00u);
+    EXPECT_EQ(pkt.directPassiveAbilities[pkt.directCursor - pkt.directScroll], 0u);
+    EXPECT_EQ(pkt.directModMasks[pkt.directCursor - pkt.directScroll], 0u);
+    EXPECT_EQ(pkt.directPassiveUnlockedMask, 0u);
+    EXPECT_EQ(pkt.focusedPassiveFlags, 0u);
+    for (i = 0; i < 6; i++)
+        EXPECT_EQ(pkt.focusedEffStats[i], pkt.focusedVanillaStats[i]);
+
+    /* Enable Champions + Balance + Bonus + Passive (locked EXP = 0) */
+    CustomBalance_SetChampionsModeEnabled(TRUE);
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomPassive_SetEnabled(TRUE);
+    expectedLedianPassive = CustomPassive_GetSpeciesPassive(SPECIES_LEDIAN);
+    EXPECT_NE(expectedLedianPassive, ABILITY_NONE);
+
+    EXPECT_EQ(FindDirectScoutRowForSpecies(SPECIES_LEDIAN, &row, &mask), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    {
+        u32 rel = pkt.directCursor - pkt.directScroll;
+        EXPECT_EQ(pkt.balanceModeMask, (u8)(0x0Fu | CUSTOM_BALANCE_MODE_MASK_BONUS_MOVES
+                                          | CUSTOM_BALANCE_MODE_MASK_PASSIVE
+                                          | CUSTOM_BALANCE_MODE_MASK_CHAMPIONS));
+        EXPECT_EQ(pkt.directPassiveAbilities[rel], (u16)expectedLedianPassive);
+        EXPECT_EQ((pkt.directPassiveUnlockedMask & (1u << rel)), 0u);
+        EXPECT_NE((pkt.directModMasks[rel] & CUSTOM_POKEDEX_MOD_STATS), 0u);
+        EXPECT_NE((pkt.directModMasks[rel] & CUSTOM_POKEDEX_MOD_TYPES), 0u);
+        EXPECT_NE((pkt.directModMasks[rel] & CUSTOM_POKEDEX_MOD_ABILITIES), 0u);
+        EXPECT_EQ(pkt.focusedPassiveFlags, 0u);
+        EXPECT_GT(pkt.focusedEffStats[1], pkt.focusedVanillaStats[1]);
+    }
+
+    /* Unlock Ledian passive via EXP -> UNLOCKED bit set without ALL_UNLOCKED */
+    reqExp = CustomPassive_GetRequiredExp(SPECIES_LEDIAN);
+    CustomPassive_SetSpeciesExp(SPECIES_LEDIAN, reqExp);
+    CustomScoutUi_BuildPacket(&pkt);
+    {
+        u32 rel = pkt.directCursor - pkt.directScroll;
+        EXPECT_NE((pkt.directPassiveUnlockedMask & (1u << rel)), 0u);
+        EXPECT_EQ(pkt.focusedPassiveFlags, CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED);
+    }
+
+    /* All-Unlocked mode sets both UNLOCKED and ALL_UNLOCKED flags */
+    CustomPassive_SetSpeciesExp(SPECIES_LEDIAN, 0u);
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    {
+        u32 rel = pkt.directCursor - pkt.directScroll;
+        EXPECT_NE((pkt.directPassiveUnlockedMask & (1u << rel)), 0u);
+        EXPECT_EQ(pkt.focusedPassiveFlags,
+                  (u8)(CUSTOM_MGBA_PASSIVE_FLAG_UNLOCKED | CUSTOM_MGBA_PASSIVE_FLAG_ALL_UNLOCKED));
+    }
+
+    /* Roll Gacha PICK9 and verify candidatePassiveAbilities + focusedEffStats are populated */
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_PICK9);
+    CustomScoutUi_BuildPacket(&pkt);
+    for (i = 0; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+    {
+        enum Species sp = (enum Species)pkt.candidates[i].species;
+        EXPECT_EQ(pkt.candidatePassiveAbilities[i], (u16)CustomPassive_GetSpeciesPassive(sp));
+        if (pkt.candidatePassiveAbilities[i] != 0u)
+            EXPECT_NE((pkt.candidatePassiveUnlockedMask & (1u << i)), 0u);
+    }
+    EXPECT_GT(pkt.focusedEffStats[0], 0u);
+    EXPECT_EQ(pkt.focusedTeraType, pkt.candidates[0].teraType);
+
+    ResetScoutUiTestEnv();
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+#endif // CUSTOM_PASSIVE_ABILITY
 #endif // CUSTOM_BALANCE
 
 TEST("CustomScoutUi ScriptLaunch safely bypasses on stock mGBA without HD host")
