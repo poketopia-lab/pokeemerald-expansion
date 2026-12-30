@@ -621,7 +621,7 @@ $(DATA_SRC_SUBDIR)/custom/generated_opponent_variants.h: $(CUSTOM_OPPONENT_VARIA
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_opponent_variants.h
 generated: $(DATA_SRC_SUBDIR)/custom/generated_opponent_variants.h
 
-CUSTOM_COLOSSEUM_ROSTERS_GEN_DEPS := $(TOOLS_DIR)/custom_colosseum/gen_colosseum_rosters.py $(TOOLS_DIR)/custom_colosseum/rosters_pools.tsv $(TOOLS_DIR)/custom_colosseum/rosters_members.tsv $(TOOLS_DIR)/custom_colosseum/rosters_overlays.tsv $(TOOLS_DIR)/custom_balance/bonus_moves.tsv $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(DATA_SRC_SUBDIR)/items.h
+CUSTOM_COLOSSEUM_ROSTERS_GEN_DEPS := $(TOOLS_DIR)/custom_colosseum/gen_colosseum_rosters.py $(TOOLS_DIR)/custom_colosseum/rosters_pools.tsv $(TOOLS_DIR)/custom_colosseum/rosters_sets.tsv $(TOOLS_DIR)/custom_colosseum/rosters_members.tsv $(TOOLS_DIR)/custom_colosseum/rosters_overlays.tsv $(TOOLS_DIR)/custom_balance/bonus_moves.tsv $(TOOLS_DIR)/custom_balance/species_overrides.tsv $(DATA_SRC_SUBDIR)/items.h
 $(DATA_SRC_SUBDIR)/custom/generated_colosseum_rosters.h: $(CUSTOM_COLOSSEUM_ROSTERS_GEN_DEPS)
 	python3 $(TOOLS_DIR)/custom_colosseum/gen_colosseum_rosters.py --repo-root . --output $@
 AUTO_GEN_TARGETS += $(DATA_SRC_SUBDIR)/custom/generated_colosseum_rosters.h

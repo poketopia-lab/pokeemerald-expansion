@@ -3,6 +3,7 @@
 #include "battle_gimmick.h"
 #include "battle_main.h"
 #include "event_data.h"
+#include "main.h"
 #include "m4a.h"
 #include "money.h"
 #include "pokemon.h"
@@ -1267,11 +1268,15 @@ static void ConvertChampionsPointsToVanillaEvs(const u8 points[6], u8 outEvs[6])
  */
 static void ClearActiveSynthState(void)
 {
+    u32 i;
+
     sRunState.activeSynthOppValid = FALSE;
     sRunState.activeBattleCoreMask = 0u;
     sRunState.activeDecoyMask = 0u;
     sRunState.activeRosterPoolIdx = CUSTOM_COLOSSEUM_ROSTER_POOL_NONE;
     sRunState.activeRosterComboMask = 0u;
+    for (i = 0; i < PARTY_SIZE; i++)
+        sRunState.activeRosterSetIds[i] = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
 }
 
 /*
@@ -1965,10 +1970,41 @@ static u32 MixVariantHash(u32 x)
 }
 
 /*
- * Pre-rolls per-round roster variant indices [0..2] once at run start so
- * Intermission preview, Team Preview, and battle stay consistent within a round.
- * First-ever runs (FIRST_MEETING) stay on Pattern A (0); retries and rematches
- * distribute uniformly across Patterns A/B/C for variant-enabled opponents.
+ * Computes a non-zero per-run entropy seed for weighted set_id selection so
+ * repeated playthroughs—including wiped fresh saves on FIRST_MEETING—still
+ * vary competitive builds while staying idempotent within each round.
+ *
+ * Preconditions:
+ *   gSaveBlock2Ptr is valid and sRunState cup/format/rank fields are populated.
+ * Returns:
+ *   Non-zero 32-bit mixed seed stored in sRunState.runRosterSeed.
+ */
+static u32 RollRunRosterSeed(void)
+{
+    u32 trainerId = ((u32)gSaveBlock2Ptr->playerTrainerId[0])
+                  | ((u32)gSaveBlock2Ptr->playerTrainerId[1] << 8)
+                  | ((u32)gSaveBlock2Ptr->playerTrainerId[2] << 16)
+                  | ((u32)gSaveBlock2Ptr->playerTrainerId[3] << 24);
+    u32 seed = (((u32)Random() << 16) ^ (u32)Random())
+             ^ trainerId
+             ^ gMain.vblankCounter1
+             ^ ((u32)sRunState.colosseumId << 24)
+             ^ ((u32)sRunState.format << 20)
+             ^ ((u32)sRunState.rank << 16)
+             ^ (sColosseumVariantSeq * 0x9E3779B9u);
+
+    seed = MixVariantHash(seed);
+    // Guarantee non-zero sentinel so callers can distinguish active runs from idle.
+    return (seed != 0u) ? seed : 0xA5A55A5Au;
+}
+
+/*
+ * Pre-rolls per-round roster variant indices [0..2] and the per-run weighted
+ * set seed once at run start so Intermission preview, Team Preview, and battle
+ * stay consistent within a round.
+ * First-ever runs (FIRST_MEETING) stay on canonical Pattern A (archetype 0)
+ * while still rolling a fresh runRosterSeed so multi-set species vary even
+ * across brand-new/wiped save playthroughs.
  */
 static void AssignRunOpponentVariants(void)
 {
@@ -1977,12 +2013,15 @@ static void AssignRunOpponentVariants(void)
 
     memset(sRunState.opponentVariants, 0, sizeof(sRunState.opponentVariants));
     sRunState.activeVariantIndex = 0u;
+    sRunState.runRosterSeed = 0u;
 
     // Opening Exhibition always uses fixed Pattern A.
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_OPENING)
         return;
 
     sColosseumVariantSeq++;
+    // Always roll per-run set entropy before FIRST_MEETING returns so wiped saves vary sets.
+    sRunState.runRosterSeed = RollRunRosterSeed();
 
     // Sparring stays on Pattern A for the first session bout, then rotates across A/B/C.
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_SPARRING)
@@ -2140,6 +2179,24 @@ u16 CustomColosseum_GetActiveRosterComboMask(void)
         return 0u;
 
     return sRunState.activeRosterComboMask;
+}
+
+u16 CustomColosseum_GetActiveRosterSetId(u8 slotIndex)
+{
+    // Guard idle run, legacy path, or out-of-range party slot.
+    if (!sRunState.runActive || !sRunState.activeSynthOppValid || slotIndex >= PARTY_SIZE)
+        return CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
+
+    return sRunState.activeRosterSetIds[slotIndex];
+}
+
+u32 CustomColosseum_GetRunRosterSeed(void)
+{
+    // Idle state has no active per-run seed.
+    if (!sRunState.runActive)
+        return 0u;
+
+    return sRunState.runRosterSeed;
 }
 
 const struct CustomColosseumOpponentDef *CustomColosseum_GetActiveOpponentVariantDef(void)
@@ -3248,9 +3305,154 @@ static bool32 SelectGeneratedRosterPool(
 }
 
 /*
+ * Computes the effective Pass-1 held item for one candidate set on `slotId`
+ * after applying any matching non-PASSIVE_SLOT_ACTIVE item overlays.
+ *
+ * Params:
+ *   pool        - Active generated roster pool descriptor.
+ *   slotId      - Pool member slot [0..pool->memberCount-1].
+ *   baseItem    - Held item from the candidate set in sGeneratedRosterSets[].
+ *   activeFlags - Active COLOSSEUM_ROSTER_COND_* bitmask (Pass-1).
+ *   cauldron    - Clamped Fiend's Cauldron level [0..4].
+ * Returns:
+ *   Effective enum Item used for Pass-1 Item Clause collision filtering.
+ */
+static enum Item GetEffectivePass1ItemForSlot(
+    const struct CustomColosseumRosterPool *pool,
+    u8 slotId,
+    enum Item baseItem,
+    u16 activeFlags,
+    u8 cauldron)
+{
+    enum Item item = baseItem;
+    u32 i;
+
+    for (i = 0; i < pool->overlayCount; i++)
+    {
+        const struct CustomColosseumRosterOverlay *ovl = &sGeneratedRosterOverlays[pool->overlayOffset + i];
+
+        if (ovl->slotId != slotId)
+            continue;
+        if ((ovl->cond.reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u)
+            continue;
+        if ((ovl->fieldMask & COLOSSEUM_OVL_FIELD_ITEM) == 0u)
+            continue;
+        if (!RosterCondMatches(&ovl->cond, activeFlags, cauldron))
+            continue;
+        item = ovl->spec.heldItem;
+    }
+    return item;
+}
+
+/*
+ * Deterministically draws one setId from `mem`'s weighted candidate list while
+ * excluding sets whose effective Pass-1 held item collides with `usedItems`.
+ *
+ * Params:
+ *   pool          - Active generated roster pool descriptor.
+ *   slotId        - Pool member slot index [0..pool->memberCount-1].
+ *   mem           - Member descriptor referencing sGeneratedRosterSetRefs[].
+ *   activeFlags   - Active Pass-1 COLOSSEUM_ROSTER_COND_* bitmask.
+ *   cauldron      - Clamped Fiend's Cauldron level [0..4].
+ *   slotSeed      - Deterministic per-(run, round, pool, combo, slot) seed.
+ *   usedItems     - Effective Pass-1 items already claimed by earlier slots.
+ *   usedItemCount - Number of valid entries in `usedItems`.
+ * Preconditions:
+ *   Build-time lint guarantees mem->setRefCount >= 1 and at least one
+ *   collision-free set exists in fewest-first slot order.
+ * Returns:
+ *   Selected index into sGeneratedRosterSets[] (falls back to ref[0] only if
+ *   all candidates unexpectedly collide).
+ */
+static u16 SelectWeightedRosterSetId(
+    const struct CustomColosseumRosterPool *pool,
+    u8 slotId,
+    const struct CustomColosseumRosterMember *mem,
+    u16 activeFlags,
+    u8 cauldron,
+    u32 slotSeed,
+    const enum Item *usedItems,
+    u8 usedItemCount)
+{
+    u32 totalWeight = 0u;
+    u32 roll;
+    u32 accum = 0u;
+    u8 i;
+    u8 j;
+
+    // Guard malformed empty ref list.
+    if (mem->setRefCount == 0u)
+        return 0u;
+
+    // Single-set slots (Leaders, Warmup, and 1-set species) need no draw.
+    if (mem->setRefCount == 1u)
+        return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+
+    // Sum weights across Item-Clause-compatible candidate sets.
+    for (i = 0; i < mem->setRefCount; i++)
+    {
+        const struct CustomColosseumRosterSetRef *ref = &sGeneratedRosterSetRefs[mem->setRefOffset + i];
+        enum Item effItem = GetEffectivePass1ItemForSlot(
+            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
+        bool32 conflict = FALSE;
+
+        if (effItem != ITEM_NONE)
+        {
+            for (j = 0; j < usedItemCount; j++)
+            {
+                if (usedItems[j] == effItem)
+                {
+                    conflict = TRUE;
+                    break;
+                }
+            }
+        }
+        if (!conflict)
+            totalWeight += ref->weight;
+    }
+
+    // Defensive fallback to baseline set 0 (unreachable when build-time lint passes).
+    if (totalWeight == 0u)
+        return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+
+    // Pick candidate via deterministic weighted draw from slotSeed.
+    roll = MixVariantHash(slotSeed) % totalWeight;
+    for (i = 0; i < mem->setRefCount; i++)
+    {
+        const struct CustomColosseumRosterSetRef *ref = &sGeneratedRosterSetRefs[mem->setRefOffset + i];
+        enum Item effItem = GetEffectivePass1ItemForSlot(
+            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
+        bool32 conflict = FALSE;
+
+        if (effItem != ITEM_NONE)
+        {
+            for (j = 0; j < usedItemCount; j++)
+            {
+                if (usedItems[j] == effItem)
+                {
+                    conflict = TRUE;
+                    break;
+                }
+            }
+        }
+        if (conflict)
+            continue;
+
+        accum += ref->weight;
+        if (roll < accum)
+            return ref->setId;
+    }
+
+    // Defensive tail fallback to primary set.
+    return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+}
+
+/*
  * Synthesizes a 6-Pokemon opponent roster from sGeneratedRosterPools[] using a
- * 2-pass overlay pipeline:
- *   Pass 1: Unpack comboMask slots, apply non-PASSIVE_SLOT_ACTIVE overlays, and
+ * 2-pass overlay pipeline and weighted set_id selection:
+ *   Pass 0: Unpack comboMask slots and pick one weighted set_id per slot in
+ *           fewest-candidates-first order with Item Clause collision avoidance.
+ *   Pass 1: Apply non-PASSIVE_SLOT_ACTIVE overlays onto chosen specs and
  *           materialize sRunState.currentOpponentRoster[0..5].
  *   Pass 2: Compute sRunState.oppPassiveEligibleMask, then apply PASSIVE_SLOT_ACTIVE
  *           overlays onto passive-eligible slots and rebuild only modified slots.
@@ -3262,8 +3464,8 @@ static bool32 SelectGeneratedRosterPool(
  *   sRunState.runActive == TRUE and sRunState.activeGimmickMask is already resolved.
  * Postconditions:
  *   On TRUE, sRunState.activeSynthOppDef, currentOpponentRoster, oppPassiveEligibleMask,
- *   activeBattleCoreMask, activeDecoyMask, activeRosterPoolIdx, and activeRosterComboMask
- *   are fully populated. On FALSE, activeSynthOppValid remains FALSE.
+ *   activeBattleCoreMask, activeDecoyMask, activeRosterPoolIdx, activeRosterComboMask,
+ *   and activeRosterSetIds[] are fully populated. On FALSE, activeSynthOppValid remains FALSE.
  * Returns:
  *   TRUE if a 3-layer roster was synthesized; FALSE to fall back to legacy tables.
  */
@@ -3274,10 +3476,15 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
     u16 comboMask = 0u;
     const struct CustomColosseumRosterPool *pool;
     u8 chosenSlots[PARTY_SIZE];
+    u8 pickOrder[PARTY_SIZE];
+    u16 chosenSetIds[PARTY_SIZE];
+    enum Item usedItems[PARTY_SIZE];
+    u8 usedItemCount = 0u;
     u8 chosenCount = 0u;
     u8 coreMask = 0u;
     u8 decoyMask = 0u;
     u8 coreBits = 0u;
+    u32 roundSetBaseSeed;
     bool32 isLeader;
     bool32 isMaster;
     bool32 isStarviewFinal;
@@ -3301,6 +3508,51 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
     if (chosenCount != PARTY_SIZE)
         return FALSE;
 
+    // Order slots by (setRefCount ascending, slotId ascending) so fixed-item slots
+    // claim their items before flexible multi-set slots draw (matches build-time lint).
+    for (p = 0; p < PARTY_SIZE; p++)
+        pickOrder[p] = (u8)p;
+    for (p = 1; p < PARTY_SIZE; p++)
+    {
+        u8 keyPartyIdx = pickOrder[p];
+        u8 keySlotId = chosenSlots[keyPartyIdx];
+        u8 keyCount = sGeneratedRosterMembers[pool->memberOffset + keySlotId].setRefCount;
+        s32 j = (s32)p - 1;
+
+        while (j >= 0)
+        {
+            u8 prevSlotId = chosenSlots[pickOrder[j]];
+            u8 prevCount = sGeneratedRosterMembers[pool->memberOffset + prevSlotId].setRefCount;
+
+            if (prevCount < keyCount || (prevCount == keyCount && prevSlotId <= keySlotId))
+                break;
+            pickOrder[j + 1] = pickOrder[j];
+            j--;
+        }
+        pickOrder[j + 1] = keyPartyIdx;
+    }
+
+    // Pass 0: draw one weighted setId per chosen slot using pure per-run hash (idempotent mid-round).
+    roundSetBaseSeed = sRunState.runRosterSeed
+                     ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu)
+                     ^ ((u32)poolIdx << 16)
+                     ^ (u32)comboMask;
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u8 partyIdx = pickOrder[i];
+        u8 slotId = chosenSlots[partyIdx];
+        const struct CustomColosseumRosterMember *mem = &sGeneratedRosterMembers[pool->memberOffset + slotId];
+        u32 slotSeed = roundSetBaseSeed ^ (((u32)slotId + 1u) * 0xC2B2AE35u);
+        u16 setId = SelectWeightedRosterSetId(
+            pool, slotId, mem, activeFlags, cauldron, slotSeed, usedItems, usedItemCount);
+        enum Item effItem = GetEffectivePass1ItemForSlot(
+            pool, slotId, sGeneratedRosterSets[setId].heldItem, activeFlags, cauldron);
+
+        chosenSetIds[partyIdx] = setId;
+        if (effItem != ITEM_NONE && usedItemCount < PARTY_SIZE)
+            usedItems[usedItemCount++] = effItem;
+    }
+
     // Populate opponent descriptor header from pool metadata.
     memset(&sRunState.activeSynthOppDef, 0, sizeof(sRunState.activeSynthOppDef));
     sRunState.activeSynthOppDef.nameUtf8 = pool->nameUtf8;
@@ -3314,15 +3566,16 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
         : CUSTOM_COLOSSEUM_ROSTER_AUTO;
     sRunState.activeSynthOppDef.aiStyle = pool->aiStyle;
 
-    // Pass 1: apply base member specs + all matching non-PASSIVE_SLOT_ACTIVE overlays.
+    // Pass 1: resolve chosen set specs + all matching non-PASSIVE_SLOT_ACTIVE overlays.
     memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
     for (p = 0; p < PARTY_SIZE; p++)
     {
         u8 slotId = chosenSlots[p];
         const struct CustomColosseumRosterMember *mem = &sGeneratedRosterMembers[pool->memberOffset + slotId];
-        struct CustomColosseumMonSpec spec = mem->spec;
-        bool8 battleCore = mem->battleCore;
-        bool8 decoyFlag = mem->decoyFlag;
+        u16 setId = chosenSetIds[p];
+        struct CustomColosseumMonSpec spec = sGeneratedRosterSets[setId];
+        bool8 battleCore = ((mem->flags & COLOSSEUM_ROSTER_MEM_FLAG_BATTLE_CORE) != 0u) ? TRUE : FALSE;
+        bool8 decoyFlag = ((mem->flags & COLOSSEUM_ROSTER_MEM_FLAG_DECOY) != 0u) ? TRUE : FALSE;
 
         for (i = 0; i < pool->overlayCount; i++)
         {
@@ -3337,6 +3590,7 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
             ApplyRosterOverlayToSlot(ovl, &spec, &battleCore, &decoyFlag);
         }
 
+        sRunState.activeRosterSetIds[p] = setId;
         sRunState.activeSynthOppDef.members[p] = spec;
         if (battleCore)
             coreMask |= (u8)(1u << p);
