@@ -1146,22 +1146,6 @@ static u8 GetTierForColosseum(enum CustomColosseumId colosseumId)
     return COLOSSEUM_TIER_STANDARD;
 }
 
-static bool32 HasClearedAnyStandardStarterCup(void)
-{
-    const struct CustomColosseumSaveData *save = &gSaveBlock3Ptr->custom.colosseum;
-
-    // Clearing Gate, Sunset, or Factory (Singles or Doubles) naturally unlocks Castle GS.
-    if (save->cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank > 0
-     || save->cups[CUSTOM_COLOSSEUM_GATE].doublesClearRank > 0
-     || save->cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank > 0
-     || save->cups[CUSTOM_COLOSSEUM_SUNSET].doublesClearRank > 0
-     || save->cups[CUSTOM_COLOSSEUM_FACTORY].singlesClearRank > 0
-     || save->cups[CUSTOM_COLOSSEUM_FACTORY].doublesClearRank > 0)
-        return TRUE;
-
-    return FALSE;
-}
-
 /*
  * Counts how many of the 5 base Colosseums (Gate..Starview) have been cleared
  * at least once in either Singles or Doubles to gate Phase C progression unlocks.
@@ -1175,6 +1159,30 @@ static u8 CountClearedBaseCups(void)
     for (i = 0; i < 5u; i++)
     {
         if (save->cups[i].singlesClearRank > 0 || save->cups[i].doublesClearRank > 0)
+            count++;
+    }
+
+    return count;
+}
+
+/*
+ * Counts how many of the 8 non-Starview Colosseums have been cleared at least
+ * once in Singles or Doubles to drive the 2-cups-per-clear unlock ladder and
+ * the all-8-cleared Starview requirement.
+ */
+static u8 CountClearedNonStarviewCups(void)
+{
+    u8 count = 0;
+    u32 i;
+
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const struct CustomColosseumCupRecord *rec;
+
+        if (i == CUSTOM_COLOSSEUM_STARVIEW)
+            continue;
+        rec = CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, (u8)i);
+        if (rec != NULL && (rec->singlesClearRank > 0 || rec->doublesClearRank > 0))
             count++;
     }
 
@@ -1964,11 +1972,11 @@ bool32 CustomColosseum_IsShopGateSatisfied(enum CustomColosseumShopGate gate)
     case CUSTOM_COLOSSEUM_SHOP_GATE_NONE:
         return TRUE;
     case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_1:
-        return CountClearedBaseCups() >= 1u;
+        return CountClearedNonStarviewCups() >= 1u;
     case CUSTOM_COLOSSEUM_SHOP_GATE_CLEAR_2:
-        return CountClearedBaseCups() >= 2u;
+        return CountClearedNonStarviewCups() >= 2u;
     case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_OR_3:
-        return CustomColosseum_IsCastleCleared() || CountClearedBaseCups() >= 3u;
+        return CustomColosseum_IsCastleCleared() || CountClearedNonStarviewCups() >= 3u;
     case CUSTOM_COLOSSEUM_SHOP_GATE_CASTLE_CLEAR:
         return CustomColosseum_IsCastleCleared();
     default:
@@ -2433,6 +2441,12 @@ bool32 CustomColosseum_BuildBattleRules(enum CustomColosseumId colosseumId, enum
     outRules->isDoublesRule = (format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES) ? TRUE : FALSE;
     outRules->isInverseRule = (cup->specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE) ? TRUE : FALSE;
     outRules->allowedGimmickMask = cup->allowedGimmickMask;
+    // Standard non-restricted cups allow S+ and below (including Mythicals <= S+) while blocking SS-..EX.
+    if (cup->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+    {
+        outRules->maxSpeciesCostQuarter = CUSTOM_RULE_COST_MAX_BELOW_SS_MINUS;
+        outRules->useBaseSpeciesCap = TRUE;
+    }
 
     return TRUE;
 }
@@ -2474,6 +2488,10 @@ bool32 CustomColosseum_BuildActiveRunRules(struct CustomBattleRules *outRules)
         else if (effTier >= 12u && outRules->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
             outRules->restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
     }
+
+    // Lift the S+ single-species rank cap whenever GS or Unlimited policy is active.
+    if (outRules->restrictedPolicy != CUSTOM_RESTRICTED_NONE)
+        outRules->maxSpeciesCostQuarter = 0u;
 
     // Returns TRUE once outRules matches the active run's effective preview rules.
     return TRUE;
@@ -2717,22 +2735,27 @@ bool32 CustomColosseum_IsCupUnlocked(enum CustomColosseumId colosseumId)
     if (cup->unlockPassBit != 0 && (save->unlockFlags & cup->unlockPassBit) != 0)
         return TRUE;
 
-    // Natural clear-based unlock chain: Starter Cup -> Castle GS -> Starview All-Gimmicks;
-    // Phase C special cups: 1 base cup clear -> Reverse & Neon; 2 base cup clears -> Survival.
-    if (colosseumId == CUSTOM_COLOSSEUM_CASTLE)
-        return HasClearedAnyStandardStarterCup();
-
-    if (colosseumId == CUSTOM_COLOSSEUM_STARVIEW)
+    // Natural clear-based unlock ladder:
+    //   Start (3): Gate, Sunset, Factory
+    //   1 clear (+2): Reverse, Neon
+    //   2 clears (+2): Survival, Prism
+    //   3 clears (+1): Castle (GS)
+    //   All 8 other cups cleared (+1): Starview (All-Unrestricted)
     {
-        return save->cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank > 0
-            || save->cups[CUSTOM_COLOSSEUM_CASTLE].doublesClearRank > 0;
+        u8 cleared = CountClearedNonStarviewCups();
+
+        if (colosseumId == CUSTOM_COLOSSEUM_REVERSE || colosseumId == CUSTOM_COLOSSEUM_NEON)
+            return cleared >= 1u;
+
+        if (colosseumId == CUSTOM_COLOSSEUM_SURVIVAL || colosseumId == CUSTOM_COLOSSEUM_PRISM)
+            return cleared >= 2u;
+
+        if (colosseumId == CUSTOM_COLOSSEUM_CASTLE)
+            return cleared >= 3u;
+
+        if (colosseumId == CUSTOM_COLOSSEUM_STARVIEW)
+            return cleared >= (CUSTOM_COLOSSEUM_COUNT - 1u);
     }
-
-    if (colosseumId == CUSTOM_COLOSSEUM_REVERSE || colosseumId == CUSTOM_COLOSSEUM_NEON)
-        return CountClearedBaseCups() >= 1u;
-
-    if (colosseumId == CUSTOM_COLOSSEUM_SURVIVAL || colosseumId == CUSTOM_COLOSSEUM_PRISM)
-        return CountClearedBaseCups() >= 2u;
 
     return FALSE;
 }
@@ -2914,11 +2937,23 @@ const struct CustomColosseumCupRecord *CustomColosseum_GetCupRecord(enum CustomC
 
 bool32 CustomColosseum_IsShopItemPurchased(u8 shopId)
 {
+    const struct CustomColosseumShopDef *shop;
+
     if (shopId >= CUSTOM_COLOSSEUM_SHOP_COUNT)
         return FALSE;
 
     EnsureSaveReady();
-    return (gSaveBlock3Ptr->custom.colosseum.unlockFlags & sShopDefs[shopId].unlockFlagBit) != 0;
+    shop = &sShopDefs[shopId];
+    if ((gSaveBlock3Ptr->custom.colosseum.unlockFlags & shop->unlockFlagBit) != 0)
+        return TRUE;
+
+    // Early-unlock cup passes retire naturally once their target cup opens via progression.
+    if (shop->kind == CUSTOM_COLOSSEUM_SHOP_CUP_PASS
+     && shop->targetId < CUSTOM_COLOSSEUM_COUNT
+     && CustomColosseum_IsCupUnlocked((enum CustomColosseumId)shop->targetId))
+        return TRUE;
+
+    return FALSE;
 }
 
 u16 CustomColosseum_GetShopEffectiveCostBp(u8 shopId)
@@ -2980,8 +3015,8 @@ enum CustomColosseumResult CustomColosseum_PurchaseShopItem(u8 shopId)
     shop = &sShopDefs[shopId];
     save = &gSaveBlock3Ptr->custom.colosseum;
 
-    // Prevent double purchase of already-unlocked rentals or cup passes.
-    if ((save->unlockFlags & shop->unlockFlagBit) != 0)
+    // Prevent double purchase of already-unlocked rentals or naturally-opened cup passes.
+    if (CustomColosseum_IsShopItemPurchased(shopId))
         return CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED;
 
     // Enforce progression gates before deducting any BP.
@@ -3079,6 +3114,8 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         else if (effTier >= 12u && rules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
             rules.restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
     }
+    if (rules.restrictedPolicy != CUSTOM_RESTRICTED_NONE)
+        rules.maxSpeciesCostQuarter = 0u;
 
     // Materialize a non-mutating Lv50 candidate roster from the selected entry source.
     memset(candidateParty, 0, sizeof(candidateParty));
@@ -3106,7 +3143,11 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
         if (!CustomColosseum_IsRentalEligibleForCup(entryIndex, colosseumId))
             return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
         if (cup->rentalOnly)
+        {
             rules.restrictedPolicy = sRentalDefs[entryIndex].restrictedPolicy;
+            if (rules.restrictedPolicy != CUSTOM_RESTRICTED_NONE)
+                rules.maxSpeciesCostQuarter = 0u;
+        }
         rentalGimmickMask = cup->rentalOnly
             ? CustomColosseum_GetRentalEffectiveGimmickMask(entryIndex)
             : cup->allowedGimmickMask;
@@ -3632,6 +3673,165 @@ static u16 SelectWeightedRosterSetId(
  * Returns:
  *   TRUE if a 3-layer roster was synthesized; FALSE to fall back to legacy tables.
  */
+/*
+ * Enforces strict Item Clause across the finalized 6-Pokemon NPC roster so no
+ * two opponent slots ever share a non-empty held item. When a duplicate item
+ * survives set fallback or overlay application, deterministically redraws a
+ * conflict-free set for the same species first, then falls back to an unused
+ * neutral competitive item (never leaving duplicate Choice Scarf / Sash / etc.).
+ */
+static void EnforceStrictNpcItemClause(
+    struct CustomColosseumMonSpec members[PARTY_SIZE],
+    struct Pokemon roster[PARTY_SIZE],
+    u16 setIds[PARTY_SIZE],
+    u8 gimmickMask,
+    bool32 isDoubles,
+    bool32 isInverse,
+    u32 seed)
+{
+    static const enum Item sFallbackItems[] = {
+        ITEM_SITRUS_BERRY,
+        ITEM_LUM_BERRY,
+        ITEM_FOCUS_SASH,
+        ITEM_LEFTOVERS,
+        ITEM_LIFE_ORB,
+        ITEM_ROCKY_HELMET,
+        ITEM_HEAVY_DUTY_BOOTS,
+        ITEM_COVERT_CLOAK,
+        ITEM_SAFETY_GOGGLES,
+        ITEM_EXPERT_BELT,
+        ITEM_MENTAL_HERB,
+        ITEM_NONE,
+    };
+    enum Item usedItems[PARTY_SIZE];
+    u8 usedCount = 0u;
+    u8 reqFmtFlag = isDoubles ? COLOSSEUM_SET_META_DOUBLES : COLOSSEUM_SET_META_SINGLES;
+    u32 p;
+
+    for (p = 0; p < PARTY_SIZE; p++)
+    {
+        enum Item item = members[p].heldItem;
+        bool32 dup = FALSE;
+        u32 j;
+
+        if (item == ITEM_NONE)
+            continue;
+
+        for (j = 0; j < usedCount; j++)
+        {
+            if (usedItems[j] == item)
+            {
+                dup = TRUE;
+                break;
+            }
+        }
+
+        if (!dup)
+        {
+            usedItems[usedCount++] = item;
+            continue;
+        }
+
+        // First try redrawing a conflict-free set for the exact same species.
+        {
+            u16 pickedIdx = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
+            u32 totalWeight = 0u;
+            u32 idx;
+            u32 slotSeed = seed ^ ((p + 1u) * 0x9E3779B9u);
+
+            for (idx = 0; idx < CUSTOM_COLOSSEUM_GENERATED_SET_COUNT; idx++)
+            {
+                const struct CustomColosseumRosterSetMeta *meta = &sGeneratedRosterSetMeta[idx];
+                const struct CustomColosseumMonSpec *cand = &sGeneratedRosterSets[idx];
+                bool32 conflict = FALSE;
+                u32 w;
+
+                if (cand->species != members[p].species)
+                    continue;
+                if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if (!isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_MEGA)) == 0u && (meta->flags & COLOSSEUM_SET_META_NEEDS_MEGA) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_Z_MOVE)) == 0u && (meta->flags & COLOSSEUM_SET_META_NEEDS_Z) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_DYNAMAX)) == 0u && (meta->flags & COLOSSEUM_SET_META_NEEDS_DMAX) != 0u)
+                    continue;
+
+                if (cand->heldItem != ITEM_NONE)
+                {
+                    for (j = 0; j < usedCount; j++)
+                    {
+                        if (usedItems[j] == cand->heldItem)
+                        {
+                            conflict = TRUE;
+                            break;
+                        }
+                    }
+                    // Also avoid colliding with subsequent already-assigned slots.
+                    for (j = p + 1u; j < PARTY_SIZE && !conflict; j++)
+                    {
+                        if (members[j].heldItem == cand->heldItem)
+                            conflict = TRUE;
+                    }
+                }
+                if (conflict)
+                    continue;
+
+                w = (meta->weight > 0u) ? (u32)meta->weight : 1u;
+                totalWeight += w;
+                if ((MixVariantHash(slotSeed ^ (idx * 0x85EBCA6Bu)) % totalWeight) < w)
+                    pickedIdx = (u16)idx;
+            }
+
+            if (pickedIdx != CUSTOM_COLOSSEUM_ROSTER_SET_NONE)
+            {
+                members[p] = sGeneratedRosterSets[pickedIdx];
+                if (setIds != NULL)
+                    setIds[p] = pickedIdx;
+            }
+            else
+            {
+                // Guaranteed fallback: assign the first unused neutral item (or ITEM_NONE).
+                enum Item replacement = ITEM_NONE;
+                u32 k;
+                for (k = 0; k < ARRAY_COUNT(sFallbackItems); k++)
+                {
+                    enum Item fb = sFallbackItems[k];
+                    bool32 taken = FALSE;
+                    if (fb != ITEM_NONE)
+                    {
+                        for (j = 0; j < usedCount; j++)
+                        {
+                            if (usedItems[j] == fb)
+                            {
+                                taken = TRUE;
+                                break;
+                            }
+                        }
+                        for (j = p + 1u; j < PARTY_SIZE && !taken; j++)
+                        {
+                            if (members[j].heldItem == fb)
+                                taken = TRUE;
+                        }
+                    }
+                    if (!taken)
+                    {
+                        replacement = fb;
+                        break;
+                    }
+                }
+                members[p].heldItem = replacement;
+            }
+
+            CustomColosseum_BuildMonFromSpec(&roster[p], &members[p], gimmickMask);
+            if (members[p].heldItem != ITEM_NONE && usedCount < PARTY_SIZE)
+                usedItems[usedCount++] = members[p].heldItem;
+        }
+    }
+}
+
 static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
 {
     u8 cauldron = sRunState.cauldronLevel;
@@ -3828,6 +4028,16 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
             }
         }
     }
+
+    // Guarantee strict NPC Item Clause across all 6 slots even after Pass 2 overlays.
+    EnforceStrictNpcItemClause(
+        sRunState.activeSynthOppDef.members,
+        sRunState.currentOpponentRoster,
+        sRunState.activeRosterSetIds,
+        sRunState.activeGimmickMask,
+        sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        sCupDefs[sRunState.colosseumId].specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE,
+        roundSetBaseSeed ^ 0x51A7BEEFu);
 
     // Derive legacy doublesCoreCount summary [1..2] alongside exact 6-bit battle-core/decoy masks.
     for (p = 0; p < PARTY_SIZE; p++)
@@ -4201,8 +4411,18 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
 
         // Materialize active legacy variant's 6-Pokemon roster respecting active EV mode and gimmick mask.
         memset(sRunState.currentOpponentRoster, 0, sizeof(sRunState.currentOpponentRoster));
+        sRunState.activeSynthOppDef = *activeOpp;
         for (i = 0; i < PARTY_SIZE; i++)
-            CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &activeOpp->members[i], sRunState.activeGimmickMask);
+            CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[i], &sRunState.activeSynthOppDef.members[i], sRunState.activeGimmickMask);
+        EnforceStrictNpcItemClause(
+            sRunState.activeSynthOppDef.members,
+            sRunState.currentOpponentRoster,
+            NULL,
+            sRunState.activeGimmickMask,
+            sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            sCupDefs[sRunState.colosseumId].specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE,
+            sRunState.runRosterSeed ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu));
+        activeOpp = &sRunState.activeSynthOppDef;
 
         // Compute 6-mon opponent passive eligibility mask from Cauldron Lv.0..4 and Leader/Starview Master rules.
         if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
