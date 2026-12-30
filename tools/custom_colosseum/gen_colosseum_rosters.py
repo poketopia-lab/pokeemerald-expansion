@@ -309,6 +309,7 @@ class SpeciesMeta:
     abilities: tuple[str, str, str]
     is_restricted: bool
     is_mythical: bool
+    has_evolution: bool = False
 
 
 @dataclass(frozen=True)
@@ -611,8 +612,8 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
 
     for hfile in sorted(sp_dir.glob("*.h")):
         txt = hfile.read_text(encoding="utf-8")
-        macros: dict[str, tuple[str, tuple[str, str, str], bool, bool]] = {}
-        helper_info_macros: dict[str, tuple[str | None, tuple[str, str, str], bool, bool]] = {}
+        macros: dict[str, tuple[str, tuple[str, str, str], bool, bool, bool]] = {}
+        helper_info_macros: dict[str, tuple[str | None, tuple[str, str, str], bool, bool, bool]] = {}
         file_lines = txt.splitlines()
         idx = 0
         while idx < len(file_lines):
@@ -630,8 +631,9 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                 habs = _extract_abilities_from_body(hbody, ab_macros)
                 his_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", hbody))
                 his_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", hbody))
+                hhas_evo = bool(re.search(r"\.evolutions\s*=\s*EVOLUTION\s*\(", hbody))
                 # Inherit from earlier helper macro when nested (e.g. FLOETTE_NORMAL_INFO -> FLOETTE_MISC_INFO)
-                for prev_h, (pnat, pabs, pis_r, pis_m) in helper_info_macros.items():
+                for prev_h, (pnat, pabs, pis_r, pis_m, phas_evo) in helper_info_macros.items():
                     if re.search(rf"\b{re.escape(prev_h)}\b", hbody):
                         if hnat is None:
                             hnat = pnat
@@ -639,7 +641,8 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                             habs = pabs
                         his_r = his_r or pis_r
                         his_m = his_m or pis_m
-                helper_info_macros[hname] = (hnat, habs, his_r, his_m)
+                        hhas_evo = hhas_evo or phas_evo
+                helper_info_macros[hname] = (hnat, habs, his_r, his_m, hhas_evo)
                 idx += 1
                 continue
             dm = re.match(r"^\s*#define\s+([A-Z0-9_]+_SPECIES_INFO)\b", line)
@@ -656,8 +659,9 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
             nat_val = nat_m.group(1) if nat_m else None
             is_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", macro_body))
             is_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", macro_body))
+            has_evo = bool(re.search(r"\.evolutions\s*=\s*EVOLUTION\s*\(", macro_body))
             abs_tuple = _extract_abilities_from_body(macro_body, ab_macros)
-            for hname, (hnat, habs, his_r, his_m) in helper_info_macros.items():
+            for hname, (hnat, habs, his_r, his_m, hhas_evo) in helper_info_macros.items():
                 if re.search(rf"\b{re.escape(hname)}\b", macro_body):
                     if nat_val is None:
                         nat_val = hnat
@@ -665,8 +669,9 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                         abs_tuple = habs
                     is_r = is_r or his_r
                     is_m = is_m or his_m
+                    has_evo = has_evo or hhas_evo
             if nat_val:
-                macros[macro_name] = (nat_val, abs_tuple, is_r, is_m)
+                macros[macro_name] = (nat_val, abs_tuple, is_r, is_m, has_evo)
             idx += 1
 
         for m in re.finditer(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*\{", txt):
@@ -677,15 +682,16 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
             abs_tuple = _extract_abilities_from_body(body, ab_macros)
             is_r = bool(re.search(r"\.isRestrictedLegendary\s*=\s*TRUE", body))
             is_m = bool(re.search(r"\.isMythical\s*=\s*TRUE", body))
-            if nat_val is None or abs_tuple[0] == "ABILITY_NONE":
-                for hname, (hnat, habs, his_r, his_m) in helper_info_macros.items():
-                    if re.search(rf"\b{re.escape(hname)}\b", body):
-                        if nat_val is None:
-                            nat_val = hnat
-                        if abs_tuple[0] == "ABILITY_NONE":
-                            abs_tuple = habs
-                        is_r = is_r or his_r
-                        is_m = is_m or his_m
+            has_evo = bool(re.search(r"\.evolutions\s*=\s*EVOLUTION\s*\(", body))
+            for hname, (hnat, habs, his_r, his_m, hhas_evo) in helper_info_macros.items():
+                if re.search(rf"\b{re.escape(hname)}\b", body):
+                    if nat_val is None:
+                        nat_val = hnat
+                    if abs_tuple[0] == "ABILITY_NONE":
+                        abs_tuple = habs
+                    is_r = is_r or his_r
+                    is_m = is_m or his_m
+                    has_evo = has_evo or hhas_evo
             if not nat_val:
                 continue
             raw_info[sym] = SpeciesMeta(
@@ -694,13 +700,19 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                 abilities=abs_tuple,
                 is_restricted=is_r,
                 is_mythical=is_m,
+                has_evolution=has_evo,
             )
 
-        for m in re.finditer(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*([A-Z0-9_]+_SPECIES_INFO)\s*\(([^)]*)\)", txt):
-            sym, macro_name, arg_str = m.group(1), m.group(2), m.group(3)
-            if macro_name not in macros:
+        for m in re.finditer(r"\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*([A-Z0-9_]+_(?:SPECIES|MISC|BASE|NORMAL)_INFO)\s*(?:\(([^)]*)\))?", txt):
+            sym, macro_name, arg_str = m.group(1), m.group(2), m.group(3) or ""
+            if sym in raw_info:
                 continue
-            nat_dex, abs_tuple, is_r, is_m = macros[macro_name]
+            if macro_name in macros:
+                nat_dex, abs_tuple, is_r, is_m, has_evo = macros[macro_name]
+            elif macro_name in helper_info_macros and helper_info_macros[macro_name][0]:
+                nat_dex, abs_tuple, is_r, is_m, has_evo = helper_info_macros[macro_name]
+            else:
+                continue
             if not abs_tuple[0].startswith("ABILITY_") or abs_tuple[0] == "ABILITY_NONE":
                 ab_arg = re.search(r"\b(ABILITY_[A-Z0-9_]+)\b", arg_str)
                 if ab_arg:
@@ -711,6 +723,7 @@ def _parse_species_catalog(repo_root: pathlib.Path) -> dict[str, SpeciesMeta]:
                 abilities=abs_tuple,
                 is_restricted=is_r,
                 is_mythical=is_m,
+                has_evolution=has_evo,
             )
 
     catalog: dict[str, SpeciesMeta] = dict(raw_info)
@@ -864,12 +877,20 @@ def _parse_points(raw: str, loc: str) -> tuple[int, int, int, int, int, int]:
 
 
 def _parse_moves(raw: str, valid_moves: set[str], loc: str) -> tuple[str, str, str, str]:
-    """Parse 4 distinct valid MOVE_* symbols."""
+    """Parse 4 MOVE_* slots (trailing MOVE_NONE padding allowed for limited-movepool species)."""
     parts = [p.strip() for p in raw.split(",")]
     if len(parts) != 4:
         raise ValueError(f"{loc}: moves must have 4 comma-separated MOVE_* names, got '{raw}'")
     seen: set[str] = set()
-    for mv in parts:
+    saw_none = False
+    for idx, mv in enumerate(parts):
+        if mv == "MOVE_NONE":
+            if idx == 0:
+                raise ValueError(f"{loc}: first move slot cannot be MOVE_NONE")
+            saw_none = True
+            continue
+        if saw_none:
+            raise ValueError(f"{loc}: non-empty move '{mv}' cannot follow MOVE_NONE padding")
         if mv not in valid_moves:
             raise ValueError(f"{loc}: unknown move '{mv}'")
         if mv in seen:
@@ -1064,6 +1085,10 @@ def _read_sets_tsv(
             if len(raw_scope) != 1:
                 raise ValueError(f"{loc}: pool_scope 'ALL' cannot be combined with specific groups")
             pool_scope = ("ALL",)
+        elif "RANK_POOL" in raw_scope:
+            if len(raw_scope) != 1:
+                raise ValueError(f"{loc}: pool_scope 'RANK_POOL' cannot be combined with specific groups")
+            pool_scope = ("RANK_POOL",)
         else:
             for g in raw_scope:
                 if g not in POOL_GROUP_MAP:
@@ -1498,8 +1523,9 @@ def _check_single_slot_spec(
             f"{context_label}: slot {m.slot_id} ({m.species}) ability_slot={m.ability_slot} resolves to ABILITY_NONE"
         )
 
-    if len(set(m.moves)) != 4:
-        errors.append(f"{context_label}: slot {m.slot_id} ({m.species}) has duplicate moves")
+    non_none_moves = [mv for mv in m.moves if mv != "MOVE_NONE"]
+    if not non_none_moves or len(set(non_none_moves)) != len(non_none_moves):
+        errors.append(f"{context_label}: slot {m.slot_id} ({m.species}) has duplicate or empty moves")
 
     if not bonus_on:
         sp_bonus = bonus_by_sp.get(sm.canonical, set())
@@ -1951,8 +1977,23 @@ def validate_and_compile_rosters(
             )
         )
 
+    # Validate standalone RANK_POOL sets used directly by runtime intensity rank-window synthesis.
+    for sid, srow in sets_by_id.items():
+        if srow.pool_scope != ("RANK_POOL",):
+            continue
+        sm = species_catalog[srow.species]
+        if sm.abilities[srow.ability_slot] == "ABILITY_NONE":
+            raise ValueError(f"RANK_POOL set '{sid}' ({srow.species}) ability_slot={srow.ability_slot} resolves to ABILITY_NONE")
+        sp_bonus = bonus_by_sp.get(sm.canonical, set())
+        for mv in srow.moves:
+            if mv != "MOVE_NONE" and mv in sp_bonus:
+                raise ValueError(f"RANK_POOL set '{sid}' ({srow.species}) uses bonus move {mv}")
+
     if check_unused_sets:
-        unused = sorted(set(sets_by_id.keys()) - referenced_set_ids)
+        unused = sorted(
+            sid for sid in (set(sets_by_id.keys()) - referenced_set_ids)
+            if sets_by_id[sid].pool_scope != ("RANK_POOL",)
+        )
         if unused:
             raise ValueError(f"rosters_sets.tsv contains {len(unused)} unreferenced set_id(s): {unused[:8]}")
 
@@ -1997,21 +2038,27 @@ def render_header(
     validated: list[ValidatedPool],
     ordered_sets: list[SetRow],
     sets_by_id: dict[str, SetRow],
+    species_catalog: dict[str, SpeciesMeta],
+    items_meta: dict[str, ItemMeta],
 ) -> str:
     """Render ROM const C header src/data/custom/generated_colosseum_rosters.h.
 
     Deduplicates both competitive build specs (sGeneratedRosterSets[]) and
     identical weighted set-reference lists (sGeneratedRosterSetRefs[]) so
     adding multi-set variants shrinks overall ROM footprint compared to inline
-    per-member duplication.
+    per-member duplication. Also emits sGeneratedRosterSetMeta[] for dynamic
+    intensity rank-window synthesis across all 1,025 National Dex species.
     """
-    # Collect referenced sets in stable TSV order.
+    # Collect referenced sets plus standalone RANK_POOL sets in stable TSV order.
     used_set_ids: set[str] = set()
     for vp in validated:
         for m in vp.members:
             used_set_ids.update(m.set_ids)
 
-    emitted_sets: list[SetRow] = [s for s in ordered_sets if s.set_id in used_set_ids]
+    emitted_sets: list[SetRow] = [
+        s for s in ordered_sets
+        if (s.set_id in used_set_ids) or (s.pool_scope == ("RANK_POOL",))
+    ]
     set_id_to_idx: dict[str, int] = {s.set_id: idx for idx, s in enumerate(emitted_sets)}
 
     # Deduplicate identical (setIdx, weight) reference slices across all pool slots.
@@ -2077,6 +2124,40 @@ def render_header(
         lines.append("};")
     else:
         lines.append("static const struct CustomColosseumMonSpec sGeneratedRosterSets[1] = {0};")
+    lines.append("")
+
+    # Emit compact per-set metadata for runtime intensity rank-window filtering.
+    if emitted_sets:
+        meta_entries: list[tuple[int, int]] = []
+        for s in emitted_sets:
+            sm = species_catalog[s.species]
+            im = items_meta.get(s.item)
+            mflags = 0
+            if s.format == "SINGLES":
+                mflags |= (1 << 0)
+            elif s.format == "DOUBLES":
+                mflags |= (1 << 1)
+            if s.pool_scope == ("REVERSE_INVERSE",):
+                mflags |= (1 << 2)
+            if im is not None and im.hold_effect in ("HOLD_EFFECT_MEGA_STONE", "HOLD_EFFECT_PRIMAL_ORB"):
+                mflags |= (1 << 3)
+            if im is not None and im.hold_effect == "HOLD_EFFECT_Z_CRYSTAL":
+                mflags |= (1 << 4)
+            if s.gmax_factor or (s.dmax_level > 0 and set(s.pool_scope).issubset(DYNAMAX_LEGAL_POOL_GROUPS)):
+                mflags |= (1 << 5)
+            if sm.has_evolution:
+                mflags |= (1 << 6)
+            if sm.is_restricted or sm.is_mythical:
+                mflags |= (1 << 7)
+            meta_entries.append((mflags, s.weight))
+        lines.append(f"static const struct CustomColosseumRosterSetMeta sGeneratedRosterSetMeta[{len(meta_entries)}] =")
+        lines.append("{")
+        for i in range(0, len(meta_entries), 8):
+            chunk = ", ".join(f"{{ 0x{fl:02X}u, {wt}u }}" for fl, wt in meta_entries[i : i + 8])
+            lines.append(f"    {chunk},")
+        lines.append("};")
+    else:
+        lines.append("static const struct CustomColosseumRosterSetMeta sGeneratedRosterSetMeta[1] = {0};")
     lines.append("")
 
     # Emit deduplicated weighted set-reference slices.
@@ -2605,7 +2686,7 @@ def main(argv: list[str] | None = None) -> int:
     validated = validate_and_compile_rosters(
         pools, sets_by_id, members_by_pool, overlays_by_pool, species_catalog, items_meta, bonus_by_sp, bal_abilities
     )
-    header = render_header(validated, ordered_sets, sets_by_id)
+    header = render_header(validated, ordered_sets, sets_by_id, species_catalog, items_meta)
     _atomic_write_if_changed(output_path, header)
     return 0
 

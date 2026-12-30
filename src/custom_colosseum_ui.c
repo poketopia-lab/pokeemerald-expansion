@@ -91,6 +91,111 @@ static void SetStatusText(const char *utf8)
     CopyUtf8(sUiState.statusUtf8, utf8, sizeof(sUiState.statusUtf8));
 }
 
+/*
+ * Appends a NUL-terminated UTF-8 string into dst without exceeding maxBytes.
+ */
+static u32 AppendUtf8(u8 *dst, u32 pos, u32 maxBytes, const char *src)
+{
+    if (dst == NULL || src == NULL || maxBytes == 0)
+        return pos;
+
+    while (pos + 1u < maxBytes && *src != '\0')
+        dst[pos++] = (u8)(*src++);
+    if (pos < maxBytes)
+        dst[pos] = 0;
+    return pos;
+}
+
+/*
+ * Appends an unsigned decimal integer into dst without libc printf overhead.
+ */
+static u32 AppendU32(u8 *dst, u32 pos, u32 maxBytes, u32 value)
+{
+    char digits[12];
+    u32 n = 0;
+
+    if (value == 0)
+    {
+        digits[n++] = '0';
+    }
+    else
+    {
+        while (value > 0 && n < sizeof(digits))
+        {
+            digits[n++] = (char)('0' + (value % 10u));
+            value /= 10u;
+        }
+    }
+    while (n > 0 && pos + 1u < maxBytes)
+        dst[pos++] = (u8)digits[--n];
+    if (pos < maxBytes)
+        dst[pos] = 0;
+    return pos;
+}
+
+/*
+ * Formats the live Setup status line describing the highlighted 25%-step
+ * intensity, expected opponent rank band, and either unlock hint or start confirmation.
+ */
+static void SetIntensityStatusText(u8 step, u8 maxUnlocked, bool32 confirmPending)
+{
+    u8 *dst = sUiState.statusUtf8;
+    u32 cap = sizeof(sUiState.statusUtf8);
+    u32 pos = 0;
+    u16 pct = CustomColosseum_GetIntensityPercent(step);
+    const char *range = CustomColosseum_GetIntensityRankRangeUtf8(step);
+
+    dst[0] = 0;
+    if (confirmPending)
+    {
+        pos = AppendUtf8(dst, pos, cap, "本気度");
+        pos = AppendU32(dst, pos, cap, pct);
+        pos = AppendUtf8(dst, pos, cap, "%(目安:");
+        pos = AppendUtf8(dst, pos, cap, range);
+        pos = AppendUtf8(dst, pos, cap, ")で出撃。もう一度Aで開始/Bで調整");
+        return;
+    }
+
+    pos = AppendUtf8(dst, pos, cap, "本気度");
+    pos = AppendU32(dst, pos, cap, pct);
+    pos = AppendUtf8(dst, pos, cap, "% 相手目安:");
+    pos = AppendUtf8(dst, pos, cap, range);
+    if (step == 0u)
+    {
+        pos = AppendUtf8(dst, pos, cap, " (報酬0・突破用)");
+    }
+    else if (step == maxUnlocked && maxUnlocked < CUSTOM_COLOSSEUM_CAULDRON_MAX)
+    {
+        pos = AppendUtf8(dst, pos, cap, " (制覇で");
+        pos = AppendU32(dst, pos, cap, CustomColosseum_GetIntensityPercent((u8)(maxUnlocked + 1u)));
+        pos = AppendUtf8(dst, pos, cap, "%解放)");
+    }
+}
+
+/*
+ * Synchronizes sUiState.cauldronLevel to the selected cup and format, resetting
+ * to the cup's default intensity on cup switches or clamping to unlocked max.
+ */
+static void SyncCauldronToCupAndFormat(bool32 resetToDefault)
+{
+    u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
+        (enum CustomColosseumId)sUiState.selectedCup,
+        (enum CustomColosseumFormat)sUiState.selectedFormat);
+
+    if (resetToDefault)
+    {
+        u8 defStep = CustomColosseum_GetDefaultIntensityStep((enum CustomColosseumId)sUiState.selectedCup);
+        sUiState.cauldronLevel = (defStep <= maxUnlocked) ? defStep : maxUnlocked;
+        sUiState.cauldronSpilled = FALSE;
+        sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
+    }
+    else if (sUiState.cauldronLevel > maxUnlocked)
+    {
+        sUiState.cauldronLevel = maxUnlocked;
+    }
+    sUiState.intensityConfirmed = FALSE;
+}
+
 static void SyncColosseumUiBgm(bool32 forceRestart);
 
 static void FormatBattleTeamLabel(u8 teamId, u8 *dst, u32 maxBytes)
@@ -177,6 +282,8 @@ static const char *DescribeColosseumError(enum CustomColosseumResult err, const 
         return "すでに解放済みです";
     case CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP:
         return "条件未達成のため交換できません";
+    case CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON:
+        return "この本気度は未解放です（1段階手前の制覇で解放）";
     default:
         return "操作を実行できませんでした";
     }
@@ -429,6 +536,9 @@ static void TryStartSelectedCup(void)
     sUiState.hadPrismBeforeRun = CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_PRISM) ? TRUE : FALSE;
     sUiState.newlyUnlockedMask = 0;
     sUiState.lastRunClawedBackCauldron = FALSE;
+    sUiState.intensityConfirmed = FALSE;
+    sUiState.cauldronSpilled = FALSE;
+    sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
 
     res = CustomColosseum_StartRunWithCauldron(
         (enum CustomColosseumId)sUiState.selectedCup,
@@ -732,6 +842,7 @@ void CustomColosseumUi_Init(void)
     sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
     sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
     sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
+    sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
 
     if (sReturnSelection.active)
     {
@@ -741,8 +852,11 @@ void CustomColosseumUi_Init(void)
         sUiState.selectedRank = (sReturnSelection.rank < CUSTOM_COLOSSEUM_RANK_COUNT) ? sReturnSelection.rank : CUSTOM_COLOSSEUM_RANK_STANDARD;
         sUiState.entrySource = (sReturnSelection.entrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT) ? sReturnSelection.entrySource : CUSTOM_COLOSSEUM_ENTRY_RENTAL;
         sUiState.entryIndex = sReturnSelection.entryIndex;
-        sUiState.cauldronLevel = (sReturnSelection.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX) ? sReturnSelection.cauldronLevel : 0u;
+        sUiState.cauldronLevel = (sReturnSelection.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX)
+            ? sReturnSelection.cauldronLevel
+            : CustomColosseum_GetDefaultIntensityStep((enum CustomColosseumId)sUiState.selectedCup);
         sReturnSelection.active = FALSE;
+        SyncCauldronToCupAndFormat(FALSE);
     }
     else
     {
@@ -758,6 +872,7 @@ void CustomColosseumUi_Init(void)
             sUiState.entryIndex = FindFirstEligibleRental(CUSTOM_COLOSSEUM_FACTORY);
         else if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
             sUiState.entryIndex = CustomBattleTeams_GetLastViewedTeam();
+        SyncCauldronToCupAndFormat(TRUE);
     }
 
     sUiState.ownEntrySource = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
@@ -895,6 +1010,7 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL
              && !CustomColosseum_IsRentalEligibleForCup(sUiState.entryIndex, (enum CustomColosseumId)sUiState.selectedCup))
                 sUiState.entryIndex = FindFirstEligibleRental((enum CustomColosseumId)sUiState.selectedCup);
+            SyncCauldronToCupAndFormat(TRUE);
             RefreshLobbyPreviewAndEligibility();
             SetStatusText("");
             PlaySE(SE_SELECT);
@@ -908,6 +1024,7 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             if (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_RENTAL
              && !CustomColosseum_IsRentalEligibleForCup(sUiState.entryIndex, (enum CustomColosseumId)sUiState.selectedCup))
                 sUiState.entryIndex = FindFirstEligibleRental((enum CustomColosseumId)sUiState.selectedCup);
+            SyncCauldronToCupAndFormat(TRUE);
             RefreshLobbyPreviewAndEligibility();
             SetStatusText("");
             PlaySE(SE_SELECT);
@@ -916,6 +1033,7 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         else if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT))
         {
             sUiState.selectedFormat ^= 1u;
+            SyncCauldronToCupAndFormat(FALSE);
             RefreshLobbyPreviewAndEligibility();
             PlaySE(SE_SELECT);
             sUiState.dirty = TRUE;
@@ -974,12 +1092,14 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         if (gbaNewKeys & DPAD_UP)
         {
             sUiState.setupCursor = (u8)((sUiState.setupCursor + CUSTOM_COLOSSEUM_SETUP_ROW_COUNT - 1u) % CUSTOM_COLOSSEUM_SETUP_ROW_COUNT);
+            sUiState.intensityConfirmed = FALSE;
             PlaySE(SE_SELECT);
             sUiState.dirty = TRUE;
         }
         else if (gbaNewKeys & DPAD_DOWN)
         {
             sUiState.setupCursor = (u8)((sUiState.setupCursor + 1u) % CUSTOM_COLOSSEUM_SETUP_ROW_COUNT);
+            sUiState.intensityConfirmed = FALSE;
             PlaySE(SE_SELECT);
             sUiState.dirty = TRUE;
         }
@@ -1017,30 +1137,45 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                 break;
             case CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON:
             {
-                static const char *const sCauldronDescs[CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u] =
-                {
-                    "悪魔の釜 Lv.0（1.0x）：通常の相手構成",
-                    "悪魔の釜 Lv.1（1.25x）：4戦目からGS級へランクアップ",
-                    "悪魔の釜 Lv.2（1.5x）：2戦目GS級・5戦目から無制限級",
-                    "悪魔の釜 Lv.3（2.0x）：序盤GS・中盤無制限・6戦目マスター乱入",
-                    "悪魔の釜 Lv.4（2.5x）：全戦無制限・4〜6戦目マスター連戦！",
-                };
-                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u) + delta)
-                                              % (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
-                SetStatusText(sCauldronDescs[sUiState.cauldronLevel]);
+                u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
+                    (enum CustomColosseumId)sUiState.selectedCup,
+                    (enum CustomColosseumFormat)sUiState.selectedFormat);
+                u8 span = (u8)(maxUnlocked + 1u);
+
+                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + span + delta) % span);
+                sUiState.intensityConfirmed = FALSE;
+                sUiState.cauldronSpilled = FALSE;
+                sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
+                SetIntensityStatusText(sUiState.cauldronLevel, maxUnlocked, FALSE);
                 PlaySE(SE_SELECT);
                 break;
             }
             default:
                 break;
             }
+            if (sUiState.setupCursor == CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT)
+                SyncCauldronToCupAndFormat(FALSE);
             RefreshLobbyPreviewAndEligibility();
             sUiState.dirty = TRUE;
         }
         else if ((gbaNewKeys & START_BUTTON)
               || ((gbaNewKeys & A_BUTTON) && sUiState.setupCursor == CUSTOM_COLOSSEUM_SETUP_ROW_START))
         {
-            TryStartSelectedCup();
+            if (sUiState.entryValid && !sUiState.intensityConfirmed)
+            {
+                u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
+                    (enum CustomColosseumId)sUiState.selectedCup,
+                    (enum CustomColosseumFormat)sUiState.selectedFormat);
+
+                sUiState.intensityConfirmed = TRUE;
+                SetIntensityStatusText(sUiState.cauldronLevel, maxUnlocked, TRUE);
+                PlaySE(SE_SELECT);
+                sUiState.dirty = TRUE;
+            }
+            else
+            {
+                TryStartSelectedCup();
+            }
         }
         else if (gbaNewKeys & A_BUTTON)
         {
@@ -1049,6 +1184,7 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
             {
             case CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT:
                 sUiState.selectedFormat ^= 1u;
+                SyncCauldronToCupAndFormat(FALSE);
                 SetStatusText("");
                 PlaySE(SE_SELECT);
                 RefreshLobbyPreviewAndEligibility();
@@ -1056,6 +1192,7 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                 break;
             case CUSTOM_COLOSSEUM_SETUP_ROW_RANK:
                 sUiState.selectedRank ^= 1u;
+                sUiState.intensityConfirmed = FALSE;
                 if (sUiState.selectedRank == CUSTOM_COLOSSEUM_RANK_MASTER
                  && !CustomColosseum_IsRankUnlocked((enum CustomColosseumId)sUiState.selectedCup, CUSTOM_COLOSSEUM_RANK_MASTER))
                     SetStatusText(DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_RANK, NULL));
@@ -1066,25 +1203,50 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                 sUiState.dirty = TRUE;
                 break;
             case CUSTOM_COLOSSEUM_SETUP_ROW_PARTY:
+                sUiState.intensityConfirmed = FALSE;
                 OpenPartyPickerOverlay();
                 return TRUE;
             case CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON:
-                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + 1u) % (CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u));
-                SetStatusText("");
+            {
+                u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
+                    (enum CustomColosseumId)sUiState.selectedCup,
+                    (enum CustomColosseumFormat)sUiState.selectedFormat);
+                u8 span = (u8)(maxUnlocked + 1u);
+
+                sUiState.cauldronLevel = (u8)((sUiState.cauldronLevel + 1u) % span);
+                sUiState.intensityConfirmed = FALSE;
+                sUiState.cauldronSpilled = FALSE;
+                sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
+                SetIntensityStatusText(sUiState.cauldronLevel, maxUnlocked, FALSE);
                 PlaySE(SE_SELECT);
                 RefreshLobbyPreviewAndEligibility();
                 sUiState.dirty = TRUE;
                 break;
+            }
             default:
                 break;
             }
         }
         else if (gbaNewKeys & B_BUTTON)
         {
-            sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
-            SetStatusText("");
-            PlaySE(SE_PC_OFF);
-            sUiState.dirty = TRUE;
+            if (sUiState.intensityConfirmed)
+            {
+                u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(
+                    (enum CustomColosseumId)sUiState.selectedCup,
+                    (enum CustomColosseumFormat)sUiState.selectedFormat);
+
+                sUiState.intensityConfirmed = FALSE;
+                SetIntensityStatusText(sUiState.cauldronLevel, maxUnlocked, FALSE);
+                PlaySE(SE_PC_OFF);
+                sUiState.dirty = TRUE;
+            }
+            else
+            {
+                sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+                SetStatusText("");
+                PlaySE(SE_PC_OFF);
+                sUiState.dirty = TRUE;
+            }
         }
         break;
 
@@ -1213,7 +1375,7 @@ static void EnterResultAfterVoluntaryRetire(void)
     sUiState.resultActionCursor = 0u;
     sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM
                          | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
-    if (run->cauldronLevel > 0)
+    if (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
         SetStatusText("途中撤退しました（釜倍率込みのBP・賞金をすべて持ち帰り！）");
     else
         SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
@@ -1871,7 +2033,7 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
 {
     const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
     u8 specialKind = CustomColosseum_GetActiveSpecialKind();
-    bool32 hadCauldronBonusBefore = (run->cauldronLevel > 0)
+    bool32 hadCauldronBonusBefore = (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
         && (run->bpEarnedInRun > run->baseBpEarnedInRun || run->moneyEarnedInRun > run->baseMoneyEarnedInRun);
 
     // Record outcome in persistent SaveBlock3 and core run state (no-op for Opening/Sparring stats).
@@ -1979,13 +2141,40 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
     }
     else
     {
+        // Spill Fiend's Cauldron down 2 steps (-50%, floor 0%) so retries feel more approachable
+        // without lowering unlocked progression or labeling the game "Easy".
+        u8 attemptedStep = run->cauldronLevel;
+        u8 spilledStep = CustomColosseum_ComputeSpilledIntensityStep(attemptedStep);
+
+        sUiState.cauldronLevel = spilledStep;
+        sUiState.cauldronSpilled = (spilledStep < attemptedStep) ? TRUE : FALSE;
+        sUiState.cauldronSpilledFrom = (spilledStep < attemptedStep)
+            ? attemptedStep
+            : CUSTOM_COLOSSEUM_CAULDRON_NONE;
+        sUiState.intensityConfirmed = FALSE;
+
         // Enable 4-option 1-3s Defeat Retry Bar (Rematch / Box / Auto-Team / Lobby).
         sUiState.resultActionCount = 4u;
         sUiState.resultActionCursor = 0u;
         sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM
                              | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
-        if (sUiState.lastRunClawedBackCauldron)
-            SetStatusText("惜敗！ 釜ボーナスは没収されましたが基礎報酬（1.0x）はすべて持ち帰り！");
+        if (sUiState.cauldronSpilled)
+        {
+            u8 *dst = sUiState.statusUtf8;
+            u32 cap = sizeof(sUiState.statusUtf8);
+            u32 pos = 0;
+
+            dst[0] = 0;
+            pos = AppendUtf8(dst, pos, cap, sUiState.lastRunClawedBackCauldron
+                ? "惜敗！釜が2段階こぼれました("
+                : "釜が2段階こぼれました(");
+            pos = AppendU32(dst, pos, cap, CustomColosseum_GetIntensityPercent(attemptedStep));
+            pos = AppendUtf8(dst, pos, cap, "%→");
+            pos = AppendU32(dst, pos, cap, CustomColosseum_GetIntensityPercent(spilledStep));
+            pos = AppendUtf8(dst, pos, cap, "% 目安:");
+            pos = AppendUtf8(dst, pos, cap, CustomColosseum_GetIntensityRankRangeUtf8(spilledStep));
+            pos = AppendUtf8(dst, pos, cap, ")");
+        }
         else if (battleOutcome == B_OUTCOME_FORFEITED)
             SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
         else
@@ -2052,16 +2241,16 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
             pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_ENABLED;
             if (CustomPassive_IsAllUnlockedMode())
                 pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_ALL_UNLOCKED;
-            else if (selCup != NULL && !selCup->rentalOnly && activeEntrySrc != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
+            else if (selCup != NULL && !selCup->rentalOnly && activeEntrySrc != CUSTOM_COLOSSEUM_ENTRY_RENTAL && activeCauldron > 0u)
                 pflags |= CUSTOM_MGBA_COLOSSEUM_PAS_EXP_ELIGIBLE;
 
-            if (activeCauldron >= 4u)
+            if (activeCauldron >= 11u)
                 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_ALL;
-            else if (activeCauldron == 3u)
+            else if (activeCauldron >= 9u)
                 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV3;
-            else if (activeCauldron == 2u)
+            else if (activeCauldron >= 7u)
                 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV2;
-            else if (activeCauldron == 1u)
+            else if (activeCauldron >= 5u)
                 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_LV1;
             else if (activeCupId == CUSTOM_COLOSSEUM_STARVIEW && activeRank == CUSTOM_COLOSSEUM_RANK_MASTER)
                 tier = CUSTOM_MGBA_COLOSSEUM_PAS_TIER_ALL;
@@ -2155,6 +2344,34 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     memcpy(outPkt->opponentThemeUtf8, sUiState.opponentThemeUtf8, sizeof(outPkt->opponentThemeUtf8));
     memcpy(outPkt->teamLabelUtf8, sUiState.teamLabelUtf8, sizeof(outPkt->teamLabelUtf8));
     memcpy(outPkt->statusUtf8, sUiState.statusUtf8, sizeof(outPkt->statusUtf8));
+
+    // Intensity progression & confirmation metadata (HPT7 0x184..0x187).
+    {
+        enum CustomColosseumId activeCup = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+            ? (enum CustomColosseumId)sUiState.selectedCup
+            : (enum CustomColosseumId)run->colosseumId;
+        enum CustomColosseumFormat activeFmt = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+            ? (enum CustomColosseumFormat)sUiState.selectedFormat
+            : (enum CustomColosseumFormat)run->format;
+        u8 activeStep = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+            ? sUiState.cauldronLevel
+            : run->cauldronLevel;
+        u8 maxUnlocked = CustomColosseum_GetMaxUnlockedIntensityStep(activeCup, activeFmt);
+        u8 iflags = 0u;
+
+        outPkt->cauldronMaxUnlocked = maxUnlocked;
+        outPkt->cauldronDefaultStep = CustomColosseum_GetDefaultIntensityStep(activeCup);
+        outPkt->cauldronSpilledFrom = sUiState.cauldronSpilled
+            ? sUiState.cauldronSpilledFrom
+            : CUSTOM_COLOSSEUM_CAULDRON_NONE;
+        if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY && sUiState.intensityConfirmed)
+            iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING;
+        if (sUiState.cauldronSpilled)
+            iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED;
+        if (activeStep > maxUnlocked)
+            iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_LOCKED;
+        outPkt->intensityUiFlags = iflags;
+    }
 
     // Phase C tail fields (0x1C8..0x1CF).
     {

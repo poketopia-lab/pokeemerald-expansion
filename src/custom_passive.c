@@ -543,25 +543,26 @@ u8 CustomPassive_ComputeOppEligibleMask(const struct Pokemon *oppParty,
     if (valid == 0)
         return 0u;
 
-    // Starview Master Leader (all Cauldron Lv.0..4) and Cauldron Lv.4 always activate all valid slots.
-    if ((isStarview && isMaster && isLeader) || cauldronLevel >= 4u)
+    // Starview Master Leader (all intensities) and >= 275% (step 11..14) activate all valid slots.
+    if ((isStarview && isMaster && isLeader) || cauldronLevel >= 11u)
         return validMask;
 
     oppEffX5 = (sumQ * 4u) / valid + maxQ;
 
-    // Compute Cauldron-tier eligibility mask (Lv.0=none, Lv.1=-1.0, Lv.2=0.0, Lv.3=+1.0).
-    if (cauldronLevel == 1u)
+    // Compute Cauldron intensity eligibility mask across 25% steps [0..14]:
+    // 0..100% (0..4)=none, 125..150% (5..6)=-1.0, 175..200% (7..8)=0.0, 225..250% (9..10)=+1.0.
+    if (cauldronLevel >= 9u)
     {
-        u32 thresh = (oppEffX5 >= 20u) ? (oppEffX5 - 20u) : 0u;
-        cauldronMask = BuildThresholdMask(costs, oppCount, thresh, cheapestSlot);
+        cauldronMask = BuildThresholdMask(costs, oppCount, oppEffX5 + 20u, cheapestSlot);
     }
-    else if (cauldronLevel == 2u)
+    else if (cauldronLevel >= 7u)
     {
         cauldronMask = BuildThresholdMask(costs, oppCount, oppEffX5, cheapestSlot);
     }
-    else if (cauldronLevel == 3u)
+    else if (cauldronLevel >= 5u)
     {
-        cauldronMask = BuildThresholdMask(costs, oppCount, oppEffX5 + 20u, cheapestSlot);
+        u32 thresh = (oppEffX5 >= 20u) ? (oppEffX5 - 20u) : 0u;
+        cauldronMask = BuildThresholdMask(costs, oppCount, thresh, cheapestSlot);
     }
 
     // Compute Leader floor mask (Standard Leader: 1 cheapest slot; Master Leader: <= oppEffX5).

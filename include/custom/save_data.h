@@ -167,7 +167,7 @@ struct CustomColosseumCupRecord
     /*0x08*/ u8 flags;              /* CUSTOM_COLOSSEUM_CUP_FLAG_* (0 in prior saves) */
     /*0x09*/ u8 singlesAttempts;    /* Saturating Singles battle/retry count [0..255] */
     /*0x0A*/ u8 doublesAttempts;    /* Saturating Doubles battle/retry count [0..255] */
-    /*0x0B*/ u8 reserved;           /* Explicit 4-byte alignment padding (0) */
+    /*0x0B*/ u8 maxClearedIntensityPacked; /* Low 4b: Singles (0=none, 1..15=step 0..14), High 4b: Doubles */
 };
 
 /*

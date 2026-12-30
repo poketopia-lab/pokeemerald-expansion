@@ -283,7 +283,7 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(run->battleIndex, 0);
     EXPECT_EQ(run->playerRosterCount, PARTY_SIZE);
 
-    /* Battles 1..6: 6 distinct regular trainers sampled from 10-trainer pool, 4-mon Doubles slice, +2 BP each */
+    /* Battles 1..6: 6 distinct regular trainers, 4-mon Doubles slice; Gate default 50% (0.5x) awards +1 BP each */
     for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; round++)
     {
         const struct CustomColosseumOpponentDef *opp = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
@@ -299,10 +299,10 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
         EXPECT_EQ(run->runActive, TRUE);
         EXPECT_EQ(run->battleIndex, round + 1);
-        EXPECT_EQ(run->lastBattleBpAwarded, 2);
+        EXPECT_EQ(run->lastBattleBpAwarded, 1);
     }
 
-    /* Battle 7: Gate Leader Val, clears cup for +2 + 20 = 22 BP (total 34 BP) */
+    /* Battle 7: Gate Leader Green, clears cup at 50% (0.5x) for (2 + 20) * 2 / 4 = 11 BP (total 17 BP) */
     {
         const struct CustomColosseumOpponentDef *leader = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
         EXPECT(leader != NULL);
@@ -314,10 +314,10 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(run->runActive, FALSE);
     EXPECT_EQ(run->runCleared, TRUE);
     EXPECT_EQ(run->battlesWonInRun, 7);
-    EXPECT_EQ(run->lastBattleBpAwarded, 22);
-    EXPECT_EQ(run->bpEarnedInRun, 34);
-    EXPECT_EQ(CustomColosseum_GetBp(), 34);
-    EXPECT_EQ(CustomColosseum_GetLifetimeBp(), 34);
+    EXPECT_EQ(run->lastBattleBpAwarded, 11);
+    EXPECT_EQ(run->bpEarnedInRun, 17);
+    EXPECT_EQ(CustomColosseum_GetBp(), 17);
+    EXPECT_EQ(CustomColosseum_GetLifetimeBp(), 17);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalWins, 7);
     EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 7);
 
@@ -389,7 +389,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     }
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_LEVEL), 75);
 
-    /* Win 2 rounds (+4 BP), then forfeit on Round 3 -> keeps 4 BP, resets streak, no clear */
+    /* Win 2 rounds at Gate default 50% (+2 BP), then forfeit on Round 3 -> keeps 2 BP, resets streak, no clear */
     for (i = 0; i < 2; i++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -399,7 +399,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_FORFEITED), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetRunState()->runActive, FALSE);
     EXPECT_EQ(CustomColosseum_GetRunState()->runFailed, TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 4);
+    EXPECT_EQ(CustomColosseum_GetBp(), 2);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalWins, 2);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 1);
     EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 0);
@@ -412,25 +412,26 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 3, NULL),
         CUSTOM_COLOSSEUM_ERR_LOCKED_RENTAL);
 
-    /* BP Shop: insufficient BP rejected, valid individual item & rental purchases deduct BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK); /* 4 BP >= 3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 1);
-    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED);
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_SHED_SHELL), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP);
+    /* BP Shop: insufficient BP rejected (2 BP < 3 BP), valid individual item & rental purchases deduct BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP);
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP); /* Rental 3 (20 BP) */
 
     CustomColosseum_AddBp(100);
-    EXPECT_EQ(CustomColosseum_GetBp(), 101);
+    EXPECT_EQ(CustomColosseum_GetBp(), 102);
+
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK); /* D tier: 3 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 99);
+    EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED);
 
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_BERSERK_GENE), CUSTOM_COLOSSEUM_OK); /* D tier: 3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 98);
+    EXPECT_EQ(CustomColosseum_GetBp(), 96);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BERSERK_GENE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), FALSE);
 
     EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
 
     /* ITEM_PACK_FREE (bit 19) zeroes individual battle-item BP cost without affecting Rentals/Passes */
     EXPECT_EQ(CustomColosseum_GetBattleItemEffectiveCostBp(ITEM_MUSCLE_BAND), 5);
@@ -441,7 +442,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(1), 0);  /* Rental 5 still costs BP */
     EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(2), 0);  /* Castle Pass still costs BP */
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MUSCLE_BAND), CUSTOM_COLOSSEUM_OK); /* -> 0 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
     EXPECT_EQ(CustomColosseum_IsBattleItemOwned(ITEM_MUSCLE_BAND), TRUE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
@@ -454,7 +455,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), TRUE);
     EXPECT_EQ(CustomColosseum_IsRankUnlocked(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER), TRUE);
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(5), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 76);
 
     /* Disabling Sandbox restores earned unlock state cleanly */
     CustomColosseum_SetSandboxUnlocked(FALSE);
@@ -497,8 +498,8 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT((masterDoublesLeaderAi & AI_FLAG_PP_STALL_PREVENTION) != 0);
     EXPECT((masterDoublesLeaderAi & (AI_FLAG_CONSERVATIVE | AI_FLAG_RANDOMIZE_SWITCHIN | AI_FLAG_PREDICTION | AI_FLAG_ACE_POKEMON)) == 0);
 
-    /* Sunset Colosseum (No Gimmicks): blocks all gimmicks for player and AI */
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+    /* Gate Colosseum (No Gimmicks): blocks all gimmicks for player and AI */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
@@ -509,8 +510,8 @@ TEST("CustomColosseum battle hooks control Trainer metadata, tiered AI flags, an
     EXPECT_EQ(HasPlayerUnlockedGimmick(GIMMICK_MEGA), FALSE);
     CustomColosseum_EndBattleContext();
 
-    /* Gate Colosseum (Tera only): lends Tera Orb even with empty bag, blocks Mega/Dmax/Z */
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+    /* Sunset Colosseum (Tera only): lends Tera Orb even with empty bag, blocks Mega/Dmax/Z */
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     CustomColosseum_BeginBattleContext();
@@ -628,9 +629,9 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     }
     EXPECT_EQ(sawExpandedPool, TRUE);
 
-    /* 4. Factory Master Leader (DozoGiri): Doubles keeps [0, 1] lead pair & adapts backline; Singles skips Tatsugiri [1] */
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, NULL), CUSTOM_COLOSSEUM_OK);
+    /* 4. Factory Master Leader (DozoGiri, curated 275% step 11): Doubles keeps [0, 1] lead pair & adapts backline; Singles skips Tatsugiri [1] */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, 11u, NULL), CUSTOM_COLOSSEUM_OK);
     for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -652,8 +653,8 @@ TEST("CustomColosseum scales round/archetype AI, serves Master Leaders, and sele
     }
     CustomColosseum_AbortRun();
 
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 6, 11u, NULL), CUSTOM_COLOSSEUM_OK);
     for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -893,10 +894,10 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     SetMoney(&gSaveBlock1Ptr->money, 0);
 
-    /* Gate Standard: 1,000 yen/win + 5,000 yen clear = 12,000 yen total (plus 34 BP). */
+    /* Gate Standard at 100% (step 4 = 1.0x): 1,000 yen/win + 5,000 yen clear = 12,000 yen total (plus 34 BP). */
     SeedValidHandParty();
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, NULL), CUSTOM_COLOSSEUM_OK);
     for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; i++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -916,9 +917,9 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
     EXPECT_EQ(CustomEconomy_GetMoney(), 12000u);
     EXPECT_EQ(CustomColosseum_GetBp(), 34u);
 
-    /* Defeat preserves prior earned prize money while resetting lastBattleMoneyAwarded to 0. */
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    /* Defeat at 100% preserves prior earned prize money while resetting lastBattleMoneyAwarded to 0. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, NULL), CUSTOM_COLOSSEUM_OK);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomEconomy_GetMoney(), 16000u);
@@ -1060,25 +1061,27 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SetMoney(&gSaveBlock1Ptr->money, 0);
 
-    /* Verify multiplier quarters 4/5/6/8/10 for Lv.0..4. */
-    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(0), 4u);
-    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(1), 5u);
-    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(2), 6u);
-    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(3), 8u);
-    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(4), 10u);
+    /* Verify 25%-step multiplier quarters 0..14 (0%..350%). */
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(0), 0u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(2), 2u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(4), 4u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(10), 10u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(14), 14u);
+    EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter(99), 14u);
 
-    /* Reject out-of-range cauldron level. */
+    /* Reject out-of-range cauldron intensity step (> 14). */
     SeedValidHandParty();
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 5, NULL), CUSTOM_COLOSSEUM_ERR_INVALID_ARG);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, CUSTOM_COLOSSEUM_CAULDRON_MAX + 1u, NULL),
+        CUSTOM_COLOSSEUM_ERR_INVALID_ARG);
 
-    /* Sunset (No Gimmicks) + Cauldron Lv.4 (2.5x): R1..3 Unrestricted, R4..6 3 distinct cross-cup Master Leaders, R7 Sunset Master Leader, gimmicks stay NONE! */
-    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+    /* Gate (No Gimmicks) + 350% (step 14 = 3.5x): R1..3 Unrestricted, R4..6 3 distinct cross-cup Master Leaders, R7 Gate Master Leader, gimmicks stay NONE! */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, CUSTOM_COLOSSEUM_CAULDRON_MAX, NULL), CUSTOM_COLOSSEUM_OK);
     run = CustomColosseum_GetRunState();
-    EXPECT_EQ(run->cauldronLevel, 4u);
+    EXPECT_EQ(run->cauldronLevel, CUSTOM_COLOSSEUM_CAULDRON_MAX);
 
-    /* Round 1 (index 0): Unrestricted opponent while keeping Sunset No-Gimmicks mask. */
+    /* Round 1 (index 0): Unrestricted opponent while keeping Gate No-Gimmicks mask. */
     opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT(opp != NULL);
     EXPECT_EQ(opp->isLeader, FALSE);
@@ -1103,14 +1106,14 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     r4 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT(r4 != NULL);
     EXPECT_EQ(r4->isLeader, TRUE);
-    EXPECT(r4 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT(r4 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
     r5 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT(r5 != NULL);
     EXPECT_EQ(r5->isLeader, TRUE);
     EXPECT(r5 != r4);
-    EXPECT(r5 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT(r5 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
     r6 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -1118,22 +1121,22 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     EXPECT_EQ(r6->isLeader, TRUE);
     EXPECT(r6 != r4);
     EXPECT(r6 != r5);
-    EXPECT(r6 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT(r6 != CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
-    /* Round 7: Sunset Master Leader even when run rank was Standard! */
+    /* Round 7: Gate Master Leader even when run rank was Standard! */
     opp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
-    EXPECT_EQ(opp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_RANK_MASTER));
+    EXPECT_EQ(opp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
-    /* Gate Standard (base 2 BP / 1000 yen per win) with Cauldron Lv.4 (2.5x -> 5 BP / 2500 yen per win).
+    /* Gate Standard (base 2 BP / 1000 yen per win) with 250% (step 10 = 2.5x -> 5 BP / 2500 yen per win).
      * Win 2 -> voluntary Retire keeps 100% boosted (10 BP, 5000 yen)! */
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
     SetMoney(&gSaveBlock1Ptr->money, 0);
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 10u, NULL), CUSTOM_COLOSSEUM_OK);
     for (round = 0; round < 2; round++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -1146,7 +1149,7 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     EXPECT_EQ(CustomColosseum_GetBp(), 10u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
 
-    /* Same Gate Standard Lv.4 run: Win 2 (10 BP / 5000 yen, base 4 BP / 2000 yen), then LOSE Round 3:
+    /* Same Gate Standard 250% (step 10) run: Win 2 (10 BP / 5000 yen, base 4 BP / 2000 yen), then LOSE Round 3:
      * Cauldron bonus (+6 BP / +3000 yen) clawed back, 100% of 1.0x base (4 BP / 2000 yen) kept! */
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
@@ -1154,7 +1157,7 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     SetMoney(&gSaveBlock1Ptr->money, 1000);
     CustomColosseum_AddBp(20);
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4, NULL), CUSTOM_COLOSSEUM_OK);
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 10u, NULL), CUSTOM_COLOSSEUM_OK);
     for (round = 0; round < 2; round++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -1400,7 +1403,8 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_TRAINER);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_GYM_LEADER);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
-    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 4, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_GYM_LEADER);
+    EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_STANDARD, 6, 11, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_CHAMPION);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_STANDARD, 2, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_WILD);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_RANK_MASTER, 6, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
     EXPECT_EQ(CustomColosseum_GetBattleBgm(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_RANK_STANDARD, 0, 0, CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE), MUS_RG_VS_LEGEND);
@@ -1502,7 +1506,7 @@ TEST("CustomColosseum Kanto presentation resolves per-cup FRLG BGM and FRLG rost
     }
 }
 
-TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then regular pool")
+TEST("CustomColosseum: Gate Standard introductory intensities enforce itemless 0%, berry-capped 50%, and curated 275%")
 {
     struct Pokemon oppRoster[PARTY_SIZE];
     u8 oppCount = 0;
@@ -1514,14 +1518,15 @@ TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then r
 
     ResetColosseumTestEnv();
     SeedValidHandParty();
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
 
-    /* Round 1 (index 0): approachable itemless warmup challenger (not in regular competitive pool). */
+    /* 0% (step 0): approachable itemless F-tier synthesis with warmup base descriptors on R1..R2. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0u, NULL), CUSTOM_COLOSSEUM_OK);
     r0 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
     EXPECT(r0 != NULL);
     EXPECT_EQ(oppCount, PARTY_SIZE);
     EXPECT_EQ(r0->isLeader, FALSE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
     for (i = 0; i < PARTY_SIZE; i++)
     {
         if (GetMonData(&oppRoster[i], MON_DATA_HELD_ITEM) != ITEM_NONE)
@@ -1532,7 +1537,6 @@ TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then r
         EXPECT(r0 != CustomColosseum_GetRegularOpponentDef(0, i));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
-    /* Round 2 (index 1): second distinct intermediate warmup challenger. */
     r1 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
     EXPECT(r1 != NULL);
     EXPECT(r1 != r0);
@@ -1541,7 +1545,6 @@ TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then r
         EXPECT(r1 != CustomColosseum_GetRegularOpponentDef(0, i));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
-    /* Round 3 (index 2): transitions cleanly into regular competitive pool. */
     r2 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
     EXPECT(r2 != NULL);
     EXPECT(r2 != r0);
@@ -1556,12 +1559,28 @@ TEST("CustomColosseum: Gate Standard Cauldron Lv0 uses 2 warmup opponents then r
         EXPECT_EQ(inRegular, TRUE);
     }
 
-    /* Master Rank or Cauldron Lv.1+ bypasses warmup and draws directly from competitive pool on Round 1. */
+    /* Gate default 50% (step 2): dynamic E-tier roster caps held items to None / Oran / Sitrus Berry. */
+    CustomColosseum_AbortRun();
+    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->cauldronLevel, 2u);
+    r0 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT(r0 != NULL);
+    EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        enum Item it = (enum Item)GetMonData(&oppRoster[i], MON_DATA_HELD_ITEM);
+        EXPECT(it == ITEM_NONE || it == ITEM_ORAN_BERRY || it == ITEM_SITRUS_BERRY);
+    }
+
+    /* 275% (step 11) routes directly into curated 3-layer competitive pools on Round 1. */
     CustomColosseum_AbortRun();
     CustomColosseum_SetSandboxUnlocked(TRUE);
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
     r0 = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+    EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, FALSE);
+    EXPECT_NE(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
     {
         bool32 inRegular = FALSE;
         for (i = 0; i < CUSTOM_COLOSSEUM_REGULAR_POOL_PER_TIER; i++)
@@ -1889,8 +1908,8 @@ TEST("CustomColosseum enforces boss roster policy flags across regular NPCs, fix
     EXPECT_EQ(CustomColosseum_GetOpponentVariantDef(opening, 1u), NULL);
 
     SeedValidHandParty();
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0u, NULL), CUSTOM_COLOSSEUM_OK);
     warmup0 = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(warmup0->rosterPolicy, CUSTOM_COLOSSEUM_ROSTER_FIXED);
     EXPECT_EQ(CustomColosseum_OpponentAllowsRosterVariants(warmup0), FALSE);
@@ -1943,9 +1962,9 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
 
-    /* 1. Fresh Sunset Singles run (FIRST_MEETING) starts on canonical Pattern A (variant 0) and stays stable on re-prepare. */
-    EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+    /* 1. Fresh Sunset Singles run (FIRST_MEETING, curated 275% step 11) starts on canonical Pattern A (variant 0) and stays stable on re-prepare. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
     baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
     varOpp = CustomColosseum_GetActiveOpponentVariantDef();
     EXPECT_NE(baseOpp, NULL);
@@ -1970,8 +1989,8 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
         u16 poolIdx;
         u16 comboMask;
 
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         baseOpp = CustomColosseum_PrepareCurrentBattle(rosterA, &count);
         varOpp = CustomColosseum_GetActiveOpponentVariantDef();
         vIdx = CustomColosseum_GetActiveVariantIndex();
@@ -1999,8 +2018,8 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
     /* 3. Fixed boss (Sunset Leader Brock) always stays locked across repeated post-clear rematches. */
     for (runIdx = 0; runIdx < 8u; runIdx++)
     {
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2022,8 +2041,8 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
     {
         u8 vIdx;
 
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2051,8 +2070,8 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
     {
         u8 vIdx;
 
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2106,13 +2125,15 @@ TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Ren
     sp2 = SPECIES_PIKACHU;
     sp3 = SPECIES_RAICHU;
 
-    // 1. Gate Colosseum with own Party + Cauldron Lv.2: only selected slots 0..2 gain EXP; benched slots 3..5 gain 0.
+    // 1. Gate Colosseum with own Party + 175% (step 7 = passive tier 2): only selected slots 0..2 gain EXP; benched slots 3..5 gain 0.
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_GATE].maxClearedIntensityPacked = 7u; /* step 6 cleared -> unlocks step 7 */
+    gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_FACTORY].maxClearedIntensityPacked = 7u;
     {
         struct Pokemon oppSlice[PARTY_SIZE];
         EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 7u, NULL), CUSTOM_COLOSSEUM_OK);
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
-        // Cauldron Lv.2 opponent mask must be non-zero on Battle 1.
+        // 175% (step 7) opponent mask must be non-zero on Battle 1.
         EXPECT_NE(CustomColosseum_GetRunState()->oppPassiveEligibleMask, 0u);
         CustomColosseum_RecordSelectedSlots(sPick012, 3);
         EXPECT_EQ(CustomColosseum_BuildOpponentBattleSlice(oppSlice, 3), 3u);
@@ -2130,7 +2151,7 @@ TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Ren
     EXPECT_EQ(CustomPassive_GetSpeciesExp(sp2), CustomColosseum_GetRunState()->lastBattlePassiveExpGained);
     EXPECT_EQ(CustomPassive_GetSpeciesExp(sp3), 0u); /* Benched slot 3 never receives EXP */
 
-    // Magikarp (tier F, req=4) unlocks immediately under low-cost vs Gate Cauldron Lv.2 gain -> HPTF toast fired.
+    // Magikarp (tier F, req=4) unlocks immediately under low-cost vs Gate 175% gain -> HPTF toast fired.
     if (CustomPassive_IsSpeciesUnlocked(sp0))
     {
         EXPECT_GE(CustomColosseum_GetRunState()->lastBattlePassiveUnlockedCount, 1u);
@@ -2145,7 +2166,7 @@ TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Ren
     {
         u8 expBefore = CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species);
         EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 7u, NULL), CUSTOM_COLOSSEUM_OK);
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         CustomColosseum_RecordSelectedSlots(sPick012, 3);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
@@ -2158,7 +2179,7 @@ TEST("CustomColosseum awards passive EXP only to selected own mons, excludes Ren
     {
         u8 expBefore = CustomPassive_GetSpeciesExp(CustomColosseum_GetRentalDef(0)->members[0].species);
         EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 2, NULL), CUSTOM_COLOSSEUM_OK);
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 7u, NULL), CUSTOM_COLOSSEUM_OK);
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         CustomColosseum_RecordSelectedSlots(sPick012, 3);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
@@ -2269,15 +2290,15 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
 
-    // 1. All 3 Priority Doubles cups (Standard & Master): 6 distinct trainers in R1..6, valid clauses, fixed R7 Leaders.
+    // 1. All 3 Priority Doubles cups at curated 275% (step 11): 6 distinct trainers in R1..6, valid clauses, fixed R7 Leaders.
     for (c = 0; c < ARRAY_COUNT(sPriorityCups); c++)
     {
         enum CustomColosseumId cupId = sPriorityCups[c];
         const char *seenNames[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP];
 
         EXPECT_EQ(CustomColosseum_BuildBattleRules(cupId, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &rules), TRUE);
-        EXPECT_EQ(CustomColosseum_StartRun(cupId, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(cupId, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
 
         for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
         {
@@ -2330,8 +2351,8 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
             u16 comboMask;
             u8 vIdx;
 
-            EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
             CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
             comboMask = CustomColosseum_GetActiveRosterComboMask();
             vIdx = CustomColosseum_GetActiveVariantIndex();
@@ -2375,8 +2396,8 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
 
         CustomBalance_SetBalanceModeEnabled(FALSE);
         CustomBalance_SetBonusMovesEnabled(FALSE);
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2415,15 +2436,15 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
         bool32 sawPass2BasculinOverlay = FALSE;
         u32 tries;
 
-        // First verify PASSIVE&CAULDRON>=3 unlocks Misty's mode-exclusive Drizzle Basculin pool.
+        // First verify PASSIVE&CAULDRON>=3 (300%, step 12) unlocks Misty's mode-exclusive Drizzle Basculin pool on Sunset (Tera-only).
         ResetColosseumTestEnv();
         CustomColosseum_SetSandboxUnlocked(TRUE);
         SeedValidHandParty();
         CustomPassive_SetEnabled(TRUE);
         for (tries = 0; tries < 24u && !sawPassiveSpecialPool; tries++)
         {
-            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3u, NULL), CUSTOM_COLOSSEUM_OK);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 12u, NULL), CUSTOM_COLOSSEUM_OK);
             for (r = 0; r < 3u; r++)
             {
                 const struct CustomColosseumOpponentDef *activeOpp;
@@ -2442,15 +2463,15 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
         }
         EXPECT_EQ(sawPassiveSpecialPool, TRUE);
 
-        // Next verify Pass-2 PASSIVE_SLOT_ACTIVE overlay on gate_d_early_misty_a (Cauldron Lv.1 keeps R1..3 in GATE_STD, FIRST_MEETING -> archetype 0).
+        // Next verify Pass-2 PASSIVE_SLOT_ACTIVE overlay on gate_d_early_misty_a (Sunset 275% step 11 keeps R1..3 in GATE_STD, FIRST_MEETING -> archetype 0).
         for (tries = 0; tries < 24u && !sawPass2BasculinOverlay; tries++)
         {
             ResetColosseumTestEnv();
             CustomColosseum_SetSandboxUnlocked(TRUE);
             SeedValidHandParty();
             CustomPassive_SetEnabled(TRUE);
-            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 1u, NULL), CUSTOM_COLOSSEUM_OK);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
             for (r = 0; r < 3u; r++)
             {
                 const struct CustomColosseumOpponentDef *activeOpp;
@@ -2510,8 +2531,8 @@ TEST("CustomColosseum Phase 4 covers all 8 cups in Singles and Doubles, Factory 
                 : CUSTOM_COLOSSEUM_ENTRY_PARTY;
 
             EXPECT_EQ(CustomColosseum_BuildBattleRules((enum CustomColosseumId)cup, (enum CustomColosseumFormat)fmt, &rules), TRUE);
-            EXPECT_EQ(CustomColosseum_StartRun((enum CustomColosseumId)cup, (enum CustomColosseumFormat)fmt,
-                CUSTOM_COLOSSEUM_RANK_STANDARD, entrySrc, 0, NULL), CUSTOM_COLOSSEUM_OK);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron((enum CustomColosseumId)cup, (enum CustomColosseumFormat)fmt,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, entrySrc, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
 
             for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
             {
@@ -2563,8 +2584,8 @@ TEST("CustomColosseum Phase 4 covers all 8 cups in Singles and Doubles, Factory 
             const struct CustomColosseumOpponentDef *baseOpp;
             const struct CustomColosseumOpponentDef *activeOpp;
 
-            EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_FACTORY, (enum CustomColosseumFormat)fmt,
-                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, sTierRentals[t], NULL), CUSTOM_COLOSSEUM_OK);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY, (enum CustomColosseumFormat)fmt,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, sTierRentals[t], 11u, NULL), CUSTOM_COLOSSEUM_OK);
             EXPECT_EQ(CustomColosseum_BuildBattleRules(sExpectedLeaderCup[t], (enum CustomColosseumFormat)fmt, &rules), TRUE);
 
             // Round 1 regular pool synthesizes and obeys target tier rules.
@@ -2594,8 +2615,8 @@ TEST("CustomColosseum Phase 4 covers all 8 cups in Singles and Doubles, Factory 
 
         CustomBalance_SetBalanceModeEnabled(FALSE);
         CustomBalance_SetBonusMovesEnabled(FALSE);
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_REVERSE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2622,12 +2643,12 @@ TEST("CustomColosseum Phase 4 covers all 8 cups in Singles and Doubles, Factory 
     }
 
 #if CUSTOM_PASSIVE_ABILITY
-    // 4. Starview Master Red (Doubles & Singles) at Cauldron Lv.0: 6-slot Passive ON triggers Pass-2 Scorching Sands overlay on Charizard [4].
+    // 4. Starview Master Red (Doubles & Singles) at curated 275% (step 11): 6-slot Passive ON triggers Pass-2 Scorching Sands overlay on Charizard [4].
     for (fmt = 0; fmt < CUSTOM_COLOSSEUM_FORMAT_COUNT; fmt++)
     {
         CustomPassive_SetEnabled(TRUE);
         EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_STARVIEW, (enum CustomColosseumFormat)fmt,
-            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0u, NULL), CUSTOM_COLOSSEUM_OK);
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2681,8 +2702,8 @@ TEST("CustomColosseum weighted set_id selection varies across fresh saves while 
         gSaveBlock2Ptr->playerTrainerId[0] = (u8)(0x11u + runIdx * 7u);
         gSaveBlock2Ptr->playerTrainerId[1] = (u8)(0x37u + runIdx * 13u);
 
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_CASTLE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         runSeed = CustomColosseum_GetRunRosterSeed();
         EXPECT_NE(runSeed, 0u);
 
@@ -2736,8 +2757,8 @@ TEST("CustomColosseum weighted set_id selection varies across fresh saves while 
         SeedValidHandParty();
         gSaveBlock2Ptr->playerTrainerId[0] = (u8)(0x55u + runIdx * 11u);
 
-        EXPECT_EQ(CustomColosseum_StartRun(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
-            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
         for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
         {
             CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -2756,6 +2777,128 @@ TEST("CustomColosseum weighted set_id selection varies across fresh saves while 
                 EXPECT_EQ(sid, leaderSetIds[p]);
         }
     }
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum 25-percent intensity scale enforces progressive unlocks, 0-percent breakthrough, rank windows, and spillback")
+{
+    struct Pokemon rosterA[PARTY_SIZE];
+    struct Pokemon rosterB[PARTY_SIZE];
+    u8 oppCount = 0;
+    u8 minQ = 0;
+    u8 maxQ = 0;
+    u8 clearedStep = 0xFFu;
+    u32 r;
+    u32 i;
+    u32 j;
+
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+
+    /* 1. Verify default intensity steps, rank windows, and spillback math across all 15 steps [0..14]. */
+    EXPECT_EQ(CustomColosseum_GetDefaultIntensityStep(CUSTOM_COLOSSEUM_GATE), 2u);     /* 50% (E-..E+) */
+    EXPECT_EQ(CustomColosseum_GetDefaultIntensityStep(CUSTOM_COLOSSEUM_SUNSET), 4u);   /* 100% (D-..D+) */
+    EXPECT_EQ(CustomColosseum_GetDefaultIntensityStep(CUSTOM_COLOSSEUM_FACTORY), 6u);  /* 150% (C-..C+) */
+    EXPECT_EQ(CustomColosseum_GetDefaultIntensityStep(CUSTOM_COLOSSEUM_CASTLE), 10u);  /* 250% (A-..A+) */
+    EXPECT_EQ(CustomColosseum_GetDefaultIntensityStep(CUSTOM_COLOSSEUM_STARVIEW), 12u);/* 300% (SS-..SS+) */
+    EXPECT_EQ(CustomColosseum_GetCupDef(CUSTOM_COLOSSEUM_GATE)->allowedGimmickMask, CUSTOM_COLOSSEUM_GIMMICKS_NONE);
+    EXPECT_EQ(CustomColosseum_GetCupDef(CUSTOM_COLOSSEUM_SUNSET)->allowedGimmickMask, CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY);
+
+    for (i = 0; i <= CUSTOM_COLOSSEUM_CAULDRON_MAX; i++)
+    {
+        EXPECT_EQ(CustomColosseum_GetCauldronMultiplierQuarter((u8)i), i);
+        CustomColosseum_GetIntensityRankWindow((u8)i, &minQ, &maxQ);
+        EXPECT_GE(minQ, 1u);
+        EXPECT_LE(minQ, maxQ);
+        EXPECT_LE(maxQ, 40u);
+        EXPECT_NE(CustomColosseum_GetIntensityRankRangeUtf8((u8)i), NULL);
+    }
+
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(14u), 12u);
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(10u), 8u);
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(4u), 2u);
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(2u), 0u);
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(1u), 0u);
+    EXPECT_EQ(CustomColosseum_ComputeSpilledIntensityStep(0u), 0u);
+
+    /* 2. Fresh Gate Singles allows 0%..50% (steps 0..2) and rejects 75% (step 3) with ERR_LOCKED_CAULDRON. */
+    EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES), 2u);
+    EXPECT_EQ(CustomColosseum_IsIntensityStepUnlocked(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, 0u), TRUE);
+    EXPECT_EQ(CustomColosseum_IsIntensityStepUnlocked(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, 2u), TRUE);
+    EXPECT_EQ(CustomColosseum_IsIntensityStepUnlocked(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, 3u), FALSE);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3u, NULL),
+        CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON);
+
+    /* 3. Clearing Gate Singles at 0% (step 0): awards 0 BP / 0 money, unlocks cup clear (Master/Castle),
+     *    uses itemless F-tier unique NatDex species, and does NOT jump intensity cap beyond default 50%. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(rosterA, &oppCount);
+        EXPECT_EQ(oppCount, PARTY_SIZE);
+        EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+        EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+
+        /* Idempotency on re-prepare */
+        CustomColosseum_PrepareCurrentBattle(rosterB, &oppCount);
+        for (i = 0; i < PARTY_SIZE; i++)
+        {
+            enum Species sp = (enum Species)GetMonData(&rosterA[i], MON_DATA_SPECIES);
+            u16 dexI = SpeciesToNationalPokedexNum(sp);
+            EXPECT_EQ((enum Species)GetMonData(&rosterB[i], MON_DATA_SPECIES), sp);
+            EXPECT_EQ(GetMonData(&rosterA[i], MON_DATA_HELD_ITEM), ITEM_NONE);
+            for (j = i + 1u; j < PARTY_SIZE; j++)
+            {
+                u16 dexJ = SpeciesToNationalPokedexNum((enum Species)GetMonData(&rosterA[j], MON_DATA_SPECIES));
+                EXPECT_NE(dexI, dexJ);
+            }
+        }
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_GetBp(), 0u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 0u);
+    EXPECT_EQ(CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_GATE)->singlesClearRank, 1u);
+    EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
+    EXPECT_EQ(CustomColosseum_HasClearedIntensity(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, &clearedStep), TRUE);
+    EXPECT_EQ(clearedStep, 0u);
+    EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES), 2u);
+    EXPECT_EQ(CustomColosseum_HasClearedIntensity(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, &clearedStep), FALSE);
+
+    /* 4. Clearing Gate Singles at 50% (step 2) unlocks 75% (step 3) for Singles ONLY (Doubles stays at 50%). */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 2u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_HasClearedIntensity(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, &clearedStep), TRUE);
+    EXPECT_EQ(clearedStep, 2u);
+    EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES), 3u);
+    EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES), 2u);
+
+    /* 5. Re-clearing Gate Singles at a lower intensity (0%) never regresses maxCleared or maxUnlocked! */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 0u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (r = 0; r < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; r++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_HasClearedIntensity(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, &clearedStep), TRUE);
+    EXPECT_EQ(clearedStep, 2u);
+    EXPECT_EQ(CustomColosseum_GetMaxUnlockedIntensityStep(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES), 3u);
+
+    /* 6. Newly unlocked 75% (step 3) now launches cleanly in Singles while Doubles still rejects step 3. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3u, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_AbortRun();
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 3u, NULL), CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON);
 
     ResetColosseumTestEnv();
 }

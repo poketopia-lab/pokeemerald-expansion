@@ -37,11 +37,24 @@
 #define CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT   3u
 #define CUSTOM_COLOSSEUM_SHOP_COUNT             4u
 #define CUSTOM_COLOSSEUM_ITEM_QUEST_TARGET      30u
-#define CUSTOM_COLOSSEUM_CAULDRON_MAX           4u
+#define CUSTOM_COLOSSEUM_CAULDRON_MAX           14u  /* 0..14 = 0%..350% in 25% intensity steps */
+#define CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL       4u   /* Step 4 = 100% (1.00x base reward) */
+#define CUSTOM_COLOSSEUM_CAULDRON_SPILL_STEPS   2u   /* Defeat spills Fiend's Cauldron down by 2 steps (-50%) */
+#define CUSTOM_COLOSSEUM_CAULDRON_NONE          0xFFu
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
 #define CUSTOM_COLOSSEUM_ROSTER_POOL_NONE       0xFFFFu
 #define CUSTOM_COLOSSEUM_ROSTER_SET_NONE        0xFFFFu
+
+/* Metadata bitflags stored per set in sGeneratedRosterSetMeta[] (mirrored in gen_colosseum_rosters.py). */
+#define COLOSSEUM_SET_META_SINGLES              (1u << 0)
+#define COLOSSEUM_SET_META_DOUBLES              (1u << 1)
+#define COLOSSEUM_SET_META_INVERSE_ONLY         (1u << 2)
+#define COLOSSEUM_SET_META_NEEDS_MEGA           (1u << 3)
+#define COLOSSEUM_SET_META_NEEDS_Z              (1u << 4)
+#define COLOSSEUM_SET_META_NEEDS_DMAX           (1u << 5)
+#define COLOSSEUM_SET_META_IS_UNEVOLVED         (1u << 6)
+#define COLOSSEUM_SET_META_IS_LEGEND_OR_MYTH    (1u << 7)
 
 /* Bitflags stored in CustomColosseumRosterMember.flags. */
 #define COLOSSEUM_ROSTER_MEM_FLAG_BATTLE_CORE   (1u << 0)
@@ -128,8 +141,8 @@
 
 enum CustomColosseumId
 {
-    CUSTOM_COLOSSEUM_GATE = 0,     /* Standard (0 Restricted, 0 Mythical, Tera) */
-    CUSTOM_COLOSSEUM_SUNSET = 1,   /* Pure Tactics (0 Restricted, 0 Mythical, No Gimmicks) */
+    CUSTOM_COLOSSEUM_GATE = 0,     /* Introductory Pure Tactics (0 Restricted, 0 Mythical, No Gimmicks) */
+    CUSTOM_COLOSSEUM_SUNSET = 1,   /* Standard Tera (0 Restricted, 0 Mythical, Tera) */
     CUSTOM_COLOSSEUM_FACTORY = 2,  /* Rental Only (0 Restricted, 0 Mythical, Tera) */
     CUSTOM_COLOSSEUM_CASTLE = 3,   /* GS Cup (<= 2 Restricted, 0 Mythical, Tera) */
     CUSTOM_COLOSSEUM_STARVIEW = 4, /* Unrestricted All-Gimmicks (Mega/Z/Dmax/Tera/Mythical) */
@@ -318,6 +331,7 @@ enum CustomColosseumResult
     CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED,
     CUSTOM_COLOSSEUM_ERR_OWN_PARTY_REQUIRED,
     CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP,
+    CUSTOM_COLOSSEUM_ERR_LOCKED_CAULDRON,
 };
 
 /*
@@ -361,6 +375,7 @@ struct CustomColosseumCupDef
     u8 specialRule;              /* enum CustomColosseumSpecialRule */
     bool8 rentalOnly;            /* TRUE enforces CUSTOM_COLOSSEUM_ENTRY_RENTAL */
     bool8 defaultUnlocked;       /* TRUE when playable from a brand-new save */
+    u8 defaultIntensityStep;     /* Default Fiend's Cauldron 25% step [0..14] */
     u32 unlockPassBit;           /* Optional BP unlock pass bit in unlockFlags */
     u8 bpPerWinStandard;
     u8 bpPerWinMaster;
@@ -424,6 +439,17 @@ struct CustomColosseumRosterSetRef
     u16 setId;                   /* Index into sGeneratedRosterSets[] */
     u8 weight;                   /* Relative draw weight [1..255] */
     u8 pad;
+};
+
+/*
+ * Compact per-set metadata emitted alongside sGeneratedRosterSets[] so
+ * runtime intensity rank-window synthesis can filter formats, gimmick item
+ * requirements, inverse-only builds, and base draw weights without parsing TSV.
+ */
+struct CustomColosseumRosterSetMeta
+{
+    u8 flags;                    /* COLOSSEUM_SET_META_* bitmask */
+    u8 weight;                   /* Base draw weight [1..255] */
 };
 
 /*
@@ -537,6 +563,7 @@ struct CustomColosseumRunState
     u8 activeAiStyle;            /* Cached enum CustomColosseumAiStyle for active battle */
     u64 activeAiFlags;           /* Cached u64 fallback AI flags for active battle hooks */
     bool8 activeSynthOppValid;   /* TRUE when activeSynthOppDef holds a 3-layer synthesized roster */
+    bool8 usedIntensityDynamicRoster; /* TRUE when active round used dynamic rank-window synthesis */
     u8 activeBattleCoreMask;     /* Bits 0..5: opening core hint mask for current opponent */
     u8 activeDecoyMask;          /* Bits 0..5: bluff/decoy slot mask forwarded via HPTB 0x130 */
     u16 activeRosterPoolIdx;     /* Index into sGeneratedRosterPools[], or ROSTER_POOL_NONE */
@@ -1293,5 +1320,81 @@ void CustomColosseum_SetBp(u16 amount);
  *   CUSTOM_COLOSSEUM_GIMMICKS_ALL or CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY.
  */
 u8 CustomColosseum_GetRentalEffectiveGimmickMask(u8 rentalId);
+
+/*
+ * Returns the default 25%-step Fiend's Cauldron intensity [0..14] for a cup
+ * (e.g. Gate = step 2 / 50%, Sunset = step 4 / 100%, Starview = step 12 / 300%).
+ *
+ * Params:
+ *   colosseumId - Target Colosseum cup ID.
+ * Returns:
+ *   Default intensity step in [0..CUSTOM_COLOSSEUM_CAULDRON_MAX], or
+ *   CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL when colosseumId is out of range.
+ */
+u8 CustomColosseum_GetDefaultIntensityStep(enum CustomColosseumId colosseumId);
+
+/*
+ * Converts a 25%-step intensity index [0..14] into a display percentage
+ * (0, 25, 50, ..., 350). Values above CUSTOM_COLOSSEUM_CAULDRON_MAX clamp.
+ */
+u16 CustomColosseum_GetIntensityPercent(u8 intensityStep);
+
+/*
+ * Computes the inclusive quarter-point species rank window [minQ..maxQ]
+ * corresponding to a 25%-step intensity level [0..14] (1..40 scale).
+ *
+ * Params:
+ *   intensityStep - Intensity step [0..14] (clamped on overflow).
+ *   outMinQ       - Optional destination for lower quarter-point bound.
+ *   outMaxQ       - Optional destination for upper quarter-point bound.
+ */
+void CustomColosseum_GetIntensityRankWindow(u8 intensityStep, u8 *outMinQ, u8 *outMaxQ);
+
+/*
+ * Returns a short static UTF-8 label describing the expected opponent rank
+ * band for intensityStep (e.g. "F", "E-〜E+", "D-〜D+", "EX"), matching HD
+ * Pokedex rank filter tiers.
+ */
+const char *CustomColosseum_GetIntensityRankRangeUtf8(u8 intensityStep);
+
+/*
+ * Queries whether the player has cleared at least one full 7-battle cup at any
+ * intensity step for (colosseumId, format) in SaveBlock3.
+ *
+ * Params:
+ *   colosseumId       - Target Colosseum cup ID.
+ *   format            - Singles or Doubles.
+ *   outMaxClearedStep - Optional output receiving the highest cleared step [0..14].
+ * Returns:
+ *   TRUE when at least one clear is recorded (outMaxClearedStep valid); FALSE otherwise.
+ */
+bool32 CustomColosseum_HasClearedIntensity(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    u8 *outMaxClearedStep);
+
+/*
+ * Computes the maximum selectable Fiend's Cauldron intensity step [0..14] for
+ * (colosseumId, format). Starts at each cup's defaultIntensityStep (0%..default
+ * selectable immediately), unlocks +1 step on each clear above default, and
+ * opens all 15 steps (0%..350%) under SANDBOX_UNLOCK.
+ */
+u8 CustomColosseum_GetMaxUnlockedIntensityStep(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format);
+
+/*
+ * Reports whether intensityStep is currently unlocked for (colosseumId, format).
+ */
+bool32 CustomColosseum_IsIntensityStepUnlocked(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    u8 intensityStep);
+
+/*
+ * Computes the post-defeat spilled intensity step (2 steps / -50% down,
+ * clamped at 0 = 0%) used when prompting a retry after a loss or forfeit.
+ */
+u8 CustomColosseum_ComputeSpilledIntensityStep(u8 attemptedStep);
 
 #endif // GUARD_CUSTOM_COLOSSEUM_H
