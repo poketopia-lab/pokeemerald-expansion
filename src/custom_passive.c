@@ -11,6 +11,9 @@
 #include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/species_rank.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/ai_battle.h"
+#endif
 
 #if CUSTOM_PASSIVE_ABILITY
 
@@ -807,22 +810,31 @@ void CustomPassive_MarkBattlerRevealed(enum BattlerId battler)
     enum BattleTrainer trainer;
     enum PartySlot partySlot;
     enum Ability passive;
+#if CUSTOM_MGBA_EXT
+    bool32 wasRevealedOnField;
+#endif
 
-    // Reject out-of-range battler indices or empty active passive slots.
-    if ((u32)battler >= MAX_BATTLERS_COUNT)
+    // Reject out-of-range battler indices, Illusion disguises, or empty/suppressed passive slots.
+    if ((u32)battler >= MAX_BATTLERS_COUNT || IsBattlerIllusionActive(battler))
         return;
-    passive = (enum Ability)sPassiveBattle.activePassive[battler];
+    passive = CustomPassive_GetBattlerPassiveInternal(battler, TRUE, FALSE);
     if (passive == ABILITY_NONE)
         return;
 
-    // Mark active field slot observed.
+    // Mark active field slot observed and emit public HPTL event once per active reveal.
+#if CUSTOM_MGBA_EXT
+    wasRevealedOnField = (sPassiveBattle.activeRevealedMask & (1u << battler)) != 0u;
+#endif
     sPassiveBattle.activeRevealedMask |= (u8)(1u << battler);
+#if CUSTOM_MGBA_EXT
+    if (!wasRevealedOnField)
+        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, battler, gBattlerPartyIndexes[battler], passive, 1u, 0u);
+#endif
 
-    // Never persist party-slot history for empty, transformed, or Illusion-disguised battlers.
+    // Never persist party-slot history for empty or transformed battlers.
     if (gBattleMons[battler].species == SPECIES_NONE
      || gBattleMons[battler].species >= NUM_SPECIES
-     || gBattleMons[battler].volatiles.transformed
-     || IsBattlerIllusionActive(battler))
+     || gBattleMons[battler].volatiles.transformed)
         return;
 
     // Persist exact passive ID for this trainer's party slot so form changes re-redact cleanly.

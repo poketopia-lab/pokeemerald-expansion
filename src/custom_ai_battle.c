@@ -5239,6 +5239,26 @@ static void BuildThinkPacket(struct CustomMgbaAiBattlePacket *outPkt, enum Battl
     outPkt->payload.think.selfPartyAliveMask = selfAliveMask;
 }
 
+/*
+ * Expands ring entry at logical offset `index` (0 = oldest queued) into the
+ * 16-byte HPTL wire event struct without mutating the ring buffer.
+ */
+static void FillWireObserveEvent(u8 index, struct CustomMgbaAiBattleEvent *dst)
+{
+    u8 idx = (u8)((sHostAiBridge.eventHead + index) % CUSTOM_AIB_EVENT_RING_CAP);
+    const struct CompactAiBattleEvent *src = &sHostAiBridge.events[idx];
+
+    dst->eventSeq = sHostAiBridge.nextEventSeq + index + 1u;
+    dst->eventType = src->eventType;
+    dst->battler = src->battler;
+    dst->partySlot = src->partySlot;
+    dst->flags = src->flags;
+    dst->arg0 = src->arg0;
+    dst->arg1 = src->arg1;
+    dst->arg2 = src->arg2;
+    dst->arg3 = 0u;
+}
+
 static bool32 FlushPendingEvents(void)
 {
     struct CustomMgbaAiBattlePacket *pkt;
@@ -5258,20 +5278,7 @@ static bool32 FlushPendingEvents(void)
         sendCount = CUSTOM_AIB_EVENT_RING_CAP;
 
     for (u8 i = 0; i < sendCount; i++)
-    {
-        u8 idx = (u8)((sHostAiBridge.eventHead + i) % CUSTOM_AIB_EVENT_RING_CAP);
-        const struct CompactAiBattleEvent *src = &sHostAiBridge.events[idx];
-        struct CustomMgbaAiBattleEvent *dst = &pkt->payload.observe.events[i];
-        dst->eventSeq = sHostAiBridge.nextEventSeq + i + 1u;
-        dst->eventType = src->eventType;
-        dst->battler = src->battler;
-        dst->partySlot = src->partySlot;
-        dst->flags = src->flags;
-        dst->arg0 = src->arg0;
-        dst->arg1 = src->arg1;
-        dst->arg2 = src->arg2;
-        dst->arg3 = 0u;
-    }
+        FillWireObserveEvent(i, &pkt->payload.observe.events[i]);
     pkt->payload.observe.eventCount = sendCount;
 
     handled = CustomMgbaExt_SendAiBattleRpc(pkt);
@@ -5435,7 +5442,15 @@ void CustomAiBattle_RecordPublicEvent(u8 eventType, enum BattlerId battler, u8 p
         return;
 
     if (eventType == CUSTOM_AIB_EVT_ABILITY_REVEALED && (arg1 & 1u) != 0u)
+    {
+        if (arg0 == ABILITY_NONE || arg0 >= ABILITIES_COUNT)
+            return;
+        if (gBattleMons[battler].volatiles.gastroAcid
+         && (!gAbilitiesInfo[arg0].cantBeSuppressed
+          || (gBattleMons[battler].volatiles.transformed && arg0 == ABILITY_COMATOSE)))
+            return;
         flags |= CUSTOM_AIB_EVENT_FLAG_PASSIVE;
+    }
 
     /* Update local non-peeking reveal state for player-side slots. */
     if (GetBattlerSide(battler) == B_SIDE_PLAYER)
@@ -5847,6 +5862,12 @@ void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outP
         BuildInitPacket(outPkt);
 }
 
+void CustomAiBattle_BuildSyncSelfPacketForTest(struct CustomMgbaAiBattlePacket *outPkt)
+{
+    if (outPkt != NULL)
+        BuildSyncSelfPacket(outPkt);
+}
+
 void CustomAiBattle_BuildThinkPacketForTest(struct CustomMgbaAiBattlePacket *outPkt, enum BattlerId actingBattler, u8 promptType)
 {
     if (outPkt != NULL)
@@ -5856,6 +5877,15 @@ void CustomAiBattle_BuildThinkPacketForTest(struct CustomMgbaAiBattlePacket *out
 u8 CustomAiBattle_GetPendingEventCountForTest(void)
 {
     return sHostAiBridge.eventCount;
+}
+
+bool32 CustomAiBattle_GetPendingEventForTest(u8 index, struct CustomMgbaAiBattleEvent *outEvent)
+{
+    if (outEvent == NULL || index >= sHostAiBridge.eventCount)
+        return FALSE;
+
+    FillWireObserveEvent(index, outEvent);
+    return TRUE;
 }
 
 void CustomAiBattle_SetPollDeadlineExpiredForTest(bool32 expired)

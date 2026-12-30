@@ -153,8 +153,10 @@ bool32 CustomAiBattle_ApplyOpponentDecision(enum BattlerId battler, u8 promptTyp
 /* Unit-test hooks for verifying non-peeking serialization and deadline fallback. */
 void CustomAiBattle_ResetHostBridgeForTest(void);
 void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outPkt);
+void CustomAiBattle_BuildSyncSelfPacketForTest(struct CustomMgbaAiBattlePacket *outPkt);
 void CustomAiBattle_BuildThinkPacketForTest(struct CustomMgbaAiBattlePacket *outPkt, enum BattlerId actingBattler, u8 promptType);
 u8 CustomAiBattle_GetPendingEventCountForTest(void);
+bool32 CustomAiBattle_GetPendingEventForTest(u8 index, struct CustomMgbaAiBattleEvent *outEvent);
 void CustomAiBattle_SetPollDeadlineExpiredForTest(bool32 expired);
 
 #endif // CUSTOM_MGBA_EXT

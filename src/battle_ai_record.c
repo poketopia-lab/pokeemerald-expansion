@@ -54,10 +54,8 @@ void RecordAbilityBattle(enum BattlerId battlerId, enum Ability abilityId)
 #if CUSTOM_PASSIVE_ABILITY
     if (CustomPassive_IsPassiveTrigger(battlerId, abilityId))
     {
+        /* MarkBattlerRevealed owns active-slot deduplication and HPTL event emission. */
         CustomPassive_MarkBattlerRevealed(battlerId);
-#if CUSTOM_MGBA_EXT
-        CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_ABILITY_REVEALED, battlerId, gBattlerPartyIndexes[battlerId], abilityId, 1u, 0u);
-#endif
         return;
     }
 #endif

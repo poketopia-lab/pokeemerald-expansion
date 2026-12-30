@@ -1,6 +1,8 @@
 #include "global.h"
 #include "battle.h"
+#include "battle_ai_record.h"
 #include "battle_gimmick.h"
+#include "battle_interface.h"
 #include "malloc.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
@@ -9,7 +11,10 @@
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "custom/ai_battle.h"
+#include "custom/balance.h"
 #include "custom/mgba_ext.h"
+#include "custom/passive.h"
+#include "custom/save_data.h"
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT
@@ -134,6 +139,7 @@ TEST("CustomAiBattle: safe stock mGBA defaults for headless sync and RPC")
 
 struct AiBattleTestFixture
 {
+    struct CustomSaveData savedCustom;
     struct BattleStruct *savedBattleStruct;
     struct BattleStruct *testBattleStruct;
     struct Pokemon savedPlayerParty[PARTY_SIZE];
@@ -166,6 +172,7 @@ static struct AiBattleTestFixture *SetupAiBattleFixture(void)
     u8 pp10 = 10u;
     u8 abilityIdx0 = 0u;
 
+    fx->savedCustom = gSaveBlock3Ptr->custom;
     fx->testBattleStruct = AllocZeroed(sizeof(*fx->testBattleStruct));
     fx->savedBattleStruct = gBattleStruct;
     fx->savedBattleTypeFlags = gBattleTypeFlags;
@@ -243,12 +250,23 @@ static struct AiBattleTestFixture *SetupAiBattleFixture(void)
     gBattleMons[B_BATTLER_1].maxHP = 150u;
 
     CustomAiBattle_ResetHostBridgeForTest();
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_ResetBattleState();
+    CustomPassive_ClearBattleOppEligibleMask();
+    CustomPassive_ClearBattleStartPassiveOverridesForTest();
+#endif
     return fx;
 }
 
 static void TeardownAiBattleFixture(struct AiBattleTestFixture *fx)
 {
     CustomAiBattle_ResetHostBridgeForTest();
+#if CUSTOM_PASSIVE_ABILITY
+    CustomPassive_ResetBattleState();
+    CustomPassive_ClearBattleOppEligibleMask();
+    CustomPassive_ClearBattleStartPassiveOverridesForTest();
+#endif
+    gSaveBlock3Ptr->custom = fx->savedCustom;
     gBattleStruct = fx->savedBattleStruct;
     gBattleTypeFlags = fx->savedBattleTypeFlags;
     gBattleWeather = fx->savedBattleWeather;
@@ -514,5 +532,213 @@ TEST("CustomAiBattle: turn counter > 255 does not wrap cached turn")
 
     TeardownAiBattleFixture(fx);
 }
+
+#if CUSTOM_PASSIVE_ABILITY
+TEST("CustomAiBattle: passive popup reveal emits HPTL flag, persists across switch, and suppresses Illusion/Gastro Acid/Transform")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+    struct CustomMgbaAiBattlePacket thinkPkt;
+    struct CustomMgbaAiBattleEvent ev;
+
+    CustomSave_InitDefaults();
+    CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    /* Unrevealed player passives must stay 0 in INIT and THINK. */
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[0], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[1], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[2], 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+
+    /* Direct passive popup reveal without RecordAbilityBattle must emit CUSTOM_AIB_EVT_ABILITY_REVEALED + passive flag. */
+    CreateAbilityPopUp(B_BATTLER_0, ABILITY_SAND_FORCE, FALSE);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventForTest(0u, &ev), TRUE);
+    EXPECT_EQ(ev.eventType, CUSTOM_AIB_EVT_ABILITY_REVEALED);
+    EXPECT_EQ(ev.battler, B_BATTLER_0);
+    EXPECT_EQ(ev.partySlot, 0u);
+    EXPECT_EQ((ev.flags & CUSTOM_AIB_EVENT_FLAG_PASSIVE) != 0u, TRUE);
+    EXPECT_EQ(ev.arg0, ABILITY_SAND_FORCE);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_SAND_FORCE);
+
+    /* Switching out to unrevealed slot 1 clears active passive; switching slot 0 back in restores persisted passive. */
+    gBattlerPartyIndexes[B_BATTLER_0] = 1u;
+    gBattleMons[B_BATTLER_0].species = SPECIES_ARCEUS_FIRE;
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 1u, SPECIES_ARCEUS_FIRE, 0u, 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+
+    gBattlerPartyIndexes[B_BATTLER_0] = 0u;
+    gBattleMons[B_BATTLER_0].species = SPECIES_GARCHOMP;
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 0u, SPECIES_GARCHOMP, 0u, 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_SAND_FORCE);
+
+    /* Active player Illusion must suppress emission, THINK exposure, and partySlot persistence. */
+    CustomAiBattle_ResetHostBridgeForTest();
+    CustomPassive_ResetBattleState();
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_ON;
+    gBattleStruct->illusion[B_BATTLER_0].mon = &gParties[B_TRAINER_PLAYER][1];
+    CustomPassive_MarkBattlerRevealed(B_BATTLER_0);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+    gBattleStruct->illusion[B_BATTLER_0].state = ILLUSION_OFF;
+    gBattleStruct->illusion[B_BATTLER_0].mon = NULL;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+
+    /* Gastro Acid suppresses suppressible passives, while unsuppressable Comatose still reveals. */
+    CustomAiBattle_ResetHostBridgeForTest();
+    CustomPassive_ResetBattleState();
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    gBattleMons[B_BATTLER_0].volatiles.gastroAcid = TRUE;
+    CustomPassive_MarkBattlerRevealed(B_BATTLER_0);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_COMATOSE);
+    CustomPassive_MarkBattlerRevealed(B_BATTLER_0);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventForTest(0u, &ev), TRUE);
+    EXPECT_EQ((ev.flags & CUSTOM_AIB_EVENT_FLAG_PASSIVE) != 0u, TRUE);
+    EXPECT_EQ(ev.arg0, ABILITY_COMATOSE);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_COMATOSE);
+    gBattleMons[B_BATTLER_0].volatiles.gastroAcid = FALSE;
+
+    /* Transformed reveal may update active passive without corrupting oppRevealedPassive[partySlot]. */
+    CustomAiBattle_ResetHostBridgeForTest();
+    CustomPassive_ResetBattleState();
+    gBattleMons[B_BATTLER_0].volatiles.transformed = TRUE;
+    CustomPassive_SetBattlerPassiveForTest(B_BATTLER_0, ABILITY_DROUGHT);
+    CustomPassive_MarkBattlerRevealed(B_BATTLER_0);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_DROUGHT);
+
+    gBattleMons[B_BATTLER_0].volatiles.transformed = FALSE;
+    gBattlerPartyIndexes[B_BATTLER_0] = 1u;
+    gBattleMons[B_BATTLER_0].species = SPECIES_ARCEUS_FIRE;
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 1u, SPECIES_ARCEUS_FIRE, 0u, 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+
+    gBattlerPartyIndexes[B_BATTLER_0] = 0u;
+    gBattleMons[B_BATTLER_0].species = SPECIES_GARCHOMP;
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomAiBattle_RecordPublicEvent(CUSTOM_AIB_EVT_SWITCH_IN, B_BATTLER_0, 0u, SPECIES_GARCHOMP, 0u, 0u);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: RecordAbilityBattle passive trigger does not double-enqueue when MarkBattlerRevealed runs")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket thinkPkt;
+    struct CustomMgbaAiBattleEvent ev;
+
+    CustomSave_InitDefaults();
+    CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    /* RecordAbilityBattle followed by passive popup must produce exactly 1 event. */
+    RecordAbilityBattle(B_BATTLER_0, ABILITY_SAND_FORCE);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    CreateAbilityPopUp(B_BATTLER_0, ABILITY_SAND_FORCE, FALSE);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventForTest(0u, &ev), TRUE);
+    EXPECT_EQ(ev.eventType, CUSTOM_AIB_EVT_ABILITY_REVEALED);
+    EXPECT_EQ((ev.flags & CUSTOM_AIB_EVENT_FLAG_PASSIVE) != 0u, TRUE);
+    EXPECT_EQ(ev.arg0, ABILITY_SAND_FORCE);
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, ABILITY_SAND_FORCE);
+
+    /* Reverse order (popup first, then RecordAbilityBattle) must also produce exactly 1 event. */
+    CustomAiBattle_ResetHostBridgeForTest();
+    CustomPassive_ResetBattleState();
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CreateAbilityPopUp(B_BATTLER_0, ABILITY_SAND_FORCE, FALSE);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+    RecordAbilityBattle(B_BATTLER_0, ABILITY_SAND_FORCE);
+    EXPECT_EQ(CustomAiBattle_GetPendingEventCountForTest(), 1u);
+
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: INIT, SYNC_SELF, and THINK snapshot Balance 0..4 + Passive + Champions (0x7F)")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+    struct CustomMgbaAiBattlePacket syncPkt;
+    struct CustomMgbaAiBattlePacket thinkPkt;
+
+    CustomSave_InitDefaults();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ABILITIES_ON);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_ITEMS_ON);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_MOVES_ON);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BONUS_MOVES_ON);
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_CHAMPIONS_MODE_OFF);
+    CustomPassive_SetEnabled(TRUE);
+    CustomPassive_SetAllUnlockedMode(TRUE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.balanceModeMask, 0x7Fu);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[0], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[1], 0u);
+    EXPECT_EQ(initPkt.payload.init.oppPublicPassive[2], 0u);
+
+    CustomAiBattle_BuildSyncSelfPacketForTest(&syncPkt);
+    EXPECT_EQ(syncPkt.opCode, CUSTOM_MGBA_AIB_OP_SYNC_SELF);
+    EXPECT_EQ(syncPkt.payload.syncSelf.mons[0].passiveAbility, ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(syncPkt.payload.syncSelf.mons[1].passiveAbility, ABILITY_WIND_RIDER);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].passive_or_0, ABILITY_ELECTRIC_SURGE);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_PLAYER_LEFT].passive_or_0, 0u);
+
+    /* Duplicate of normal ability suppresses AI's own passive in both SYNC_SELF helper and THINK. */
+    gBattleMons[B_BATTLER_1].ability = ABILITY_ELECTRIC_SURGE;
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].passive_or_0, 0u);
+    EXPECT_EQ(CustomPassive_GetPartySlotPassive(B_BATTLER_1, 0u, SPECIES_PIKACHU, ABILITY_ELECTRIC_SURGE), ABILITY_NONE);
+
+    /* Disabling Passive Mode clears bit 5 in INIT and zeroes AI passives in SYNC_SELF and THINK. */
+    gBattleMons[B_BATTLER_1].ability = ABILITY_STATIC;
+    CustomPassive_SetEnabled(FALSE);
+    CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
+
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.balanceModeMask, (u8)(0x7Fu & ~CUSTOM_BALANCE_MODE_MASK_PASSIVE));
+
+    CustomAiBattle_BuildSyncSelfPacketForTest(&syncPkt);
+    EXPECT_EQ(syncPkt.payload.syncSelf.mons[0].passiveAbility, 0u);
+    EXPECT_EQ(syncPkt.payload.syncSelf.mons[1].passiveAbility, 0u);
+
+    CustomAiBattle_BuildThinkPacketForTest(&thinkPkt, B_BATTLER_1, CUSTOM_AIB_PROMPT_ACTION);
+    EXPECT_EQ(thinkPkt.payload.think.active[B_POSITION_OPPONENT_LEFT].passive_or_0, 0u);
+
+    TeardownAiBattleFixture(fx);
+}
+#endif // CUSTOM_PASSIVE_ABILITY
 
 #endif // CUSTOM_MGBA_EXT
