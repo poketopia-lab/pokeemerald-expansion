@@ -1,6 +1,7 @@
 #include "global.h"
 #include "battle.h"
 #include "battle_ai_record.h"
+#include "battle_controllers.h"
 #include "battle_gimmick.h"
 #include "battle_interface.h"
 #include "malloc.h"
@@ -836,6 +837,59 @@ TEST("CustomAiBattle: OP_INIT forwards HPTL policyTier, aiStyleHint, and non-pee
     CustomColosseum_EndBattleContext();
     CustomColosseum_AbortRun();
 
+    TeardownAiBattleFixture(fx);
+}
+
+TEST("CustomAiBattle: ROM AI turn deferral gates strictly on HPTL eligibility and resets on battle start")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    u8 savedControllers[MAX_BATTLERS_COUNT];
+
+    memcpy(savedControllers, gBattlerBattleController, sizeof(savedControllers));
+    gBattlersCount = 4u;
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
+    gBattlerPositions[B_BATTLER_2] = B_POSITION_PLAYER_RIGHT;
+    gBattlerPositions[B_BATTLER_3] = B_POSITION_OPPONENT_RIGHT;
+    gBattlerBattleController[B_BATTLER_0] = BATTLE_CONTROLLER_PLAYER;
+    gBattlerBattleController[B_BATTLER_1] = BATTLE_CONTROLLER_OPPONENT;
+    gBattlerBattleController[B_BATTLER_2] = BATTLE_CONTROLLER_PLAYER;
+    gBattlerBattleController[B_BATTLER_3] = BATTLE_CONTROLLER_OPPONENT;
+
+    /* Without Poketopia mGBA (stock test runner), deferral stays strictly OFF. */
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+    EXPECT_EQ(CustomAiBattle_ShouldDeferTurnAi(), FALSE);
+    EXPECT_EQ(CustomAiBattle_ShouldDeferRomAi(B_BATTLER_1), FALSE);
+
+    /* Eligibility helper accepts single/double trainer opponent controllers only. */
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), TRUE);
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_3), TRUE);
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_0), FALSE);
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_2), FALSE);
+
+    /* Non-opponent controllers and unsupported battle modes must never defer ROM AI. */
+    gBattlerBattleController[B_BATTLER_1] = BATTLE_CONTROLLER_LINK_OPPONENT;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+    gBattlerBattleController[B_BATTLER_1] = BATTLE_CONTROLLER_OPPONENT;
+
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_PALACE;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_MULTI;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_TWO_OPPONENTS;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_INGAME_PARTNER;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+    gBattleTypeFlags = BATTLE_TYPE_DOUBLE;
+    EXPECT_EQ(CustomAiBattle_IsBattleEligibleForHostDeferForTest(B_BATTLER_1), FALSE);
+
+    /* Deferred flag toggles cleanly and clears on battle start reset. */
+    CustomAiBattle_MarkTurnAiDeferred(TRUE);
+    EXPECT_EQ(CustomAiBattle_IsTurnAiDeferredForTest(), TRUE);
+    CustomAiBattle_OnBattleStart();
+    EXPECT_EQ(CustomAiBattle_IsTurnAiDeferredForTest(), FALSE);
+
+    memcpy(gBattlerBattleController, savedControllers, sizeof(savedControllers));
     TeardownAiBattleFixture(fx);
 }
 

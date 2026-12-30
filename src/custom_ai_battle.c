@@ -4663,12 +4663,13 @@ struct CustomAiHostBridge
     u8 eventCount;
     u8 eventHead;
     u8 cachedValidMask;
-    u8 initialized;
-    u8 initFailed;
-    u8 pollActive;
+    u8 initialized:1;
+    u8 initFailed:1;
+    u8 pollActive:1;
+    u8 pollDeadlineExpired:1;
+    u8 turnAiDeferred:1;
     u8 pollBattler;
     u8 pollPromptType;
-    u8 pollDeadlineExpired;
     u8 partnerChosenSwitchSlot;
     u16 lastTurnSeen;
     u16 lastPartnerClearTurn;
@@ -5865,6 +5866,96 @@ bool32 CustomAiBattle_StepOpponentPoll(enum BattlerId battler, u8 promptType, st
     return CustomAiBattle_BuildFallbackDecision(battler, promptType, outDec);
 }
 
+static bool32 IsHostAiBattleEligible(void)
+{
+    if (sHostAiBridge.initFailed)
+        return FALSE;
+    if (!IsTrainerBattle())
+        return FALSE;
+    if (HasAnyBattleFlags(BATTLE_TYPE_PALACE
+                        | BATTLE_TYPE_MULTI
+                        | BATTLE_TYPE_TWO_OPPONENTS
+                        | BATTLE_TYPE_INGAME_PARTNER
+                        | BATTLE_TYPE_LINK
+                        | BATTLE_TYPE_RECORDED
+                        | BATTLE_TYPE_RECORDED_LINK
+                        | BATTLE_TYPE_SAFARI
+                        | BATTLE_TYPE_CATCH_TUTORIAL
+                        | BATTLE_TYPE_POKEDUDE
+                        | BATTLE_TYPE_RAID))
+        return FALSE;
+    return TRUE;
+}
+
+static bool32 IsBattlerEligibleForHostDefer(enum BattlerId battler)
+{
+    if (!IsHostAiBattleEligible())
+        return FALSE;
+    if (battler >= MAX_BATTLERS_COUNT)
+        return FALSE;
+    if (GetBattlerSide(battler) != B_SIDE_OPPONENT)
+        return FALSE;
+    if (gBattlerBattleController[battler] != BATTLE_CONTROLLER_OPPONENT)
+        return FALSE;
+    return TRUE;
+}
+
+/*
+ * Returns TRUE when host HPTL owns all opponent AI decisions for this battle
+ * so SetAiLogicDataForTurn can skip its GBA-CPU damage/prediction pass until a
+ * fallback path actually needs it. Always FALSE without Poketopia mGBA.
+ */
+bool32 CustomAiBattle_ShouldDeferTurnAi(void)
+{
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    return IsHostAiBattleEligible();
+}
+
+/*
+ * Returns TRUE when ComputeAiBattlerDecisions(battler) can be skipped at turn
+ * start because OpponentHandleChooseAction will delegate battler to host HPTL.
+ */
+bool32 CustomAiBattle_ShouldDeferRomAi(enum BattlerId battler)
+{
+    if (!CustomMgbaExt_Probe())
+        return FALSE;
+    return IsBattlerEligibleForHostDefer(battler);
+}
+
+void CustomAiBattle_MarkTurnAiDeferred(bool32 deferred)
+{
+    sHostAiBridge.turnAiDeferred = deferred ? 1u : 0u;
+}
+
+/*
+ * Lazily runs BattleAI_PopulateLogicDataForTurn(gAiLogicData) once if the
+ * current turn deferred it. Preserves fields cleared/set since turn start
+ * (such as ejectButtonSwitch and ejectPackSwitch).
+ */
+void CustomAiBattle_EnsureTurnAiLogicPopulated(void)
+{
+    if (!sHostAiBridge.turnAiDeferred || gAiLogicData == NULL)
+        return;
+
+    sHostAiBridge.turnAiDeferred = 0u;
+    BattleAI_PopulateLogicDataForTurn(gAiLogicData);
+}
+
+/*
+ * Ensures ROM AI turn logic and per-battler move/switch scoring exist before
+ * falling back to AI_TrySwitchOrUseItem(battler).
+ */
+void CustomAiBattle_EnsureRomAiDecisionComputed(enum BattlerId battler)
+{
+    if (battler >= MAX_BATTLERS_COUNT || gAiLogicData == NULL)
+        return;
+
+    CustomAiBattle_EnsureTurnAiLogicPopulated();
+    if (!(gAiLogicData->battlerMovesScored & (1u << battler)))
+        ComputeAiBattlerDecisions(battler);
+}
+
 bool32 CustomAiBattle_IsPollPending(enum BattlerId battler)
 {
     return sHostAiBridge.pollActive && sHostAiBridge.pollBattler == (u8)battler;
@@ -5873,6 +5964,16 @@ bool32 CustomAiBattle_IsPollPending(enum BattlerId battler)
 void CustomAiBattle_ResetHostBridgeForTest(void)
 {
     ResetHostBridgeState();
+}
+
+bool32 CustomAiBattle_IsBattleEligibleForHostDeferForTest(enum BattlerId battler)
+{
+    return IsBattlerEligibleForHostDefer(battler);
+}
+
+bool32 CustomAiBattle_IsTurnAiDeferredForTest(void)
+{
+    return sHostAiBridge.turnAiDeferred != 0u;
 }
 
 void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outPkt)

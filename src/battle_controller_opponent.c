@@ -437,6 +437,7 @@ static void OpponentWaitHostAiDecision(enum BattlerId battler)
     {
         if (CustomAiBattle_IsPollPending(battler))
             return;
+        CustomAiBattle_EnsureRomAiDecisionComputed(battler);
         AI_TrySwitchOrUseItem(battler);
         BtlController_Complete(battler);
         return;
@@ -444,6 +445,7 @@ static void OpponentWaitHostAiDecision(enum BattlerId battler)
 
     if (!CustomAiBattle_ApplyOpponentDecision(battler, CUSTOM_AIB_PROMPT_ACTION, &dec))
     {
+        CustomAiBattle_EnsureRomAiDecisionComputed(battler);
         AI_TrySwitchOrUseItem(battler);
         BtlController_Complete(battler);
     }
@@ -454,6 +456,7 @@ static void OpponentEmitVanillaSwitch(enum BattlerId battler)
     enum PartySlot chosenMonId;
     enum SwitchType switchType = SWITCH_AFTER_KO;
 
+    CustomAiBattle_EnsureTurnAiLogicPopulated();
     if (IsSwitchOutEffect(GetMoveEffect(gCurrentMove)) || gAiLogicData->ejectButtonSwitch || gAiLogicData->ejectPackSwitch)
         switchType = SWITCH_MID_BATTLE_FORCED;
 
@@ -522,6 +525,7 @@ static void OpponentHandleChooseAction(enum BattlerId battler)
             gBattlerControllerFuncs[battler] = OpponentWaitHostAiDecision;
         return;
     }
+    CustomAiBattle_EnsureRomAiDecisionComputed(battler);
 #endif
     AI_TrySwitchOrUseItem(battler);
     BtlController_Complete(battler);
@@ -617,6 +621,9 @@ static void OpponentHandleChoosePokemon(enum BattlerId battler)
     // Choosing Revival Blessing target
     if (gBattleResources->bufferA[battler][1] == PARTY_ACTION_CHOOSE_FAINTED_MON)
     {
+#if CUSTOM_MGBA_EXT
+        CustomAiBattle_EnsureTurnAiLogicPopulated();
+#endif
         chosenMonId = AI_SelectRevivalBlessingMon(battler);
         if (chosenMonId == PARTY_SLOT_NONE)
             chosenMonId = GetFirstFaintedPartyIndex(battler);
@@ -638,6 +645,7 @@ static void OpponentHandleChoosePokemon(enum BattlerId battler)
                 gBattlerControllerFuncs[battler] = OpponentWaitHostAiSwitchDecision;
             return;
         }
+        CustomAiBattle_EnsureTurnAiLogicPopulated();
 #endif
 
         // reset the AI data to consider the correct on-field state at time of switch

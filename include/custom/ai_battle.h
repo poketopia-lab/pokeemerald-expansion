@@ -150,7 +150,39 @@ bool32 CustomAiBattle_IsPollPending(enum BattlerId battler);
  */
 bool32 CustomAiBattle_ApplyOpponentDecision(enum BattlerId battler, u8 promptType, const struct CustomMgbaAiBattleDecision *dec);
 
-/* Unit-test hooks for verifying non-peeking serialization and deadline fallback. */
+/*
+ * Returns TRUE when host HPTL owns all opponent AI decisions for the current
+ * battle so SetAiLogicDataForTurn's heavy damage/prediction matrix can be
+ * deferred lazily until an actual ROM-AI fallback path needs it.
+ * Always returns FALSE on stock mGBA / real GBA (CustomMgbaExt_Probe() == FALSE).
+ */
+bool32 CustomAiBattle_ShouldDeferTurnAi(void);
+
+/*
+ * Returns TRUE when turn-start ComputeAiBattlerDecisions(battler) can be
+ * deferred because OpponentHandleChooseAction will delegate battler to HPTL.
+ */
+bool32 CustomAiBattle_ShouldDeferRomAi(enum BattlerId battler);
+
+/*
+ * Records whether SetAiLogicDataForTurn deferred its heavy computation pass
+ * for the current turn.
+ */
+void CustomAiBattle_MarkTurnAiDeferred(bool32 deferred);
+
+/*
+ * Populates gAiLogicData via BattleAI_PopulateLogicDataForTurn() once if the
+ * current turn deferred it (preserving turn-start flags such as ejectButtonSwitch).
+ */
+void CustomAiBattle_EnsureTurnAiLogicPopulated(void);
+
+/*
+ * Ensures both turn AI logic data and ComputeAiBattlerDecisions(battler) have
+ * run before a fallback call to AI_TrySwitchOrUseItem(battler).
+ */
+void CustomAiBattle_EnsureRomAiDecisionComputed(enum BattlerId battler);
+
+/* Unit-test hooks for verifying non-peeking serialization, deferral, and deadline fallback. */
 void CustomAiBattle_ResetHostBridgeForTest(void);
 void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outPkt);
 void CustomAiBattle_BuildSyncSelfPacketForTest(struct CustomMgbaAiBattlePacket *outPkt);
@@ -158,6 +190,8 @@ void CustomAiBattle_BuildThinkPacketForTest(struct CustomMgbaAiBattlePacket *out
 u8 CustomAiBattle_GetPendingEventCountForTest(void);
 bool32 CustomAiBattle_GetPendingEventForTest(u8 index, struct CustomMgbaAiBattleEvent *outEvent);
 void CustomAiBattle_SetPollDeadlineExpiredForTest(bool32 expired);
+bool32 CustomAiBattle_IsBattleEligibleForHostDeferForTest(enum BattlerId battler);
+bool32 CustomAiBattle_IsTurnAiDeferredForTest(void);
 
 #endif // CUSTOM_MGBA_EXT
 

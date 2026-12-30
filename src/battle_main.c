@@ -68,6 +68,7 @@
 #include "custom/balance.h"
 #endif
 #if CUSTOM_MGBA_EXT
+#include "custom/ai_battle.h"
 #include "custom/battle_msg_hd.h"
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
@@ -3930,7 +3931,11 @@ static void HandleTurnActionSelectionState(void)
             RecordedBattle_CopyBattlerMoves(battler);
             gBattleCommunication[battler] = STATE_BEFORE_ACTION_CHOSEN;
             bool32 isAiBattler = (BattleTypeHasAi() || IsWildMonSmart()) && (BattlerHasAi(battler) && !HasAnyBattleFlags(BATTLE_TYPE_PALACE));
-            if (isAiBattler)
+            if (isAiBattler
+#if CUSTOM_MGBA_EXT
+                && !CustomAiBattle_ShouldDeferRomAi(battler)
+#endif
+            )
             {
                 ComputeAiBattlerDecisions(battler); // Do AI score computations here so we can use them in AI_TrySwitchOrUseItem
             }
