@@ -107,7 +107,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_NONE,
         .rentalOnly = FALSE,
         .defaultUnlocked = TRUE,
-        .defaultIntensityStep = 2u, /* 50% (E-〜E+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 2u, /* 100% baseline: E-〜E+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -130,7 +131,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = FALSE,
         .defaultUnlocked = TRUE,
-        .defaultIntensityStep = 4u, /* 100% (D-〜D+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 4u, /* 100% baseline: D-〜D+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -153,7 +155,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = TRUE,
         .defaultUnlocked = TRUE,
-        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 6u, /* 100% baseline: C-〜C+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 2,
         .bpPerWinMaster = 4,
@@ -176,7 +179,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .allowedGimmickMask = CUSTOM_COLOSSEUM_GIMMICKS_TERA_ONLY,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 10u, /* 250% (A-〜A+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 9u, /* 100% baseline: B+〜A- */
         .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_CASTLE,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -200,7 +204,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 12u, /* 300% (SS-〜SS+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 10u, /* 100% baseline: A-〜A+ */
         .unlockPassBit = CUSTOM_COLOSSEUM_UNLOCK_PASS_STARVIEW,
         .bpPerWinStandard = 4,
         .bpPerWinMaster = 6,
@@ -224,7 +229,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_REVERSE,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 5u, /* 125% (D+〜C-) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 5u, /* 100% baseline: D+〜C- */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -248,7 +254,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_SURVIVAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 6u, /* 100% baseline: C-〜C+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -272,7 +279,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NEON_TRADE,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 6u, /* 150% (C-〜C+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 6u, /* 100% baseline: C-〜C+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -296,7 +304,8 @@ static const struct CustomColosseumCupDef sCupDefs[CUSTOM_COLOSSEUM_COUNT] =
         .specialRule = CUSTOM_COLOSSEUM_RULE_NORMAL,
         .rentalOnly = FALSE,
         .defaultUnlocked = FALSE,
-        .defaultIntensityStep = 8u, /* 200% (B-〜B+) */
+        .defaultIntensityStep = CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, /* 100% */
+        .baseRankTier = 8u, /* 100% baseline: B-〜B+ */
         .unlockPassBit = 0,
         .bpPerWinStandard = 3,
         .bpPerWinMaster = 5,
@@ -2456,14 +2465,14 @@ bool32 CustomColosseum_BuildActiveRunRules(struct CustomBattleRules *outRules)
     {
         outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
     }
-    // High-intensity Fiend's Cauldron relaxes player restricted-legend policy to match opponent SS/EX tiers.
-    else if (sRunState.cauldronLevel >= 13u)
+    // High-intensity Fiend's Cauldron relaxes player restricted-legend policy when effective opponent tier reaches SS/EX.
+    else
     {
-        outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
-    }
-    else if (sRunState.cauldronLevel >= 12u && outRules->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
-    {
-        outRules->restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
+        u8 effTier = CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, sRunState.cauldronLevel);
+        if (effTier >= 13u)
+            outRules->restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
+        else if (effTier >= 12u && outRules->restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+            outRules->restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
     }
 
     // Returns TRUE once outRules matches the active run's effective preview rules.
@@ -3060,13 +3069,14 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     if (cup->rentalOnly && entrySource != CUSTOM_COLOSSEUM_ENTRY_RENTAL)
         return CUSTOM_COLOSSEUM_ERR_RENTAL_REQUIRED;
 
-    // Build exact entry rules for (colosseumId, format) and relax restricted policy at SS/EX intensities.
+    // Build exact entry rules for (colosseumId, format) and relax restricted policy at SS/EX effective tiers.
     CustomColosseum_BuildBattleRules(colosseumId, format, &rules);
     if (!cup->rentalOnly)
     {
-        if (cauldronLevel >= 13u)
+        u8 effTier = CustomColosseum_GetCupIntensityRankTier(colosseumId, cauldronLevel);
+        if (effTier >= 13u)
             rules.restrictedPolicy = CUSTOM_RESTRICTED_UNLIMITED;
-        else if (cauldronLevel >= 12u && rules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
+        else if (effTier >= 12u && rules.restrictedPolicy == CUSTOM_RESTRICTED_NONE)
             rules.restrictedPolicy = CUSTOM_RESTRICTED_MAX_2;
     }
 
@@ -3866,6 +3876,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     bool32 isMaster;
     bool32 isStarviewFinal;
     u8 cauldron;
+    u8 effTier;
     u8 minQ = 1u;
     u8 maxQ = 40u;
     u8 gimmickMask;
@@ -3891,9 +3902,10 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     cauldron = sRunState.cauldronLevel;
     if (cauldron > CUSTOM_COLOSSEUM_CAULDRON_MAX)
         cauldron = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+    effTier = CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, cauldron);
 
-    // Resolve base quarter-point rank window and apply mild intra-cup round progression.
-    CustomColosseum_GetIntensityRankWindow(cauldron, &minQ, &maxQ);
+    // Resolve cup-calibrated quarter-point rank window and apply mild intra-cup round progression.
+    CustomColosseum_GetIntensityRankWindow(effTier, &minQ, &maxQ);
     if (sRunState.battleIndex < 2u)
     {
         if (minQ > 1u)
@@ -3901,12 +3913,12 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     }
     else if (sRunState.battleIndex == 5u)
     {
-        if (cauldron > 0u && maxQ < CUSTOM_SPECIES_COST_MAX)
+        if (effTier > 0u && maxQ < CUSTOM_SPECIES_COST_MAX)
             maxQ++;
     }
     else if (isLeader)
     {
-        if (cauldron == 0u)
+        if (effTier == 0u)
         {
             minQ = 1u;
             maxQ = 3u;
@@ -3987,11 +3999,11 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
                 if (dup)
                     continue;
 
-                // Strip strong competitive held items at introductory intensities (0%..50%).
+                // Strip strong competitive held items at introductory effective tiers (F..E+).
                 effItem = spec->heldItem;
-                if (cauldron <= 1u)
+                if (cauldron == 0u || effTier <= 1u)
                     effItem = ITEM_NONE;
-                else if (cauldron == 2u
+                else if (effTier == 2u
                       && effItem != ITEM_NONE
                       && effItem != ITEM_ORAN_BERRY
                       && effItem != ITEM_SITRUS_BERRY)
@@ -4028,9 +4040,9 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
         usedDex[p] = SpeciesToNationalPokedexNum(sGeneratedRosterSets[pickedIdx].species);
         {
             enum Item effItem = sGeneratedRosterSets[pickedIdx].heldItem;
-            if (cauldron <= 1u)
+            if (cauldron == 0u || effTier <= 1u)
                 effItem = ITEM_NONE;
-            else if (cauldron == 2u
+            else if (effTier == 2u
                   && effItem != ITEM_NONE
                   && effItem != ITEM_ORAN_BERRY
                   && effItem != ITEM_SITRUS_BERRY)
@@ -4045,7 +4057,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     if (isLeader)
     {
         sRunState.activeSynthOppDef.nameUtf8 = cup->leaderNameUtf8;
-        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(cauldron);
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(effTier);
         sRunState.activeSynthOppDef.gbaName = cup->leaderGbaName;
         sRunState.activeSynthOppDef.trainerClass = cup->leaderClass;
         sRunState.activeSynthOppDef.trainerPic = cup->leaderPic;
@@ -4055,7 +4067,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     else if (baseOpp != NULL)
     {
         sRunState.activeSynthOppDef.nameUtf8 = baseOpp->nameUtf8;
-        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(cauldron);
+        sRunState.activeSynthOppDef.archetypeUtf8 = CustomColosseum_GetIntensityRankRangeUtf8(effTier);
         sRunState.activeSynthOppDef.gbaName = baseOpp->gbaName;
         sRunState.activeSynthOppDef.trainerClass = baseOpp->trainerClass;
         sRunState.activeSynthOppDef.trainerPic = baseOpp->trainerPic;
@@ -4074,9 +4086,9 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     {
         struct CustomColosseumMonSpec spec = sGeneratedRosterSets[chosenSetIds[p]];
 
-        if (cauldron <= 1u)
+        if (cauldron == 0u || effTier <= 1u)
             spec.heldItem = ITEM_NONE;
-        else if (cauldron == 2u
+        else if (effTier == 2u
               && spec.heldItem != ITEM_NONE
               && spec.heldItem != ITEM_ORAN_BERRY
               && spec.heldItem != ITEM_SITRUS_BERRY)
@@ -4157,12 +4169,12 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (variantRoll >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
         variantRoll = 0u;
 
-    // Route 0%..250% (steps 0..10) through dynamic all-1,025-species rank-window synthesis
-    // so every tier from F..A+ matches the player's chosen intensity; route 275%..350%
-    // (S/SS/EX) through curated 3-layer thematic pools first with dynamic fallback.
+    // Route effective tiers F..A+ (0..10) through dynamic all-1,025-species rank-window synthesis
+    // so every tier matches the cup-calibrated intensity; route S/SS/EX (11..14) through curated
+    // 3-layer thematic pools first with dynamic fallback.
     activeFlags = ComputeActiveRosterCondFlags(sRunState.activeGimmickMask);
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
-     && sRunState.cauldronLevel <= 10u)
+     && CustomColosseum_GetCupIntensityRankTier((enum CustomColosseumId)sRunState.colosseumId, sRunState.cauldronLevel) <= 10u)
     {
         synthesized = TrySynthesizeIntensityRoster(baseOpp, variantRoll);
         if (!synthesized)
@@ -5005,6 +5017,48 @@ u8 CustomColosseum_GetDefaultIntensityStep(enum CustomColosseumId colosseumId)
         return CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL;
 
     return sCupDefs[colosseumId].defaultIntensityStep;
+}
+
+u8 CustomColosseum_GetCupIntensityRankTier(enum CustomColosseumId colosseumId, u8 intensityStep)
+{
+    u8 base;
+    u8 tier;
+
+    if (intensityStep > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        intensityStep = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    // 0% intensity always maps to F-rank (Q 1..2, zero-reward breakthrough band).
+    if (intensityStep == 0u)
+        return 0u;
+
+    base = (colosseumId < CUSTOM_COLOSSEUM_COUNT)
+        ? sCupDefs[colosseumId].baseRankTier
+        : CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL;
+    if (base > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        base = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    if (intensityStep == CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+        return base;
+
+    // Below 100% (steps 1..3 = 25%..75%): scale smoothly down while staying strictly below 100% baseline.
+    if (intensityStep < CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+    {
+        tier = (u8)((base * intensityStep + 1u) / CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL);
+        if (base >= 2u && tier == 0u)
+            tier = 1u;
+        if (base > 0u && tier >= base)
+            tier = (u8)(base - 1u);
+        return tier;
+    }
+
+    // Above 100% (steps 5..14 = 125%..350%): escalate linearly from cup baseline up to EX (14) at 350%,
+    // rounding with +6 so all cups (including Gate base 2) reach S-tier (11) at curated 275% (step 11).
+    tier = (u8)(base + (((CUSTOM_COLOSSEUM_CAULDRON_MAX - base) * (intensityStep - CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL) + 6u) / 10u));
+    if (tier == base && base < CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        tier = (u8)(base + 1u);
+    if (tier > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        tier = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+    return tier;
 }
 
 u16 CustomColosseum_GetIntensityPercent(u8 intensityStep)

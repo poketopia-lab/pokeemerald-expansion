@@ -918,6 +918,7 @@ enum CustomMgbaColosseumLobbyModal
     CUSTOM_MGBA_COLOSSEUM_MODAL_SAVE_ERROR         = 4, /* Flash save error; Proceed / Back */
     CUSTOM_MGBA_COLOSSEUM_MODAL_AUTOSAVE_WRITING   = 5, /* Autosave ON: saving automatically before entry */
     CUSTOM_MGBA_COLOSSEUM_MODAL_NG_RETURN_TRAINING = 6, /* Party NG breakdown + return to Training prompt */
+    CUSTOM_MGBA_COLOSSEUM_MODAL_ZERO_INTENSITY     = 7, /* 0% intensity warning: 0 BP/Money/EXP confirm */
 };
 
 /* Lobby audit capability/meta bits (HPT7 offset 0x197 when screenMode == LOBBY). */
@@ -2774,7 +2775,7 @@ struct CustomMgbaOptionPacket
     /*0x006*/ u16 screenId;               /* CUSTOM_MGBA_CMD_OPTION_MENU_V1 (0x0011) */
     /*0x008*/ u32 sequence;               /* Monotonic update counter */
 
-    /*0x00C*/ u8 category;                /* enum CustomOptionCategory (0=ALL, 1=GAME, 2=CUSTOM) */
+    /*0x00C*/ u8 category;                /* enum CustomOptionCategory (0=GAME, 1=UI, 2=RULE, 3=BOOST, 4=ALL) */
     /*0x00D*/ u8 cursor;                  /* Active row index [0..itemCount-1] */
     /*0x00E*/ u8 scrollOffset;            /* Top visible row index */
     /*0x00F*/ u8 itemCount;               /* Total entries in active category (<= 48) */
@@ -3725,13 +3726,18 @@ struct CustomMgbaItemUiPacket
     /*0x030*/ struct CustomMgbaItemUiRow rows[CUSTOM_MGBA_ITEM_UI_VISIBLE_ROWS]; /* 72 B */
     /*0x078*/ u8  statusUtf8[96];      /* Transient Japanese feedback or error toast */
     /*0x0D8*/ u8  targetNickUtf8[24];  /* Optional target Pokemon custom nickname */
-    /*0x0F0*/ u8  reserved[224];       /* Zero-filled to 464 B */
+    /*0x0F0*/ u8  sortMode;            /* 0=分類順(effect group), 1=ID順, 2=ランク順 */
+    /*0x0F1*/ u8  sortFilterOpen;      /* 1 when unified [Y] Filter/Sort modal is active */
+    /*0x0F2*/ u8  sortFilterCursor;    /* Active row [0..3] in [Y] Filter/Sort modal */
+    /*0x0F3*/ u8  rowSubGroups[CUSTOM_MGBA_ITEM_UI_VISIBLE_ROWS]; /* enum CustomBattleItemSubGroup per row */
+    /*0x0FC*/ u8  reserved[212];       /* Zero-filled to 464 B */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaItemUiRow) == 8, CustomMgbaItemUiRowAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaItemUiPacket) == 464, CustomMgbaItemUiPacketAbiSize);
 STATIC_ASSERT(offsetof(struct CustomMgbaItemUiPacket, rows) == 0x030, CustomMgbaItemUiRowsOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaItemUiPacket, statusUtf8) == 0x078, CustomMgbaItemUiStatusOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaItemUiPacket, sortMode) == 0x0F0, CustomMgbaItemUiSortModeOffset);
 
 /*
  * Copies a populated 464-byte HPTM packet into the shared modal EWRAM union,

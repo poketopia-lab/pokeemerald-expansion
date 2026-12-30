@@ -535,6 +535,7 @@ static bool32 CommitMoveOrSwapToCurrent(void)
             CalculatePlayerPartyCount();
 
             CancelHolding(FALSE);
+            CustomSave_MarkAutosaveDirty();
             SetStatus(CUSTOM_BOX_STATUS_OK,
                 clearedTeam ? "手持ちと入替（チーム解除）" : "位置を入れ替えました");
             PlaySE(SE_BALL_BOUNCE_1);
@@ -569,6 +570,7 @@ static bool32 CommitMoveOrSwapToCurrent(void)
             CalculatePlayerPartyCount();
 
             CancelHolding(FALSE);
+            CustomSave_MarkAutosaveDirty();
             SetStatus(CUSTOM_BOX_STATUS_OK,
                 clearedTeam ? "手持ちへ移動（チーム解除）" : "手持ちへ移動しました");
             PlaySE(SE_BALL_BOUNCE_1);
@@ -594,6 +596,7 @@ static bool32 CommitMoveOrSwapToCurrent(void)
             CalculatePlayerPartyCount();
 
             CancelHolding(FALSE);
+            CustomSave_MarkAutosaveDirty();
             SetStatus(CUSTOM_BOX_STATUS_OK,
                 clearedTeam ? "手持ちと入替（チーム解除）" : "位置を入れ替えました");
             PlaySE(SE_BALL_BOUNCE_1);
@@ -637,6 +640,7 @@ static bool32 ExecuteQuickTransfer(void)
         CompactPartySlots();
         CalculatePlayerPartyCount();
 
+        CustomSave_MarkAutosaveDirty();
         SetStatus(CUSTOM_BOX_STATUS_OK, "ボックスへ移動しました");
         PlaySE(SE_BALL_BOUNCE_1);
         return TRUE;
@@ -660,6 +664,7 @@ static bool32 ExecuteQuickTransfer(void)
         clearedTeam = CustomBattleTeams_ClearBoxSlotReferences(sBoxUi.boxId, sBoxUi.boxCursor);
         CalculatePlayerPartyCount();
 
+        CustomSave_MarkAutosaveDirty();
         SetStatus(CUSTOM_BOX_STATUS_OK,
             clearedTeam ? "手持ちへ移動（チーム解除）" : "手持ちへ移動しました");
         PlaySE(SE_BALL_BOUNCE_1);
@@ -888,6 +893,7 @@ static bool32 ExecuteReleaseFocused(void)
         CustomBattleTeams_ClearBoxSlotReferences(sBoxUi.boxId, sBoxUi.boxCursor);
     }
 
+    CustomSave_MarkAutosaveDirty();
     SetStatus(CUSTOM_BOX_STATUS_OK, "ポケモンを逃がしました");
     PlaySE(SE_FLEE);
     return TRUE;

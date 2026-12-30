@@ -38,6 +38,19 @@ struct Pokemon;
 #define CUSTOM_ITEM_UI_EQUIP_FILTER_ALL     2u /* All 353 competitive items (including locked) */
 #define CUSTOM_ITEM_UI_EQUIP_FILTER_COUNT   3u
 
+/* Sort modes shared across SHOP / EQUIP / TEAM_OVR in unified [Y] Filter & Sort modal. */
+#define CUSTOM_ITEM_UI_SORT_GROUP           0u /* Effect-similarity sub-group order (default) */
+#define CUSTOM_ITEM_UI_SORT_ID              1u /* enum Item ascending ID order */
+#define CUSTOM_ITEM_UI_SORT_RANK            2u /* Competitive rank tier descending (EX -> D) */
+#define CUSTOM_ITEM_UI_SORT_COUNT           3u
+
+/* Row indices inside unified [Y] Filter & Sort modal. */
+#define CUSTOM_ITEM_UI_SF_ROW_FILTER        0u
+#define CUSTOM_ITEM_UI_SF_ROW_SORT          1u
+#define CUSTOM_ITEM_UI_SF_ROW_RESET         2u
+#define CUSTOM_ITEM_UI_SF_ROW_CLOSE         3u
+#define CUSTOM_ITEM_UI_SF_ROW_COUNT         4u
+
 /* High-level action returned by CustomItemUi_StepInput() to the host container. */
 enum CustomItemUiAction
 {
@@ -55,6 +68,8 @@ struct CustomItemUiState
     u8 mode;
     u8 category;
     u8 filterMode;
+    u8 sortMode;
+    u8 sortFilterCursor;
     u8 teamIndex;
     u16 cursor;
     u16 scrollOffset;
@@ -72,6 +87,7 @@ struct CustomItemUiState
     bool8 returnToPicker;
     bool8 detailOpen;
     bool8 confirmOpen;
+    bool8 sortFilterOpen;
     bool8 confirmYes;
     bool8 confirmIsNonItem;
     bool8 confirmEquipAfter;

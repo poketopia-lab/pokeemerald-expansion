@@ -14,8 +14,9 @@
  *   settings (databox styles, field-state HUD toggles, button shortcuts) can be
  *   appended to the registry table without rewriting layout or scroll math.
  * - Exposes vanilla SaveBlock2 options (including native OPTIONS_TEXT_SPEED_INSTANT)
- *   alongside runtime Poketopia QoL toggles in a single 6-row scrolling viewport
- *   with category tabs (ALL / GAME / CUSTOM), scrollbar, and description bar.
+ *   alongside Poketopia UI, competitive rule, and boost/assist toggles in a
+ *   scrolling viewport with 5 category tabs (GAME / UI / RULE / BOOST / ALL),
+ *   scrollbar, and description bar.
  * - Keeps pure scroll, choice-cycling, and draft load/commit helpers public so
  *   automated tests can verify state transitions without driving GPU registers.
  */
@@ -24,9 +25,11 @@
 
 enum CustomOptionCategory
 {
-    CUSTOM_OPTION_CAT_ALL = 0,
-    CUSTOM_OPTION_CAT_GAME,
-    CUSTOM_OPTION_CAT_CUSTOM,
+    CUSTOM_OPTION_CAT_GAME = 0,  /* Vanilla SaveBlock2 core game/audio/display settings */
+    CUSTOM_OPTION_CAT_UI,        /* Everyday Poketopia play/UI settings */
+    CUSTOM_OPTION_CAT_RULE,      /* Competitive battle & balance rule settings */
+    CUSTOM_OPTION_CAT_BOOST,     /* Economy freebies, sandbox unlocks, assists & convenience boosts */
+    CUSTOM_OPTION_CAT_ALL,       /* All settings grouped by category + SAVE & EXIT */
     CUSTOM_OPTION_CAT_COUNT,
 };
 

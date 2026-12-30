@@ -691,14 +691,16 @@ TEST("CustomEditorSession marks Auto-Save flags on EV/Move commit and held-item 
     CustomSave_SetAutosaveEnabled(TRUE);
     CustomEditorSession_ClearAutosaveFlags();
 
-    /* Committing a dirty EV change arms both immediate commit and exit Auto-Save flags. */
+    /* Committing a dirty EV change marks batched exit Auto-Save (no mid-session commit Flash pause). */
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, TRUE);
     EXPECT_EQ(CustomStateEditorUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomStateEditorUi_TryCommit(NULL), CUSTOM_STATE_EDIT_OK);
     EXPECT_EQ(CustomEditorSession_NeedsAutosave(), TRUE);
-    EXPECT_EQ(CustomEditorSession_NeedsCommitAutosave(), TRUE);
+    EXPECT_EQ(CustomEditorSession_NeedsCommitAutosave(), FALSE);
+    EXPECT_EQ(CustomSave_IsAutosaveDirty(), TRUE);
     CustomEditorSession_ClearAutosaveFlags();
     EXPECT_EQ(CustomEditorSession_NeedsAutosave(), FALSE);
+    EXPECT_EQ(CustomSave_IsAutosaveDirty(), FALSE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_STATE_EDIT, FALSE);
 }
 

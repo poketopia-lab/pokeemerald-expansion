@@ -349,4 +349,31 @@ bool32 CustomSave_IsAutosaveEnabled(void);
  */
 void CustomSave_SetAutosaveEnabled(bool32 enabled);
 
+/*
+ * Marks in-memory EWRAM save state as having committed edits (Training commits,
+ * held-item swaps, Scout claims, BP purchases, Box/Team/Option edits) awaiting
+ * the next batched Auto-Save boundary (e.g. returning to Home Hub or finishing
+ * a multi-member Training batch).
+ *
+ * Postconditions:
+ *   CustomSave_IsAutosaveDirty() becomes TRUE whenever Auto-Save is enabled.
+ */
+void CustomSave_MarkAutosaveDirty(void);
+
+/*
+ * Reports whether batched Auto-Save has unsaved committed changes AND Auto-Save
+ * is currently enabled.
+ *
+ * Returns:
+ *   TRUE when both the EWRAM dirty flag is set and CustomSave_IsAutosaveEnabled()
+ *   is TRUE; FALSE otherwise.
+ */
+bool32 CustomSave_IsAutosaveDirty(void);
+
+/*
+ * Clears the in-memory batched Auto-Save dirty flag after a Flash write succeeds
+ * or when resetting save/test state.
+ */
+void CustomSave_ClearAutosaveDirty(void);
+
 #endif // GUARD_CUSTOM_SAVE_DATA_H

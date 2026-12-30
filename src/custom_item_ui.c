@@ -176,20 +176,92 @@ static bool32 PassesEquipFilter(bool32 owned, bool32 unlocked)
 }
 
 /*
- * Rebuilds sFilteredIds[] for the current mode, category, and filterMode,
+ * Compares two encoded battle-item IDs according to the active sortMode
+ * (0=effect sub-group, 1=item ID ascending, 2=rank tier descending).
+ * Non-ranked fallback items sort after ranked catalog entries under GROUP/RANK.
+ */
+static s32 CompareBattleItemIds(u16 a, u16 b, u8 sortMode)
+{
+    const struct CustomColosseumBattleItemEntry *ea;
+    const struct CustomColosseumBattleItemEntry *eb;
+    u8 catA, catB, subA, subB, rankA, rankB;
+
+    if (a == b)
+        return 0;
+
+    if (sortMode == CUSTOM_ITEM_UI_SORT_ID)
+        return (a < b) ? -1 : 1;
+
+    ea = CustomColosseum_FindBattleItem((enum Item)a);
+    eb = CustomColosseum_FindBattleItem((enum Item)b);
+    catA = (ea != NULL) ? ea->category : CUSTOM_BATTLE_ITEM_CAT_COUNT;
+    catB = (eb != NULL) ? eb->category : CUSTOM_BATTLE_ITEM_CAT_COUNT;
+    subA = (ea != NULL) ? ea->subGroup : 0xFFu;
+    subB = (eb != NULL) ? eb->subGroup : 0xFFu;
+    rankA = (ea != NULL) ? ea->rankTier : 0u;
+    rankB = (eb != NULL) ? eb->rankTier : 0u;
+
+    if (sortMode == CUSTOM_ITEM_UI_SORT_RANK)
+    {
+        if (rankA != rankB)
+            return (rankA > rankB) ? -1 : 1;
+        if (catA != catB)
+            return (catA < catB) ? -1 : 1;
+        if (subA != subB)
+            return (subA < subB) ? -1 : 1;
+        return (a < b) ? -1 : 1;
+    }
+
+    /* Default CUSTOM_ITEM_UI_SORT_GROUP: category -> effect sub-group -> rank desc -> item ID asc. */
+    if (catA != catB)
+        return (catA < catB) ? -1 : 1;
+    if (subA != subB)
+        return (subA < subB) ? -1 : 1;
+    if (rankA != rankB)
+        return (rankA > rankB) ? -1 : 1;
+    return (a < b) ? -1 : 1;
+}
+
+/*
+ * Sorts sFilteredIds[startIdx..count-1] in place using insertion sort (O(1) stack)
+ * so Row 0 "なし" in EQUIP/TEAM_OVR stays pinned at index 0.
+ */
+static void SortFilteredSlice(u16 startIdx, u16 count, u8 sortMode)
+{
+    u16 i;
+
+    for (i = (u16)(startIdx + 1u); i < count; i++)
+    {
+        u16 key = sFilteredIds[i];
+        u16 j = i;
+
+        while (j > startIdx && CompareBattleItemIds(sFilteredIds[j - 1u], key, sortMode) > 0)
+        {
+            sFilteredIds[j] = sFilteredIds[j - 1u];
+            j--;
+        }
+        sFilteredIds[j] = key;
+    }
+}
+
+/*
+ * Rebuilds sFilteredIds[] for the current mode, category, filterMode, and sortMode,
  * keeping focus on `preferEncodedId` when still present in the filtered list.
  */
 static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
 {
     u16 count = 0u;
+    u16 sortStart = 0u;
     u16 selectedIdx = 0u;
     bool32 foundPrefer = FALSE;
+    bool32 shouldSort = TRUE;
     u16 i;
 
     if (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP)
     {
         if (sItemUi.category == CUSTOM_ITEM_UI_SHOP_CAT_SPECIAL)
         {
+            shouldSort = FALSE;
             for (i = 0u; i < CUSTOM_COLOSSEUM_SHOP_COUNT && count < CUSTOM_ITEM_UI_MAX_FILTERED; i++)
             {
                 bool32 owned = CustomColosseum_IsShopItemPurchased((u8)i);
@@ -198,11 +270,6 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
 
                 if (!PassesShopFilter(owned, unlocked))
                     continue;
-                if (usePreferId && encoded == preferEncodedId)
-                {
-                    selectedIdx = count;
-                    foundPrefer = TRUE;
-                }
                 sFilteredIds[count++] = encoded;
             }
         }
@@ -222,11 +289,6 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
                 unlocked = CustomColosseum_IsBattleItemUnlocked((enum Item)ent->item);
                 if (!PassesShopFilter(owned, unlocked))
                     continue;
-                if (usePreferId && ent->item == preferEncodedId)
-                {
-                    selectedIdx = count;
-                    foundPrefer = TRUE;
-                }
                 sFilteredIds[count++] = ent->item;
             }
         }
@@ -237,11 +299,7 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
 
         // Row 0 in EQUIP / TEAM_OVR always removes the held item (or clears team override).
         sFilteredIds[count++] = ITEM_NONE;
-        if (usePreferId && preferEncodedId == ITEM_NONE)
-        {
-            selectedIdx = 0u;
-            foundPrefer = TRUE;
-        }
+        sortStart = 1u;
 
         // First list matching competitive battle items from the 353-item catalog.
         for (i = 0u; i < total && count < CUSTOM_ITEM_UI_MAX_FILTERED; i++)
@@ -260,11 +318,6 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
             unlocked = CustomColosseum_IsBattleItemUnlocked((enum Item)ent->item);
             if (!PassesEquipFilter(owned, unlocked))
                 continue;
-            if (usePreferId && ent->item == preferEncodedId)
-            {
-                selectedIdx = count;
-                foundPrefer = TRUE;
-            }
             sFilteredIds[count++] = ent->item;
         }
 
@@ -280,12 +333,23 @@ static void RebuildFilteredList(u16 preferEncodedId, bool32 usePreferId)
                     continue;
                 if (!CustomOwnedItems_IsHeldItemCandidate(it, CUSTOM_HELD_ITEM_CAT_ALL))
                     continue;
-                if (usePreferId && i == preferEncodedId)
-                {
-                    selectedIdx = count;
-                    foundPrefer = TRUE;
-                }
                 sFilteredIds[count++] = i;
+            }
+        }
+    }
+
+    if (shouldSort && count > (u16)(sortStart + 1u))
+        SortFilteredSlice(sortStart, count, sItemUi.sortMode);
+
+    if (usePreferId)
+    {
+        for (i = 0u; i < count; i++)
+        {
+            if (sFilteredIds[i] == preferEncodedId)
+            {
+                selectedIdx = i;
+                foundPrefer = TRUE;
+                break;
             }
         }
     }
@@ -441,6 +505,8 @@ static enum CustomItemUiAction HandleConfirmModalInput(u16 gbaNewKeys)
         {
             u16 encoded = isNonItem ? (u16)(CUSTOM_ITEM_UI_ROW_SPECIAL_BIT | boughtId) : boughtId;
 
+            // Mark batched Auto-Save dirty so BP purchases persist once on shop/training exit.
+            CustomSave_MarkAutosaveDirty();
             PlaySE(SE_SHOP);
             RebuildFilteredList(encoded, TRUE);
             if (equipAfter && !isNonItem)
@@ -600,6 +666,104 @@ static enum CustomItemUiAction HandleConfirmPressOnFocusedRow(void)
     }
 }
 
+/*
+ * Handles input inside the unified [Y] Filter & Sort modal (matching HPTD ergonomics):
+ *   Row 0: Filter (SHOP: すべて/購入可能/未所持/所持済; EQUIP: 所持済/購入可含む/全表示)
+ *   Row 1: Sort   (分類順 / ID順 / ランク順)
+ *   Row 2: Reset filter & sort to mode defaults
+ *   Row 3: Apply & close ([B] or [Y] also closes while preserving active settings)
+ */
+static enum CustomItemUiAction HandleSortFilterModalInput(u16 gbaNewKeys, u16 newVkeys)
+{
+    bool32 canEditFilter = (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP) || sItemUi.allowInlineBuy;
+    u16 focusId = GetFocusedEncodedId();
+
+    if ((gbaNewKeys & B_BUTTON) || (newVkeys & CUSTOM_MGBA_VKEY_Y))
+    {
+        sItemUi.sortFilterOpen = FALSE;
+        PlaySE(SE_SELECT);
+        sItemUi.dirty = TRUE;
+        return CUSTOM_ITEM_UI_ACTION_STAY;
+    }
+
+    if (gbaNewKeys & DPAD_UP)
+    {
+        sItemUi.sortFilterCursor = (sItemUi.sortFilterCursor == 0u)
+            ? (CUSTOM_ITEM_UI_SF_ROW_COUNT - 1u)
+            : (u8)(sItemUi.sortFilterCursor - 1u);
+        PlaySE(SE_SELECT);
+        sItemUi.dirty = TRUE;
+        return CUSTOM_ITEM_UI_ACTION_STAY;
+    }
+
+    if (gbaNewKeys & DPAD_DOWN)
+    {
+        sItemUi.sortFilterCursor = (u8)((sItemUi.sortFilterCursor + 1u) % CUSTOM_ITEM_UI_SF_ROW_COUNT);
+        PlaySE(SE_SELECT);
+        sItemUi.dirty = TRUE;
+        return CUSTOM_ITEM_UI_ACTION_STAY;
+    }
+
+    if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT | A_BUTTON))
+    {
+        s8 delta = (gbaNewKeys & DPAD_LEFT) ? -1 : 1;
+
+        switch (sItemUi.sortFilterCursor)
+        {
+        case CUSTOM_ITEM_UI_SF_ROW_FILTER:
+            if (!canEditFilter)
+            {
+                PlaySE(SE_BOO);
+                return CUSTOM_ITEM_UI_ACTION_STAY;
+            }
+            if (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP)
+                sItemUi.filterMode = (u8)((sItemUi.filterMode + CUSTOM_ITEM_UI_SHOP_FILTER_COUNT + delta) % CUSTOM_ITEM_UI_SHOP_FILTER_COUNT);
+            else
+                sItemUi.filterMode = (u8)((sItemUi.filterMode + CUSTOM_ITEM_UI_EQUIP_FILTER_COUNT + delta) % CUSTOM_ITEM_UI_EQUIP_FILTER_COUNT);
+            RebuildFilteredList(focusId, sItemUi.filteredCount > 0u);
+            sItemUi.statusUtf8[0] = 0u;
+            PlaySE(SE_SELECT);
+            sItemUi.dirty = TRUE;
+            return CUSTOM_ITEM_UI_ACTION_STAY;
+
+        case CUSTOM_ITEM_UI_SF_ROW_SORT:
+            sItemUi.sortMode = (u8)((sItemUi.sortMode + CUSTOM_ITEM_UI_SORT_COUNT + delta) % CUSTOM_ITEM_UI_SORT_COUNT);
+            RebuildFilteredList(focusId, sItemUi.filteredCount > 0u);
+            sItemUi.statusUtf8[0] = 0u;
+            PlaySE(SE_SELECT);
+            sItemUi.dirty = TRUE;
+            return CUSTOM_ITEM_UI_ACTION_STAY;
+
+        case CUSTOM_ITEM_UI_SF_ROW_RESET:
+            if (gbaNewKeys & A_BUTTON)
+            {
+                sItemUi.filterMode = (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP)
+                    ? CUSTOM_ITEM_UI_SHOP_FILTER_ALL
+                    : CUSTOM_ITEM_UI_EQUIP_FILTER_OWNED;
+                sItemUi.sortMode = CUSTOM_ITEM_UI_SORT_GROUP;
+                RebuildFilteredList(focusId, sItemUi.filteredCount > 0u);
+                sItemUi.sortFilterOpen = FALSE;
+                CopyUtf8Capped(sItemUi.statusUtf8, sizeof(sItemUi.statusUtf8), "絞込・並替を初期設定に戻しました");
+                PlaySE(SE_SELECT);
+                sItemUi.dirty = TRUE;
+            }
+            return CUSTOM_ITEM_UI_ACTION_STAY;
+
+        case CUSTOM_ITEM_UI_SF_ROW_CLOSE:
+        default:
+            if (gbaNewKeys & A_BUTTON)
+            {
+                sItemUi.sortFilterOpen = FALSE;
+                PlaySE(SE_SELECT);
+                sItemUi.dirty = TRUE;
+            }
+            return CUSTOM_ITEM_UI_ACTION_STAY;
+        }
+    }
+
+    return CUSTOM_ITEM_UI_ACTION_STAY;
+}
+
 enum CustomItemUiAction CustomItemUi_StepInput(u16 gbaNewKeys, u16 newVkeys)
 {
     if (!sItemUi.active)
@@ -608,6 +772,10 @@ enum CustomItemUiAction CustomItemUi_StepInput(u16 gbaNewKeys, u16 newVkeys)
     // Purchase confirmation modal intercepts all input above list and detail views.
     if (sItemUi.confirmOpen)
         return HandleConfirmModalInput(gbaNewKeys);
+
+    // Unified [Y] Filter & Sort modal intercepts input above list.
+    if (sItemUi.sortFilterOpen)
+        return HandleSortFilterModalInput(gbaNewKeys, newVkeys);
 
     // Detail modal closes on [X] or [B] cleanly without modifying cursor.
     if (sItemUi.detailOpen)
@@ -703,30 +871,16 @@ enum CustomItemUiAction CustomItemUi_StepInput(u16 gbaNewKeys, u16 newVkeys)
         return CUSTOM_ITEM_UI_ACTION_STAY;
     }
 
-    // [Y] cycles display filter (SHOP: すべて/購入可/未所持/所持済; EQUIP: 所持済/解放済含む/すべて).
+    // [Y] opens unified Filter & Sort modal (絞込 + 分類順/ID順/ランク順).
     if (newVkeys & CUSTOM_MGBA_VKEY_Y)
     {
-        u16 focusId = GetFocusedEncodedId();
-        if (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP)
-        {
-            sItemUi.filterMode = (u8)((sItemUi.filterMode + 1u) % CUSTOM_ITEM_UI_SHOP_FILTER_COUNT);
-            RebuildFilteredList(focusId, sItemUi.filteredCount > 0u);
-            sItemUi.statusUtf8[0] = 0u;
-            PlaySE(SE_SELECT);
-            sItemUi.dirty = TRUE;
-        }
-        else if (sItemUi.allowInlineBuy)
-        {
-            sItemUi.filterMode = (u8)((sItemUi.filterMode + 1u) % CUSTOM_ITEM_UI_EQUIP_FILTER_COUNT);
-            RebuildFilteredList(focusId, sItemUi.filteredCount > 0u);
-            sItemUi.statusUtf8[0] = 0u;
-            PlaySE(SE_SELECT);
-            sItemUi.dirty = TRUE;
-        }
-        else
-        {
-            PlaySE(SE_BOO);
-        }
+        sItemUi.sortFilterOpen = TRUE;
+        sItemUi.sortFilterCursor = (sItemUi.mode == CUSTOM_MGBA_ITEM_UI_MODE_SHOP || sItemUi.allowInlineBuy)
+            ? CUSTOM_ITEM_UI_SF_ROW_FILTER
+            : CUSTOM_ITEM_UI_SF_ROW_SORT;
+        sItemUi.statusUtf8[0] = 0u;
+        PlaySE(SE_SELECT);
+        sItemUi.dirty = TRUE;
         return CUSTOM_ITEM_UI_ACTION_STAY;
     }
 
@@ -820,6 +974,9 @@ void CustomItemUi_BuildPacket(struct CustomMgbaItemUiPacket *outPkt)
     outPkt->confirmIsNonItem = sItemUi.confirmIsNonItem ? 1u : 0u;
     outPkt->confirmEquipAfter = sItemUi.confirmEquipAfter ? 1u : 0u;
     outPkt->editorPendingBp = sItemUi.editorPendingBp;
+    outPkt->sortMode = sItemUi.sortMode;
+    outPkt->sortFilterOpen = sItemUi.sortFilterOpen ? 1u : 0u;
+    outPkt->sortFilterCursor = sItemUi.sortFilterCursor;
 
     if (sItemUi.standalone)
         uiFlags |= CUSTOM_MGBA_ITEM_UI_FLAG_STANDALONE;
@@ -903,6 +1060,7 @@ void CustomItemUi_BuildPacket(struct CustomMgbaItemUiPacket *outPkt)
             dst->rankTier = (ent != NULL) ? ent->rankTier : CUSTOM_ITEM_RANK_NONE;
             dst->gate = (ent != NULL) ? ent->gate : CUSTOM_COLOSSEUM_SHOP_GATE_NONE;
             dst->category = (ent != NULL) ? ent->category : CUSTOM_BATTLE_ITEM_CAT_GENERAL;
+            outPkt->rowSubGroups[r] = (ent != NULL) ? ent->subGroup : CUSTOM_ITEM_SUB_NONE;
             if (owned)
                 rf |= CUSTOM_MGBA_ITEM_ROW_FLAG_OWNED;
             if (unlocked)

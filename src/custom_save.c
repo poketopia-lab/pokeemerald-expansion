@@ -1,5 +1,12 @@
 #include "global.h"
 
+/*
+ * Volatile EWRAM dirty flag tracking committed edits (Training, Scout, BP Shop,
+ * Box/Team, Options) awaiting the next batched Auto-Save boundary so multi-mon
+ * editing flushes Flash once after finishing rather than after every single edit.
+ */
+static EWRAM_DATA bool8 sAutosaveDirty = FALSE;
+
 static bool32 GetBit(const u8 *bitset, u16 bitCount, u16 index)
 {
     // Guard out-of-range indices so callers never read past the bitset buffer.
@@ -87,6 +94,7 @@ void CustomSave_InitDefaults(void)
     ResetQuestPayload(&data->quest);
     ResetPassiveUnlockPayload(&data->passiveUnlock);
     ResetColosseumExtraCupsPayload(data);
+    sAutosaveDirty = FALSE;
 }
 
 void CustomSave_OnLoad(void)
@@ -288,4 +296,19 @@ void CustomSave_SetAutosaveEnabled(bool32 enabled)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_AUTOSAVE_OFF);
     else
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_AUTOSAVE_OFF);
+}
+
+void CustomSave_MarkAutosaveDirty(void)
+{
+    sAutosaveDirty = TRUE;
+}
+
+bool32 CustomSave_IsAutosaveDirty(void)
+{
+    return (sAutosaveDirty && CustomSave_IsAutosaveEnabled()) ? TRUE : FALSE;
+}
+
+void CustomSave_ClearAutosaveDirty(void)
+{
+    sAutosaveDirty = FALSE;
 }

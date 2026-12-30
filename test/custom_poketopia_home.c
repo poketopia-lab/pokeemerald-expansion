@@ -448,4 +448,47 @@ TEST("CustomHome hooks cleanly bypass when modified mGBA host extension is absen
     EXPECT_EQ(CalculatePlayerPartyCount(), 0);
 }
 
+TEST("CustomHome batches Auto-Save until multi-member Training picker closes with [B]")
+{
+    const struct CustomHomeState *st;
+
+    ResetHomeTestEnv();
+    CustomHome_InitNewGameData();
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomSave_ClearAutosaveDirty();
+    CustomHome_Init();
+
+    /* Enter TOP -> PREP ([DPAD_RIGHT] + [A]) -> Training ([DPAD_DOWN] + [A]) -> 2x3 picker. */
+    EXPECT_EQ(CustomHome_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomHome_StepInput(A_BUTTON, 0), TRUE); /* Open PREP */
+    EXPECT_EQ(CustomHome_StepInput(DPAD_DOWN, 0), TRUE); /* Select Training (row 1) */
+    EXPECT_EQ(CustomHome_StepInput(A_BUTTON, 0), TRUE); /* Enter trainingPickActive */
+    st = CustomHome_GetState();
+    EXPECT_EQ(st->trainingPickActive, TRUE);
+    EXPECT_EQ(st->pendingBatchedAutosave, FALSE);
+
+    /* Simulate committing edits on 2 different party members: dirty flag set, NO Home save yet. */
+    CustomSave_MarkAutosaveDirty();
+    EXPECT_EQ(CustomSave_IsAutosaveDirty(), TRUE);
+    EXPECT_EQ(st->pendingBatchedAutosave, FALSE);
+
+    /* Closing trainingPickActive via [B] after all members finishes arms ONE batched Auto-Save. */
+    EXPECT_EQ(CustomHome_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(st->trainingPickActive, FALSE);
+    EXPECT_EQ(st->pendingBatchedAutosave, TRUE);
+
+    /* When Auto-Save is OFF, closing trainingPickActive must NOT arm batched Auto-Save. */
+    CustomSave_SetAutosaveEnabled(FALSE);
+    CustomHome_Init();
+    EXPECT_EQ(CustomHome_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomHome_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomHome_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomHome_StepInput(A_BUTTON, 0), TRUE);
+    CustomSave_MarkAutosaveDirty();
+    EXPECT_EQ(CustomHome_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomHome_GetState()->pendingBatchedAutosave, FALSE);
+
+    ResetHomeTestEnv();
+}
+
 #endif // CUSTOM_POKETOPIA_HOME && CUSTOM_MGBA_EXT

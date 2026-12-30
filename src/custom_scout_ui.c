@@ -1236,17 +1236,12 @@ static bool32 HandleConfirmInput(u16 newKeys)
                 sScoutUi.resultBoxId = boxId;
                 sScoutUi.resultBoxPos = boxPos;
                 sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_RESULT;
-                if (CustomSave_IsAutosaveEnabled())
-                {
-                    sScoutUi.pendingAutosave = TRUE;
-                    SetStatus(CUSTOM_SCOUT_OK, "スカウト完了！ オートセーブ中…");
-                }
-                else
-                {
-                    SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
-                        ? "スカウト完了！ 手持ちに加わりました"
-                        : "スカウト完了！ PCボックスに送りました");
-                }
+                // Mark shared batched Auto-Save dirty; flush once on Scout exit / Home return
+                // instead of pausing Flash write after every individual Gacha claim.
+                CustomSave_MarkAutosaveDirty();
+                SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
+                    ? "スカウト完了！ 手持ちに加わりました"
+                    : "スカウト完了！ PCボックスに送りました");
                 PlaySE(SE_SELECT);
             }
             else
@@ -1271,17 +1266,11 @@ static bool32 HandleConfirmInput(u16 newKeys)
                 sScoutUi.resultBoxId = boxId;
                 sScoutUi.resultBoxPos = boxPos;
                 sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_RESULT;
-                if (CustomSave_IsAutosaveEnabled())
-                {
-                    sScoutUi.pendingAutosave = TRUE;
-                    SetStatus(CUSTOM_SCOUT_OK, "指名スカウト完了！ オートセーブ中…");
-                }
-                else
-                {
-                    SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
-                        ? "指名スカウト完了！ 手持ちに加わりました"
-                        : "指名スカウト完了！ PCボックスに送りました");
-                }
+                // Mark shared batched Auto-Save dirty; flush once on Scout exit / Home return.
+                CustomSave_MarkAutosaveDirty();
+                SetStatus(CUSTOM_SCOUT_OK, (dest == CUSTOM_SCOUT_DEST_PARTY)
+                    ? "指名スカウト完了！ 手持ちに加わりました"
+                    : "指名スカウト完了！ PCボックスに送りました");
                 PlaySE(SE_SELECT);
             }
             else
@@ -1475,7 +1464,7 @@ static void Task_CustomScoutUi(u8 taskId)
         return;
     }
 
-    // Deferred 2-frame Auto-Save after Gacha claim or Direct Scout purchase.
+    // Deferred 2-frame exit Auto-Save when launched standalone from Overworld Script.
     if (sScoutUi.pendingAutosave)
     {
         if (gTasks[taskId].data[1] <= 0)
@@ -1488,9 +1477,16 @@ static void Task_CustomScoutUi(u8 taskId)
         gTasks[taskId].data[1]--;
         if (gTasks[taskId].data[1] == 0)
         {
-            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(sScoutUi.fromHomeHub, TRUE);
+            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(FALSE, TRUE);
             CustomScoutUi_ApplyAutosaveResult(saveOk);
-            CustomScoutUi_Publish();
+            CustomMgbaExt_HideOverlay();
+            PlaySE(SE_PC_OFF);
+            sScoutUi.fromHomeHub = FALSE;
+            DestroyTask(taskId);
+            gSpecialVar_Result = TRUE;
+            UnfreezeObjectEvents();
+            UnlockPlayerFieldControls();
+            ScriptContext_Enable();
         }
         return;
     }
@@ -1505,6 +1501,19 @@ static void Task_CustomScoutUi(u8 taskId)
     if (!CustomScoutUi_StepInput(inputKeys, vkeys))
     {
         bool8 fromHome = sScoutUi.fromHomeHub;
+
+        // Standalone overworld Scout flushes batched Auto-Save once on exit;
+        // Home-launched Scout defers to Home Hub return so the save runs cleanly once.
+        if (!fromHome && CustomSave_IsAutosaveDirty())
+        {
+            sScoutUi.active = TRUE;
+            sScoutUi.pendingAutosave = TRUE;
+            SetStatus(CUSTOM_SCOUT_OK, "オートセーブ中…");
+            CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+            CustomScoutUi_Publish();
+            gTasks[taskId].data[1] = 2;
+            return;
+        }
 
         PlaySE(SE_PC_OFF);
         sScoutUi.fromHomeHub = FALSE;

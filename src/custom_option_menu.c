@@ -209,9 +209,11 @@ static const struct WindowTemplate sCustomOptionWinTemplates[] =
 
 /* Static strings */
 static const u8 sText_HeaderTitle[]     = _("OPTIONS");
+static const u8 sText_TabGame[]         = _("GM");
+static const u8 sText_TabUi[]           = _("UI");
+static const u8 sText_TabRule[]         = _("RL");
+static const u8 sText_TabBoost[]        = _("BST");
 static const u8 sText_TabAll[]          = _("ALL");
-static const u8 sText_TabGame[]         = _("GAME");
-static const u8 sText_TabCustom[]       = _("CUSTOM");
 static const u8 sText_HintL[]           = _("L");
 static const u8 sText_HintR[]           = _("R");
 static const u8 sText_ArrowLeft[]       = _("<");
@@ -265,19 +267,21 @@ static const u8 *const sSurrenderModeChoices[CUSTOM_SURRENDER_MODE_COUNT] =
 
 static const u8 *const sCategoryTabNames[CUSTOM_OPTION_CAT_COUNT] =
 {
-    [CUSTOM_OPTION_CAT_ALL]    = sText_TabAll,
-    [CUSTOM_OPTION_CAT_GAME]   = sText_TabGame,
-    [CUSTOM_OPTION_CAT_CUSTOM] = sText_TabCustom,
+    [CUSTOM_OPTION_CAT_GAME]  = sText_TabGame,
+    [CUSTOM_OPTION_CAT_UI]    = sText_TabUi,
+    [CUSTOM_OPTION_CAT_RULE]  = sText_TabRule,
+    [CUSTOM_OPTION_CAT_BOOST] = sText_TabBoost,
+    [CUSTOM_OPTION_CAT_ALL]   = sText_TabAll,
 };
 
 /*
- * Extensible option registry.
- * Appending a new option only requires adding an enum value, a draft field,
- * a row here, and choice formatting/getter/setter cases; scroll math and
- * layout automatically adapt.
+ * Extensible option registry ordered cleanly by category:
+ *   GAME (5) -> UI (4) -> RULE (8) -> BOOST (15) -> SAVE & EXIT (1).
+ * Numeric enum CustomOptionId values stay unchanged so HPTH ABI tables stay stable.
  */
 static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
 {
+    /* --- GAME (5): Vanilla SaveBlock2 core settings --- */
     {
         .id = CUSTOM_OPT_TEXT_SPEED,
         .category = CUSTOM_OPTION_CAT_GAME,
@@ -313,195 +317,203 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .description = COMPOUND_STRING("Change dialogue and menu border style."),
         .choiceCount = WINDOW_FRAMES_COUNT,
     },
+
+    /* --- PLAY / UI (4): Everyday Poketopia play & UX settings --- */
     {
         .id = CUSTOM_OPT_TEAM_PREVIEW,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("TEAM PREVIEW"),
         .description = COMPOUND_STRING("Show 720x480 Team Preview before battles."),
         .choiceCount = 2,
     },
     {
-        .id = CUSTOM_OPT_AFTERCARE_HEAL,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("AFTERCARE"),
-        .description = COMPOUND_STRING("Auto-heal party after trainer victories."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_NO_ENCOUNTER,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("NO ENCOUNTER"),
-        .description = COMPOUND_STRING("Disable step-based random wild battles."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_INFINITE_ITEMS,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("INFINITE ITEMS"),
-        .description = COMPOUND_STRING("Keep unlocked items without consuming."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_EV_MODE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("EV SYSTEM"),
-        .description = COMPOUND_STRING("Champions 0-32/66 pts or Vanilla EVs."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_IV_FIXED,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("IV 31 LOCK"),
-        .description = COMPOUND_STRING("Lock all IVs to 31 or allow 0-31 edits."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_LEVEL_FIXED,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("LV50 LOCK"),
-        .description = COMPOUND_STRING("Lock battle level to 50 or allow 1-100."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_COLOSSEUM_SANDBOX,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("SANDBOX UNLOCK"),
-        .description = COMPOUND_STRING("Unlock all Colosseum cups, ranks & rentals."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_HOME_FULL_MENU,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("HOME FULL MENU"),
-        .description = COMPOUND_STRING("Unlock all 10 Home Hub cards immediately."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BATTLE_BAG,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BATTLE BAG"),
-        .description = COMPOUND_STRING("OFF: Battle Mode (2-slot); ON: Normal Mode."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_AFFECTION_ASSIST,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("AFFECTION"),
-        .description = COMPOUND_STRING("Enable affection battle bonuses (assist mode)."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_SHIFT_ASSIST,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("SWITCH ASSIST"),
-        .description = COMPOUND_STRING("Ask to switch on foe KO (Singles assist)."),
-        .choiceCount = 2,
-    },
-    {
         .id = CUSTOM_OPT_SURRENDER_MODE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("SURRENDER"),
         .description = COMPOUND_STRING("Top-left button: Dialog, Hold, or Hold+Dlg."),
         .choiceCount = CUSTOM_SURRENDER_MODE_COUNT,
     },
     {
-        .id = CUSTOM_OPT_SCOUT_FREE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("SCOUT FREE"),
-        .description = COMPOUND_STRING("Make Gacha and Direct Scout cost 0 Yen."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_MOVE_EDIT_FREE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("MOVE EDIT FREE"),
-        .description = COMPOUND_STRING("Make Move Editor (HPT4) edits cost 0 BP."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_STATE_EDIT_FREE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("STAT EDIT FREE"),
-        .description = COMPOUND_STRING("Make Status Editor (HPT3) edits cost 0 BP."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_ITEM_PACK_FREE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("ITEM PACK FREE"),
-        .description = COMPOUND_STRING("Make Colosseum BP item packs cost 0 BP."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_CHAMPIONS_MODE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("CHAMPIONS MODE"),
-        .description = COMPOUND_STRING("Fixed 8/12/16/20 PP & Champions move data."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BALANCE_STATS_TYPES,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BAL: POKEMON"),
-        .description = COMPOUND_STRING("Toggle species base stat and type balance."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BALANCE_ABILITIES,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BAL: ABILITY"),
-        .description = COMPOUND_STRING("Toggle species ability balance overrides."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BALANCE_ITEMS,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BAL: ITEMS"),
-        .description = COMPOUND_STRING("Toggle held item balance overrides."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BALANCE_MOVES,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BAL: MOVES"),
-        .description = COMPOUND_STRING("Toggle move power/acc/PP/priority balance."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_BONUS_MOVES,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = COMPOUND_STRING("BONUS MOVES"),
-        .description = COMPOUND_STRING("Unlock 4 extra egg moves per species."),
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_PASSIVE_ABILITY,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = sText_OptPassiveAbility,
-        .description = sText_DescPassiveAbility,
-        .choiceCount = 2,
-    },
-    {
-        .id = CUSTOM_OPT_PASSIVE_ALL_UNLOCKED,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
-        .label = sText_OptPassiveAllUnlocked,
-        .description = sText_DescPassiveAllUnlocked,
-        .choiceCount = 2,
-    },
-    {
         .id = CUSTOM_OPT_BATTLE_TIMER,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("BATTLE TIMER"),
         .description = COMPOUND_STRING("60s/turn & 15m total (0s=defeat)."),
         .choiceCount = 2,
     },
     {
         .id = CUSTOM_OPT_AUTOSAVE,
-        .category = CUSTOM_OPTION_CAT_CUSTOM,
+        .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("AUTO-SAVE"),
-        .description = COMPOUND_STRING("Auto-save Colosseum, Training & Scout."),
+        .description = COMPOUND_STRING("Batched auto-save after Training/Scout & Colosseum."),
         .choiceCount = 2,
     },
+
+    /* --- RULE (8): Competitive format & balance regulation toggles --- */
+    {
+        .id = CUSTOM_OPT_EV_MODE,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("EV SYSTEM"),
+        .description = COMPOUND_STRING("Champions 0-32/66 pts or Vanilla EVs."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_CHAMPIONS_MODE,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("CHAMPIONS MODE"),
+        .description = COMPOUND_STRING("Fixed 8/12/16/20 PP & Champions move data."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_STATS_TYPES,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("BAL: POKEMON"),
+        .description = COMPOUND_STRING("Toggle species base stat and type balance."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_ABILITIES,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("BAL: ABILITY"),
+        .description = COMPOUND_STRING("Toggle species ability balance overrides."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_ITEMS,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("BAL: ITEMS"),
+        .description = COMPOUND_STRING("Toggle held item balance overrides."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BALANCE_MOVES,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("BAL: MOVES"),
+        .description = COMPOUND_STRING("Toggle move power/acc/PP/priority balance."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BONUS_MOVES,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = COMPOUND_STRING("BONUS MOVES"),
+        .description = COMPOUND_STRING("Unlock 4 extra egg moves per species."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_PASSIVE_ABILITY,
+        .category = CUSTOM_OPTION_CAT_RULE,
+        .label = sText_OptPassiveAbility,
+        .description = sText_DescPassiveAbility,
+        .choiceCount = 2,
+    },
+
+    /* --- BOOST (15): Economy freebies, unlocks, assists & convenience boosts --- */
+    {
+        .id = CUSTOM_OPT_SCOUT_FREE,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("SCOUT FREE"),
+        .description = COMPOUND_STRING("Make Gacha and Direct Scout cost 0 Yen."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_MOVE_EDIT_FREE,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("MOVE EDIT FREE"),
+        .description = COMPOUND_STRING("Make Move Editor (HPT4) edits cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_STATE_EDIT_FREE,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("STAT EDIT FREE"),
+        .description = COMPOUND_STRING("Make Status Editor (HPT3) edits cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_ITEM_PACK_FREE,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("ITEM BP FREE"),
+        .description = COMPOUND_STRING("Make Colosseum BP item purchases cost 0 BP."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_COLOSSEUM_SANDBOX,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("SANDBOX UNLOCK"),
+        .description = COMPOUND_STRING("Unlock all Colosseum cups, ranks & rentals."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_HOME_FULL_MENU,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("HOME FULL MENU"),
+        .description = COMPOUND_STRING("Unlock all 10 Home Hub cards immediately."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_PASSIVE_ALL_UNLOCKED,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = sText_OptPassiveAllUnlocked,
+        .description = sText_DescPassiveAllUnlocked,
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_INFINITE_ITEMS,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("INFINITE ITEMS"),
+        .description = COMPOUND_STRING("Keep unlocked items without consuming."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_IV_FIXED,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("IV 31 LOCK"),
+        .description = COMPOUND_STRING("Lock all IVs to 31 or allow 0-31 edits."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_LEVEL_FIXED,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("LV50 LOCK"),
+        .description = COMPOUND_STRING("Lock battle level to 50 or allow 1-100."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_AFFECTION_ASSIST,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("AFFECTION"),
+        .description = COMPOUND_STRING("Enable affection battle bonuses (assist mode)."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_SHIFT_ASSIST,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("SWITCH ASSIST"),
+        .description = COMPOUND_STRING("Ask to switch on foe KO (Singles assist)."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BATTLE_BAG,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("BATTLE BAG"),
+        .description = COMPOUND_STRING("OFF: Battle Mode (2-slot); ON: Normal Mode."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_AFTERCARE_HEAL,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("AFTERCARE"),
+        .description = COMPOUND_STRING("Auto-heal party after trainer victories."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_NO_ENCOUNTER,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("NO ENCOUNTER"),
+        .description = COMPOUND_STRING("Disable step-based random wild battles."),
+        .choiceCount = 2,
+    },
+
+    /* --- Trailing Save & Exit row shown in every tab --- */
     {
         .id = CUSTOM_OPT_CLOSE,
         .category = CUSTOM_OPTION_CAT_ALL,
@@ -1092,30 +1104,31 @@ static void RedrawHeader(void)
     // Crisp 1px separator line along bottom edge of header bar.
     FillWindowPixelRect(WIN_HEADER, HDR_COL_LINE, 0, 15, 240, 1);
 
-    // Title on the left and subtle L/R tab shoulder hints flanking the category pills.
-    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, 6, 2, sColorHdrTitle, TEXT_SKIP_DRAW, sText_HeaderTitle);
-    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, 52, 2, sColorHdrTabOff, TEXT_SKIP_DRAW, sText_HintL);
+    // Title on the left and subtle L/R tab shoulder hints flanking the 5 category pills.
+    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, 4, 2, sColorHdrTitle, TEXT_SKIP_DRAW, sText_HeaderTitle);
+    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, 48, 2, sColorHdrTabOff, TEXT_SKIP_DRAW, sText_HintL);
 
-    // Category tabs (ALL / GAME / CUSTOM) in the center.
+    // Compact category tabs (GM / UI / RL / BST / ALL) in the center.
+    tabX = 56;
     for (i = 0; i < CUSTOM_OPTION_CAT_COUNT; i++)
     {
         const u8 *tabName = sCategoryTabNames[i];
         u16 textWidth = GetStringWidth(FONT_SMALL, tabName, 0);
-        u16 pillWidth = textWidth + 10;
+        u16 pillWidth = textWidth + 6;
 
         if (i == sMenuState.category)
         {
             FillWindowPixelRect(WIN_HEADER, HDR_COL_TAB_BG, tabX, 1, pillWidth, 13);
-            AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, tabX + 5, 2, sColorHdrTabOn, TEXT_SKIP_DRAW, tabName);
+            AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, tabX + 3, 2, sColorHdrTabOn, TEXT_SKIP_DRAW, tabName);
         }
         else
         {
-            AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, tabX + 5, 2, sColorHdrTabOff, TEXT_SKIP_DRAW, tabName);
+            AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, tabX + 3, 2, sColorHdrTabOff, TEXT_SKIP_DRAW, tabName);
         }
-        tabX += pillWidth + 3;
+        tabX += pillWidth + 2;
     }
 
-    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, (u8)(tabX + 2), 2, sColorHdrTabOff, TEXT_SKIP_DRAW, sText_HintR);
+    AddTextPrinterParameterized3(WIN_HEADER, FONT_SMALL, (u8)(tabX + 1), 2, sColorHdrTabOff, TEXT_SKIP_DRAW, sText_HintR);
 
     // Current position counter (e.g. "1/11") right-aligned.
     FormatCounterLabel(counterBuf, (u8)(sMenuState.cursor + 1), sMenuState.itemCount);
@@ -1514,7 +1527,8 @@ void CustomOptionMenu_Init(void)
         sMenuState.hdMode = CustomMgbaExt_Probe();
 #endif
         CustomOptionMenu_LoadDraft(&sMenuState.draft);
-        sMenuState.category = CUSTOM_OPTION_CAT_ALL;
+        // Open on the clean GAME tab instead of dumping Boost toggles upfront.
+        sMenuState.category = CUSTOM_OPTION_CAT_GAME;
         sMenuState.itemCount = CustomOptionMenu_GetVisibleCount(sMenuState.category);
         sMenuState.cursor = 0;
         sMenuState.scrollOffset = 0;
@@ -1658,6 +1672,8 @@ static void Task_CustomOptionProcessInput(u8 taskId)
 static void Task_CustomOptionSaveAndExit(u8 taskId)
 {
     CustomOptionMenu_CommitDraft(&sMenuState.draft);
+    if (sMenuState.dirty)
+        CustomSave_MarkAutosaveDirty();
 #if CUSTOM_MGBA_EXT
     if (sMenuState.hdMode)
     {

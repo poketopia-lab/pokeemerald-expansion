@@ -68,6 +68,7 @@ struct CustomHomeState
     u8 modalCursor;    /* 0 or 1 */
     u8 previewSource;  /* 0 = Party, 1..6 = Battle Team 1..6 */
     bool8 trainingPickActive; /* TRUE when selecting a Pokemon on PREP right-pane 2x3 grid */
+    bool8 pendingBatchedAutosave; /* TRUE when Home Hub should flush deferred Auto-Save once */
     u8 trainingPickCursor;    /* Focused slot [0..5] inside the 2x3 preview grid */
     u8 trainingTargetKind;    /* enum CustomMgbaStatusSourceKind resolved on [A] confirm, or 0xFF auto */
     u8 trainingTargetBoxId;   /* Box index when trainingTargetKind == BOX, else 0xFF */

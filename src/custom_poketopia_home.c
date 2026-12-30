@@ -1274,6 +1274,9 @@ bool32 CustomHome_StepInput(u16 newKeys, u16 vkeys)
             sHomeState.trainingPickActive = FALSE;
             ClearStatus();
             PlaySE(SE_PC_OFF);
+            // Flush batched Auto-Save once after the player finishes the multi-member Training picker.
+            if (CustomSave_IsAutosaveDirty())
+                sHomeState.pendingBatchedAutosave = TRUE;
             dirty = TRUE;
         }
         else if (newKeys & A_BUTTON)
@@ -1763,6 +1766,9 @@ bool32 CustomHome_ExecuteSafeSaveKind(bool32 markPoketopiaHomeActive, bool32 isA
     }
 
     saveOk = (saveStatus == SAVE_STATUS_OK);
+    // Clear batched Auto-Save dirty flag once any Flash save (manual or automatic) succeeds.
+    if (saveOk)
+        CustomSave_ClearAutosaveDirty();
     // Notify host top-right Report indicator of completion or error immediately after Flash write.
     CustomMgbaExt_NotifySaveIndicator(saveOk
         ? (isAutosave ? CUSTOM_MGBA_SAVE_IND_AUTO_DONE : CUSTOM_MGBA_SAVE_IND_MANUAL_DONE)
@@ -1906,13 +1912,38 @@ static void Task_PoketopiaHomeMain(u8 taskId)
     u16 vkeys = CustomMgbaExt_ReadVirtualKeys();
     u8 action;
 
-    // Deferred Flash save executes once the "Saving..." toast has been rendered.
+    // Deferred manual Flash save executes once the "Saving..." modal has rendered.
     if (gTasks[taskId].data[1] > 0)
     {
         gTasks[taskId].data[1]--;
         if (gTasks[taskId].data[1] == 0)
             ExecuteSaveFromHome();
         return;
+    }
+
+    // Deferred non-modal batched Auto-Save after finishing multi-mon Training, Scout, Box/Team, or BP Shop.
+    if (gTasks[taskId].data[2] > 0)
+    {
+        gTasks[taskId].data[2]--;
+        if (gTasks[taskId].data[2] == 0)
+        {
+            bool32 saveOk = CustomHome_ExecuteSafeSaveKind(TRUE, TRUE);
+            if (!saveOk)
+                SetStatus(CUSTOM_HOME_STATUS_ERR, "オートセーブに失敗しました（手動でレポートしてください）");
+            CustomHome_Publish();
+        }
+        return;
+    }
+    if (sHomeState.pendingBatchedAutosave)
+    {
+        sHomeState.pendingBatchedAutosave = FALSE;
+        if (CustomSave_IsAutosaveDirty())
+        {
+            CustomMgbaExt_NotifySaveIndicator(CUSTOM_MGBA_SAVE_IND_AUTO_WRITING);
+            CustomHome_Publish();
+            gTasks[taskId].data[2] = 2;
+            return;
+        }
     }
 
     // Debounce opening/resume frame so keys held across scene handoff never fire twice.
@@ -1961,6 +1992,9 @@ void CB2_PoketopiaHome(void)
 
     taskId = CreateTask(Task_PoketopiaHomeMain, 8);
     gTasks[taskId].data[0] = 1;
+    // Returning from Party Menu (HPT9), Option Menu (HPTH), or PC Storage flushes batched Auto-Save once.
+    if (CustomSave_IsAutosaveDirty())
+        sHomeState.pendingBatchedAutosave = TRUE;
 }
 
 void CustomHome_LaunchBoxForColosseumRetry(void)
@@ -2075,6 +2109,9 @@ void CustomHome_OnSubOverlayClosed(void)
 
     taskId = CreateTask(Task_PoketopiaHomeMain, 8);
     gTasks[taskId].data[0] = 1;
+    // Flush batched Auto-Save once when returning to Home Hub outside the multi-mon Training picker.
+    if (!sHomeState.trainingPickActive && CustomSave_IsAutosaveDirty())
+        sHomeState.pendingBatchedAutosave = TRUE;
 }
 
 bool32 CustomHome_TryResumeFromStorage(void)
