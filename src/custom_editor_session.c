@@ -224,6 +224,7 @@ void CustomEditorSession_SyncHeldItem(u16 heldItem)
 void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
 {
     const struct CustomEconomyPrices *prices = CustomEconomy_GetPrices();
+    enum Species monSpecies;
     u32 stateRaw = 0;
     u32 moveRaw = 0;
     bool32 stateDirty = FALSE;
@@ -250,6 +251,9 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
     if (!sEditorSession.active)
         return;
 
+    // Anchor rank-band scaling to snapshot species so cosmetic form swaps never shift price mid-edit.
+    monSpecies = (enum Species)GetMonData(&sEditorSession.snapshot, MON_DATA_SPECIES);
+
     // --- Part A: Status / Nature / Trait / Gimmick diff (HPT3) ---
     for (i = 0; i < NUM_STATS; i++)
     {
@@ -261,14 +265,14 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
         }
     }
     if (evChanged)
-        stateRaw += prices->stateEvSpreadBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateEvSpreadBp, monSpecies);
 
     for (i = 0; i < NUM_STATS; i++)
     {
         if (GetMonData(&sEditorSession.draft, MON_DATA_HP_IV + i)
          != GetMonData(&sEditorSession.snapshot, MON_DATA_HP_IV + i))
         {
-            stateRaw += prices->stateIvPerStatBp;
+            stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateIvPerStatBp, monSpecies);
             stateDirty = TRUE;
         }
     }
@@ -276,42 +280,42 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
     if (GetMonData(&sEditorSession.draft, MON_DATA_LEVEL)
      != GetMonData(&sEditorSession.snapshot, MON_DATA_LEVEL))
     {
-        stateRaw += prices->stateLevelBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateLevelBp, monSpecies);
         stateDirty = TRUE;
     }
 
     if (GetMonData(&sEditorSession.draft, MON_DATA_HIDDEN_NATURE)
      != GetMonData(&sEditorSession.snapshot, MON_DATA_HIDDEN_NATURE))
     {
-        stateRaw += prices->stateNatureBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateNatureBp, monSpecies);
         stateDirty = TRUE;
     }
 
     if (GetMonData(&sEditorSession.draft, MON_DATA_ABILITY_NUM)
      != GetMonData(&sEditorSession.snapshot, MON_DATA_ABILITY_NUM))
     {
-        stateRaw += prices->stateAbilityBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateAbilityBp, monSpecies);
         stateDirty = TRUE;
     }
 
     if (GetMonData(&sEditorSession.draft, MON_DATA_TERA_TYPE)
      != GetMonData(&sEditorSession.snapshot, MON_DATA_TERA_TYPE))
     {
-        stateRaw += prices->stateTeraTypeBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateTeraTypeBp, monSpecies);
         stateDirty = TRUE;
     }
 
     if (GetMonData(&sEditorSession.draft, MON_DATA_DYNAMAX_LEVEL)
      != GetMonData(&sEditorSession.snapshot, MON_DATA_DYNAMAX_LEVEL))
     {
-        stateRaw += prices->stateDynamaxBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateDynamaxBp, monSpecies);
         stateDirty = TRUE;
     }
 
     if ((GetMonData(&sEditorSession.draft, MON_DATA_GIGANTAMAX_FACTOR) != 0)
      != (GetMonData(&sEditorSession.snapshot, MON_DATA_GIGANTAMAX_FACTOR) != 0))
     {
-        stateRaw += prices->stateGmaxBp;
+        stateRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->stateGmaxBp, monSpecies);
         stateDirty = TRUE;
     }
 
@@ -374,13 +378,13 @@ void CustomEditorSession_ComputeDiff(struct CustomEditorDiffSummary *outDiff)
             }
 
             if (!existed)
-                moveRaw += prices->moveTeachPerSlotBp;
+                moveRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->moveTeachPerSlotBp, monSpecies);
 #if CUSTOM_BALANCE
             if (!CustomBalance_IsChampionsModeActive() && curBonus[i] > baseBonus)
-                moveRaw += prices->movePpMaxPerSlotBp;
+                moveRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->movePpMaxPerSlotBp, monSpecies);
 #else
             if (curBonus[i] > baseBonus)
-                moveRaw += prices->movePpMaxPerSlotBp;
+                moveRaw += CustomEconomy_ScaleTrainingBpForSpecies(prices->movePpMaxPerSlotBp, monSpecies);
 #endif
         }
     }

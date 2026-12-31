@@ -3,6 +3,9 @@
 #include "custom/colosseum.h"
 #include "custom/economy.h"
 #include "custom/save_data.h"
+#if CUSTOM_SPECIES_RANK
+#include "custom/species_rank.h"
+#endif
 
 #if CUSTOM_ECONOMY
 
@@ -126,6 +129,56 @@ u16 CustomEconomy_GetEffectiveBpCost(enum CustomEconomyCategory category, u16 ba
         return 0;
 
     return baseCost;
+}
+
+enum CustomEconomyRankBand CustomEconomy_GetTrainingRankBand(enum Species species)
+{
+    // Guard empty or out-of-range species IDs with baseline 1.0x MID band.
+    if (species == SPECIES_NONE || species >= NUM_SPECIES)
+        return CUSTOM_ECON_RANK_BAND_MID;
+
+#if CUSTOM_SPECIES_RANK
+    // Map the 9 macro tiers (F..EX) into 4 balanced training cost bands (0.5x..2.0x).
+    switch (CustomSpeciesRank_GetMacroTier(species))
+    {
+    case CUSTOM_SPECIES_MACRO_F:
+    case CUSTOM_SPECIES_MACRO_E:
+    case CUSTOM_SPECIES_MACRO_D:
+        return CUSTOM_ECON_RANK_BAND_LOW;
+    case CUSTOM_SPECIES_MACRO_C:
+    case CUSTOM_SPECIES_MACRO_B:
+        return CUSTOM_ECON_RANK_BAND_MID;
+    case CUSTOM_SPECIES_MACRO_A:
+    case CUSTOM_SPECIES_MACRO_S:
+        return CUSTOM_ECON_RANK_BAND_HIGH;
+    case CUSTOM_SPECIES_MACRO_SS:
+    case CUSTOM_SPECIES_MACRO_EX:
+        return CUSTOM_ECON_RANK_BAND_TOP;
+    default:
+        return CUSTOM_ECON_RANK_BAND_MID;
+    }
+#else
+    return CUSTOM_ECON_RANK_BAND_MID;
+#endif
+}
+
+u16 CustomEconomy_ScaleTrainingBpForSpecies(u16 baseBp, enum Species species)
+{
+    u32 multHalf;
+    u32 scaled;
+
+    // Zero-cost items (e.g. reorder/forget) stay strictly 0 BP.
+    if (baseBp == 0u)
+        return 0u;
+
+    // Band 0..3 -> half-unit multipliers 1..4 (0.5x, 1.0x, 1.5x, 2.0x), rounded up.
+    multHalf = (u32)CustomEconomy_GetTrainingRankBand(species) + 1u;
+    scaled = ((u32)baseBp * multHalf + 1u) / 2u;
+    if (scaled > CUSTOM_COLOSSEUM_MAX_BP)
+        scaled = CUSTOM_COLOSSEUM_MAX_BP;
+
+    // Always at least 1 BP for positive baseBp, clamped to CUSTOM_COLOSSEUM_MAX_BP.
+    return (u16)scaled;
 }
 
 u32 CustomEconomy_GetMoney(void)

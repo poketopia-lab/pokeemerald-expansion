@@ -159,3 +159,39 @@ TEST("CustomEconomy fails closed safely when SaveBlock3 is uninitialized or inva
 
     CustomSave_InitDefaults();
 }
+
+TEST("CustomEconomy scales training BP across 4 species rank bands and guards invalid species")
+{
+    /* Rank band classification: F..D -> LOW (0.5x), C..B -> MID (1.0x), A..S -> HIGH (1.5x), SS..EX -> TOP (2.0x). */
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_UNOWN), CUSTOM_ECON_RANK_BAND_LOW);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_LEDIAN), CUSTOM_ECON_RANK_BAND_LOW);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_CHARIZARD), CUSTOM_ECON_RANK_BAND_MID);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_INCINEROAR), CUSTOM_ECON_RANK_BAND_HIGH);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_MEWTWO), CUSTOM_ECON_RANK_BAND_TOP);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_KORAIDON), CUSTOM_ECON_RANK_BAND_TOP);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(SPECIES_NONE), CUSTOM_ECON_RANK_BAND_MID);
+    EXPECT_EQ(CustomEconomy_GetTrainingRankBand(NUM_SPECIES), CUSTOM_ECON_RANK_BAND_MID);
+
+    /* Ceiling half-step scaling across baseline unit prices (1, 2, 3, 5 BP). */
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(0u, SPECIES_KORAIDON), 0u);
+
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(1u, SPECIES_LEDIAN), 1u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(2u, SPECIES_LEDIAN), 1u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(3u, SPECIES_LEDIAN), 2u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(5u, SPECIES_LEDIAN), 3u);
+
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(1u, SPECIES_CHARIZARD), 1u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(2u, SPECIES_CHARIZARD), 2u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(3u, SPECIES_CHARIZARD), 3u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(5u, SPECIES_CHARIZARD), 5u);
+
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(1u, SPECIES_INCINEROAR), 2u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(2u, SPECIES_INCINEROAR), 3u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(3u, SPECIES_INCINEROAR), 5u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(5u, SPECIES_INCINEROAR), 8u);
+
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(1u, SPECIES_KORAIDON), 2u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(2u, SPECIES_KORAIDON), 4u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(3u, SPECIES_KORAIDON), 6u);
+    EXPECT_EQ(CustomEconomy_ScaleTrainingBpForSpecies(5u, SPECIES_KORAIDON), 10u);
+}

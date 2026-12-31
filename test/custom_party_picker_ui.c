@@ -272,7 +272,7 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms pur
     struct CustomMgbaItemUiPacket itemPkt;
 
     ResetPickerTestEnv();
-    CustomColosseum_AddBp(30);
+    CustomColosseum_AddBp(40);
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
 
     /* Open Colosseum on Factory Setup and launch HPTJ Rental picker via [Y]. */
@@ -286,7 +286,7 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms pur
     EXPECT_EQ(CustomColosseumUi_GetState()->inPartyPicker, TRUE);
     EXPECT_EQ(CustomPartyPickerUi_GetState()->category, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
 
-    /* Focus locked Rental #3 (index 3, shop item 16, 20 BP) and press [Y] to jump to BP Shop. */
+    /* Focus locked Rental #3 (index 3, shop item 0, 30 BP) and press [Y] to jump to BP Shop. */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
@@ -307,9 +307,9 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms pur
     EXPECT_NE(itemPkt.uiFlags & CUSTOM_MGBA_ITEM_UI_FLAG_RETURN_TO_PICKER, 0u);
     EXPECT_NE(itemPkt.rows[0].flags & CUSTOM_MGBA_ITEM_ROW_FLAG_NON_ITEM, 0u);
     EXPECT_EQ(itemPkt.rows[0].itemOrShopId, 0u);
-    EXPECT_EQ(itemPkt.rows[0].costBp, 20u);
+    EXPECT_EQ(itemPkt.rows[0].costBp, 30u);
 
-    /* Purchase Rental #3 via HPTM confirmation modal (20 BP -> 10 BP remaining) and press [B] to return to HPTJ. */
+    /* Purchase Rental #3 via HPTM confirmation modal (30 BP -> 10 BP remaining) and press [B] to return to HPTJ. */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
     EXPECT_EQ(CustomItemUi_GetState()->confirmYes, FALSE);
@@ -342,7 +342,7 @@ TEST("CustomColosseumUi HPTJ [Y] BP Shop jump opens HPTM on rental, confirms pur
     EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_CUPS);
     EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE); /* Open HPTJ at Rental #3 */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* #4 */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* #5 (locked, 30 BP, shop item 17) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* #5 (locked, 50 BP, shop item 1) */
     EXPECT_EQ(CustomPartyPickerUi_GetState()->listCursor, 5u);
     EXPECT_EQ(CustomColosseumUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->shopCursor, 1u);

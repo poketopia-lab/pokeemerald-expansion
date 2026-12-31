@@ -102,12 +102,12 @@ TIER_SORT_ORDER: dict[str, int] = {
 
 # Individual BP prices by competitive rank tier (overridable per row via bp_override).
 TIER_DEFAULT_BP: dict[str, int] = {
-    "D": 3,
-    "C": 5,
+    "D": 2,
+    "C": 4,
     "B": 8,
-    "A": 12,
-    "S": 16,
-    "EX": 20,
+    "A": 15,
+    "S": 25,
+    "EX": 40,
 }
 
 CATEGORY_SORT_ORDER: dict[str, int] = {
@@ -1061,8 +1061,8 @@ def _run_self_test(repo_root: pathlib.Path, tsv_path: pathlib.Path) -> None:
         assert "ITEM_STICKY_BARB" in str(exc)
 
     # Verify individual BP price resolution (tier defaults + explicit override).
-    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "", "MANUAL", "")) == 12
-    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "15", "MANUAL", "")) == 15
+    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "", "MANUAL", "")) == 15
+    assert resolve_item_cost_bp(ItemRankRow("ITEM_FOCUS_SASH", "GENERAL", "A", "ITEM_4", "CLEAR_2", "18", "MANUAL", "")) == 18
     rendered = render_header(packs, mega_c, z_c, berry_c)
     assert "CUSTOM_COLOSSEUM_BATTLE_ITEM_COUNT       353u" in rendered
     assert "sCustomColosseumBattleItems" in rendered
