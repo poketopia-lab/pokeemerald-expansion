@@ -41,6 +41,7 @@
 #define CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL       4u   /* Step 4 = 100% (1.00x base reward) */
 #define CUSTOM_COLOSSEUM_CAULDRON_SPILL_STEPS   2u   /* Defeat spills Fiend's Cauldron down by 2 steps (-50%) */
 #define CUSTOM_COLOSSEUM_CAULDRON_NONE          0xFFu
+#define CUSTOM_COLOSSEUM_MIDRUN_RETRY_MAX       1u   /* Single mid-run rematch chance per 7-battle challenge */
 #define CUSTOM_COLOSSEUM_SURVIVAL_MAX_HEALS     2u
 #define CUSTOM_COLOSSEUM_NEON_SLOT_NONE         0xFFu
 #define CUSTOM_COLOSSEUM_ROSTER_POOL_NONE       0xFFFFu
@@ -561,6 +562,19 @@ struct CustomColosseumShopDef
 };
 
 /*
+ * Lightweight pre-battle Survival slot snapshot (12 bytes/mon) used to restore
+ * HP, status1, and move PP on an accepted mid-run retry without duplicating
+ * struct Pokemon[PARTY_SIZE] in tight EWRAM.
+ */
+struct CustomColosseumSurvivalSlotSnap
+{
+    u32 status;
+    u16 hp;
+    u8 pp[MAX_MON_MOVES];
+    u8 pad[2];
+};
+
+/*
  * Active 7-battle Colosseum run state stored in EWRAM.
  */
 struct CustomColosseumRunState
@@ -569,6 +583,12 @@ struct CustomColosseumRunState
     bool8 runCleared;
     bool8 runFailed;
     bool8 battleContextActive;
+    u8 midRunRetriesLeft;        /* Remaining single-battle retry chances in this run [0..1] */
+    bool8 midRunRetryPending;    /* TRUE after a non-forfeit defeat while awaiting retry vs finalize */
+    bool8 activeBattleIsRetry;   /* TRUE while replaying a retried round (win reward halved) */
+    u8 pendingDefeatOutcome;     /* Original B_OUTCOME_* held while midRunRetryPending is TRUE */
+    bool8 survivalPreBattleSnapValid; /* TRUE when survivalPreBattleSnap holds pre-battle HP/PP/status */
+    struct CustomColosseumSurvivalSlotSnap survivalPreBattleSnap[PARTY_SIZE];
     u8 specialBattleKind;        /* enum CustomMgbaColosseumSpecialKind (0=Normal, 1=Opening, 2=Sparring) */
     u8 colosseumId;              /* enum CustomColosseumId */
     u8 format;                   /* enum CustomColosseumFormat */
@@ -1169,9 +1189,53 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
 /*
  * Voluntarily retires from an active Colosseum run during Intermission.
  * Resets streak and concludes the run while preserving 100% of Cauldron-boosted
- * BP and prize money already earned during this run.
+ * BP and prize money already earned during this run, unless a defeat or active
+ * mid-run retry is still unresolved (in which case >100% bonus is clawed back).
  */
 enum CustomColosseumResult CustomColosseum_RetireRun(void);
+
+/*
+ * Reports whether the active Colosseum run is paused after a first non-forfeit
+ * defeat awaiting the player's choice to retry the same battle or finalize loss.
+ *
+ * Returns:
+ *   TRUE when runActive && midRunRetryPending; FALSE otherwise.
+ */
+bool32 CustomColosseum_IsMidRunRetryPending(void);
+
+/*
+ * Consumes the run's remaining mid-run retry chance and prepares the exact same
+ * round and opponent roster for an immediate rematch (halving that battle's win
+ * BP and prize money on victory while preserving Fiend's Cauldron and clear bonus).
+ *
+ * Preconditions:
+ *   CustomColosseum_IsMidRunRetryPending() == TRUE and midRunRetriesLeft > 0.
+ * Postconditions:
+ *   On CUSTOM_COLOSSEUM_OK, midRunRetriesLeft is decremented, midRunRetryPending
+ *   is cleared, activeBattleIsRetry is TRUE, Survival pre-battle HP/PP/status is
+ *   restored if captured, and neonTradeAvailable is cleared.
+ * Returns:
+ *   CUSTOM_COLOSSEUM_OK on success; CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE when no
+ *   run is active or no mid-run retry is pending; CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION
+ *   when no retry chances remain.
+ */
+enum CustomColosseumResult CustomColosseum_AcceptMidRunRetry(void);
+
+/*
+ * Finalizes a pending first defeat when the player declines the mid-run retry,
+ * executing >100% Fiend's Cauldron bonus clawback, loss/streak persistence, and
+ * run termination using the stored pendingDefeatOutcome.
+ *
+ * Preconditions:
+ *   CustomColosseum_IsMidRunRetryPending() == TRUE.
+ * Postconditions:
+ *   On CUSTOM_COLOSSEUM_OK, runActive == FALSE, runFailed == TRUE,
+ *   midRunRetryPending == FALSE, and defeat stats/clawback are persisted.
+ * Returns:
+ *   CUSTOM_COLOSSEUM_OK on success; CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE if no
+ *   pending defeat exists.
+ */
+enum CustomColosseumResult CustomColosseum_FinalizePendingDefeat(void);
 
 /*
  * Records which playerRoster[] slot indices were sent into the active battle
