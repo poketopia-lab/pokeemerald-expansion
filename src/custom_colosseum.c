@@ -3215,6 +3215,7 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     CustomPassive_ClearBattleOppEligibleMask();
     memset(&sRunState, 0, sizeof(sRunState));
     sRunState.runActive = TRUE;
+    sRunState.midRunRetriesLeft = CUSTOM_COLOSSEUM_MIDRUN_RETRY_MAX;
     sRunState.colosseumId = (u8)colosseumId;
     sRunState.format = (u8)format;
     sRunState.rank = (u8)rank;
@@ -4626,6 +4627,17 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (outOpponentCount != NULL)
         *outOpponentCount = 0;
 
+    // During an accepted mid-run retry, preserve the exact opponent 6-mon roster,
+    // trainer metadata, passive eligibility, and AI flags already rolled for this round.
+    if (sRunState.runActive && sRunState.activeBattleIsRetry && sRunState.activeSynthOppValid)
+    {
+        if (outOpponentRoster != NULL)
+            memcpy(outOpponentRoster, sRunState.currentOpponentRoster, sizeof(sRunState.currentOpponentRoster));
+        if (outOpponentCount != NULL)
+            *outOpponentCount = PARTY_SIZE;
+        return &sRunState.activeSynthOppDef;
+    }
+
     ClearActiveSynthState();
 
     // Guard idle run or out-of-range round.
@@ -5059,6 +5071,153 @@ static void AwardPassiveExpForColosseumWin(const struct CustomColosseumCupDef *c
 #endif
 }
 
+/*
+ * Captures pre-battle HP, status1, and move PP for every active slot in
+ * sRunState.playerRoster[] before Survival post-battle sync overwrites them,
+ * allowing an accepted mid-run retry to roll back to exact pre-battle state.
+ */
+static void SnapshotSurvivalPreBattleState(void)
+{
+    u8 i;
+    u8 m;
+
+    if (sRunState.survivalPreBattleSnapValid)
+        return;
+
+    memset(sRunState.survivalPreBattleSnap, 0, sizeof(sRunState.survivalPreBattleSnap));
+    for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &sRunState.playerRoster[i];
+        sRunState.survivalPreBattleSnap[i].hp = (u16)GetMonData(mon, MON_DATA_HP);
+        sRunState.survivalPreBattleSnap[i].status = GetMonData(mon, MON_DATA_STATUS);
+        for (m = 0; m < MAX_MON_MOVES; m++)
+            sRunState.survivalPreBattleSnap[i].pp[m] = (u8)GetMonData(mon, MON_DATA_PP1 + m);
+    }
+    sRunState.survivalPreBattleSnapValid = TRUE;
+}
+
+/*
+ * Restores pre-battle HP, status1, and move PP onto sRunState.playerRoster[]
+ * when a Survival mid-run retry is accepted, then clears the snapshot flag.
+ */
+static void RestoreSurvivalPreBattleState(void)
+{
+    u8 i;
+    u8 m;
+
+    if (!sRunState.survivalPreBattleSnapValid)
+        return;
+
+    for (i = 0; i < sRunState.playerRosterCount && i < PARTY_SIZE; i++)
+    {
+        struct Pokemon *mon = &sRunState.playerRoster[i];
+        u32 hp = sRunState.survivalPreBattleSnap[i].hp;
+        u32 status = sRunState.survivalPreBattleSnap[i].status;
+
+        SetMonData(mon, MON_DATA_HP, &hp);
+        SetMonData(mon, MON_DATA_STATUS, &status);
+        for (m = 0; m < MAX_MON_MOVES; m++)
+        {
+            u8 pp = sRunState.survivalPreBattleSnap[i].pp[m];
+            SetMonData(mon, MON_DATA_PP1 + m, &pp);
+        }
+    }
+    sRunState.survivalPreBattleSnapValid = FALSE;
+}
+
+/*
+ * Claws back ONLY the Fiend's Cauldron bonus earned above 1.0x base when a run
+ * ends in defeat (or a post-loss retire) above 100% intensity, guaranteeing
+ * 100% of base 1.0x BP and prize money is always preserved.
+ */
+static void ClawbackCauldronBonusIfAboveNeutral(struct CustomColosseumSaveData *save)
+{
+    if (save == NULL || sRunState.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+        return;
+
+    {
+        u16 bpBonus = (sRunState.bpEarnedInRun > sRunState.baseBpEarnedInRun)
+            ? (u16)(sRunState.bpEarnedInRun - sRunState.baseBpEarnedInRun)
+            : 0u;
+        u32 moneyBonus = (sRunState.moneyEarnedInRun > sRunState.baseMoneyEarnedInRun)
+            ? (sRunState.moneyEarnedInRun - sRunState.baseMoneyEarnedInRun)
+            : 0u;
+
+        if (bpBonus > 0)
+        {
+            u16 bpDeduct = (bpBonus > save->battlePoints) ? save->battlePoints : bpBonus;
+            save->battlePoints = (u16)(save->battlePoints - bpDeduct);
+            if (save->lifetimeBp >= bpDeduct)
+                save->lifetimeBp -= bpDeduct;
+            else
+                save->lifetimeBp = 0;
+        }
+        if (moneyBonus > 0)
+        {
+            u32 curMoney = GetMoney(&gSaveBlock1Ptr->money);
+            u32 moneyDeduct = (moneyBonus > curMoney) ? curMoney : moneyBonus;
+            if (moneyDeduct > 0)
+                RemoveMoney(&gSaveBlock1Ptr->money, moneyDeduct);
+        }
+        sRunState.bpEarnedInRun = sRunState.baseBpEarnedInRun;
+        sRunState.moneyEarnedInRun = sRunState.baseMoneyEarnedInRun;
+    }
+}
+
+/*
+ * Finalizes a Colosseum defeat or mid-battle forfeit: applies >100% Fiend's
+ * Cauldron bonus clawback, records persistent loss/streak/attempt counters,
+ * clears active run state, and notifies the Quest hook.
+ */
+static void FinalizeColosseumDefeat(u8 battleOutcome)
+{
+    struct CustomColosseumSaveData *save;
+    struct CustomColosseumCupRecord *rec;
+    bool32 isDoubles;
+
+    EnsureSaveReady();
+    save = &gSaveBlock3Ptr->custom.colosseum;
+    rec = CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
+    isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+
+    ClawbackCauldronBonusIfAboveNeutral(save);
+
+    if (save->totalLosses < 0xFFFFu)
+        save->totalLosses++;
+    save->currentStreak = 0;
+    if (rec != NULL)
+    {
+        if (isDoubles)
+        {
+            if (rec->doublesAttempts < 0xFFu)
+                rec->doublesAttempts++;
+            rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST;
+        }
+        else
+        {
+            if (rec->singlesAttempts < 0xFFu)
+                rec->singlesAttempts++;
+            rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
+        }
+    }
+
+    sRunState.lastBattleBpAwarded = 0;
+    sRunState.lastBattleMoneyAwarded = 0;
+    sRunState.neonTradeAvailable = FALSE;
+    sRunState.midRunRetryPending = FALSE;
+    sRunState.activeBattleIsRetry = FALSE;
+    sRunState.survivalPreBattleSnapValid = FALSE;
+    sRunState.runActive = FALSE;
+    sRunState.runFailed = TRUE;
+    ClearActiveSynthState();
+    CustomAiTeamSelect_ResetBattlePlan();
+#if CUSTOM_QUEST
+    CustomQuest_BattleFinish(battleOutcome);
+#else
+    (void)battleOutcome;
+#endif
+}
+
 enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 {
     const struct CustomColosseumCupDef *cup;
@@ -5077,8 +5236,8 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     FlagClear(B_FLAG_INVERSE_BATTLE);
     CustomPassive_ClearBattleOppEligibleMask();
 
-    // Guard calls when no challenge run is active.
-    if (!sRunState.runActive)
+    // Guard calls when no challenge run is active or while awaiting a pending retry decision.
+    if (!sRunState.runActive || sRunState.midRunRetryPending)
         return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
 
     // Opening Exhibition and Sparring are single-battle modes that never mutate
@@ -5135,9 +5294,18 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 #endif
 
         sRunState.battlesWonInRun++;
+        sRunState.survivalPreBattleSnapValid = FALSE;
         AwardPassiveExpForColosseumWin(cup, multQ);
         baseBp = isMaster ? cup->bpPerWinMaster : cup->bpPerWinStandard;
         baseMoney = isMaster ? cup->moneyPerWinMaster : cup->moneyPerWinStandard;
+        // Winning an accepted mid-run retry halves ONLY this battle's win reward;
+        // Battle 7's clear bonus and Fiend's Cauldron level remain intact.
+        if (sRunState.activeBattleIsRetry)
+        {
+            baseBp = (u16)(baseBp / 2u);
+            baseMoney /= 2u;
+            sRunState.activeBattleIsRetry = FALSE;
+        }
 
         // Track best consecutive wins per format inside this cup's record.
         if (isDoubles)
@@ -5276,69 +5444,27 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
         return CUSTOM_COLOSSEUM_OK;
     }
 
-    // Defeat, draw, or mid-battle forfeit ends the run cleanly.
-    // Above 100% intensity (steps 5..14), forfeit ONLY the bonus earned above 1.0x base
-    // while guaranteeing 100% of base 1.0x BP and prize money! At 0%..100%, zero clawback.
-    if (sRunState.cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+    // First non-forfeit defeat while a mid-run retry chance remains pauses the run
+    // without spilling Fiend's Cauldron, clawing back bonuses, or wiping the opponent.
+    if (battleOutcome != B_OUTCOME_FORFEITED && sRunState.midRunRetriesLeft > 0u)
     {
-        u16 bpBonus = (sRunState.bpEarnedInRun > sRunState.baseBpEarnedInRun)
-            ? (u16)(sRunState.bpEarnedInRun - sRunState.baseBpEarnedInRun)
-            : 0u;
-        u32 moneyBonus = (sRunState.moneyEarnedInRun > sRunState.baseMoneyEarnedInRun)
-            ? (sRunState.moneyEarnedInRun - sRunState.baseMoneyEarnedInRun)
-            : 0u;
-
-        if (bpBonus > 0)
-        {
-            u16 bpDeduct = (bpBonus > save->battlePoints) ? save->battlePoints : bpBonus;
-            save->battlePoints = (u16)(save->battlePoints - bpDeduct);
-            if (save->lifetimeBp >= bpDeduct)
-                save->lifetimeBp -= bpDeduct;
-            else
-                save->lifetimeBp = 0;
-        }
-        if (moneyBonus > 0)
-        {
-            u32 curMoney = GetMoney(&gSaveBlock1Ptr->money);
-            u32 moneyDeduct = (moneyBonus > curMoney) ? curMoney : moneyBonus;
-            if (moneyDeduct > 0)
-                RemoveMoney(&gSaveBlock1Ptr->money, moneyDeduct);
-        }
-        sRunState.bpEarnedInRun = sRunState.baseBpEarnedInRun;
-        sRunState.moneyEarnedInRun = sRunState.baseMoneyEarnedInRun;
+        sRunState.midRunRetryPending = TRUE;
+        sRunState.pendingDefeatOutcome = battleOutcome;
+        sRunState.lastBattleBpAwarded = 0;
+        sRunState.lastBattleMoneyAwarded = 0;
+        sRunState.neonTradeAvailable = FALSE;
+        return CUSTOM_COLOSSEUM_OK;
     }
 
-    if (save->totalLosses < 0xFFFFu)
-        save->totalLosses++;
-    save->currentStreak = 0;
-    if (isDoubles)
-    {
-        if (rec->doublesAttempts < 0xFFu)
-            rec->doublesAttempts++;
-        rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST;
-    }
-    else
-    {
-        if (rec->singlesAttempts < 0xFFu)
-            rec->singlesAttempts++;
-        rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST;
-    }
-    sRunState.lastBattleBpAwarded = 0;
-    sRunState.lastBattleMoneyAwarded = 0;
-    sRunState.neonTradeAvailable = FALSE;
-    sRunState.runActive = FALSE;
-    sRunState.runFailed = TRUE;
-    ClearActiveSynthState();
-    CustomAiTeamSelect_ResetBattlePlan();
-#if CUSTOM_QUEST
-    CustomQuest_BattleFinish(battleOutcome);
-#endif
+    // Forfeit or second defeat (no retries left) finalizes defeat immediately.
+    FinalizeColosseumDefeat(battleOutcome);
     return CUSTOM_COLOSSEUM_OK;
 }
 
 enum CustomColosseumResult CustomColosseum_RetireRun(void)
 {
     struct CustomColosseumSaveData *save;
+    bool32 hadUnresolvedLoss;
 
     sRunState.battleContextActive = FALSE;
     FlagClear(B_FLAG_INVERSE_BATTLE);
@@ -5349,13 +5475,18 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
 
     EnsureSaveReady();
     save = &gSaveBlock3Ptr->custom.colosseum;
+    hadUnresolvedLoss = (sRunState.midRunRetryPending || sRunState.activeBattleIsRetry) ? TRUE : FALSE;
 
     // Voluntary intermission retire resets streak and ends run while keeping 100%
-    // of Cauldron-boosted BP and prize money already earned.
+    // of Cauldron-boosted BP and prize money already earned, EXCEPT when retiring
+    // after a defeat or during an unresolved mid-run retry (prevents bonus-keep exploit).
     if (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
     {
         struct CustomColosseumCupRecord *rec = CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sRunState.colosseumId);
         bool32 isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+
+        if (hadUnresolvedLoss)
+            ClawbackCauldronBonusIfAboveNeutral(save);
 
         if (save->totalLosses < 0xFFFFu)
             save->totalLosses++;
@@ -5366,7 +5497,7 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
                 rec->doublesAttempts++;
             rec->flags |= CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST;
         }
-        else
+        else if (rec != NULL)
         {
             if (rec->singlesAttempts < 0xFFu)
                 rec->singlesAttempts++;
@@ -5377,6 +5508,9 @@ enum CustomColosseumResult CustomColosseum_RetireRun(void)
     sRunState.lastBattleBpAwarded = 0;
     sRunState.lastBattleMoneyAwarded = 0;
     sRunState.neonTradeAvailable = FALSE;
+    sRunState.midRunRetryPending = FALSE;
+    sRunState.activeBattleIsRetry = FALSE;
+    sRunState.survivalPreBattleSnapValid = FALSE;
     sRunState.runActive = FALSE;
     sRunState.runFailed = TRUE;
     ClearActiveSynthState();
@@ -5768,6 +5902,10 @@ bool32 CustomColosseum_SyncSurvivalPartyAfterBattle(const struct Pokemon *postBa
      || count == 0
      || sRunState.lastSelectedCount == 0)
         return FALSE;
+
+    // Snapshot pre-battle HP/PP/status once per round before applying post-battle damage
+    // so an accepted mid-run retry rolls back cleanly without duplicating supplies.
+    SnapshotSurvivalPreBattleState();
 
     if (count > sRunState.lastSelectedCount)
         count = sRunState.lastSelectedCount;
@@ -6196,4 +6334,43 @@ void CustomColosseum_PlayBgmIfChanged(u16 songNum, bool32 forceRestart)
 
     // Delegate playback to PlayBGM() so sound.c mute state is always respected.
     PlayBGM(songNum);
+}
+
+bool32 CustomColosseum_IsMidRunRetryPending(void)
+{
+    // Pending mid-run retry exists only while the run stays alive awaiting rematch choice.
+    return (sRunState.runActive && sRunState.midRunRetryPending) ? TRUE : FALSE;
+}
+
+enum CustomColosseumResult CustomColosseum_AcceptMidRunRetry(void)
+{
+    // Reject calls outside a pending first-defeat state.
+    if (!sRunState.runActive || !sRunState.midRunRetryPending)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    // Guard against consuming more retries than allowed in a single run.
+    if (sRunState.midRunRetriesLeft == 0u)
+        return CUSTOM_COLOSSEUM_ERR_RULE_VIOLATION;
+
+    // Consume the run's single retry chance while preserving round, Cauldron, and opponent.
+    sRunState.midRunRetriesLeft--;
+    sRunState.midRunRetryPending = FALSE;
+    sRunState.activeBattleIsRetry = TRUE;
+    sRunState.neonTradeAvailable = FALSE;
+    RestoreSurvivalPreBattleState();
+    CustomAiTeamSelect_ResetBattlePlan();
+
+    // Caller may now resume Intermission or Team Preview against the same opponent.
+    return CUSTOM_COLOSSEUM_OK;
+}
+
+enum CustomColosseumResult CustomColosseum_FinalizePendingDefeat(void)
+{
+    // Reject calls when no pending first defeat is waiting to be finalized.
+    if (!sRunState.runActive || !sRunState.midRunRetryPending)
+        return CUSTOM_COLOSSEUM_ERR_RUN_NOT_ACTIVE;
+
+    // Commit >100% Cauldron clawback, loss/streak stats, and run termination.
+    FinalizeColosseumDefeat(sRunState.pendingDefeatOutcome);
+    return CUSTOM_COLOSSEUM_OK;
 }

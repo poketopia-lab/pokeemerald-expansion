@@ -1208,6 +1208,9 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     EXPECT_EQ(CustomEconomy_GetMoney(), 6000u);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), TRUE);
+    EXPECT_EQ(CustomColosseum_GetBp(), 30u);       /* Pending retry holds bonus until finalized */
+    EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetBp(), 24u);       /* 20 pre-existing + 4 base 1.0x */
     EXPECT_EQ(CustomEconomy_GetMoney(), 3000u);    /* 1000 pre-existing + 2000 base 1.0x */
     EXPECT_EQ(CustomColosseum_GetRunState()->bpEarnedInRun, 4u);
@@ -1747,8 +1750,9 @@ TEST("CustomColosseum tracks persistent selection variety across first run, defe
     EXPECT_EQ(ctx, CUSTOM_MGBA_AI_SELECT_CTX_FIRST_MEETING);
     EXPECT(seed1 != 0u);
 
-    // 2. Defeat sets Singles attempts & LAST_LOST without touching Doubles; re-entering Gate Singles resolves as LOSS_RETRY.
+    // 2. Finalized defeat sets Singles attempts & LAST_LOST without touching Doubles; re-entering Gate Singles resolves as LOSS_RETRY.
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
     rec = CustomColosseum_GetCupRecord(CUSTOM_COLOSSEUM_GATE);
     EXPECT_EQ(rec->singlesAttempts, 1u);
     EXPECT_EQ(rec->doublesAttempts, 0u);
@@ -2021,8 +2025,9 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
     EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
     EXPECT_EQ(GetMonData(&rosterB[0], MON_DATA_SPECIES), GetMonData(&rosterA[0], MON_DATA_SPECIES));
 
-    /* Lose Round 1 to enter LOSS_RETRY state for Sunset Singles. */
+    /* Lose Round 1 and finalize defeat to enter LOSS_RETRY state for Sunset Singles. */
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
 
     /* 2. Retries across regular Sunset Singles opponents hit all 3 archetypes (0, 1, 2) while keeping base pointer identity. */
     for (runIdx = 0; runIdx < 24u; runIdx++)
@@ -2054,6 +2059,7 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
 
         regularMask |= (u8)(1u << vIdx);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
     }
     EXPECT_EQ(regularMask, 0x7u);
 
@@ -2423,6 +2429,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
             else
             {
                 EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+                EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
             }
         }
         EXPECT_EQ(variantMask, 0x07u);
@@ -3146,4 +3153,207 @@ TEST("CustomColosseum role-aware fallback item switching avoids duplicates and p
     future[2].heldItem = ITEM_SITRUS_BERRY;
     used[0] = ITEM_EVIOLITE;
     EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&future[1], used, 1u, future, 1u), ITEM_LEFTOVERS);
+}
+
+TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves retry win reward, and spills on second defeat")
+{
+    struct Pokemon oppBefore[PARTY_SIZE];
+    struct Pokemon oppAfter[PARTY_SIZE];
+    u8 oppCount = 0;
+    u16 poolBefore;
+    u16 comboBefore;
+    u16 setIdsBefore[PARTY_SIZE];
+    u32 i;
+    const struct CustomColosseumRunState *run;
+
+    /* 1. Normal Gate Standard (100% = step 4: 2 BP / 1000 yen per win, 20 BP / 5000 yen clear). */
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->midRunRetriesLeft, 1u);
+
+    /* Win Round 1 (+2 BP / +1000 yen). */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetBp(), 2u);
+    EXPECT_EQ(CustomEconomy_GetMoney(), 1000u);
+
+    /* Prepare Round 2 and snapshot opponent identity. */
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppBefore, &oppCount), NULL);
+    EXPECT_EQ(oppCount, PARTY_SIZE);
+    poolBefore = CustomColosseum_GetActiveRosterPoolIndex();
+    comboBefore = CustomColosseum_GetActiveRosterComboMask();
+    for (i = 0; i < PARTY_SIZE; i++)
+        setIdsBefore[i] = CustomColosseum_GetActiveRosterSetId((u8)i);
+
+    /* First defeat pauses in midRunRetryPending without resetting streak or incrementing losses. */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), TRUE);
+    EXPECT_EQ(run->runActive, TRUE);
+    EXPECT_EQ(run->runFailed, FALSE);
+    EXPECT_EQ(run->battleIndex, 1u);
+    EXPECT_EQ(run->midRunRetriesLeft, 1u);
+    EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 0u);
+    EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 1u);
+
+    /* Accepting mid-run retry consumes the single chance and preserves the exact Round 2 opponent. */
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), FALSE);
+    EXPECT_EQ(run->midRunRetriesLeft, 0u);
+    EXPECT_EQ(run->activeBattleIsRetry, TRUE);
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppAfter, &oppCount), NULL);
+    EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), poolBefore);
+    EXPECT_EQ(CustomColosseum_GetActiveRosterComboMask(), comboBefore);
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        EXPECT_EQ(CustomColosseum_GetActiveRosterSetId((u8)i), setIdsBefore[i]);
+        EXPECT_EQ(GetMonData(&oppAfter[i], MON_DATA_SPECIES), GetMonData(&oppBefore[i], MON_DATA_SPECIES));
+        EXPECT_EQ(GetMonData(&oppAfter[i], MON_DATA_HELD_ITEM), GetMonData(&oppBefore[i], MON_DATA_HELD_ITEM));
+    }
+
+    /* Winning the retried Round 2 halves ONLY that battle's BP (2 -> 1) and money (1000 -> 500). */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(run->lastBattleBpAwarded, 1u);
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 500u);
+    EXPECT_EQ(run->bpEarnedInRun, 3u);
+    EXPECT_EQ(run->moneyEarnedInRun, 1500u);
+    EXPECT_EQ(run->battleIndex, 2u);
+    EXPECT_EQ(run->activeBattleIsRetry, FALSE);
+
+    /* Subsequent Round 3 win awards full 100% reward again (+2 BP / +1000 yen). */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(run->lastBattleBpAwarded, 2u);
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 1000u);
+
+    /* Second defeat in the same run (midRunRetriesLeft == 0) finalizes immediately. */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), FALSE);
+    EXPECT_EQ(run->runActive, FALSE);
+    EXPECT_EQ(run->runFailed, TRUE);
+    EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 1u);
+    EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 0u);
+
+    /* 2. Battle 7 (Leader) retry win halves ONLY Battle 7 win reward while keeping full Clear bonus (1 + 20 = 21 BP). */
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < 6; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->runCleared, TRUE);
+    EXPECT_EQ(run->lastBattleBpAwarded, 21u);    /* 2/2 win + 20 clear */
+    EXPECT_EQ(run->lastBattleMoneyAwarded, 5500u); /* 1000/2 win + 5000 clear */
+    EXPECT_EQ(CustomColosseum_GetBp(), 33u);     /* 6*2 + 21 */
+
+    /* 3. Above 100% Cauldron anti-exploit: losing then accepting retry and retiring BEFORE winning still claws back bonus. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+    SetMoney(&gSaveBlock1Ptr->money, 0);
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 10u, NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < 2; i++)
+    {
+        CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u); /* Pending retry has not clawed back yet */
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_RetireRun(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetBp(), 4u);  /* Bonus clawed back on post-loss retire */
+    EXPECT_EQ(CustomEconomy_GetMoney(), 2000u);
+
+    /* 4. Mid-battle forfeit on first defeat finalizes immediately without offering mid-run retry. */
+    ResetColosseumTestEnv();
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_FORFEITED), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), FALSE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->runActive, FALSE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->runFailed, TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum mid-run retry restores Survival pre-battle HP/PP/status and blocks Neon trade exploit")
+{
+    struct Pokemon postBattle[3];
+    u8 selectedSlots[3] = { 0, 1, 2 };
+    u32 hpVal;
+    u32 statusVal;
+    u8 ppVal;
+    struct Pokemon checkMon;
+
+    /* Survival: Round 1 ends damaged -> Round 2 ends fainted (loss) -> AcceptMidRunRetry restores pre-Round-2 state. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_RecordSelectedSlots(selectedSlots, 3u);
+    postBattle[0] = CustomColosseum_GetRunState()->playerRoster[0];
+    postBattle[1] = CustomColosseum_GetRunState()->playerRoster[1];
+    postBattle[2] = CustomColosseum_GetRunState()->playerRoster[2];
+    hpVal = 60u;
+    statusVal = STATUS1_BURN;
+    ppVal = 5u;
+    SetMonData(&postBattle[0], MON_DATA_HP, &hpVal);
+    SetMonData(&postBattle[0], MON_DATA_STATUS, &statusVal);
+    SetMonData(&postBattle[0], MON_DATA_PP1, &ppVal);
+    EXPECT_EQ(CustomColosseum_SyncSurvivalPartyAfterBattle(postBattle, 3u), TRUE);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+    /* Round 2: slot 0 faints (HP=0, PP1=1) and loses -> AcceptMidRunRetry rolls back to HP=60, BURN, PP1=5. */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_RecordSelectedSlots(selectedSlots, 3u);
+    postBattle[0] = CustomColosseum_GetRunState()->playerRoster[0];
+    hpVal = 0u;
+    statusVal = STATUS1_NONE;
+    ppVal = 1u;
+    SetMonData(&postBattle[0], MON_DATA_HP, &hpVal);
+    SetMonData(&postBattle[0], MON_DATA_STATUS, &statusVal);
+    SetMonData(&postBattle[0], MON_DATA_PP1, &ppVal);
+    EXPECT_EQ(CustomColosseum_SyncSurvivalPartyAfterBattle(postBattle, 3u), TRUE);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    checkMon = CustomColosseum_GetRunState()->playerRoster[0];
+    EXPECT_EQ(GetMonData(&checkMon, MON_DATA_HP), 60u);
+    EXPECT_EQ(GetMonData(&checkMon, MON_DATA_STATUS), STATUS1_BURN);
+    EXPECT_EQ(GetMonData(&checkMon, MON_DATA_PP1), 5u);
+
+    /* Neon: skipping Round 1 trade then losing Round 2 must clear neonTradeAvailable on retry. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_NEON, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->neonTradeAvailable, TRUE);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->neonTradeAvailable, FALSE);
+
+    ResetColosseumTestEnv();
 }

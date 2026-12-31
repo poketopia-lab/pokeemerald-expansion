@@ -1737,9 +1737,56 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
     return TRUE;
 }
 
-static void EnterResultAfterVoluntaryRetire(void)
+/*
+ * Spills Fiend's Cauldron down 2 steps (-50%, floor 0%) in UI state upon
+ * finalized defeat so retries start from a more approachable intensity without
+ * reducing persistent unlocked tiers.
+ */
+static void ApplyUiDefeatCauldronSpill(const struct CustomColosseumRunState *run)
+{
+    u8 attemptedStep;
+    u8 spilledStep;
+
+    if (run == NULL)
+        return;
+
+    attemptedStep = run->cauldronLevel;
+    spilledStep = CustomColosseum_ComputeSpilledIntensityStep(attemptedStep);
+    sUiState.cauldronLevel = spilledStep;
+    sUiState.cauldronSpilled = (spilledStep < attemptedStep) ? TRUE : FALSE;
+    sUiState.cauldronSpilledFrom = (spilledStep < attemptedStep)
+        ? attemptedStep
+        : CUSTOM_COLOSSEUM_CAULDRON_NONE;
+    sUiState.intensityConfirmed = FALSE;
+}
+
+/*
+ * Finalizes a pending first-defeat state when the player declines the mid-run
+ * retry, recording clawback metadata and spilling Fiend's Cauldron down 2 steps.
+ */
+static void FinalizeUiPendingMidRunDefeat(void)
 {
     const struct CustomColosseumRunState *run;
+    bool32 hadCauldronBonusBefore;
+
+    if (!CustomColosseum_IsMidRunRetryPending())
+        return;
+
+    run = CustomColosseum_GetRunState();
+    hadCauldronBonusBefore = (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+        && (run->bpEarnedInRun > run->baseBpEarnedInRun || run->moneyEarnedInRun > run->baseMoneyEarnedInRun);
+
+    CustomColosseum_FinalizePendingDefeat();
+    sUiState.lastRunClawedBackCauldron = hadCauldronBonusBefore ? TRUE : FALSE;
+    ApplyUiDefeatCauldronSpill(CustomColosseum_GetRunState());
+}
+
+static void EnterResultAfterVoluntaryRetire(void)
+{
+    const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+    bool32 wasPostLossRetry = (run->midRunRetryPending || run->activeBattleIsRetry) ? TRUE : FALSE;
+    bool32 hadCauldronBonusBefore = (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+        && (run->bpEarnedInRun > run->baseBpEarnedInRun || run->moneyEarnedInRun > run->baseMoneyEarnedInRun);
 
     CustomColosseum_RetireRun();
     run = CustomColosseum_GetRunState();
@@ -1750,7 +1797,9 @@ static void EnterResultAfterVoluntaryRetire(void)
     sUiState.intermissionSubMode = CUSTOM_MGBA_COLOSSEUM_SUB_READY;
     sUiState.intermissionSubCursor = 0;
     sUiState.tradeOppPickedSlot = CUSTOM_COLOSSEUM_NEON_SLOT_NONE;
-    sUiState.lastRunClawedBackCauldron = FALSE;
+    sUiState.lastRunClawedBackCauldron = (wasPostLossRetry && hadCauldronBonusBefore) ? TRUE : FALSE;
+    if (wasPostLossRetry)
+        ApplyUiDefeatCauldronSpill(run);
     sUiState.newlyUnlockedMask = 0;
     sUiState.bonusMoneyAwarded = 0;
     sUiState.bonusBpAwarded = 0;
@@ -1766,7 +1815,9 @@ static void EnterResultAfterVoluntaryRetire(void)
         sUiState.pendingPostRunAutosave = TRUE;
         sUiState.resultFlags |= CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING;
     }
-    if (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+    if (wasPostLossRetry)
+        SetStatusText("再挑戦を取りやめ敗北確定しました（釜 -50%・基本報酬保持）");
+    else if (run->cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
         SetStatusText("途中撤退しました（釜倍率込みのBP・賞金をすべて持ち帰り！）");
     else
         SetStatusText("リタイアしました（獲得済みBP・賞金はすべて持ち帰り！）");
@@ -2137,8 +2188,17 @@ static bool32 StepResultInput(u16 gbaNewKeys)
         }
         if (gbaNewKeys & B_BUTTON)
         {
+            bool32 wasMidRunRetry = ((sUiState.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY) != 0u);
+
+            if (wasMidRunRetry)
+            {
+                FinalizeUiPendingMidRunDefeat();
+                if (CustomSave_IsAutosaveEnabled())
+                    sUiState.pendingPostRunAutosave = TRUE;
+            }
             sUiState.resultActionCount = 0;
             sUiState.resultActionCursor = 0;
+            sUiState.resultFlags = 0;
             sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
             sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
             sUiState.newlyUnlockedMask = 0;
@@ -2152,8 +2212,82 @@ static bool32 StepResultInput(u16 gbaNewKeys)
         if (gbaNewKeys & (A_BUTTON | START_BUTTON))
         {
             u8 act = sUiState.resultActionCursor;
+            bool32 isMidRunRetry = ((sUiState.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY) != 0u);
+
             sUiState.resultActionCount = 0;
             sUiState.resultActionCursor = 0;
+            sUiState.resultFlags = 0;
+            if (isMidRunRetry)
+            {
+                if (act == 0u)
+                {
+                    // [0] Mid-run same-battle retry (1 chance per run, 0.5x win reward, Cauldron preserved).
+                    if (CustomColosseum_AcceptMidRunRetry() == CUSTOM_COLOSSEUM_OK)
+                    {
+                        const struct CustomColosseumOpponentDef *sameOpp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+                        SyncIntermissionPreviewFromRun(sameOpp);
+                        sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
+                        SetStatusText("再挑戦（残0回）！ 同じ相手にもう一度挑めます（報酬半額）");
+                        PlaySE(SE_SELECT);
+                        SyncColosseumUiBgm(FALSE);
+                        sUiState.dirty = TRUE;
+                        return TRUE;
+                    }
+                    // Fall back safely to finalized defeat if core state rejected retry.
+                    FinalizeUiPendingMidRunDefeat();
+                }
+                if (act == 1u)
+                {
+                    // [1] Decline mid-run retry: spill Fiend's Cauldron (-50%) and restart from Battle 1/7.
+                    FinalizeUiPendingMidRunDefeat();
+                    TryStartSelectedCup();
+                    return TRUE;
+                }
+                if (act == 2u)
+                {
+                    // [2] Decline mid-run retry, spill Cauldron, and jump to HPTD Box Organizer.
+                    const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)sUiState.selectedCup);
+                    u8 retSource = (cup != NULL && cup->rentalOnly)
+                        ? CUSTOM_COLOSSEUM_ENTRY_RENTAL
+                        : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+                    u8 retIndex = (retSource == CUSTOM_COLOSSEUM_ENTRY_RENTAL) ? sUiState.entryIndex : 0u;
+
+                    FinalizeUiPendingMidRunDefeat();
+                    if (sUiState.fromHomeHub)
+                    {
+                        SaveReturnSelectionForEditJump(retSource, retIndex);
+                        sUiState.exitAction = CUSTOM_COLOSSEUM_EXIT_TO_BOX_RETRY;
+                        sUiState.active = FALSE;
+                        PlaySE(SE_SELECT);
+                        return FALSE;
+                    }
+                    if (CustomSave_IsAutosaveEnabled())
+                        sUiState.pendingPostRunAutosave = TRUE;
+                    sUiState.entrySource = retSource;
+                    sUiState.entryIndex = retIndex;
+                    sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
+                    sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_SETUP;
+                    RefreshLobbyPreviewAndEligibility();
+                    SetStatusText("チームやルールを変更して再挑戦できます");
+                    PlaySE(SE_SELECT);
+                    SyncColosseumUiBgm(FALSE);
+                    sUiState.dirty = TRUE;
+                    return TRUE;
+                }
+                // [3] Decline mid-run retry, spill Cauldron, and return to Lobby.
+                FinalizeUiPendingMidRunDefeat();
+                if (CustomSave_IsAutosaveEnabled())
+                    sUiState.pendingPostRunAutosave = TRUE;
+                sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY;
+                sUiState.activeTab = CUSTOM_MGBA_COLOSSEUM_TAB_CUPS;
+                sUiState.newlyUnlockedMask = 0;
+                RefreshLobbyPreviewAndEligibility();
+                SetStatusText("挑戦するコロシアムを選んでください");
+                PlaySE(SE_SELECT);
+                SyncColosseumUiBgm(FALSE);
+                sUiState.dirty = TRUE;
+                return TRUE;
+            }
             if (act == 0u)
             {
                 // [0] Immediate Rematch with identical Cup / Format / Rank / Entry!
@@ -2486,6 +2620,28 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         return;
     }
 
+    if (CustomColosseum_IsMidRunRetryPending())
+    {
+        // First non-forfeit defeat: offer 1-shot same-battle retry before spilling
+        // Fiend's Cauldron, clawing back >100% bonus, or running post-run autosave.
+        FillPreviewSlotsFromMons(sUiState.previewTeam, &sUiState.previewCount, run->playerRoster, run->playerRosterCount);
+        sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_RESULT;
+        sUiState.newlyUnlockedMask = 0;
+        sUiState.bonusMoneyAwarded = 0;
+        sUiState.bonusBpAwarded = 0;
+        sUiState.lastRunClawedBackCauldron = FALSE;
+        sUiState.cauldronSpilled = FALSE;
+        sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
+        sUiState.pendingPostRunAutosave = FALSE;
+        sUiState.resultActionCount = 4u;
+        sUiState.resultActionCursor = 0u;
+        sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY
+                             | (sUiState.fromHomeHub ? CUSTOM_MGBA_COLOSSEUM_RESFLAG_BOX_JUMP : 0u);
+        SetStatusText("惜敗！ この試合だけ1回再挑戦できます（報酬半額・釜維持）");
+        sUiState.dirty = TRUE;
+        return;
+    }
+
     if (run->runActive)
     {
         // Advance cleanly to next round Intermission and prepare next opponent.
@@ -2540,16 +2696,12 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
         // Spill Fiend's Cauldron down 2 steps (-50%, floor 0%) so retries feel more approachable
         // without lowering unlocked progression or labeling the game "Easy".
         u8 attemptedStep = run->cauldronLevel;
-        u8 spilledStep = CustomColosseum_ComputeSpilledIntensityStep(attemptedStep);
+        u8 spilledStep;
 
-        sUiState.cauldronLevel = spilledStep;
-        sUiState.cauldronSpilled = (spilledStep < attemptedStep) ? TRUE : FALSE;
-        sUiState.cauldronSpilledFrom = (spilledStep < attemptedStep)
-            ? attemptedStep
-            : CUSTOM_COLOSSEUM_CAULDRON_NONE;
-        sUiState.intensityConfirmed = FALSE;
+        ApplyUiDefeatCauldronSpill(run);
+        spilledStep = sUiState.cauldronLevel;
 
-        // Enable 4-option 1-3s Defeat Retry Bar (Rematch / Box / Auto-Team / Lobby).
+        // Enable 4-option 1-3s Defeat Retry Bar (Restart Battle 1 / Box / Auto-Team / Lobby).
         sUiState.resultActionCount = 4u;
         sUiState.resultActionCursor = 0u;
         sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTO_TEAM

@@ -358,11 +358,18 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival su
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 10u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
 
-    /* Start again at 250% (step 10 -> 5 BP/win), win Round 1 (+5 BP -> 10 BP), then LOSE Round 2 -> claws back +3 BP bonus and spills 2 steps (10 -> 8 = 200%)! */
+    /* Start again at 250% (step 10 -> 5 BP/win), win Round 1 (+5 BP -> 10 BP), lose Round 2 (1st loss -> pending retry, no clawback/spill yet),
+     * accept retry, and lose Round 2 again -> claws back +3 BP bonus and spills 2 steps (10 -> 8 = 200%)! */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Immediate rematch at 250% */
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
     EXPECT_EQ(CustomColosseum_GetBp(), 10u);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u); /* 1st loss pauses for mid-run retry before clawback */
+    EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY, 0u);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Accept mid-run retry */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);        /* 2nd loss finalizes defeat */
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(CustomColosseum_GetBp(), 7u); /* 5 previous + 2 base 1.0x */
     EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK, 0u);
@@ -774,8 +781,12 @@ TEST("CustomColosseumUi defaults to 100% across cups, shows 0% reward confirmati
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(CustomColosseum_GetRunState()->cauldronLevel, 4u);
 
-    /* Losing Round 1 spills retry intensity down by 2 steps (100% -> 50%) and populates HPT7 spill fields. */
+    /* Losing Round 1 first enters mid-run retry pending; failing the retry spills intensity down by 2 steps (100% -> 50%) and populates HPT7 spill fields. */
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Accept 1-shot mid-run retry */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);        /* 2nd loss finalizes & spills */
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 2u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, TRUE);
@@ -906,9 +917,12 @@ TEST("CustomColosseumUi handles manual pre-entry Report confirm (Autosave OFF) a
     EXPECT_EQ(CustomColosseumUi_HasPendingPreStartSave(), FALSE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
 
-    /* Re-enable Autosave ON and finish run -> post-run autosave arms RESFLAG_AUTOSAVING -> RESFLAG_AUTOSAVED. */
+    /* Re-enable Autosave ON and finish run (2nd loss finalizes) -> post-run autosave arms RESFLAG_AUTOSAVING -> RESFLAG_AUTOSAVED. */
     CustomSave_SetAutosaveEnabled(TRUE);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), FALSE); /* Pending mid-run retry does not autosave yet */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);       /* Accept mid-run retry */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);              /* Finalized defeat arms autosave */
     EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), TRUE);
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING, 0u);
@@ -917,6 +931,100 @@ TEST("CustomColosseumUi handles manual pre-entry Report confirm (Autosave OFF) a
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING, 0u);
     EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVED, 0u);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi mid-run retry flow preserves cauldron on 1st loss, spills on 2nd loss or decline, and restores Battle 1 restart")
+{
+    struct CustomMgbaColosseumPacket pkt;
+    u16 oppSpecies0;
+
+    /* 1. 1st loss enters RESFLAG_MIDRUN_RETRY (no spill, no autosave) -> [A] retries same round -> 2nd loss spills & autosaves. */
+    ResetColosseumUiTestEnv();
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomColosseumUi_Init();
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Setup (Gate 100% = step 4) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Start -> pre-start autosave */
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+
+    /* Win Round 1, advance to Round 2 Intermission, snapshot opponent lead. */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, 1u);
+    CustomColosseumUi_BuildPacket(&pkt);
+    oppSpecies0 = pkt.oppPreview[0].species;
+
+    /* First loss on Round 2 offers mid-run retry without spilling Cauldron or arming post-run autosave. */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 4u);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), FALSE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.resultActionCount, 4u);
+    EXPECT_EQ(pkt.resultActionCursor, 0u);
+    EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY, 0u);
+    EXPECT_EQ(pkt.battleIndex, 1u);
+
+    /* Confirm cursor 0 ("この試合に再挑戦") returns to Round 2 Intermission with identical opponent. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, 1u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->midRunRetriesLeft, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->activeBattleIsRetry, TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.oppPreview[0].species, oppSpecies0);
+
+    /* Losing Round 2 a second time finalizes defeat, spills Cauldron (4 -> 2 = 50%), and arms post-run autosave. */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 2u);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilledFrom, 4u);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY, 0u);
+    EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING, 0u);
+    CustomColosseumUi_ApplyPostRunSaveResult(TRUE);
+
+    /* Cursor 0 on finalized defeat ("第1戦からやり直し") starts Battle 1 at spilled 50% with fresh retry chance. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->cauldronLevel, 2u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->midRunRetriesLeft, 1u);
+
+    /* 2. Declining 1st-loss retry via cursor 1 ("第1戦からやり直し") finalizes, spills (2 -> 0), and restarts Battle 1. */
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* cursor 0 -> 1 */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->cauldronLevel, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->midRunRetriesLeft, 1u);
+
+    /* 3. Declining 1st-loss retry via [B] finalizes defeat, spills Cauldron (4 -> 2), returns to Lobby, and arms autosave. */
+    ResetColosseumUiTestEnv();
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomSave_SetAutosaveEnabled(TRUE);
+    CustomColosseumUi_Init();
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
+    CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
+    EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 2u);
+    EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilledFrom, 4u);
+    EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED, 0u);
 
     ResetColosseumUiTestEnv();
 }

@@ -918,6 +918,7 @@ enum CustomMgbaColosseumSpecialKind
 #define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVING    (1u << 4)
 #define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVED     (1u << 5)
 #define CUSTOM_MGBA_COLOSSEUM_RESFLAG_AUTOSAVE_ERR  (1u << 6)
+#define CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY  (1u << 7)
 
 /* Lobby modal overlays hosted through HPT7 v1 (offset 0x1CA when screenMode == LOBBY). */
 enum CustomMgbaColosseumLobbyModal
