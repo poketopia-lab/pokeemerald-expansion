@@ -210,13 +210,13 @@ TEST("CustomPassive table lookup covers F..EX curated species, bounds, and zero 
     EXPECT_EQ(CustomPassive_IsEnabled(), FALSE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_MAGIKARP), ABILITY_HUGE_POWER);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_BUTTERFREE), ABILITY_MAGIC_GUARD);
-    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_MAGCARGO), ABILITY_WATER_ABSORB);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_MAGCARGO), ABILITY_STEAM_ENGINE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU), ABILITY_ELECTRIC_SURGE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_STARTER), ABILITY_WONDER_SKIN);
 #if CUSTOM_ABILITIES
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_PIKACHU_ORIGINAL), ABILITY_CUSTOM_LAST_SPARK);
 #endif
-    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_RAICHU), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_RAICHU), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_CHARIZARD), ABILITY_WIND_RIDER);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_GARCHOMP), ABILITY_SAND_FORCE);
     EXPECT_EQ(CustomPassive_GetSpeciesPassive(SPECIES_FLUTTER_MANE), ABILITY_FOREWARN);
@@ -269,8 +269,8 @@ TEST("CustomPassive toggle bit 29, balanceModeMask bit 5, and duplicate suppress
     EXPECT_EQ(CustomBalance_IsBonusMovesActive(), FALSE);
 
     // Effective species lookup returns passive when distinct and suppresses duplicates.
-    EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_STATIC), ABILITY_LEVITATE);
-    EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_LEVITATE), ABILITY_NONE);
+    EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_STATIC), ABILITY_MOTOR_DRIVE);
+    EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_MOTOR_DRIVE), ABILITY_NONE);
     EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_NONE, ABILITY_NONE), ABILITY_NONE);
     EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_EGG, ABILITY_NONE), ABILITY_NONE);
 
@@ -305,7 +305,7 @@ TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplic
     EXPECT(fx != NULL);
     BeginPassiveBattleFixture(fx, FALSE);
 
-    // Seed Player Raichu (Static + passive Levitate) vs Opponent Weezing (Neutralizing Gas + passive Magic Guard).
+    // Seed Player Raichu (Static + passive Motor Drive) vs Opponent Weezing (Neutralizing Gas + passive Magic Guard).
     SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_RAICHU, 0x1111u, ITEM_NONE, ABILITY_STATIC);
     SeedPartyAndBattleMon(B_TRAINER_OPPONENT_A, PARTY_SLOT_0, B_BATTLER_1, SPECIES_WEEZING, 0x2222u, ITEM_NONE, ABILITY_NEUTRALIZING_GAS);
 
@@ -313,16 +313,16 @@ TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplic
     CustomPassive_SetEnabled(FALSE);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
-    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_LEVITATE), FALSE);
+    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_MOTOR_DRIVE), FALSE);
     EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_STATIC), TRUE);
 
-    // Toggle ON + sync activates Raichu's passive Levitate alongside Static.
+    // Toggle ON + sync activates Raichu's passive Motor Drive alongside Static.
     CustomPassive_SetEnabled(TRUE);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_STATIC), TRUE);
-    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_LEVITATE), TRUE);
+    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_MOTOR_DRIVE), TRUE);
     EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_NONE), FALSE);
     EXPECT_EQ(CustomPassive_GetBattlerPassive(MAX_BATTLERS_COUNT), ABILITY_NONE);
 
@@ -334,10 +334,10 @@ TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplic
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
     gSpecialStatuses[B_BATTLER_0].attackerInParty = FALSE;
 
-    // Runtime duplicate (e.g. Skill Swap grants Levitate) suppresses the passive slot while HasBattlerAbility stays TRUE.
-    gBattleMons[B_BATTLER_0].ability = ABILITY_LEVITATE;
+    // Runtime duplicate (e.g. Skill Swap grants Motor Drive) suppresses the passive slot while HasBattlerAbility stays TRUE.
+    gBattleMons[B_BATTLER_0].ability = ABILITY_MOTOR_DRIVE;
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
-    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_LEVITATE), TRUE);
+    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_MOTOR_DRIVE), TRUE);
     gBattleMons[B_BATTLER_0].ability = ABILITY_STATIC;
 
     // Gastro Acid suppresses passive.
@@ -350,20 +350,20 @@ TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplic
     gBattleMons[B_BATTLER_1].volatiles.neutralizingGas = TRUE;
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
     gBattleMons[B_BATTLER_0].item = ITEM_ABILITY_SHIELD;
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_GetBattlerPassiveInternal(B_BATTLER_0, FALSE, TRUE), ABILITY_NONE);
     gBattleMons[B_BATTLER_0].item = ITEM_NONE;
     gBattleMons[B_BATTLER_1].volatiles.neutralizingGas = FALSE;
 
-    // Mold Breaker breaks breakable passive (Levitate), while ignoreMoldBreaker and Ability Shield preserve it.
+    // Mold Breaker breaks breakable passive (Motor Drive), while ignoreMoldBreaker and Ability Shield preserve it.
     gBattlerAttacker = B_BATTLER_1;
     gBattleStruct->moldBreakerActive = TRUE;
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_NONE);
-    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_LEVITATE), FALSE);
-    EXPECT_EQ(CustomPassive_GetBattlerPassiveInternal(B_BATTLER_0, TRUE, FALSE), ABILITY_LEVITATE);
-    EXPECT_EQ(CustomPassive_HasBattlerAbilityIgnoreMoldBreaker(B_BATTLER_0, ABILITY_LEVITATE), TRUE);
+    EXPECT_EQ(CustomPassive_HasBattlerAbility(B_BATTLER_0, ABILITY_MOTOR_DRIVE), FALSE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassiveInternal(B_BATTLER_0, TRUE, FALSE), ABILITY_MOTOR_DRIVE);
+    EXPECT_EQ(CustomPassive_HasBattlerAbilityIgnoreMoldBreaker(B_BATTLER_0, ABILITY_MOTOR_DRIVE), TRUE);
     gBattleMons[B_BATTLER_0].item = ITEM_ABILITY_SHIELD;
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
     gBattleMons[B_BATTLER_0].item = ITEM_NONE;
     gBattleStruct->moldBreakerActive = FALSE;
 
@@ -371,8 +371,8 @@ TEST("CustomPassive battle suppression, Mold Breaker, Ability Shield, and duplic
     {
         struct BattleStruct *tmp = gBattleStruct;
         gBattleStruct = NULL;
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
-        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
         gBattleStruct = tmp;
     }
 
@@ -396,7 +396,7 @@ TEST("CustomPassive fair-play disclosure redacts unrevealed, Illusion, and trans
 
     // Player passive is always publicly disclosed when ON.
     EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_0), TRUE);
-    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
 
     // Unrevealed opponent passive is strictly concealed.
     EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_1), FALSE);
@@ -447,11 +447,11 @@ TEST("CustomPassive fair-play disclosure redacts unrevealed, Illusion, and trans
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
     gBattleMons[B_BATTLER_1].volatiles.transformed = TRUE;
     CustomPassive_CopyBattler(B_BATTLER_1, B_BATTLER_0);
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_IsBattlerRevealed(B_BATTLER_1), FALSE);
     EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_NONE);
     CustomPassive_MarkBattlerRevealed(B_BATTLER_1);
-    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(B_BATTLER_1), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_GetPublicOppPartyPassive(B_TRAINER_OPPONENT_A, 0, SPECIES_DITTO, ABILITY_LIMBER), ABILITY_NONE);
 
     EndPassiveBattleFixture(fx);
@@ -507,11 +507,11 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         CustomPassive_SetEnabled(TRUE);
         CustomStateEditorUi_BuildPacket(&pkt3);
         EXPECT_EQ(pkt3.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_PASSIVE);
-        EXPECT_EQ(pkt3.passiveAbility, ABILITY_LEVITATE);
+        EXPECT_EQ(pkt3.passiveAbility, ABILITY_MOTOR_DRIVE);
     }
 #endif
 
-    // 2. HPTI (Summary Screen): OFF -> 0, ON -> Raichu passive Levitate + bit 5; Egg -> 0.
+    // 2. HPTI (Summary Screen): OFF -> 0, ON -> Raichu passive Motor Drive + bit 5; Egg -> 0.
 #if CUSTOM_SUMMARY_HD_UI
     {
         struct CustomMgbaSummaryPacket pktI;
@@ -527,7 +527,7 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         CustomPassive_SetEnabled(TRUE);
         CustomSummaryUi_BuildPacket(&pktI);
         EXPECT_EQ(pktI.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_PASSIVE);
-        EXPECT_EQ(pktI.passiveAbility, ABILITY_LEVITATE);
+        EXPECT_EQ(pktI.passiveAbility, ABILITY_MOTOR_DRIVE);
 
         CreateMon(&eggMon, SPECIES_RAICHU, 1, 0x9999u, OTID_STRUCT_PLAYER_ID);
         SetMonData(&eggMon, MON_DATA_IS_EGG, &isEgg);
@@ -569,7 +569,7 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         struct CustomMgbaBattleHudPacket pkt5;
         CustomBattleHud_BuildPacket(&pkt5);
         EXPECT_EQ(pkt5.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_PASSIVE);
-        EXPECT_EQ(pkt5.battlerPassiveAbilities[0], ABILITY_LEVITATE);
+        EXPECT_EQ(pkt5.battlerPassiveAbilities[0], ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt5.battlerPassiveAbilities[2], ABILITY_NONE); /* unrevealed opponent */
     }
 #endif
@@ -578,8 +578,8 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         struct CustomMgbaBattleUiPacket pkt8;
         CustomBattleUi_BuildPacket(&pkt8, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
         EXPECT_EQ(pkt8.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_PASSIVE);
-        EXPECT_EQ(pkt8.actingPassiveAbility, ABILITY_LEVITATE);
-        EXPECT_EQ(pkt8.battlerPassiveAbilities[0], ABILITY_LEVITATE);
+        EXPECT_EQ(pkt8.actingPassiveAbility, ABILITY_MOTOR_DRIVE);
+        EXPECT_EQ(pkt8.battlerPassiveAbilities[0], ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt8.battlerPassiveAbilities[2], ABILITY_NONE); /* unrevealed opponent */
     }
 #endif
@@ -604,13 +604,13 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
     {
         struct CustomMgbaBattleUiPacket pkt8;
         CustomBattleUi_BuildPacket(&pkt8, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_ACTION);
-        EXPECT_EQ(pkt8.actingPassiveAbility, ABILITY_LEVITATE);
+        EXPECT_EQ(pkt8.actingPassiveAbility, ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt8.battlerPassiveAbilities[2], ABILITY_INFILTRATOR);
 
         // LIVE phase clears actingPassiveAbility while keeping public battler passives.
         CustomBattleUi_BuildPacket(&pkt8, B_BATTLER_0, CUSTOM_MGBA_BATTLE_UI_PHASE_LIVE);
         EXPECT_EQ(pkt8.actingPassiveAbility, ABILITY_NONE);
-        EXPECT_EQ(pkt8.battlerPassiveAbilities[0], ABILITY_LEVITATE);
+        EXPECT_EQ(pkt8.battlerPassiveAbilities[0], ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt8.battlerPassiveAbilities[2], ABILITY_INFILTRATOR);
 
         gBattleStruct->illusion[B_BATTLER_1].state = ILLUSION_ON;
@@ -636,9 +636,9 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
         CustomPartyUi_ObserveLiveBattle();
         CustomPartyUi_BuildPacket(&pkt9, &snap);
         EXPECT_EQ(pkt9.balanceModeMask, CUSTOM_BALANCE_MODE_MASK_PASSIVE);
-        EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_LEVITATE);
+        EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_WIND_RIDER);
-        EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_LEVITATE);
+        EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(pkt9.oppTracker[0].passiveAbility, ABILITY_INFILTRATOR);
         EXPECT_EQ(pkt9.oppTracker[1].passiveAbility, ABILITY_NONE); /* unseen blind slot */
 
@@ -676,7 +676,7 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
             CustomPartyUi_BuildPacket(&pkt9, &snap);
             EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_NONE);     /* active slot 0 suppressed by Gastro Acid */
             EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_NONE);
-            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_LEVITATE); /* benched slot 1 keeps species passive */
+            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_MOTOR_DRIVE); /* benched slot 1 keeps species passive */
 
             // Fainted lead (hp == 0 / absent / cleared active passive) falls back to species passive.
             gBattleMons[B_BATTLER_0].volatiles.gastroAcid = FALSE;
@@ -687,7 +687,7 @@ TEST("CustomPassive 464B packet sync covers HPT3, HPT5, HPT8, HPT9, and HPTI wit
             CustomPartyUi_BuildPacket(&pkt9, &snap);
             EXPECT_EQ(pkt9.partyPassiveAbilities[0], ABILITY_WIND_RIDER);
             EXPECT_EQ(pkt9.focus.passiveAbility, ABILITY_WIND_RIDER);
-            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_LEVITATE);
+            EXPECT_EQ(pkt9.partyPassiveAbilities[1], ABILITY_MOTOR_DRIVE);
             gAbsentBattlerFlags = 0;
         }
 
@@ -727,9 +727,9 @@ SINGLE_BATTLE_TEST("CustomPassive battle send-out syncs both sides when ON and y
         enum BattlerId oppId = BattlerIdFromMon(opponent);
         if (enabled)
         {
-            EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_LEVITATE);
+            EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_MOTOR_DRIVE);
             EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_INFILTRATOR);
-            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(playerId), ABILITY_LEVITATE);
+            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(playerId), ABILITY_MOTOR_DRIVE);
             EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
         }
         else
@@ -756,8 +756,8 @@ SINGLE_BATTLE_TEST("CustomPassive switch-in updates active passive cleanly after
         SEND_IN_MESSAGE("Raichu");
     } THEN {
         enum BattlerId playerId = BattlerIdFromMon(player);
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_LEVITATE);
-        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(playerId), ABILITY_LEVITATE);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_MOTOR_DRIVE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(playerId), ABILITY_MOTOR_DRIVE);
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -794,7 +794,7 @@ SINGLE_BATTLE_TEST("CustomPassive Transform copies target passive without premat
         ANIMATION(ANIM_TYPE_MOVE, MOVE_TRANSFORM, opponent);
     } THEN {
         enum BattlerId oppId = BattlerIdFromMon(opponent);
-        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_LEVITATE);
+        EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), FALSE);
         EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
         CustomPassive_SetEnabled(FALSE);
@@ -819,7 +819,7 @@ SINGLE_BATTLE_TEST("CustomPassive Gastro Acid suppresses passive unless protecte
     } THEN {
         enum BattlerId playerId = BattlerIdFromMon(player);
         if (heldItem == ITEM_ABILITY_SHIELD)
-            EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_LEVITATE);
+            EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_MOTOR_DRIVE);
         else
             EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_NONE);
         CustomPassive_SetEnabled(FALSE);
@@ -848,23 +848,23 @@ TEST("CustomPassive 2-ability helpers, SafeUq412Multiply clamping, passState, an
     EXPECT_EQ(CustomPassive_SafeUq412Multiply(0xFFFFu, 0xFFFFu), 0xFFFFu);
     EXPECT_EQ(CustomPassive_SafeUq412MultiplyHalfDown(0xFFFFu, 0xFFFFu), 0xFFFFu);
 
-    // 2-ability inline helpers and AI-calc short-circuit.
+    // 2-ability inline helpers and AI-calc short-circuit (Jirachi: Serene Grace + curated passive Levitate).
     CustomPassive_SetEnabled(TRUE);
-    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_RAICHU, 0x5101u, ITEM_NONE, ABILITY_STATIC);
+    SeedPartyAndBattleMon(B_TRAINER_PLAYER, PARTY_SLOT_0, B_BATTLER_0, SPECIES_JIRACHI, 0x5101u, ITEM_NONE, ABILITY_SERENE_GRACE);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
-    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_STATIC, ABILITY_STATIC), TRUE);
-    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_STATIC, ABILITY_LEVITATE), TRUE);
-    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_STATIC, ABILITY_NONE), FALSE);
-    EXPECT_EQ(CustomPassive_GetSecondAbility(B_BATTLER_0, ABILITY_STATIC), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_SERENE_GRACE, ABILITY_SERENE_GRACE), TRUE);
+    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_SERENE_GRACE, ABILITY_LEVITATE), TRUE);
+    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_SERENE_GRACE, ABILITY_NONE), FALSE);
+    EXPECT_EQ(CustomPassive_GetSecondAbility(B_BATTLER_0, ABILITY_SERENE_GRACE), ABILITY_LEVITATE);
     EXPECT_EQ(CustomPassive_GetSecondAbility(B_BATTLER_0, ABILITY_LEVITATE), ABILITY_NONE);
-    EXPECT_EQ(CustomPassive_GetSecondAbilityForCalc(B_BATTLER_0, ABILITY_STATIC, FALSE), ABILITY_LEVITATE);
-    EXPECT_EQ(CustomPassive_GetSecondAbilityForCalc(B_BATTLER_0, ABILITY_STATIC, TRUE), ABILITY_NONE);
+    EXPECT_EQ(CustomPassive_GetSecondAbilityForCalc(B_BATTLER_0, ABILITY_SERENE_GRACE, FALSE), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetSecondAbilityForCalc(B_BATTLER_0, ABILITY_SERENE_GRACE, TRUE), ABILITY_NONE);
 
     // Mold Breaker breaks HasAbility while HasAbilityIgnoreMoldBreaker retains passive.
     gBattlerAttacker = B_BATTLER_1;
     gBattleStruct->moldBreakerActive = TRUE;
-    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_STATIC, ABILITY_LEVITATE), FALSE);
-    EXPECT_EQ(CustomPassive_HasAbilityIgnoreMoldBreaker(B_BATTLER_0, ABILITY_STATIC, ABILITY_LEVITATE), TRUE);
+    EXPECT_EQ(CustomPassive_HasAbility(B_BATTLER_0, ABILITY_SERENE_GRACE, ABILITY_LEVITATE), FALSE);
+    EXPECT_EQ(CustomPassive_HasAbilityIgnoreMoldBreaker(B_BATTLER_0, ABILITY_SERENE_GRACE, ABILITY_LEVITATE), TRUE);
     gBattleStruct->moldBreakerActive = FALSE;
 
     // Pass state accessors, clear, bounds, and TESTING override helper.
@@ -899,12 +899,12 @@ TEST("CustomPassive 2-ability helpers, SafeUq412Multiply clamping, passState, an
 
     // Grounded AI isolation: checkPassive=FALSE ignores passive Levitate while live checkPassive=TRUE honors it.
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
-    EXPECT_EQ(IsBattlerGrounded(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE), FALSE);
-    EXPECT_EQ(IsBattlerGroundedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, FALSE), TRUE);
-    EXPECT_EQ(IsBattlerTerrainAffected(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY), FALSE);
-    EXPECT_EQ(IsBattlerTerrainAffectedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY, FALSE), TRUE);
-    EXPECT_EQ(IsAnyTerrainAffected(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY), FALSE);
-    EXPECT_EQ(IsAnyTerrainAffectedInternal(B_BATTLER_0, ABILITY_STATIC, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, FALSE), TRUE);
+    EXPECT_EQ(IsBattlerGrounded(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE), FALSE);
+    EXPECT_EQ(IsBattlerGroundedInternal(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE, FALSE), TRUE);
+    EXPECT_EQ(IsBattlerTerrainAffected(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY), FALSE);
+    EXPECT_EQ(IsBattlerTerrainAffectedInternal(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, B_TERRAIN_MISTY, FALSE), TRUE);
+    EXPECT_EQ(IsAnyTerrainAffected(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE, B_TERRAIN_MISTY), FALSE);
+    EXPECT_EQ(IsAnyTerrainAffectedInternal(B_BATTLER_0, ABILITY_SERENE_GRACE, HOLD_EFFECT_NONE, B_TERRAIN_MISTY, FALSE), TRUE);
 
     EndPassiveBattleFixture(fx);
     Free(fx);
@@ -1022,7 +1022,7 @@ SINGLE_BATTLE_TEST("CustomPassive 2-pass switch-in runs Normal then Passive and 
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_MASQUERAIN) { Ability(ABILITY_INTIMIDATE); Speed(100); }
+        PLAYER(SPECIES_AMPHAROS) { Ability(ABILITY_INTIMIDATE); Speed(100); }
         OPPONENT(SPECIES_SUNKERN) { Ability(ABILITY_FLAME_BODY); Speed(50); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
@@ -1094,14 +1094,14 @@ SINGLE_BATTLE_TEST("CustomPassive Mold Breaker and Passive Mold Breaker break pa
     enum Item defItem;
     bool32 shouldHit;
 
-    // 1. Plain attacker blocked by Raichu's passive Levitate.
-    PARAMETRIZE { atkSpecies = SPECIES_WOBBUFFET; atkAbility = ABILITY_SHADOW_TAG; defSpecies = SPECIES_RAICHU; defAbility = ABILITY_STATIC; defItem = ITEM_NONE; shouldHit = FALSE; }
-    // 2. Normal Mold Breaker breaks Raichu's passive Levitate.
-    PARAMETRIZE { atkSpecies = SPECIES_PINSIR; atkAbility = ABILITY_MOLD_BREAKER; defSpecies = SPECIES_RAICHU; defAbility = ABILITY_STATIC; defItem = ITEM_NONE; shouldHit = TRUE; }
-    // 3. Passive Mold Breaker (Primeape) breaks Raichu's passive Levitate.
-    PARAMETRIZE { atkSpecies = SPECIES_PRIMEAPE; atkAbility = ABILITY_VITAL_SPIRIT; defSpecies = SPECIES_RAICHU; defAbility = ABILITY_STATIC; defItem = ITEM_NONE; shouldHit = TRUE; }
-    // 4. Ability Shield protects Raichu's passive Levitate from Passive Mold Breaker.
-    PARAMETRIZE { atkSpecies = SPECIES_PRIMEAPE; atkAbility = ABILITY_VITAL_SPIRIT; defSpecies = SPECIES_RAICHU; defAbility = ABILITY_STATIC; defItem = ITEM_ABILITY_SHIELD; shouldHit = FALSE; }
+    // 1. Plain attacker blocked by Jirachi's passive Levitate.
+    PARAMETRIZE { atkSpecies = SPECIES_WOBBUFFET; atkAbility = ABILITY_SHADOW_TAG; defSpecies = SPECIES_JIRACHI; defAbility = ABILITY_SERENE_GRACE; defItem = ITEM_NONE; shouldHit = FALSE; }
+    // 2. Normal Mold Breaker breaks Jirachi's passive Levitate.
+    PARAMETRIZE { atkSpecies = SPECIES_PINSIR; atkAbility = ABILITY_MOLD_BREAKER; defSpecies = SPECIES_JIRACHI; defAbility = ABILITY_SERENE_GRACE; defItem = ITEM_NONE; shouldHit = TRUE; }
+    // 3. Passive Mold Breaker (Primeape) breaks Jirachi's passive Levitate.
+    PARAMETRIZE { atkSpecies = SPECIES_PRIMEAPE; atkAbility = ABILITY_VITAL_SPIRIT; defSpecies = SPECIES_JIRACHI; defAbility = ABILITY_SERENE_GRACE; defItem = ITEM_NONE; shouldHit = TRUE; }
+    // 4. Ability Shield protects Jirachi's passive Levitate from Passive Mold Breaker.
+    PARAMETRIZE { atkSpecies = SPECIES_PRIMEAPE; atkAbility = ABILITY_VITAL_SPIRIT; defSpecies = SPECIES_JIRACHI; defAbility = ABILITY_SERENE_GRACE; defItem = ITEM_ABILITY_SHIELD; shouldHit = FALSE; }
     // 5. Passive Mold Breaker (Primeape) breaks Weezing's normal Levitate.
     PARAMETRIZE { atkSpecies = SPECIES_PRIMEAPE; atkAbility = ABILITY_VITAL_SPIRIT; defSpecies = SPECIES_WEEZING; defAbility = ABILITY_LEVITATE; defItem = ITEM_NONE; shouldHit = TRUE; }
 
@@ -1144,7 +1144,7 @@ SINGLE_BATTLE_TEST("CustomPassive Neutralizing Gas suppresses passive Levitate u
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_WEEZING) { Ability(ABILITY_NEUTRALIZING_GAS); }
-        OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); Item(defItem); }
+        OPPONENT(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); Item(defItem); }
     } WHEN {
         TURN { MOVE(player, MOVE_EARTHQUAKE); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1271,7 +1271,7 @@ SINGLE_BATTLE_TEST("CustomPassive healthy Pastel Veil passive does not leak popu
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_MASQUERAIN) { Ability(ABILITY_INTIMIDATE); Speed(50); }
+        PLAYER(SPECIES_AMPHAROS) { Ability(ABILITY_INTIMIDATE); Speed(50); }
         OPPONENT(SPECIES_CLEFAIRY) { Ability(ABILITY_CUTE_CHARM); Speed(100); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_CELEBRATE); }
@@ -1305,7 +1305,7 @@ SINGLE_BATTLE_TEST("CustomPassive nested BS_SwitchinAbilities with Mega Charizar
         ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_MEGA_EVOLUTION, player);
         ABILITY_POPUP(player, ABILITY_DROUGHT);
         ABILITY_POPUP(opponent, ABILITY_FORECAST);
-        ABILITY_POPUP(player, ABILITY_FRISK);
+        ABILITY_POPUP(player, ABILITY_UNNERVE);
         NOT ABILITY_POPUP(player, ABILITY_DROUGHT);
     } THEN {
         EXPECT_EQ(player->species, SPECIES_CHARIZARD_MEGA_Y);
@@ -1436,7 +1436,7 @@ SINGLE_BATTLE_TEST("CustomPassive Cmd_recordability ignores stale gLastUsedAbili
 
         // Stale gLastUsedAbility matching opponent's unrevealed passive must NOT falsely reveal passive or drop normal ability.
         gBattlerTarget = oppId;
-        gLastUsedAbility = ABILITY_LEVITATE;
+        gLastUsedAbility = ABILITY_MOTOR_DRIVE;
         gBattleScripting.abilityPopupOverwrite = ABILITY_NONE;
         gBattlescriptCurrInstr = sRecordTargetScript;
         RunBattleScriptCommands();
@@ -1448,12 +1448,12 @@ SINGLE_BATTLE_TEST("CustomPassive Cmd_recordability ignores stale gLastUsedAbili
         EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_NONE);
 
         // Explicit passive abilityPopupOverwrite records passive reveal without clobbering recorded normal ability.
-        gBattleScripting.abilityPopupOverwrite = ABILITY_LEVITATE;
+        gBattleScripting.abilityPopupOverwrite = ABILITY_MOTOR_DRIVE;
         gBattlescriptCurrInstr = sRecordTargetScript;
         RunBattleScriptCommands();
         gBattleScripting.abilityPopupOverwrite = ABILITY_NONE;
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
-        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_LEVITATE);
+        EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_MOTOR_DRIVE);
         EXPECT_EQ(gBattleHistory->abilities[oppId], ABILITY_STATIC);
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
         EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(oppId), ABILITY_STATIC);
@@ -1478,7 +1478,7 @@ SINGLE_BATTLE_TEST("CustomPassive Worry Seed, Simple Beam, and Entrainment on Ne
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Defense(100); SpDefense(200); }
-        OPPONENT(SPECIES_MASQUERAIN) { Ability(ABILITY_NEUTRALIZING_GAS); }
+        OPPONENT(SPECIES_AMPHAROS) { Ability(ABILITY_NEUTRALIZING_GAS); }
     } WHEN {
         TURN { MOVE(player, move); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1705,7 +1705,10 @@ SINGLE_BATTLE_TEST("CustomPassive defensive passive Filter and Fur Coat reduce i
 
     GIVEN {
         CustomSave_InitDefaults();
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(passiveOn);
+        if (passiveOn && defSpecies == SPECIES_HAPPINY)
+            CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_FUR_COAT);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Attack(100); SpAttack(100); }
         OPPONENT(defSpecies) { Ability(defAbility); Defense(100); SpDefense(100); HP(500); MaxHP(500); }
     } WHEN {
@@ -1716,6 +1719,7 @@ SINGLE_BATTLE_TEST("CustomPassive defensive passive Filter and Fur Coat reduce i
     } FINALLY {
         EXPECT_MUL_EQ(results[0].damage, Q_4_12(0.75), results[1].damage);
         EXPECT_MUL_EQ(results[2].damage, Q_4_12(0.5), results[3].damage);
+        CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(FALSE);
     }
 }
@@ -1756,13 +1760,13 @@ SINGLE_BATTLE_TEST("CustomPassive passive Water Absorb heals opponent, shows pop
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
-        OPPONENT(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(200); }
+        OPPONENT(SPECIES_WAILORD) { Ability(ABILITY_WATER_VEIL); MaxHP(400); HP(200); }
     } WHEN {
         TURN { MOVE(player, MOVE_WATER_GUN); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
         ABILITY_POPUP(opponent, ABILITY_WATER_ABSORB);
         HP_BAR(opponent, damage: -100);
-        NOT ABILITY_POPUP(opponent, ABILITY_FLAME_BODY);
+        NOT ABILITY_POPUP(opponent, ABILITY_WATER_VEIL);
     } THEN {
         enum BattlerId oppId = BattlerIdFromMon(opponent);
         EXPECT_EQ(opponent->hp, 300u);
@@ -2191,7 +2195,7 @@ SINGLE_BATTLE_TEST("CustomPassive passive Battle Armor blocks guaranteed crits a
         if (!testMerciless)
         {
             PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
-            OPPONENT(SPECIES_LUGIA) { Ability(ABILITY_MULTISCALE); MaxHP(200); HP(100); }
+            OPPONENT(SPECIES_NECROZMA_DUSK_MANE) { Ability(ABILITY_PRISM_ARMOR); MaxHP(200); HP(100); }
         }
         else
         {
@@ -4614,7 +4618,7 @@ TEST("CustomPassive opponent Cauldron/Leader/Starview masks and locked vs unlock
     CustomPassive_SetBattleOppEligibleMask(0x01u, TRUE);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_0);
     CustomPassive_SyncBattlerFromBattleMon(B_BATTLER_1);
-    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_LEVITATE);
+    EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_0), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_0), TRUE);
     EXPECT_EQ(CustomPassive_GetBattlerPassive(B_BATTLER_1), CustomPassive_GetSpeciesPassive(SPECIES_GENGAR));
     EXPECT_EQ(CustomPassive_IsBattlerPassiveEligible(B_BATTLER_1), TRUE);

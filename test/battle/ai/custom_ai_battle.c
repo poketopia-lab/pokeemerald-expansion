@@ -753,6 +753,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: avoids Water move after player passive 
         CustomSave_InitDefaults();
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
+        CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_0, ABILITY_WATER_ABSORB);
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
         PLAYER(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(300); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); SpAttack(100); Speed(100); Moves(MOVE_WATER_GUN, MOVE_SHADOW_BALL); }
@@ -844,7 +845,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: non-omniscient AI does not telepathical
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_MAGNETON) { Ability(ABILITY_MAGNET_PULL); MaxHP(400); HP(400); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); Attack(100); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM); }
     } WHEN {
         TURN {
@@ -856,7 +857,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: non-omniscient AI does not telepathical
             EXPECT_MOVE(opponent, MOVE_BODY_SLAM);
         }
     } SCENE {
-        MESSAGE("It doesn't affect Raichu…");
+        MESSAGE("It doesn't affect Magneton…");
         ANIMATION(ANIM_TYPE_MOVE, MOVE_BODY_SLAM, opponent);
     } THEN {
         EXPECT_EQ(CustomPassive_IsBattlerRevealed(BattlerIdFromMon(player)), TRUE);
@@ -1037,7 +1038,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: switches into benched passive Water Abs
         CustomPassive_SetBattleStartPassiveOverrideForTest(B_BATTLER_1, ABILITY_TELEPATHY);
         PLAYER(SPECIES_BLASTOISE) { Ability(ABILITY_TORRENT); SpAttack(100); Speed(150); Moves(MOVE_SURF); }
         OPPONENT(SPECIES_ARCANINE) { Ability(ABILITY_FLASH_FIRE); MaxHP(400); HP(400); SpDefense(250); Speed(50); Moves(MOVE_TACKLE); }
-        OPPONENT(SPECIES_MAGCARGO) { Ability(ABILITY_FLAME_BODY); MaxHP(400); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
+        OPPONENT(SPECIES_WAILORD) { Ability(ABILITY_WATER_VEIL); MaxHP(400); HP(400); Speed(50); Moves(MOVE_BODY_SLAM); }
     } WHEN {
         TURN {
             MOVE(player, MOVE_SURF);
@@ -1195,7 +1196,7 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: PpStallReduction detects bench passive 
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_REGENERATOR); MaxHP(400); HP(400); Defense(250); Speed(50); Moves(MOVE_CELEBRATE); }
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Defense(250); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(400); HP(400); Defense(250); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_REGENERATOR); MaxHP(400); HP(400); Attack(100); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM); }
     } WHEN {
         TURN {
@@ -1232,7 +1233,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI: PpStallReduction does not leak B_BATTLE
         PLAYER(SPECIES_METANG) { Ability(ABILITY_CLEAR_BODY); MaxHP(200); HP(200); Defense(300); SpDefense(50); Speed(50); Moves(MOVE_CELEBRATE); }
         PLAYER(SPECIES_ARCANINE) { Ability(ABILITY_FLASH_FIRE); MaxHP(400); HP(160); Defense(100); SpDefense(300); Speed(120); Moves(MOVE_PROTECT, MOVE_SOFT_BOILED, MOVE_CELEBRATE); }
         PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); MaxHP(400); HP(400); Defense(300); SpDefense(300); Speed(50); Moves(MOVE_CELEBRATE); }
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Defense(300); SpDefense(300); Speed(50); Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(400); HP(400); Defense(300); SpDefense(300); Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); Attack(120); Speed(90); Moves(MOVE_HIGH_HORSEPOWER, MOVE_STRENGTH); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_TELEPATHY); MaxHP(400); HP(400); SpAttack(200); Speed(110); Moves(MOVE_SHADOW_BALL); }
     } WHEN {
@@ -1302,10 +1303,10 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: simulated bench lookup on player battle
         EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_NONE);
         EXPECT_EQ(AI_ResolveBenchPassive(playerId, PARTY_SLOT_1, SPECIES_RAICHU, ABILITY_STATIC, &gParties[B_TRAINER_PLAYER][PARTY_SLOT_1]), ABILITY_NONE);
 
-        // Once publicly observed on slot 1, simulated mode returns Levitate without Neutralizing Gas.
+        // Once publicly observed on slot 1, simulated mode returns Motor Drive without Neutralizing Gas.
         CustomPassive_SyncBattler(playerId, SPECIES_RAICHU);
         CustomPassive_MarkBattlerRevealed(playerId);
-        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_LEVITATE);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_MOTOR_DRIVE);
 
         // Under field Neutralizing Gas, unrecorded raw player Ability Shield must NOT bypass suppression.
         gBattleMons[oppId].ability = ABILITY_NEUTRALIZING_GAS;
@@ -1314,9 +1315,9 @@ AI_SINGLE_BATTLE_TEST("CustomPassive AI: simulated bench lookup on player battle
         EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_NONE);
         EXPECT_EQ(AI_ResolveBenchPassive(playerId, PARTY_SLOT_1, SPECIES_RAICHU, ABILITY_STATIC, &gParties[B_TRAINER_PLAYER][PARTY_SLOT_1]), ABILITY_NONE);
 
-        // Once Ability Shield is recorded in AI party memory, Neutralizing Gas no longer suppresses Levitate.
+        // Once Ability Shield is recorded in AI party memory, Neutralizing Gas no longer suppresses Motor Drive.
         gAiPartyData->mons[B_SIDE_PLAYER][PARTY_SLOT_1].holdEffect = HOLD_EFFECT_ABILITY_SHIELD;
-        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_LEVITATE);
+        EXPECT_EQ(AI_DecideKnownPassiveForTurn(playerId, ABILITY_STATIC), ABILITY_MOTOR_DRIVE);
 
         CustomPassive_AiSetSimulatedMode(playerId, FALSE);
         gBattlerPartyIndexes[playerId] = savedSlot;
@@ -1427,7 +1428,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassive AI: Doubles disruption B3 respects partner 
             OPPONENT(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); HP(399); Speed(80); Moves(MOVE_FAKE_OUT, MOVE_FLARE_BLITZ); }
         else
             OPPONENT(SPECIES_INCINEROAR) { Level(50); Ability(ABILITY_BLAZE); HP(400); Speed(80); Moves(MOVE_FLARE_BLITZ); }
-        OPPONENT(SPECIES_UXIE) { Level(50); Ability(ABILITY_LEVITATE); HP(300); Defense(250); Speed(95); Moves(MOVE_PSYCHIC); }
+        OPPONENT(SPECIES_SLOWBRO_GALAR) { Level(50); Ability(ABILITY_QUICK_DRAW); HP(300); Defense(250); Speed(95); Moves(MOVE_PSYCHIC); }
     } WHEN {
         if (partnerReliesOnPriority)
         {

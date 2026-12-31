@@ -68,6 +68,10 @@ MAX_PRE_EVO_HOPS = 4
 UNOWN_BASE_SYMBOL = "SPECIES_UNOWN"
 EXPECTED_UNOWN_FORM_COUNT = 28
 
+# Species whose vanilla baseHP == 1 is a core mechanical invariant (Wonder Guard).
+# Balance Mode must never alter their HP away from 1; offense/speed edits remain legal.
+HP_LOCKED_SPECIES: frozenset[str] = frozenset({"SPECIES_SHEDINJA"})
+
 # Cosmetic and battle-only form groups that mirror a base row in species_overrides.tsv
 # (and optionally bonus_moves.tsv for cosmetic forms).
 FORM_GROUP_SPECS: tuple[tuple[str, str, int, bool, str, str | tuple[str, ...]], ...] = (
@@ -1083,6 +1087,12 @@ def load_species_overrides(path: pathlib.Path, meta: RepoMetadata) -> list[Speci
             if tok not in meta.ability_ids:
                 raise ValueError(f"{ctx}: unknown {col_name} symbol '{tok}'")
             abilities.append(tok)
+
+        # Preserve core mechanical HP=1 invariant for Shedinja (only offense/speed edits allowed).
+        if species_sym in HP_LOCKED_SPECIES and stats[0] is not None and stats[0] != 1:
+            raise ValueError(
+                f"{ctx}: {species_sym} must keep baseHP == 1 (got hp={stats[0]})"
+            )
 
         # Reject empty override rows that leave every field at vanilla.
         if all(v is None for v in stats) and all(v is None for v in types) and all(v is None for v in abilities):
@@ -2650,6 +2660,13 @@ def run_self_test(repo_root: pathlib.Path, data_dir: pathlib.Path) -> int:
             "empty species override row",
             lambda: load_species_overrides(
                 write_tmp("sp_empty.tsv", SPECIES_TSV_HEADER, "SPECIES_LEDIAN\t\t\t\t\t\t\t\t\t\t\t\tnote"),
+                meta,
+            ),
+        )
+        _expect_value_error(
+            "Shedinja HP lock violation",
+            lambda: load_species_overrides(
+                write_tmp("sp_shedinja_hp.tsv", SPECIES_TSV_HEADER, "SPECIES_SHEDINJA\t2\t\t\t\t\t\t\t\t\t\t\tnote"),
                 meta,
             ),
         )

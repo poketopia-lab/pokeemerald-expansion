@@ -5979,6 +5979,26 @@ bool32 CustomAiBattle_IsPollPending(enum BattlerId battler)
     return sHostAiBridge.pollActive && sHostAiBridge.pollBattler == (u8)battler;
 }
 
+/*
+ * Clears per-battle EWRAM caches (Doubles board-context cache and voluntary
+ * switch anti-ping-pong cooldowns) at battle start and teardown so consecutive
+ * Turn-0 battles with matching lead pairs never inherit stale bench scan data.
+ *
+ * Params:
+ *   None.
+ * Returns:
+ *   None.
+ */
+void CustomAiBattle_ResetBattleState(void)
+{
+    u32 b;
+
+    sBoardCtxValidMask = 0;
+    sDoublesSwitchLastSeenTurn = 0;
+    for (b = 0; b < MAX_BATTLERS_COUNT; b++)
+        sLastDoublesVolSwitchTurn[b] = DOUBLES_SWITCH_TURN_NONE;
+}
+
 void CustomAiBattle_ResetHostBridgeForTest(void)
 {
     ResetHostBridgeState();

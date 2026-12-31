@@ -22,22 +22,22 @@ SPECIES_PICHU	ABILITY_VOLT_ABSORB	Provides Electric immunity and healing for fra
 # --- E tier (cost 3..6) ---
 SPECIES_BUTTERFREE	ABILITY_MAGIC_GUARD	Removes 4x Stealth Rock vulnerability for Compound Eyes Sleep Powder sets
 SPECIES_BEEDRILL	ABILITY_ADAPTABILITY	Delivers decisive Bug/Poison STAB burst for fragile early final stage
-SPECIES_LEDIAN	ABILITY_HUGE_POWER	Rescues low base Attack so punching sets threaten without colliding with Iron Fist
-SPECIES_DELIBIRD	ABILITY_NO_GUARD	Eliminates Hustle misses and ensures reliable Blizzard and coverage hits
+SPECIES_LEDIAN	ABILITY_TOUGH_CLAWS	Boosts four-armed punching contact moves without 2x Huge Power double-dipping
+SPECIES_DELIBIRD	ABILITY_SLUSH_RUSH	Snowy-mountain delivery bird moves swiftly in snow without No Guard Boomburst overload
 SPECIES_CHERRIM_OVERCAST	ABILITY_CHLOROPHYLL	Doubles Speed under sun alongside Flower Gift and Balance Mode Drought
-SPECIES_SPINDA	ABILITY_SIMPLE	Doubles stat boosts on flat-60 stat line for non-Contrary sets
-SPECIES_LUVDISC	ABILITY_WATER_BUBBLE	Doubles Water STAB with Fire resist and burn immunity for 40-SpA swimmer
+SPECIES_SPINDA	ABILITY_UNAWARE	Dizzy swaying panda ignores opponent stat boosts without Contrary/Simple conflict
+SPECIES_LUVDISC	ABILITY_REGENERATOR	Coral-reef heart swimmer recovers on pivot without 2x Water Bubble double-dipping
 SPECIES_CASTFORM_NORMAL	ABILITY_ADAPTABILITY	Rewards weather-shifted Weather Ball STAB across all weather forms
 SPECIES_CALYREX	ABILITY_MAGIC_BOUNCE	Deflects hazards and status despite 7 weaknesses on base Psychic/Grass king
 SPECIES_PHIONE	ABILITY_REGENERATOR	Gives flat-80 mythical durable rain-pivot identity distinct from Manaphy
 SPECIES_KRICKETUNE	ABILITY_SPEED_BOOST	Compensates for 65 Speed so Technician and Sticky Web sets apply pressure
 SPECIES_SUNFLORA	ABILITY_MAGIC_GUARD	Negates Solar Power recoil and hazard chip on 30-Speed sun attacker
-SPECIES_HAPPINY	ABILITY_FUR_COAT	Patches 5 base Defense on allowlisted pre-evolution cleric
+SPECIES_HAPPINY	ABILITY_MAGIC_GUARD	Shields delicate egg-carrying baby from passive chip (avoids unecological Fur Coat)
 SPECIES_EEVEE	ABILITY_TECHNICIAN	Boosts Quick Attack and utility coverage alongside Adaptability
 # --- D tier (cost 7..10) ---
 SPECIES_BEAUTIFLY	ABILITY_TINTED_LENS	Lets Bug/Flying special STAB break resisted Steel and Rock checks
 SPECIES_DUSTOX	ABILITY_REGENERATOR	Sustains bulky Bug/Poison Quiver Dance and status wall across pivots
-SPECIES_MAGCARGO	ABILITY_WATER_ABSORB	Converts brutal 4x Water weakness into recovery for slow Fire/Rock wall
+SPECIES_MAGCARGO	ABILITY_STEAM_ENGINE	18000-F magma shell turns rainwater into steam while preserving its 4x Water weakness
 SPECIES_CORSOLA	ABILITY_MAGIC_GUARD	Shields defensive Regenerator coral from Toxic and hazard wear
 SPECIES_ARIADOS	ABILITY_PRANKSTER	Provides priority Sticky Web and status disruption for 40-Speed spider
 SPECIES_REGICE	ABILITY_SNOW_WARNING	Sets Snow for +50% Defense, 100% Blizzard, and Ice Body synergy
@@ -52,7 +52,7 @@ SPECIES_VICTINI	ABILITY_MAGIC_GUARD	Removes Stealth Rock and recoil wear on V-cr
 SPECIES_PIKACHU	ABILITY_ELECTRIC_SURGE	Boosts Light Ball Electric STAB and blocks sleep on iconic partner
 SPECIES_PIKACHU_ORIGINAL	ABILITY_CUSTOM_LAST_SPARK	Grants Sturdy survival and 1.5x pinch Electric burst inherited across all 8 Ash Cap Pikachu forms
 SPECIES_PIKACHU_STARTER	ABILITY_WONDER_SKIN	Glossy, well-cared-for Partner Pikachu fur deflects opposing status moves without Light Ball
-SPECIES_RAICHU	ABILITY_LEVITATE	Removes sole Ground weakness for fast Electric attacker
+SPECIES_RAICHU	ABILITY_MOTOR_DRIVE	Grounds electrical discharges through its tail without unecological Levitate Ground immunity
 SPECIES_SCEPTILE	ABILITY_ADAPTABILITY	Strengthens Grass and coverage STAB for fast Hoenn starter
 SPECIES_FLYGON	ABILITY_TINTED_LENS	Lets Dragon/Ground STAB punish resists without overlapping Levitate
 SPECIES_SMEARGLE	ABILITY_TRACE	Mimicry-themed artistic utility matching A+ Doubles ceiling without Prankster Spore abuse
@@ -62,7 +62,7 @@ SPECIES_MINUN	ABILITY_REGENERATOR	Sustains Hoenn support cheerleader alongside V
 SPECIES_MIGHTYENA	ABILITY_TOUGH_CLAWS	Boosts Crunch, Sucker Punch, and Play Rough contact pressure
 SPECIES_SEVIPER	ABILITY_TOXIC_CHAIN	Spreads bad poison across mixed sets, pairing with Balance Mode Merciless
 SPECIES_ZANGOOSE	ABILITY_MINDS_EYE	Lets boosted Normal STAB Facade and Quick Attack hit Ghost types
-SPECIES_TROPIUS	ABILITY_THICK_FAT	Cuts brutal 4x Ice weakness in half on bulky Grass/Flying fruit dragon
+SPECIES_TROPIUS	ABILITY_RIPEN	Ripens neck-grown tropical fruit ecologically while keeping 4x Ice weakness readable
 SPECIES_CHIMECHO	ABILITY_REGENERATOR	Rewards Wish and Heal Bell pivoting for slow Psychic chime support
 SPECIES_DEWGONG	ABILITY_SNOW_WARNING	Activates Snow Defense boost, 100% Blizzard, and Ice Body recovery
 SPECIES_WOBBUFFET	ABILITY_REGENERATOR	Recovers HP after Counter and Mirror Coat trades on passive HP wall
@@ -73,8 +73,8 @@ SPECIES_SWALOT	ABILITY_CUSTOM_VENOM_CLOAK	Absorbs Poison moves for 1/4 HP recove
 SPECIES_HUNTAIL	ABILITY_INTIMIDATE	Deep-sea ominous ambush predator glaring from the abyss to intimidate foes
 SPECIES_GOREBYSS	ABILITY_REGENERATOR	South-sea fluid-siphoning swimmer whose vivid pink vitality recovers on pivot
 # --- B tier (cost 15..18) ---
-SPECIES_MEGANIUM	ABILITY_FILTER	Softens super-effective hits on bulky Grass cleric starter
-SPECIES_VENUSAUR	ABILITY_HEATPROOF	Mitigates Fire weakness cleanly on bulky Grass/Poison Kanto starter
+SPECIES_MEGANIUM	ABILITY_AROMA_VEIL	Soothing floral fragrance shields allies from Taunt and Encore ecologically
+SPECIES_VENUSAUR	ABILITY_HARVEST	Sun-loving jungle flower replenishes berries ecologically while keeping Fire weakness readable
 SPECIES_CHARIZARD	ABILITY_WIND_RIDER	Absorbs wind moves and gains Tailwind Attack synergy on Kanto fire dragon
 SPECIES_BLASTOISE	ABILITY_FILTER	Supports bulky Rapid Spin and Shell Smash Kanto Water starter
 SPECIES_TYPHLOSION	ABILITY_INFILTRATOR	Fires Eruption and Fire STAB past screens and Substitutes
@@ -96,7 +96,7 @@ SPECIES_DUSCLOPS	ABILITY_OVERCOAT	Blocks Spore and weather chip on Eviolite Tric
 SPECIES_MEW	ABILITY_TRACE	Thematic genetic adaptability complementing universal movepool
 SPECIES_NECROZMA	ABILITY_ANALYTIC	Rewards base Necrozma's 79 Speed with bonus power when moving second
 SPECIES_CORVIKNIGHT	ABILITY_STAMINA	Builds Defense under repeated hits for Steel/Flying defensive pivot
-SPECIES_SCIZOR	ABILITY_HEATPROOF	Reduces 4x Fire weakness to 2x on classic Bug/Steel Technician sweeper
+SPECIES_SCIZOR	ABILITY_HYPER_CUTTER	Protects steel-pincer Attack while respecting its lore-stated vulnerability to intense heat
 SPECIES_GARDEVOIR	ABILITY_DAZZLING	Protects Psychic/Fairy breaker from Shadow Sneak and Bullet Punch priority
 SPECIES_MILOTIC	ABILITY_HYDRATION	Rain-based status recovery fitting graceful Water serpent
 SPECIES_LUCARIO	ABILITY_IRON_FIST	Boosts Bullet Punch, Drain Punch, and Meteor Mash on aura fighter
@@ -128,6 +128,7 @@ SPECIES_AMOONGUSS	ABILITY_SWEET_VEIL	Protects ally from opposing Spore while kee
 SPECIES_URSALUNA	ABILITY_OVERCOAT	Blocks sand and powder wear on bulky Guts Trick Room bear
 SPECIES_ARCHALUDON	ABILITY_SOUNDPROOF	Bridge-resonance immunity complementing Stamina without amplifying offense
 SPECIES_CINDERACE	ABILITY_QUICK_FEET	Modest status-resilience speed insurance for fast Libero striker
+SPECIES_HOOPA_UNBOUND	ABILITY_INFILTRATOR	Hyperspace ring portals bypass screens and Substitutes fitting six-armed unbound djinn
 # --- S tier (cost 23..26, strictly aiRating <= 3) ---
 SPECIES_URSALUNA_BLOODMOON	ABILITY_INNER_FOCUS	Restrained flinch immunity fitting composed S-tier blood-moon special tank
 SPECIES_FLUTTER_MANE	ABILITY_FOREWARN	Restrained ghostly premonition utility preventing S-tier Paradox creep
@@ -142,7 +143,25 @@ SPECIES_TORNADUS_INCARNATE	ABILITY_BIG_PECKS	Restrained Defense-drop guard for P
 SPECIES_OGERPON_HEARTHFLAME	ABILITY_OWN_TEMPO	Restrained confusion and Intimidate guard on Fire/Grass mask form
 SPECIES_OGERPON_WELLSPRING	ABILITY_DAMP	Restrained Explosion guard fitting Water mask form
 SPECIES_MAGEARNA	ABILITY_LIGHT_METAL	Thematic clockwork utility keeping Soul-Heart Steel/Fairy restrained
+SPECIES_LANDORUS_INCARNATE	ABILITY_KEEN_EYE	Consistent sky-harvest watcher safeguard matching Therian form (avoids Tangled Feet)
+SPECIES_CHARIZARD_MEGA_Y	ABILITY_UNNERVE	Apex aerial fire dragon intimidating presence (switch-in passive; replaces unecological Frisk)
+SPECIES_KANGASKHAN_MEGA	ABILITY_INNER_FOCUS	Composed protective mother-and-child pair (avoids unecological Frisk)
+SPECIES_SALAMENCE_MEGA	ABILITY_UNNERVE	Ferocious crescent-winged dragon presence (avoids unecological Big Pecks)
+SPECIES_SHAYMIN_SKY	ABILITY_KEEN_EYE	Swift gratitude sky traveler vision (avoids unecological Big Pecks)
+SPECIES_LUCARIO_MEGA	ABILITY_STEADFAST	Intense aura-driven fighting spirit (avoids fish-themed Propeller Tail)
+SPECIES_GARCHOMP_MEGA_Z	ABILITY_HYPER_CUTTER	Bladed desert apex predator guard (avoids octopus-themed Suction Cups)
+SPECIES_TERAPAGOS_TERASTAL	ABILITY_SHELL_ARMOR	Crystalline diamond shell crit guard (avoids unecological Limber)
 # --- SS tier (cost 27..32, strictly aiRating <= 3) ---
+SPECIES_LUGIA	ABILITY_INNER_FOCUS	Calm guardian of the sea depths keeping Multiscale apex balanced
+SPECIES_HO_OH	ABILITY_KEEN_EYE	Sacred rainbow bird watching from above keeping Regenerator apex balanced
+SPECIES_PALKIA	ABILITY_STALWART	Spatial sovereign unaffected by redirection keeping SS-tier dragon restrained
+SPECIES_GIRATINA_ALTERED	ABILITY_UNNERVE	Distortion World ruler radiating dread without escalating 150/120/120 bulk
+SPECIES_DIALGA_ORIGIN	ABILITY_OWN_TEMPO	Steady temporal sovereign matching base Dialga (avoids Light Metal on 850kg titan)
+SPECIES_RESHIRAM	ABILITY_MAGMA_ARMOR	Blazing white dragon heat aura fitting lore without boosting Blue Flare
+SPECIES_ZEKROM	ABILITY_STALWART	Resolute thunder-ideal dragon unaffected by redirection (avoids Frisk)
+SPECIES_YVELTAL	ABILITY_UNNERVE	Destruction Pokemon radiating dread fitting dark-wing aura lore
+SPECIES_ZACIAN_HERO	ABILITY_KEEN_EYE	Blade-precision wolf matching Crowned form (avoids unecological Aroma Veil)
+SPECIES_DARMANITAN_GALAR_ZEN	ABILITY_MAGMA_ARMOR	Blazing snowman core heat guard (avoids evasion RNG Snow Cloak)
 SPECIES_NECROZMA_DUSK_MANE	ABILITY_BATTLE_ARMOR	Restrained critical-hit guard fitting armored solar lion
 SPECIES_NECROZMA_DAWN_WINGS	ABILITY_FOREWARN	Restrained psychic omen utility for lunar prism fusion
 SPECIES_KYOGRE	ABILITY_RAIN_DISH	Minor rain recovery matching ocean titan without escalating Water Spout
@@ -164,3 +183,5 @@ SPECIES_RAYQUAZA_MEGA	ABILITY_UNNERVE	Restrained apex-predator Berry suppression
 SPECIES_NECROZMA_ULTRA	ABILITY_STALWART	Restrained anti-redirection utility for 754-BST Ultra Burst apex
 SPECIES_GROUDON_PRIMAL	ABILITY_MAGMA_ARMOR	Restrained volcanic flavor keeping Desolate Land apex capped
 SPECIES_KYOGRE_PRIMAL	ABILITY_DAMP	Restrained ocean-pressure Explosion guard keeping Primordial Sea apex capped
+SPECIES_ZYGARDE_COMPLETE	ABILITY_BATTLE_ARMOR	Armored 100%-cell ecosystem guardian crit guard without inflating 216 HP bulk
+SPECIES_ZYGARDE_MEGA	ABILITY_STALWART	Order-enforcing apex guardian unaffected by redirection (avoids evasion Sand Veil)

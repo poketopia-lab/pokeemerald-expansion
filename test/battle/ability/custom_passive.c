@@ -162,7 +162,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Chlorophy
     }
 }
 
-SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Levitate (Raichu)")
+SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Levitate (Jirachi)")
 {
     bool32 enabled;
 
@@ -172,7 +172,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Levitate 
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(enabled);
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); }
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); }
     } WHEN {
         TURN { MOVE(player, MOVE_CELEBRATE); MOVE(opponent, MOVE_EARTHQUAKE); }
@@ -199,7 +199,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Levitate 
     }
 }
 
-SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Huge Power (Ledian)", s16 damage)
+SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Huge Power (Magikarp)", s16 damage)
 {
     bool32 enabled;
 
@@ -209,7 +209,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine vanilla OFF parity for curated Huge Powe
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(enabled);
-        PLAYER(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); Attack(100); }
+        PLAYER(SPECIES_MAGIKARP) { Ability(ABILITY_SWIFT_SWIM); Attack(100); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); HP(500); MaxHP(500); }
     } WHEN {
         TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
@@ -689,10 +689,10 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine passive Arena Trap and Magnet Pull preve
     enum Ability playerAbility;
     bool32 shouldTrap;
 
-    // Passive Arena Trap traps grounded Wobbuffet, but NOT Flying Pidgeot or passive-Levitate Raichu.
+    // Passive Arena Trap traps grounded Wobbuffet, but NOT Flying Pidgeot or passive-Levitate Jirachi.
     PARAMETRIZE { trapPassive = ABILITY_ARENA_TRAP; playerSpecies = SPECIES_WOBBUFFET; playerAbility = ABILITY_SHADOW_TAG; shouldTrap = TRUE; }
     PARAMETRIZE { trapPassive = ABILITY_ARENA_TRAP; playerSpecies = SPECIES_PIDGEOT; playerAbility = ABILITY_KEEN_EYE; shouldTrap = FALSE; }
-    PARAMETRIZE { trapPassive = ABILITY_ARENA_TRAP; playerSpecies = SPECIES_RAICHU; playerAbility = ABILITY_STATIC; shouldTrap = FALSE; }
+    PARAMETRIZE { trapPassive = ABILITY_ARENA_TRAP; playerSpecies = SPECIES_JIRACHI; playerAbility = ABILITY_SERENE_GRACE; shouldTrap = FALSE; }
     // Passive Magnet Pull traps Steel Magnemite, but NOT non-Steel Wobbuffet.
     PARAMETRIZE { trapPassive = ABILITY_MAGNET_PULL; playerSpecies = SPECIES_MAGNEMITE; playerAbility = ABILITY_STURDY; shouldTrap = TRUE; }
     PARAMETRIZE { trapPassive = ABILITY_MAGNET_PULL; playerSpecies = SPECIES_WOBBUFFET; playerAbility = ABILITY_SHADOW_TAG; shouldTrap = FALSE; }
@@ -897,7 +897,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Gastro Acid suppresses curated Passive H
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); Attack(100); Speed(50); }
+        PLAYER(SPECIES_MAGIKARP) { Ability(ABILITY_SWIFT_SWIM); Attack(100); Speed(50); }
         OPPONENT(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); Defense(100); MaxHP(500); HP(500); Speed(100); }
     } WHEN {
         TURN { MOVE(opponent, useGastroAcid ? MOVE_GASTRO_ACID : MOVE_CELEBRATE); MOVE(player, MOVE_TACKLE); }
@@ -936,7 +936,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Mold Breaker breaks through both Passive
         }
         if (scenario == 0)
         {
-            OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(300); HP(300); Speed(50); }
+            OPPONENT(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(300); HP(300); Speed(50); }
         }
         else if (scenario == 1)
         {
@@ -1068,7 +1068,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine normal-only overwrite and steal leave Pa
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); Speed(100); }
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); Speed(100); }
         if (mechanism == 4)
             OPPONENT(SPECIES_YAMASK) { Ability(ABILITY_MUMMY); Speed(50); }
         else if (mechanism == 5)
@@ -1094,7 +1094,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine normal-only overwrite and steal leave Pa
             ABILITY_POPUP(opponent, ABILITY_MUMMY);
         else if (mechanism == 5)
             ABILITY_POPUP(opponent, ABILITY_TRACE);
-        // Raichu's curated Passive Levitate remains active and avoids Earthquake on Turn 2.
+        // Jirachi's curated Passive Levitate remains active and avoids Earthquake on Turn 2.
         NONE_OF {
             ANIMATION(ANIM_TYPE_MOVE, MOVE_EARTHQUAKE, opponent);
             HP_BAR(player);
@@ -1113,7 +1113,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine normal-only overwrite and steal leave Pa
         else if (mechanism == 4)
             EXPECT_EQ(player->ability, ABILITY_MUMMY);
         else
-            EXPECT_EQ(opponent->ability, ABILITY_STATIC);
+            EXPECT_EQ(opponent->ability, ABILITY_SERENE_GRACE);
         EXPECT_EQ(CustomPassive_GetBattlerPassive(playerId), ABILITY_LEVITATE);
         EXPECT_NE(CustomPassive_GetBattlerPassive(oppId), ABILITY_LEVITATE);
         EXPECT_EQ(player->hp, player->maxHP);
@@ -1131,7 +1131,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine runtime duplicate suppression prevents d
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); Attack(100); Speed(50); }
+        PLAYER(SPECIES_MAGIKARP) { Ability(ABILITY_SWIFT_SWIM); Attack(100); Speed(50); }
         OPPONENT(SPECIES_AZUMARILL) { Ability(ABILITY_HUGE_POWER); Defense(100); MaxHP(500); HP(500); Speed(100); }
     } WHEN {
         if (skillSwapHugePower)
@@ -1158,12 +1158,12 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine runtime duplicate suppression prevents d
     }
 }
 
-SINGLE_BATTLE_TEST("CustomPassiveEngine runtime duplicate suppression on Skill Swap Levitate leaves Raichu passive NONE")
+SINGLE_BATTLE_TEST("CustomPassiveEngine runtime duplicate suppression on Skill Swap Levitate leaves Jirachi passive NONE")
 {
     GIVEN {
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); Speed(50); }
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); Speed(50); }
         OPPONENT(SPECIES_WEEZING) { Ability(ABILITY_LEVITATE); Speed(100); }
     } WHEN {
         TURN { MOVE(opponent, MOVE_SKILL_SWAP); MOVE(player, MOVE_CELEBRATE); }
@@ -1207,7 +1207,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Mega Evolution updates passive, fires ne
         if (megaY)
         {
             ABILITY_POPUP(opponent, ABILITY_DROUGHT);
-            ABILITY_POPUP(opponent, ABILITY_FRISK);
+            ABILITY_POPUP(opponent, ABILITY_UNNERVE);
         }
     } THEN {
         enum BattlerId oppId = PassiveEngine_BattlerIdFromMon(opponent);
@@ -1215,9 +1215,9 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Mega Evolution updates passive, fires ne
         {
             EXPECT_EQ(opponent->species, SPECIES_CHARIZARD_MEGA_Y);
             EXPECT_NE(gBattleWeather & B_WEATHER_SUN, 0u);
-            EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_FRISK);
+            EXPECT_EQ(CustomPassive_GetBattlerPassive(oppId), ABILITY_UNNERVE);
             EXPECT_EQ(CustomPassive_IsBattlerRevealed(oppId), TRUE);
-            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_FRISK);
+            EXPECT_EQ(CustomPassive_GetPublicBattlerPassive(oppId), ABILITY_UNNERVE);
         }
         else
         {
@@ -1243,7 +1243,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Transform and Imposter copy target passi
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(TRUE);
         PLAYER(SPECIES_DITTO) { Ability(useImposter ? ABILITY_IMPOSTER : ABILITY_LIMBER); Speed(100); }
-        OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); Speed(50); }
+        OPPONENT(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); Speed(50); }
     } WHEN {
         if (!useImposter)
             TURN { MOVE(player, MOVE_TRANSFORM); MOVE(opponent, MOVE_EARTHQUAKE); }
@@ -1277,7 +1277,7 @@ SINGLE_BATTLE_TEST("CustomPassiveEngine Imposter Ditto copies target passive Hug
         CustomSave_InitDefaults();
         CustomPassive_SetEnabled(passiveOn);
         PLAYER(SPECIES_DITTO) { Ability(ABILITY_IMPOSTER); Speed(100); }
-        OPPONENT(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); Attack(100); Defense(100); MaxHP(500); HP(500); Speed(50); Moves(MOVE_TACKLE, MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_MAGIKARP) { Ability(ABILITY_SWIFT_SWIM); Attack(100); Defense(100); MaxHP(500); HP(500); Speed(50); Moves(MOVE_TACKLE, MOVE_CELEBRATE); }
     } WHEN {
         TURN { MOVE(player, MOVE_TACKLE); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
@@ -1458,8 +1458,8 @@ DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles 2-pass multi-battler synergy wit
         if (partnerPassive == ABILITY_TELEPATHY)
             PLAYER(SPECIES_WOBBUFFET) { Ability(ABILITY_SHADOW_TAG); MaxHP(400); HP(400); Speed(60); }
         else
-            // Raichu's curated passive is Levitate; no override needed on B_BATTLER_2.
-            PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(60); }
+            // Jirachi's curated passive is Levitate; no override needed on B_BATTLER_2.
+            PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(400); HP(400); Speed(60); }
         OPPONENT(SPECIES_ARCANINE) { Ability(ABILITY_INTIMIDATE); MaxHP(400); HP(400); Speed(150); }
         // Pikachu's curated passive is Electric Surge; fires alongside Arcanine's dual switch-in.
         OPPONENT(SPECIES_PIKACHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Speed(50); }
@@ -1513,13 +1513,13 @@ AI_DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles AI fair-play honors own and a
         CustomSave_InitDefaults();
         CustomPassive_ClearBattleStartPassiveOverridesForTest();
         CustomPassive_SetEnabled(TRUE);
-        // PlayerLeft (Raichu) has unrevealed curated passive Levitate; PlayerRight (Pidgeot) is visibly Flying.
-        PLAYER(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(400); Defense(100); SpDefense(100); Speed(50); Moves(MOVE_CELEBRATE); }
+        // PlayerLeft (Jirachi) has unrevealed curated passive Levitate; PlayerRight (Pidgeot) is visibly Flying.
+        PLAYER(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(400); HP(400); Defense(100); SpDefense(100); Speed(50); Moves(MOVE_CELEBRATE); }
         PLAYER(SPECIES_PIDGEOT) { Ability(ABILITY_KEEN_EYE); MaxHP(400); HP(400); Defense(100); SpDefense(100); Speed(50); Moves(MOVE_CELEBRATE); }
-        // OpponentLeft (Ledian) has curated passive Huge Power (effective 200 Atk > 120 SpA);
-        // OpponentRight (Raichu) has ally passive Levitate so Earthquake never harms its fragile Electric partner.
-        OPPONENT(SPECIES_LEDIAN) { Ability(ABILITY_SWARM); MaxHP(400); HP(400); Attack(100); SpAttack(120); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM, MOVE_PSYCHIC); }
-        OPPONENT(SPECIES_RAICHU) { Ability(ABILITY_STATIC); MaxHP(400); HP(100); Defense(50); Speed(50); Moves(MOVE_CELEBRATE); }
+        // OpponentLeft (Magikarp) has curated passive Huge Power (effective 200 Atk > 120 SpA);
+        // OpponentRight (Jirachi) has ally passive Levitate so Earthquake never harms its partner.
+        OPPONENT(SPECIES_MAGIKARP) { Ability(ABILITY_SWIFT_SWIM); MaxHP(400); HP(400); Attack(100); SpAttack(120); Speed(100); Moves(MOVE_EARTHQUAKE, MOVE_BODY_SLAM, MOVE_PSYCHIC); }
+        OPPONENT(SPECIES_JIRACHI) { Ability(ABILITY_SERENE_GRACE); MaxHP(400); HP(100); Defense(50); Speed(50); Moves(MOVE_CELEBRATE); }
     } WHEN {
         TURN {
             MOVE(playerLeft, MOVE_CELEBRATE);
@@ -1535,7 +1535,7 @@ AI_DOUBLE_BATTLE_TEST("CustomPassiveEngine Doubles AI fair-play honors own and a
             EXPECT_MOVE(opponentLeft, MOVE_BODY_SLAM);
         }
     } SCENE {
-        MESSAGE("It doesn't affect Raichu…");
+        MESSAGE("It doesn't affect Jirachi…");
         ANIMATION(ANIM_TYPE_MOVE, MOVE_BODY_SLAM, opponentLeft);
     } THEN {
         enum BattlerId playerLeftId = PassiveEngine_BattlerIdFromMon(playerLeft);

@@ -3361,8 +3361,8 @@ static bool32 SelectGeneratedRosterPool(
     u8 effectivePoolGroup;
     u8 roundBand;
     u8 trainerIndex;
-    u16 specialIdxs[8];
-    u16 normalIdxs[8];
+    u16 specialIdxs[16];
+    u16 normalIdxs[16];
     u8 specialCount = 0u;
     u8 normalCount = 0u;
     u16 chosenPoolIdx;
@@ -3714,23 +3714,93 @@ static u16 SelectWeightedRosterSetId(
  * Returns:
  *   TRUE if a 3-layer roster was synthesized; FALSE to fall back to legacy tables.
  */
-/*
- * Enforces strict Item Clause across the finalized 6-Pokemon NPC roster so no
- * two opponent slots ever share a non-empty held item. When a duplicate item
- * survives set fallback or overlay application, deterministically redraws a
- * conflict-free set for the same species first, then falls back to an unused
- * neutral competitive item (never leaving duplicate Choice Scarf / Sash / etc.).
- */
-static void EnforceStrictNpcItemClause(
-    struct CustomColosseumMonSpec members[PARTY_SIZE],
-    struct Pokemon roster[PARTY_SIZE],
-    u16 setIds[PARTY_SIZE],
-    u8 gimmickMask,
-    bool32 isDoubles,
-    bool32 isInverse,
-    u32 seed)
+static bool32 IsFallbackItemTaken(
+    enum Item candidate,
+    const enum Item *usedItems,
+    u8 usedCount,
+    const struct CustomColosseumMonSpec *futureMembers,
+    u32 slotIdx)
 {
-    static const enum Item sFallbackItems[] = {
+    u32 j;
+
+    // ITEM_NONE never collides under Item Clause.
+    if (candidate == ITEM_NONE)
+        return FALSE;
+
+    // Reject items already claimed by earlier finalized slots.
+    if (usedItems != NULL)
+    {
+        for (j = 0; j < usedCount; j++)
+        {
+            if (usedItems[j] == candidate)
+                return TRUE;
+        }
+    }
+
+    // Reject items already reserved by later slots in the same party.
+    if (futureMembers != NULL)
+    {
+        for (j = slotIdx + 1u; j < PARTY_SIZE; j++)
+        {
+            if (futureMembers[j].heldItem == candidate)
+                return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+enum Item CustomColosseum_PickRoleAwareFallbackItem(
+    const struct CustomColosseumMonSpec *spec,
+    const enum Item *usedItems,
+    u8 usedCount,
+    const struct CustomColosseumMonSpec *futureMembers,
+    u32 slotIdx)
+{
+    static const enum Item sPhysOffenseItems[] = {
+        ITEM_CLEAR_AMULET,
+        ITEM_LIFE_ORB,
+        ITEM_MUSCLE_BAND,
+        ITEM_EXPERT_BELT,
+        ITEM_ASSAULT_VEST,
+        ITEM_FOCUS_SASH,
+        ITEM_LUM_BERRY,
+        ITEM_CHOICE_BAND,
+        ITEM_SITRUS_BERRY,
+        ITEM_COVERT_CLOAK,
+        ITEM_HEAVY_DUTY_BOOTS,
+        ITEM_SAFETY_GOGGLES,
+        ITEM_MENTAL_HERB,
+        ITEM_NONE,
+    };
+    static const enum Item sSpecOffenseItems[] = {
+        ITEM_LIFE_ORB,
+        ITEM_WISE_GLASSES,
+        ITEM_EXPERT_BELT,
+        ITEM_ASSAULT_VEST,
+        ITEM_FOCUS_SASH,
+        ITEM_COVERT_CLOAK,
+        ITEM_SITRUS_BERRY,
+        ITEM_LUM_BERRY,
+        ITEM_HEAVY_DUTY_BOOTS,
+        ITEM_SAFETY_GOGGLES,
+        ITEM_MENTAL_HERB,
+        ITEM_NONE,
+    };
+    static const enum Item sBulkSupportItems[] = {
+        ITEM_SITRUS_BERRY,
+        ITEM_LEFTOVERS,
+        ITEM_ROCKY_HELMET,
+        ITEM_COVERT_CLOAK,
+        ITEM_SAFETY_GOGGLES,
+        ITEM_MENTAL_HERB,
+        ITEM_HEAVY_DUTY_BOOTS,
+        ITEM_LUM_BERRY,
+        ITEM_FOCUS_SASH,
+        ITEM_EXPERT_BELT,
+        ITEM_NONE,
+    };
+    static const enum Item sGeneralItems[] = {
         ITEM_SITRUS_BERRY,
         ITEM_LUM_BERRY,
         ITEM_FOCUS_SASH,
@@ -3744,6 +3814,127 @@ static void EnforceStrictNpcItemClause(
         ITEM_MENTAL_HERB,
         ITEM_NONE,
     };
+    const enum Item *table = sGeneralItems;
+    u32 tableCount = ARRAY_COUNT(sGeneralItems);
+    bool32 hasStatusMove = FALSE;
+    u32 k;
+
+    // Guard NULL spec before inspecting moves or stats.
+    if (spec == NULL)
+        return ITEM_NONE;
+
+    // Detect status moves so Assault Vest is never assigned to a set it would lock out.
+    for (k = 0; k < MAX_MON_MOVES; k++)
+    {
+        enum Move mv = spec->moves[k];
+        if (mv != MOVE_NONE && GetMoveCategory(mv) == DAMAGE_CATEGORY_STATUS)
+        {
+            hasStatusMove = TRUE;
+            break;
+        }
+    }
+
+    // Classify the collided set's competitive role from its original item and point bias.
+    switch (spec->heldItem)
+    {
+    case ITEM_CHOICE_BAND:
+    case ITEM_MUSCLE_BAND:
+    case ITEM_CLEAR_AMULET:
+    case ITEM_LOADED_DICE:
+    case ITEM_SCOPE_LENS:
+    case ITEM_PUNCHING_GLOVE:
+        table = sPhysOffenseItems;
+        tableCount = ARRAY_COUNT(sPhysOffenseItems);
+        break;
+    case ITEM_CHOICE_SPECS:
+    case ITEM_WISE_GLASSES:
+    case ITEM_THROAT_SPRAY:
+    case ITEM_POWER_HERB:
+        table = sSpecOffenseItems;
+        tableCount = ARRAY_COUNT(sSpecOffenseItems);
+        break;
+    case ITEM_EVIOLITE:
+    case ITEM_LEFTOVERS:
+    case ITEM_SITRUS_BERRY:
+    case ITEM_ROCKY_HELMET:
+    case ITEM_COVERT_CLOAK:
+    case ITEM_SAFETY_GOGGLES:
+    case ITEM_MENTAL_HERB:
+    case ITEM_HEAVY_DUTY_BOOTS:
+    case ITEM_LIGHT_CLAY:
+        table = sBulkSupportItems;
+        tableCount = ARRAY_COUNT(sBulkSupportItems);
+        break;
+    case ITEM_LIFE_ORB:
+    case ITEM_CHOICE_SCARF:
+    case ITEM_EXPERT_BELT:
+    case ITEM_ASSAULT_VEST:
+    case ITEM_FOCUS_SASH:
+        if (spec->points[1] >= 16u && spec->points[1] > spec->points[3])
+        {
+            table = sPhysOffenseItems;
+            tableCount = ARRAY_COUNT(sPhysOffenseItems);
+        }
+        else if (spec->points[3] >= 16u && spec->points[3] > spec->points[1])
+        {
+            table = sSpecOffenseItems;
+            tableCount = ARRAY_COUNT(sSpecOffenseItems);
+        }
+        else if (spec->points[2] + spec->points[4] >= 20u)
+        {
+            table = sBulkSupportItems;
+            tableCount = ARRAY_COUNT(sBulkSupportItems);
+        }
+        break;
+    default:
+        if (spec->points[1] >= 20u && spec->points[1] > spec->points[3])
+        {
+            table = sPhysOffenseItems;
+            tableCount = ARRAY_COUNT(sPhysOffenseItems);
+        }
+        else if (spec->points[3] >= 20u && spec->points[3] > spec->points[1])
+        {
+            table = sSpecOffenseItems;
+            tableCount = ARRAY_COUNT(sSpecOffenseItems);
+        }
+        else if (spec->points[0] >= 20u && (spec->points[2] + spec->points[4]) >= 16u)
+        {
+            table = sBulkSupportItems;
+            tableCount = ARRAY_COUNT(sBulkSupportItems);
+        }
+        break;
+    }
+
+    // Pick the first conflict-free role-compatible item, skipping Assault Vest when status moves exist.
+    for (k = 0; k < tableCount; k++)
+    {
+        enum Item fb = table[k];
+        if (fb == ITEM_ASSAULT_VEST && hasStatusMove)
+            continue;
+        if (!IsFallbackItemTaken(fb, usedItems, usedCount, futureMembers, slotIdx))
+            return fb;
+    }
+
+    // Returns ITEM_NONE only when every candidate in the role table is already claimed.
+    return ITEM_NONE;
+}
+
+/*
+ * Enforces strict Item Clause across the finalized 6-Pokemon NPC roster so no
+ * two opponent slots ever share a non-empty held item. When a duplicate item
+ * survives set fallback or overlay application, deterministically redraws a
+ * conflict-free set for the same species first, then falls back to an unused
+ * role-compatible competitive item (never leaving duplicate Choice Scarf / Sash / etc.).
+ */
+static void EnforceStrictNpcItemClause(
+    struct CustomColosseumMonSpec members[PARTY_SIZE],
+    struct Pokemon roster[PARTY_SIZE],
+    u16 setIds[PARTY_SIZE],
+    u8 gimmickMask,
+    bool32 isDoubles,
+    bool32 isInverse,
+    u32 seed)
+{
     enum Item usedItems[PARTY_SIZE];
     u8 usedCount = 0u;
     u8 reqFmtFlag = isDoubles ? COLOSSEUM_SET_META_DOUBLES : COLOSSEUM_SET_META_SINGLES;
@@ -3834,36 +4025,9 @@ static void EnforceStrictNpcItemClause(
             }
             else
             {
-                // Guaranteed fallback: assign the first unused neutral item (or ITEM_NONE).
-                enum Item replacement = ITEM_NONE;
-                u32 k;
-                for (k = 0; k < ARRAY_COUNT(sFallbackItems); k++)
-                {
-                    enum Item fb = sFallbackItems[k];
-                    bool32 taken = FALSE;
-                    if (fb != ITEM_NONE)
-                    {
-                        for (j = 0; j < usedCount; j++)
-                        {
-                            if (usedItems[j] == fb)
-                            {
-                                taken = TRUE;
-                                break;
-                            }
-                        }
-                        for (j = p + 1u; j < PARTY_SIZE && !taken; j++)
-                        {
-                            if (members[j].heldItem == fb)
-                                taken = TRUE;
-                        }
-                    }
-                    if (!taken)
-                    {
-                        replacement = fb;
-                        break;
-                    }
-                }
-                members[p].heldItem = replacement;
+                // Role-aware fallback: swap the collided item to an unused role-compatible item.
+                members[p].heldItem = CustomColosseum_PickRoleAwareFallbackItem(
+                    &members[p], usedItems, usedCount, members, p);
             }
 
             CustomColosseum_BuildMonFromSpec(&roster[p], &members[p], gimmickMask);

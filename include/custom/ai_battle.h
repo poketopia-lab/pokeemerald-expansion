@@ -182,6 +182,13 @@ void CustomAiBattle_EnsureTurnAiLogicPopulated(void);
  */
 void CustomAiBattle_EnsureRomAiDecisionComputed(enum BattlerId battler);
 
+/*
+ * Clears per-battle EWRAM caches (Doubles board-context cache and voluntary
+ * switch anti-ping-pong cooldowns) at battle start and teardown so consecutive
+ * Turn-0 battles with matching lead pairs never inherit stale bench scan data.
+ */
+void CustomAiBattle_ResetBattleState(void);
+
 /* Unit-test hooks for verifying non-peeking serialization, deferral, and deadline fallback. */
 void CustomAiBattle_ResetHostBridgeForTest(void);
 void CustomAiBattle_BuildInitPacketForTest(struct CustomMgbaAiBattlePacket *outPkt);

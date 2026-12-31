@@ -528,7 +528,7 @@ struct CustomColosseumRosterPool
     u8 format;                   /* enum CustomColosseumFormat */
     u8 roundBand;                /* enum CustomColosseumRosterBand */
     u8 trainerIndex;             /* Aligned trainer slot [0..5] within band */
-    u8 archetypeIdx;             /* Archetype index [0..2] for this trainer */
+    u8 archetypeIdx;             /* Archetype index [0..5] for this trainer */
     bool8 isLeader;              /* TRUE for fixed Battle 7 Leaders */
     u8 aiStyle;                  /* enum CustomColosseumAiStyle */
     u8 memberCount;              /* Total members in pool [6..12] */
@@ -1455,5 +1455,29 @@ bool32 CustomColosseum_IsIntensityStepUnlocked(
  * clamped at 0 = 0%) used when prompting a retry after a loss or forfeit.
  */
 u8 CustomColosseum_ComputeSpilledIntensityStep(u8 attemptedStep);
+
+/*
+ * Selects a deterministic, role-appropriate unused fallback held item when
+ * strict NPC Item Clause encounters a duplicate item and no alternate set
+ * for the same species is conflict-free.
+ *
+ * Params:
+ *   spec          - Member spec whose heldItem collided (must be non-NULL).
+ *   usedItems     - Non-empty items already committed to earlier slots.
+ *   usedCount     - Valid entry count in usedItems [0..PARTY_SIZE].
+ *   futureMembers - Optional full party array checked from slotIdx+1..PARTY_SIZE-1
+ *                   to avoid colliding with upcoming slots (may be NULL).
+ *   slotIdx       - Current slot index within futureMembers [0..PARTY_SIZE-1].
+ * Returns:
+ *   First unused role-compatible held item, or ITEM_NONE if spec is NULL or
+ *   every candidate is already taken. Never returns ITEM_ASSAULT_VEST when
+ *   spec->moves contains any status move.
+ */
+enum Item CustomColosseum_PickRoleAwareFallbackItem(
+    const struct CustomColosseumMonSpec *spec,
+    const enum Item *usedItems,
+    u8 usedCount,
+    const struct CustomColosseumMonSpec *futureMembers,
+    u32 slotIdx);
 
 #endif // GUARD_CUSTOM_COLOSSEUM_H
