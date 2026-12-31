@@ -61,8 +61,8 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedTeraType), 0x1CCu);
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedAbilitySpecModMask), 0x1CDu);
     EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, focusedPassiveFlags), 0x1CEu);
-    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, reserved), 0x1CFu);
-    EXPECT_EQ(sizeof(pkt.reserved), 1u);
+    EXPECT_EQ(offsetof(struct CustomMgbaScoutPacket, directFilterPacked), 0x1CFu);
+    EXPECT_EQ(sizeof(pkt.directFilterPacked), 1u);
 
     CustomScoutUi_Init();
     CustomScoutUi_BuildPacket(&pkt);
@@ -224,15 +224,15 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->mode, CUSTOM_MGBA_SCOUT_MODE_DIRECT);
 
-    /* Cycle sort mode via virtual [Y] through all 6 modes */
+    /* Open unified [Y] Filter/Sort modal (Row 0 = Sort) and cycle through all 6 modes */
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_TYPE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_PRICE_ASC);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_PRICE_DESC);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE); /* Close modal */
 
     /* Top entry in PRICE_DESC is UR (Tier 3 locked) -> A rejects cleanly */
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
@@ -240,25 +240,25 @@ TEST("CustomScoutUi Direct Scout tab supports L/R toggle, sort cycling, lock rej
     EXPECT_EQ(CustomScoutUi_GetState()->statusCode, CUSTOM_SCOUT_ERR_TIER_LOCKED);
     EXPECT_EQ(CustomEconomy_GetMoney(), 20000u);
 
-    /* Advance to COST_DESC (EX at top) and COST_ASC (F at top) */
+    /* Reopen [Y] modal and advance to COST_DESC (EX at top) and COST_ASC (F at top) */
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_COST_DESC);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(CustomSpeciesRank_GetTier(pkt.directRows[0].species), CUSTOM_SPECIES_TIER_EX);
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, "並替：コスト高い順"), 0);
 
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_COST_ASC);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(CustomSpeciesRank_GetTier(pkt.directRows[0].species), CUSTOM_SPECIES_TIER_F);
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, "並替：コスト低い順"), 0);
 
-    /* Cycle back to TIER sort (Tier 0 N entry at top) and buy it for 15,000 yen */
-    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    /* Cycle back to TIER sort (Tier 0 N entry at top), close modal, and buy it for 15,000 yen */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_TIER);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
 
     CustomScoutUi_BuildPacket(&pkt);
     firstSpecies = pkt.directRows[0].species;
@@ -651,6 +651,199 @@ TEST("CustomScoutUi ScriptLaunch safely bypasses on stock mGBA without HD host")
     gSpecialVar_Result = TRUE;
     CustomScoutUi_ScriptLaunch(NULL);
     EXPECT_EQ(gSpecialVar_Result, FALSE);
+}
+
+TEST("CustomScoutUi HPTA populates ownedCount on Gacha cards and Direct rows and updates after claim or purchase")
+{
+    struct CustomMgbaScoutPacket pkt;
+    struct Pokemon mon;
+    u16 card0Species;
+    u32 i;
+
+    ResetScoutUiTestEnv();
+    CustomEconomy_AddMoney(50000u);
+    CustomScoutUi_Init();
+
+    /* Roll Gacha Tier 0: fresh save reports ownedCount == 0 across all 9 cards. */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    for (i = 0; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+        EXPECT_EQ(pkt.candidates[i].ownedCount, 0u);
+
+    /* Place 2 copies of card 0's species (1 Party + 1 PC) -> card 0 reports 2, other 8 remain 0. */
+    card0Species = pkt.candidates[0].species;
+    CreateMonWithIVs(&mon, (enum Species)card0Species, 50u, 0x10101010u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][0] = mon;
+    gPokemonStoragePtr->boxes[2][5] = mon.box;
+    CalculatePlayerPartyCount();
+
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.candidates[0].ownedCount, 2u);
+    for (i = 1; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+        EXPECT_EQ(pkt.candidates[i].ownedCount, 0u);
+
+    /* Claiming card 0 increments exact owned count from 2 to 3. */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies((enum Species)card0Species), 3u);
+
+    /* Direct Scout rows populate exact ownedCount and packed rarity/tier nibbles. */
+    ResetScoutUiTestEnv();
+    CreateMonWithIVs(&mon, SPECIES_VENUSAUR, 50u, 0x20202020u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][0] = mon;
+    gPokemonStoragePtr->boxes[0][0] = mon.box;
+    CalculatePlayerPartyCount();
+
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    {
+        const u16 *tierOrder = CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_TIER);
+        u16 total = CustomScout_GetCatalogCount();
+        u16 pos;
+        u16 cur = 0u;
+        bool32 sawVenusaur = FALSE;
+
+        /* Verify packed rarity/tier nibbles and 0 ownedCount on top visible rows (none are Venusaur). */
+        for (i = 0; i < pkt.directVisibleCount; i++)
+        {
+            const struct CustomScoutEntry *ent = CustomScout_GetCatalogEntry(pkt.directRows[i].catalogIndex);
+            EXPECT_NE(ent, NULL);
+            EXPECT_EQ(CUSTOM_MGBA_SCOUT_ROW_GET_RARITY(pkt.directRows[i].rarityAndTier), ent->rarity);
+            EXPECT_EQ(CUSTOM_MGBA_SCOUT_ROW_GET_TIER(pkt.directRows[i].rarityAndTier), ent->requiredTier);
+            if (pkt.directRows[i].species != SPECIES_VENUSAUR)
+                EXPECT_EQ(pkt.directRows[i].ownedCount, 0u);
+        }
+
+        /* Navigate directly to Venusaur in Tier sort and verify ownedCount == 2 (1 Party + 1 PC). */
+        for (pos = 0; pos < total; pos++)
+        {
+            if (CustomScout_GetCatalogEntry(tierOrder[pos])->species == SPECIES_VENUSAUR)
+                break;
+        }
+        EXPECT_LT(pos, total);
+        while (cur + 40u <= pos)
+        {
+            CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR);
+            CustomScoutUi_StepInput(0, 0);
+            cur = (u16)(cur + 40u);
+        }
+        while (cur + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE <= pos)
+        {
+            CustomScoutUi_StepInput(DPAD_RIGHT, 0);
+            cur = (u16)(cur + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
+        }
+        while (cur < pos)
+        {
+            CustomScoutUi_StepInput(DPAD_DOWN, 0);
+            cur++;
+        }
+        CustomScoutUi_BuildPacket(&pkt);
+        for (i = 0; i < pkt.directVisibleCount; i++)
+        {
+            if (pkt.directRows[i].species == SPECIES_VENUSAUR)
+            {
+                EXPECT_EQ(pkt.directRows[i].ownedCount, 2u);
+                sawVenusaur = TRUE;
+            }
+        }
+        EXPECT_EQ(sawVenusaur, TRUE);
+    }
+
+    ResetScoutUiTestEnv();
+}
+
+TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/OWNED, handles empty results, and refreshes after purchase")
+{
+    struct CustomMgbaScoutPacket pkt;
+    struct Pokemon mon;
+    u16 fullCatalog = CustomScout_GetCatalogCount();
+    u16 boughtSpecies;
+    u32 i;
+
+    ResetScoutUiTestEnv();
+    CustomEconomy_AddMoney(50000u);
+
+    /* Seed exactly 2 owned species: Bulbasaur (Party) and Charizard (PC Box 0). */
+    CreateMonWithIVs(&mon, SPECIES_BULBASAUR, 50u, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][0] = mon;
+    CreateMonWithIVs(&mon, SPECIES_CHARIZARD, 50u, 0x22222222u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gPokemonStoragePtr->boxes[0][0] = mon.box;
+    CalculatePlayerPartyCount();
+
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
+
+    /* Press [Y] -> opens Filter/Sort modal on Row 0 (Sort). */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(pkt.directFilterPacked), TRUE);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_SF_ROW_SORT);
+
+    /* Row 0 RIGHT steps Sort TIER -> TYPE; Row 2 RIGHT sets UNOWNED filter (fullCatalog - 2). */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_TYPE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 1: Rank */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 2: Owned */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* ALL -> UNOWNED */
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_OWNED_UNOWNED);
+    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 2u));
+    for (i = 0; i < pkt.directVisibleCount; i++)
+        EXPECT_EQ(pkt.directRows[i].ownedCount, 0u);
+
+    /* Row 2 RIGHT again -> OWNED_ONLY (exactly 2 matching species). */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_OWNED_ONLY);
+    EXPECT_EQ(pkt.directTotal, 2u);
+    EXPECT_EQ(pkt.directVisibleCount, 2u);
+    for (i = 0; i < pkt.directVisibleCount; i++)
+        EXPECT_EQ(pkt.directRows[i].ownedCount, 1u);
+
+    /* Combine OWNED_ONLY + Rank EX (DPAD_LEFT wraps ALL -> EX) -> 0 matches handled cleanly after closing modal. */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_UP, 0), TRUE);   /* Row 1: Rank */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_LEFT, 0), TRUE); /* ALL -> Rank EX (9) */
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.directRankFilter, CUSTOM_SPECIES_MACRO_COUNT);
+    EXPECT_EQ(pkt.directTotal, 0u);
+    EXPECT_EQ(pkt.directVisibleCount, 0u);
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);   /* Close modal */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Safe no-op on empty list */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);   /* Safe no-op on empty list */
+    EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_SETUP);
+
+    /* Reopen [Y] -> Row 3 (Reset) -> [A] resets all filters & sort to defaults and closes modal. */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_UP, 0), TRUE); /* Wrap 0 -> 3 (Reset) */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(pkt.directFilterPacked), FALSE);
+    EXPECT_EQ(pkt.directSortMode, CUSTOM_MGBA_SCOUT_SORT_TIER);
+    EXPECT_EQ(pkt.directRankFilter, 0u);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_OWNED_ALL);
+    EXPECT_EQ(pkt.directTotal, fullCatalog);
+
+    /* Set UNOWNED filter, close modal, purchase top unowned mon, and verify list shrinks by 1 on return. */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* UNOWNED */
+    EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 2u));
+    boughtSpecies = pkt.directRows[0].species;
+    EXPECT_EQ(pkt.directRows[0].ownedCount, 0u);
+
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE); /* CONFIRM */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE); /* RESULT */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE); /* Return to SETUP (must refresh UNOWNED count) */
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 3u));
+    EXPECT_NE(pkt.directRows[0].species, boughtSpecies);
+
+    ResetScoutUiTestEnv();
 }
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_SCOUT
