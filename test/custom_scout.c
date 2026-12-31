@@ -615,3 +615,62 @@ TEST("CustomScout Gacha tier sub-band balancing shifts Low-N, S, and EX odds by 
     EXPECT_GT(tier3EX, 0u);
     EXPECT_GT(tier3SS, 0u);
 }
+
+TEST("CustomScout counts exact owned species across Party and PC excluding eggs and forms, and unlocks tiers across all 9 cups")
+{
+    struct Pokemon mon;
+    bool32 isEgg = TRUE;
+    static const enum CustomColosseumId sMidCups[4] = {
+        CUSTOM_COLOSSEUM_REVERSE,
+        CUSTOM_COLOSSEUM_SURVIVAL,
+        CUSTOM_COLOSSEUM_NEON,
+        CUSTOM_COLOSSEUM_PRISM,
+    };
+    u32 i;
+
+    ResetScoutTestEnv();
+
+    /* Empty save & invalid species guards return 0. */
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_NONE), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(NUM_SPECIES), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_NINETALES), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_NINETALES_ALOLA), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_CHARIZARD), 0u);
+
+    /* Add 1 Ninetales in Party, 2 in PC Boxes (0 and 13), 1 Ninetales Egg, and 1 Charmander. */
+    CreateMonWithIVs(&mon, SPECIES_NINETALES, 50u, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][0] = mon;
+    gPokemonStoragePtr->boxes[0][3] = mon.box;
+    gPokemonStoragePtr->boxes[TOTAL_BOXES_COUNT - 1][IN_BOX_COUNT - 1] = mon.box;
+
+    CreateMonWithIVs(&mon, SPECIES_NINETALES, 1u, 0x22222222u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&mon, MON_DATA_IS_EGG, &isEgg);
+    gParties[B_TRAINER_PLAYER][1] = mon;
+
+    CreateMonWithIVs(&mon, SPECIES_CHARMANDER, 50u, 0x33333333u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][2] = mon;
+    CalculatePlayerPartyCount();
+
+    /* Exact species match: regional form (Alola) and evolved stage (Charizard) stay 0; Egg is excluded. */
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_NINETALES), 3u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_NINETALES_ALOLA), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_CHARMANDER), 1u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_CHARIZARD), 0u);
+
+    /* All 4 Phase C / Prism cups unlock Scout Tier 2 on Standard clear and Master bonus on Master clear. */
+    for (i = 0; i < ARRAY_COUNT(sMidCups); i++)
+    {
+        ResetScoutTestEnv();
+        CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sMidCups[i])->singlesClearRank = 1u;
+        EXPECT_EQ(CustomScout_GetUnlockedTier(), 2u);
+        EXPECT_EQ(CustomScout_IsTierUnlocked(2u), TRUE);
+        EXPECT_EQ(CustomScout_HasMasterBonusForTier(2u), FALSE);
+
+        CustomSave_GetColosseumCupRecordMut(&gSaveBlock3Ptr->custom, sMidCups[i])->doublesClearRank = 2u;
+        EXPECT_EQ(CustomScout_HasMasterBonusForTier(1u), TRUE);
+        EXPECT_EQ(CustomScout_HasMasterBonusForTier(2u), TRUE);
+        EXPECT_EQ(CustomScout_HasMasterBonusForTier(3u), FALSE);
+    }
+
+    ResetScoutTestEnv();
+}

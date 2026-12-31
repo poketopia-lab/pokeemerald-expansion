@@ -1808,22 +1808,62 @@ enum CustomMgbaScoutPhase
 };
 
 /*
+ * Direct Scout ownership filter states packed in CustomMgbaScoutPacket.directFilterPacked.
+ */
+enum CustomMgbaScoutOwnedFilter
+{
+    CUSTOM_MGBA_SCOUT_OWNED_ALL = 0,     /* Show all species regardless of ownership */
+    CUSTOM_MGBA_SCOUT_OWNED_UNOWNED = 1, /* Show only unowned species (ownedCount == 0) */
+    CUSTOM_MGBA_SCOUT_OWNED_ONLY = 2,    /* Show only already-owned species (ownedCount > 0) */
+    CUSTOM_MGBA_SCOUT_OWNED_COUNT = 3,
+};
+
+/*
+ * Rows inside the Direct Scout [Y] Unified Filter & Sort modal.
+ */
+enum CustomMgbaScoutFilterModalRow
+{
+    CUSTOM_MGBA_SCOUT_SF_ROW_SORT = 0,  /* Sort order (6 ROM presets) */
+    CUSTOM_MGBA_SCOUT_SF_ROW_RANK = 1,  /* Macro species rank filter (ALL / F..EX) */
+    CUSTOM_MGBA_SCOUT_SF_ROW_OWNED = 2, /* Ownership filter (ALL / UNOWNED / OWNED) */
+    CUSTOM_MGBA_SCOUT_SF_ROW_RESET = 3, /* Reset sort & filters to defaults and close */
+    CUSTOM_MGBA_SCOUT_SF_ROW_COUNT = 4,
+};
+
+#define CUSTOM_MGBA_SCOUT_ROW_PACK_RARITY_TIER(rarity, tier) \
+    ((u8)(((rarity) & 0x0Fu) | (((tier) & 0x0Fu) << 4)))
+#define CUSTOM_MGBA_SCOUT_ROW_GET_RARITY(packed) ((u8)((packed) & 0x0Fu))
+#define CUSTOM_MGBA_SCOUT_ROW_GET_TIER(packed)   ((u8)(((packed) >> 4) & 0x0Fu))
+
+#define CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK   0x03u
+#define CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN   (1u << 2)
+#define CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT 3u
+#define CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK  (0x03u << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT)
+#define CUSTOM_MGBA_SCOUT_PACK_DIRECT_FILTER(ownedFlt, modalOpen, modalCur) \
+    ((u8)(((ownedFlt) & CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK) \
+        | ((modalOpen) ? CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN : 0u) \
+        | (((modalCur) & 0x03u) << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT)))
+#define CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(packed)  ((u8)((packed) & CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK))
+#define CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(packed) (((packed) & CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN) != 0u)
+#define CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(packed) ((u8)(((packed) & CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK) >> CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT))
+
+/*
  * 16-byte compact Gacha candidate card serialized into HPTA v1 (2-byte aligned).
  */
 struct CustomMgbaScoutCard
 {
-    /*0x00*/ u16 species;  /* Species ID (0 = empty) */
-    /*0x02*/ u16 ability;  /* Active ability ID */
-    /*0x04*/ u16 heldItem; /* Held item ID (ITEM_NONE for standard scout) */
-    /*0x06*/ u16 move0;    /* Primary move ID */
-    /*0x08*/ u8 level;     /* 50 */
-    /*0x09*/ u8 rarity;    /* enum CustomScoutRarity (0=N, 1=R, 2=SR, 3=UR) */
-    /*0x0A*/ u8 type1;     /* Primary species type */
-    /*0x0B*/ u8 type2;     /* Secondary species type */
-    /*0x0C*/ u8 teraType;  /* Effective enum Type */
-    /*0x0D*/ u8 nature;    /* Hidden nature (0..24) */
-    /*0x0E*/ u8 isShiny;   /* 0 or 1 */
-    /*0x0F*/ u8 flags;     /* bit 0 = claimed, bit 1 = ivSpeedZero */
+    /*0x00*/ u16 species;    /* Species ID (0 = empty) */
+    /*0x02*/ u16 ability;    /* Active ability ID */
+    /*0x04*/ u16 ownedCount; /* Exact species owned count in Party + PC (0 = unowned / NEW) */
+    /*0x06*/ u16 move0;      /* Primary move ID */
+    /*0x08*/ u8 level;       /* 50 */
+    /*0x09*/ u8 rarity;      /* enum CustomScoutRarity (0=N, 1=R, 2=SR, 3=UR) */
+    /*0x0A*/ u8 type1;       /* Primary species type */
+    /*0x0B*/ u8 type2;       /* Secondary species type */
+    /*0x0C*/ u8 teraType;    /* Effective enum Type */
+    /*0x0D*/ u8 nature;      /* Hidden nature (0..24) */
+    /*0x0E*/ u8 isShiny;     /* 0 or 1 */
+    /*0x0F*/ u8 flags;       /* bit 0 = claimed, bit 1 = ivSpeedZero */
 };
 
 /*
@@ -1835,8 +1875,8 @@ struct CustomMgbaScoutCatalogRow
     /*0x04*/ u16 species;      /* Species ID */
     /*0x06*/ u16 ability;      /* Default ability ID */
     /*0x08*/ u16 catalogIndex; /* Absolute index in sScoutCatalog */
-    /*0x0A*/ u8 rarity;        /* 0=N, 1=R, 2=SR, 3=UR */
-    /*0x0B*/ u8 requiredTier;  /* 0..3 */
+    /*0x0A*/ u8 rarityAndTier; /* Low nibble = rarity (0..3), high nibble = requiredTier (0..3) */
+    /*0x0B*/ u8 ownedCount;    /* Exact species owned count in Party + PC (0..255 saturated) */
     /*0x0C*/ u8 type1;         /* Primary species type */
     /*0x0D*/ u8 type2;         /* Secondary species type */
     /*0x0E*/ u8 unlocked;      /* 1 = unlocked, 0 = locked */
@@ -1898,7 +1938,7 @@ struct CustomMgbaScoutPacket
     /*0x1CC*/ u8 focusedTeraType;               /* Focused Gacha/Direct entry Tera type (0 when unset) */
     /*0x1CD*/ u8 focusedAbilitySpecModMask;     /* CUSTOM_POKEDEX_ABSPEC_SLOT0 (normal) | _PASSIVE (passive) */
     /*0x1CE*/ u8 focusedPassiveFlags;           /* CUSTOM_MGBA_PASSIVE_FLAG_* for focused entry */
-    /*0x1CF*/ u8 reserved[1];                   /* Explicit zero-filled padding to exact 464 B */
+    /*0x1CF*/ u8 directFilterPacked;            /* bits 0..1 ownedFilter, bit 2 [Y] modal open, bits 3..4 modal cursor */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);
@@ -1916,7 +1956,7 @@ STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedVanillaStats) == 0x1
 STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedTeraType) == 0x1CC, CustomMgbaScoutFocusTeraOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedAbilitySpecModMask) == 0x1CD, CustomMgbaScoutFocusAbSpecOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, focusedPassiveFlags) == 0x1CE, CustomMgbaScoutFocusPasFlagsOffset);
-STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, reserved) == 0x1CF, CustomMgbaScoutReservedOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaScoutPacket, directFilterPacked) == 0x1CF, CustomMgbaScoutDirectFilterPackedOffset);
 
 /*
  * Copies a populated 464-byte HPTA HD Poketopia Scout packet into EWRAM,

@@ -44,7 +44,8 @@ struct CustomScoutUiState
     u8 resultDest;     /* enum CustomScoutGrantDest */
     u8 resultBoxId;
     u8 resultBoxPos;
-    u8 statusCode;     /* enum CustomScoutResult */
+    u8 statusCode;         /* enum CustomScoutResult */
+    u8 directFilterPacked; /* bits 0..1 ownedFilter, bit 2 [Y] modal open, bits 3..4 modal cursor */
     u16 prevVkeys;
     u8 statusUtf8[64];
 };

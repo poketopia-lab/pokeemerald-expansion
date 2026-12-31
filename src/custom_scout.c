@@ -43,7 +43,7 @@ static const struct CustomScoutTierDef sTierDefs[CUSTOM_SCOUT_TIER_COUNT] =
     [2] = {
         .tier = 2,
         .nameUtf8 = "ティア3：エリート",
-        .unlockHintUtf8 = "サンセットまたはファクトリー制覇で解放",
+        .unlockHintUtf8 = "サンセット/ファクトリー/中級施設制覇で解放",
         .weights       = { 35, 40, 20,  5 },
         .masterWeights = { 25, 40, 25, 10 },
     },
@@ -121,6 +121,23 @@ static bool32 HasCupClearAtLeast(enum CustomColosseumId cupId, u8 minRank)
     if (rec == NULL)
         return FALSE;
     return (rec->singlesClearRank >= minRank || rec->doublesClearRank >= minRank) ? TRUE : FALSE;
+}
+
+static bool32 HasMidTierCupClearAtLeast(u8 minRank)
+{
+    // Include all 6 non-Gate, non-Castle/Starview facilities (base Sunset/Factory + Phase C/Prism).
+    return HasCupClearAtLeast(CUSTOM_COLOSSEUM_SUNSET, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_FACTORY, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_REVERSE, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_SURVIVAL, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_NEON, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_PRISM, minRank);
+}
+
+static bool32 HasTopTierCupClearAtLeast(u8 minRank)
+{
+    return HasCupClearAtLeast(CUSTOM_COLOSSEUM_CASTLE, minRank)
+        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_STARVIEW, minRank);
 }
 
 static u8 RollWeightedRarity(const u8 weights[CUSTOM_SCOUT_RARITY_COUNT])
@@ -452,19 +469,142 @@ bool32 CustomScout_HasAvailableStorageSlot(void)
     return (CustomScout_CountAvailableStorageSlots() > 0) ? TRUE : FALSE;
 }
 
+u16 CustomScout_CountOwnedSpecies(enum Species species)
+{
+    u32 i;
+    u32 j;
+    u16 count = 0u;
+
+    // Guard sentinel, Egg, and out-of-range species IDs.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return 0u;
+
+    // Count exact non-Egg matches in Party (MON_DATA_SPECIES_OR_EGG filters out Eggs).
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) == (u32)species)
+            count++;
+    }
+
+    // Count exact non-Egg matches across all PC Boxes when PC storage is active.
+    if (gPokemonStoragePtr != NULL)
+    {
+        for (i = 0; i < TOTAL_BOXES_COUNT; i++)
+        {
+            for (j = 0; j < IN_BOX_COUNT; j++)
+            {
+                if (GetBoxMonData(&gPokemonStoragePtr->boxes[i][j], MON_DATA_SPECIES_OR_EGG) == (u32)species)
+                    count++;
+            }
+        }
+    }
+
+    // Exact species+form count across Party and PC (0..426).
+    return count;
+}
+
+void CustomScout_FillOwnedSpeciesBitset(u8 *outBitset, u32 bitsetBytes)
+{
+    u32 i;
+    u32 j;
+    u32 maxBits;
+
+    // Guard NULL buffer or empty capacity.
+    if (outBitset == NULL || bitsetBytes == 0u)
+        return;
+
+    memset(outBitset, 0, bitsetBytes);
+    maxBits = bitsetBytes * 8u;
+
+    // Mark every non-Egg species owned in Party.
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u32 sp = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG);
+        if (sp != SPECIES_NONE && sp < NUM_SPECIES && sp < maxBits)
+            outBitset[sp >> 3] |= (u8)(1u << (sp & 7u));
+    }
+
+    // Mark every non-Egg species owned in PC Boxes in one forward scan.
+    if (gPokemonStoragePtr != NULL)
+    {
+        for (i = 0; i < TOTAL_BOXES_COUNT; i++)
+        {
+            for (j = 0; j < IN_BOX_COUNT; j++)
+            {
+                u32 sp = GetBoxMonData(&gPokemonStoragePtr->boxes[i][j], MON_DATA_SPECIES_OR_EGG);
+                if (sp != SPECIES_NONE && sp < NUM_SPECIES && sp < maxBits)
+                    outBitset[sp >> 3] |= (u8)(1u << (sp & 7u));
+            }
+        }
+    }
+}
+
+void CustomScout_CountOwnedSpeciesBatch(const u16 *speciesList, u16 *outCounts, u32 count)
+{
+    u32 i;
+    u32 j;
+    u32 k;
+    bool32 anyValid = FALSE;
+
+    // Guard invalid output buffer or zero-length batch.
+    if (outCounts == NULL || count == 0u)
+        return;
+
+    for (k = 0; k < count; k++)
+    {
+        outCounts[k] = 0u;
+        if (speciesList != NULL && speciesList[k] != SPECIES_NONE && speciesList[k] < NUM_SPECIES)
+            anyValid = TRUE;
+    }
+
+    // Skip storage scan completely when no valid species were requested.
+    if (!anyValid)
+        return;
+
+    // Accumulate exact non-Egg matches from Party.
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        u32 sp = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG);
+        if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+            continue;
+        for (k = 0; k < count; k++)
+        {
+            if (speciesList[k] == (u16)sp)
+                outCounts[k]++;
+        }
+    }
+
+    // Accumulate exact non-Egg matches from all PC Boxes in one single pass.
+    if (gPokemonStoragePtr != NULL)
+    {
+        for (i = 0; i < TOTAL_BOXES_COUNT; i++)
+        {
+            for (j = 0; j < IN_BOX_COUNT; j++)
+            {
+                u32 sp = GetBoxMonData(&gPokemonStoragePtr->boxes[i][j], MON_DATA_SPECIES_OR_EGG);
+                if (sp == SPECIES_NONE || sp >= NUM_SPECIES)
+                    continue;
+                for (k = 0; k < count; k++)
+                {
+                    if (speciesList[k] == (u16)sp)
+                        outCounts[k]++;
+                }
+            }
+        }
+    }
+}
+
 u8 CustomScout_GetUnlockedTier(void)
 {
     // Sandbox Unlock (bit 11) opens every Scout tier immediately.
     if (CustomEconomy_IsSandboxAllFree())
         return CUSTOM_SCOUT_TIER_COUNT - 1u;
 
-    // Evaluate highest Colosseum progression tier from SaveBlock3 v5 records.
-    if (HasCupClearAtLeast(CUSTOM_COLOSSEUM_CASTLE, 1u)
-     || HasCupClearAtLeast(CUSTOM_COLOSSEUM_STARVIEW, 1u))
+    // Evaluate highest Colosseum progression tier across all 9 facilities.
+    if (HasTopTierCupClearAtLeast(1u))
         return 3u;
 
-    if (HasCupClearAtLeast(CUSTOM_COLOSSEUM_SUNSET, 1u)
-     || HasCupClearAtLeast(CUSTOM_COLOSSEUM_FACTORY, 1u))
+    if (HasMidTierCupClearAtLeast(1u))
         return 2u;
 
     if (HasCupClearAtLeast(CUSTOM_COLOSSEUM_GATE, 1u))
@@ -492,22 +632,14 @@ bool32 CustomScout_HasMasterBonusForTier(u8 tier)
     if (tier == 1u)
     {
         return HasCupClearAtLeast(CUSTOM_COLOSSEUM_GATE, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_SUNSET, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_FACTORY, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_CASTLE, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_STARVIEW, 2u);
+            || HasMidTierCupClearAtLeast(2u)
+            || HasTopTierCupClearAtLeast(2u);
     }
 
     if (tier == 2u)
-    {
-        return HasCupClearAtLeast(CUSTOM_COLOSSEUM_SUNSET, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_FACTORY, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_CASTLE, 2u)
-            || HasCupClearAtLeast(CUSTOM_COLOSSEUM_STARVIEW, 2u);
-    }
+        return HasMidTierCupClearAtLeast(2u) || HasTopTierCupClearAtLeast(2u);
 
-    return HasCupClearAtLeast(CUSTOM_COLOSSEUM_CASTLE, 2u)
-        || HasCupClearAtLeast(CUSTOM_COLOSSEUM_STARVIEW, 2u);
+    return HasTopTierCupClearAtLeast(2u);
 }
 
 const struct CustomScoutTierDef *CustomScout_GetTierDef(u8 tier)

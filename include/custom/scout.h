@@ -136,6 +136,39 @@ u16 CustomScout_CountAvailableStorageSlots(void);
 bool32 CustomScout_HasAvailableStorageSlot(void);
 
 /*
+ * Counts how many non-Egg Pokemon of exact `species` (distinguishing regional
+ * forms, battle forms, and evolution stages) the player currently owns across
+ * Party (6 slots) and all PC Boxes (14 x 30 = 420 slots).
+ *
+ * Params:
+ *   species - Target species enum ID.
+ * Returns:
+ *   Exact owned count in [0..426]; returns 0 for SPECIES_NONE or invalid IDs.
+ */
+u16 CustomScout_CountOwnedSpecies(enum Species species);
+
+/*
+ * Populates a caller-provided bitset with bit `species` set for every non-Egg
+ * species currently owned in Party or PC Boxes in a single storage pass.
+ *
+ * Params:
+ *   outBitset   - Zeroed or overwritten byte buffer of length `bitsetBytes`.
+ *   bitsetBytes - Buffer capacity in bytes (no-op if NULL or 0).
+ */
+void CustomScout_FillOwnedSpeciesBitset(u8 *outBitset, u32 bitsetBytes);
+
+/*
+ * Counts owned copies for up to `count` target species in a single Party + PC
+ * scan so HD Scout packet serialization never rescans PC storage per entry.
+ *
+ * Params:
+ *   speciesList - Array of `count` target species IDs (0 / invalid yield 0).
+ *   outCounts   - Destination array of `count` u16 counts (zero-initialized).
+ *   count       - Number of entries in both arrays.
+ */
+void CustomScout_CountOwnedSpeciesBatch(const u16 *speciesList, u16 *outCounts, u32 count);
+
+/*
  * Evaluates the player's highest unlocked Scout tier [0..3] from Colosseum cup
  * clear records (and Sandbox Unlock override).
  *

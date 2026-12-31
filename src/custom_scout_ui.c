@@ -41,12 +41,51 @@
 
 #if CUSTOM_MGBA_EXT && CUSTOM_SCOUT
 
-#define CUSTOM_SCOUT_DIRECT_JUMP_ROWS 40u
+#define CUSTOM_SCOUT_DIRECT_JUMP_ROWS   40u
+#define CUSTOM_SCOUT_OWNED_BITSET_BYTES ((NUM_SPECIES + 7u) / 8u)
 
 static EWRAM_DATA struct CustomScoutUiState sScoutUi = {0};
 static EWRAM_DATA u16 sDirectSortedCount = 0;
 
 static void Task_CustomScoutUi(u8 taskId);
+
+static u8 GetDirectOwnedFilter(void)
+{
+    u8 flt = CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(sScoutUi.directFilterPacked);
+    return (flt < CUSTOM_MGBA_SCOUT_OWNED_COUNT) ? flt : CUSTOM_MGBA_SCOUT_OWNED_ALL;
+}
+
+static bool32 IsDirectFilterModalOpen(void)
+{
+    return CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(sScoutUi.directFilterPacked) ? TRUE : FALSE;
+}
+
+static u8 GetDirectFilterModalCursor(void)
+{
+    return CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(sScoutUi.directFilterPacked);
+}
+
+static void SetDirectFilterState(u8 ownedFlt, bool32 modalOpen, u8 modalCur)
+{
+    if (ownedFlt >= CUSTOM_MGBA_SCOUT_OWNED_COUNT)
+        ownedFlt = CUSTOM_MGBA_SCOUT_OWNED_ALL;
+    if (modalCur >= CUSTOM_MGBA_SCOUT_SF_ROW_COUNT)
+        modalCur = 0u;
+    sScoutUi.directFilterPacked = CUSTOM_MGBA_SCOUT_PACK_DIRECT_FILTER(ownedFlt, modalOpen, modalCur);
+}
+
+static const char *GetOwnedFilterToast(u8 ownedFilter)
+{
+    static const char *const sOwnedToasts[CUSTOM_MGBA_SCOUT_OWNED_COUNT] = {
+        "絞込：全所持状態",
+        "絞込：未所持のみ",
+        "絞込：所持済みのみ",
+    };
+
+    if (ownedFilter >= CUSTOM_MGBA_SCOUT_OWNED_COUNT)
+        return sOwnedToasts[0];
+    return sOwnedToasts[ownedFilter];
+}
 
 static void CopyUtf8(u8 *dst, const char *src, u32 maxBytes)
 {
@@ -149,26 +188,75 @@ static bool32 MatchesDirectRankFilter(u16 catalogIndex, u8 rankFilter)
 }
 
 /*
- * Counts how many catalog entries pass `rankFilter` using zero EWRAM scratch.
+ * Reports whether `catalogIndex` passes both the active Direct Scout rank
+ * filter and ownership filter using a pre-scanned ownership bitset.
  *
  * Params:
- *   rankFilter - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_TIER_F..EX.
+ *   catalogIndex - Index into the static ROM Scout catalog.
+ *   rankFilter   - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_MACRO_F..EX.
+ *   ownedFilter  - enum CustomMgbaScoutOwnedFilter (0=ALL, 1=UNOWNED, 2=OWNED).
+ *   ownedBitset  - Pre-scanned ownership bitset when ownedFilter != 0 (may be NULL if 0).
+ * Returns:
+ *   TRUE when included by both filters; FALSE otherwise.
+ */
+static bool32 MatchesDirectFilters(u16 catalogIndex, u8 rankFilter, u8 ownedFilter, const u8 *ownedBitset)
+{
+    const struct CustomScoutEntry *entry;
+    bool32 isOwned = FALSE;
+
+    // Evaluate rank filter first so excluded ranks skip ownership bit lookup.
+    if (!MatchesDirectRankFilter(catalogIndex, rankFilter))
+        return FALSE;
+
+    if (ownedFilter == CUSTOM_MGBA_SCOUT_OWNED_ALL)
+        return TRUE;
+
+    entry = CustomScout_GetCatalogEntry(catalogIndex);
+    if (entry == NULL || entry->species == SPECIES_NONE || (u32)entry->species >= NUM_SPECIES)
+        return FALSE;
+
+    if (ownedBitset != NULL)
+        isOwned = ((ownedBitset[(u32)entry->species >> 3] & (u8)(1u << ((u32)entry->species & 7u))) != 0u) ? TRUE : FALSE;
+
+    if (ownedFilter == CUSTOM_MGBA_SCOUT_OWNED_UNOWNED)
+        return !isOwned;
+    if (ownedFilter == CUSTOM_MGBA_SCOUT_OWNED_ONLY)
+        return isOwned;
+
+    return TRUE;
+}
+
+/*
+ * Counts how many catalog entries pass `rankFilter` and `ownedFilter` with
+ * zero permanent EWRAM overhead (single storage scan when ownership filter is ON).
+ *
+ * Params:
+ *   rankFilter  - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_MACRO_F..EX.
+ *   ownedFilter - enum CustomMgbaScoutOwnedFilter (0=ALL, 1=UNOWNED, 2=OWNED).
  * Returns:
  *   Total matching catalog entries.
  */
-static u16 CountDirectFilteredEntries(u8 rankFilter)
+static u16 CountDirectFilteredEntries(u8 rankFilter, u8 ownedFilter)
 {
     u16 total = CustomScout_GetCatalogCount();
     u16 matched = 0;
     u16 i;
+    u8 ownedBitset[CUSTOM_SCOUT_OWNED_BITSET_BYTES];
+    const u8 *bitsetPtr = NULL;
 
-    // Fast path avoids scanning all 675 entries when no rank filter is active.
-    if (rankFilter == 0)
+    // O(1) fast path avoids scanning all 1,141 entries when no filter is active.
+    if (rankFilter == 0u && ownedFilter == CUSTOM_MGBA_SCOUT_OWNED_ALL)
         return total;
+
+    if (ownedFilter != CUSTOM_MGBA_SCOUT_OWNED_ALL)
+    {
+        CustomScout_FillOwnedSpeciesBitset(ownedBitset, sizeof(ownedBitset));
+        bitsetPtr = ownedBitset;
+    }
 
     for (i = 0; i < total; i++)
     {
-        if (MatchesDirectRankFilter(i, rankFilter))
+        if (MatchesDirectFilters(i, rankFilter, ownedFilter, bitsetPtr))
             matched++;
     }
     return matched;
@@ -176,34 +264,43 @@ static u16 CountDirectFilteredEntries(u8 rankFilter)
 
 /*
  * Resolves the `filteredOrdinal`-th catalog index in the ROM precomputed sort
- * permutation after applying `rankFilter` (0 B EWRAM).
+ * permutation after applying `rankFilter` and `ownedFilter` (0 B EWRAM).
  *
  * Params:
  *   sortMode        - enum CustomMgbaScoutDirectSort [0..5].
- *   rankFilter      - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_TIER_F..EX.
+ *   rankFilter      - 0 for ALL, or 1..9 mapping to CUSTOM_SPECIES_MACRO_F..EX.
+ *   ownedFilter     - enum CustomMgbaScoutOwnedFilter (0=ALL, 1=UNOWNED, 2=OWNED).
  *   filteredOrdinal - Zero-based position inside the filtered view.
  * Returns:
  *   Catalog index in [0..count-1], or 0xFFFFu if empty or out of range.
  */
-static u16 GetFilteredDirectCatalogIndexAt(u8 sortMode, u8 rankFilter, u16 filteredOrdinal)
+static u16 GetFilteredDirectCatalogIndexAt(u8 sortMode, u8 rankFilter, u8 ownedFilter, u16 filteredOrdinal)
 {
     const u16 *sortOrder = CustomScout_GetDirectSortOrder(sortMode);
     u16 total = CustomScout_GetCatalogCount();
     u16 matched = 0;
     u16 i;
+    u8 ownedBitset[CUSTOM_SCOUT_OWNED_BITSET_BYTES];
+    const u8 *bitsetPtr = NULL;
 
     // Guard missing ROM sort pointer or out-of-range ordinal.
     if (sortOrder == NULL || filteredOrdinal >= total)
         return 0xFFFFu;
 
-    // O(1) lookup when no rank filter is active.
-    if (rankFilter == 0)
+    // O(1) lookup when neither rank nor ownership filter is active.
+    if (rankFilter == 0u && ownedFilter == CUSTOM_MGBA_SCOUT_OWNED_ALL)
         return sortOrder[filteredOrdinal];
+
+    if (ownedFilter != CUSTOM_MGBA_SCOUT_OWNED_ALL)
+    {
+        CustomScout_FillOwnedSpeciesBitset(ownedBitset, sizeof(ownedBitset));
+        bitsetPtr = ownedBitset;
+    }
 
     for (i = 0; i < total; i++)
     {
         u16 catIdx = sortOrder[i];
-        if (!MatchesDirectRankFilter(catIdx, rankFilter))
+        if (!MatchesDirectFilters(catIdx, rankFilter, ownedFilter, bitsetPtr))
             continue;
         if (matched == filteredOrdinal)
             return catIdx;
@@ -238,12 +335,27 @@ static void NormalizeDirectScroll(void)
         sScoutUi.directScroll = (u16)(sDirectSortedCount - vis);
 }
 
+static void RefreshDirectFilteredList(bool32 resetCursor)
+{
+    sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter, GetDirectOwnedFilter());
+    if (resetCursor)
+    {
+        sScoutUi.directCursor = 0u;
+        sScoutUi.directScroll = 0u;
+    }
+    NormalizeDirectScroll();
+}
+
 static u16 GetFocusedDirectCatalogIndex(void)
 {
     if (sDirectSortedCount == 0 || sScoutUi.directCursor >= sDirectSortedCount)
         return 0xFFFFu;
 
-    return GetFilteredDirectCatalogIndexAt(sScoutUi.directSortMode, sScoutUi.directRankFilter, sScoutUi.directCursor);
+    return GetFilteredDirectCatalogIndexAt(
+        sScoutUi.directSortMode,
+        sScoutUi.directRankFilter,
+        GetDirectOwnedFilter(),
+        sScoutUi.directCursor);
 }
 
 static const char *GetTierLockMessage(u8 requiredTier)
@@ -571,7 +683,7 @@ static void FillCardFromSession(struct CustomMgbaScoutCard *outCard, u8 idx)
     entry = CustomScout_GetCatalogEntry(session->catalogIndices[idx]);
     outCard->species = (u16)species;
     outCard->ability = (u16)GetMonAbility(&mon);
-    outCard->heldItem = (u16)GetMonData(&mon, MON_DATA_HELD_ITEM);
+    outCard->ownedCount = 0u;
     outCard->move0 = (u16)GetMonData(&mon, MON_DATA_MOVE1);
     outCard->level = (u8)GetMonData(&mon, MON_DATA_LEVEL);
     outCard->rarity = session->rarities[idx];
@@ -599,8 +711,8 @@ static void FillDirectRow(struct CustomMgbaScoutCatalogRow *outRow, u16 catalogI
     outRow->species = (u16)entry->species;
     outRow->ability = ResolveEntryDefaultAbility(entry);
     outRow->catalogIndex = catalogIndex;
-    outRow->rarity = entry->rarity;
-    outRow->requiredTier = entry->requiredTier;
+    outRow->rarityAndTier = CUSTOM_MGBA_SCOUT_ROW_PACK_RARITY_TIER(entry->rarity, entry->requiredTier);
+    outRow->ownedCount = 0u;
     outRow->type1 = GetSpeciesType(entry->species, 0);
     outRow->type2 = GetSpeciesType(entry->species, 1);
     outRow->unlocked = CustomScout_IsEntryUnlocked(catalogIndex) ? 1u : 0u;
@@ -638,8 +750,7 @@ void CustomScoutUi_Init(void)
         sScoutUi.gachaCursor = CustomScout_GetSession()->cursor;
     }
 
-    sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter);
-    NormalizeDirectScroll();
+    RefreshDirectFilteredList(TRUE);
     SetStatus(CUSTOM_SCOUT_OK, "ティアを選んで9候補を抽選できます");
 }
 
@@ -684,6 +795,7 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
     outPkt->confirmCursor = sScoutUi.confirmCursor;
     outPkt->directSortMode = sScoutUi.directSortMode;
     outPkt->directRankFilter = sScoutUi.directRankFilter;
+    outPkt->directFilterPacked = sScoutUi.directFilterPacked;
 #if CUSTOM_BALANCE
     outPkt->balanceModeMask = CustomBalance_GetActiveModeMask();
 #endif
@@ -734,7 +846,16 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
     {
         const u16 *sortOrder = CustomScout_GetDirectSortOrder(sScoutUi.directSortMode);
         u16 catalogCount = CustomScout_GetCatalogCount();
+        u8 ownedFilter = GetDirectOwnedFilter();
+        u8 ownedBitset[CUSTOM_SCOUT_OWNED_BITSET_BYTES];
+        const u8 *bitsetPtr = NULL;
         u16 matched = 0;
+
+        if (ownedFilter != CUSTOM_MGBA_SCOUT_OWNED_ALL)
+        {
+            CustomScout_FillOwnedSpeciesBitset(ownedBitset, sizeof(ownedBitset));
+            bitsetPtr = ownedBitset;
+        }
 
         // Fill up to 8 visible Direct Scout rows in one forward pass over ROM sort order.
         if (sortOrder != NULL)
@@ -742,7 +863,7 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
             for (i = 0; i < catalogCount && visCount < CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE; i++)
             {
                 u16 catIdx = sortOrder[i];
-                if (!MatchesDirectRankFilter(catIdx, sScoutUi.directRankFilter))
+                if (!MatchesDirectFilters(catIdx, sScoutUi.directRankFilter, ownedFilter, bitsetPtr))
                     continue;
                 if (matched >= sScoutUi.directScroll)
                 {
@@ -762,6 +883,28 @@ void CustomScoutUi_BuildPacket(struct CustomMgbaScoutPacket *outPkt)
         }
     }
     outPkt->directVisibleCount = visCount;
+
+    // Populate exact owned species counts for all 9 Gacha cards + visible Direct rows in one storage pass.
+    {
+        u16 batchSpecies[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
+        u16 batchCounts[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE];
+        u32 totalBatch = CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT + visCount;
+
+        for (i = 0; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+            batchSpecies[i] = outPkt->candidates[i].species;
+        for (i = 0; i < visCount; i++)
+            batchSpecies[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT + i] = outPkt->directRows[i].species;
+
+        CustomScout_CountOwnedSpeciesBatch(batchSpecies, batchCounts, totalBatch);
+
+        for (i = 0; i < CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT; i++)
+            outPkt->candidates[i].ownedCount = batchCounts[i];
+        for (i = 0; i < visCount; i++)
+        {
+            u16 cnt = batchCounts[CUSTOM_MGBA_SCOUT_CANDIDATE_COUNT + i];
+            outPkt->directRows[i].ownedCount = (cnt > 255u) ? 255u : (u8)cnt;
+        }
+    }
 
     // Populate focused-species detail slice (base stats delta, Tera, spec mods, passive flags).
     if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_GACHA)
@@ -851,11 +994,13 @@ static bool32 HandleGachaSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawV
         return FALSE;
     }
 
-    // L/R switches between Gacha and Direct Scout tabs.
+    // L/R switches between Gacha and Direct Scout tabs (refreshing owned filter count).
     if (newKeys & (L_BUTTON | R_BUTTON))
     {
         sScoutUi.mode = CUSTOM_MGBA_SCOUT_MODE_DIRECT;
         sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_SETUP;
+        SetDirectFilterState(GetDirectOwnedFilter(), FALSE, CUSTOM_MGBA_SCOUT_SF_ROW_SORT);
+        RefreshDirectFilteredList(FALSE);
         SetStatus(CUSTOM_SCOUT_OK, "欲しいポケモンを指名してスカウトできます");
         PlaySE(SE_SELECT);
         CustomScoutUi_Publish();
@@ -1005,9 +1150,106 @@ static bool32 HandleGachaPick9Input(u16 newKeys, u16 newlyPressedVkeys, u16 rawV
     return TRUE;
 }
 
+/*
+ * Handles input inside the Direct Scout [Y] Unified Filter & Sort modal
+ * (matching HPTM ergonomics: Sort / Rank / Ownership / Reset).
+ *
+ * Params:
+ *   newKeys           - Newly pressed or repeated GBA keys.
+ *   newlyPressedVkeys - Newly pressed virtual keys.
+ * Returns:
+ *   TRUE (Scout UI stays open while closing/operating the modal).
+ */
+static bool32 HandleDirectSortFilterModalInput(u16 newKeys, u16 newlyPressedVkeys)
+{
+    u8 ownedFlt = GetDirectOwnedFilter();
+    u8 cur = GetDirectFilterModalCursor();
+
+    // [B] or [Y] closes modal while preserving active sort and filters.
+    if ((newKeys & B_BUTTON) || (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y))
+    {
+        SetDirectFilterState(ownedFlt, FALSE, cur);
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
+
+    // Up/Down steps between the 4 modal rows with wrap-around.
+    if (newKeys & DPAD_UP)
+    {
+        cur = (cur == 0u) ? (u8)(CUSTOM_MGBA_SCOUT_SF_ROW_COUNT - 1u) : (u8)(cur - 1u);
+        SetDirectFilterState(ownedFlt, TRUE, cur);
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
+    if (newKeys & DPAD_DOWN)
+    {
+        cur = (u8)((cur + 1u) % CUSTOM_MGBA_SCOUT_SF_ROW_COUNT);
+        SetDirectFilterState(ownedFlt, TRUE, cur);
+        PlaySE(SE_SELECT);
+        CustomScoutUi_Publish();
+        return TRUE;
+    }
+
+    // Left/Right/A modifies the active row live (Reset requires A).
+    if (newKeys & (DPAD_LEFT | DPAD_RIGHT | A_BUTTON))
+    {
+        s32 delta = (newKeys & DPAD_LEFT) ? -1 : 1;
+
+        switch (cur)
+        {
+        case CUSTOM_MGBA_SCOUT_SF_ROW_SORT:
+            sScoutUi.directSortMode = (u8)((sScoutUi.directSortMode + CUSTOM_MGBA_SCOUT_SORT_COUNT + delta) % CUSTOM_MGBA_SCOUT_SORT_COUNT);
+            RefreshDirectFilteredList(TRUE);
+            SetStatus(CUSTOM_SCOUT_OK, GetSortToast(sScoutUi.directSortMode));
+            PlaySE(SE_SELECT);
+            CustomScoutUi_Publish();
+            return TRUE;
+
+        case CUSTOM_MGBA_SCOUT_SF_ROW_RANK:
+            sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + (CUSTOM_SPECIES_MACRO_COUNT + 1u) + delta) % (CUSTOM_SPECIES_MACRO_COUNT + 1u));
+            RefreshDirectFilteredList(TRUE);
+            SetStatus(CUSTOM_SCOUT_OK, GetRankFilterToast(sScoutUi.directRankFilter));
+            PlaySE(SE_SELECT);
+            CustomScoutUi_Publish();
+            return TRUE;
+
+        case CUSTOM_MGBA_SCOUT_SF_ROW_OWNED:
+            ownedFlt = (u8)((ownedFlt + CUSTOM_MGBA_SCOUT_OWNED_COUNT + delta) % CUSTOM_MGBA_SCOUT_OWNED_COUNT);
+            SetDirectFilterState(ownedFlt, TRUE, cur);
+            RefreshDirectFilteredList(TRUE);
+            SetStatus(CUSTOM_SCOUT_OK, GetOwnedFilterToast(ownedFlt));
+            PlaySE(SE_SELECT);
+            CustomScoutUi_Publish();
+            return TRUE;
+
+        case CUSTOM_MGBA_SCOUT_SF_ROW_RESET:
+        default:
+            if (newKeys & A_BUTTON)
+            {
+                sScoutUi.directSortMode = CUSTOM_MGBA_SCOUT_SORT_TIER;
+                sScoutUi.directRankFilter = 0u;
+                SetDirectFilterState(CUSTOM_MGBA_SCOUT_OWNED_ALL, FALSE, CUSTOM_MGBA_SCOUT_SF_ROW_SORT);
+                RefreshDirectFilteredList(TRUE);
+                SetStatus(CUSTOM_SCOUT_OK, "並替・絞込を初期設定に戻しました");
+                PlaySE(SE_SELECT);
+                CustomScoutUi_Publish();
+            }
+            return TRUE;
+        }
+    }
+
+    return TRUE;
+}
+
 static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 rawVkeys)
 {
     u16 pageStep = CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE;
+
+    // Route inputs into the unified [Y] Filter & Sort modal when open.
+    if (IsDirectFilterModalOpen())
+        return HandleDirectSortFilterModalInput(newKeys, newlyPressedVkeys);
 
     // B closes Scout UI cleanly.
     if (newKeys & B_BUTTON)
@@ -1037,28 +1279,21 @@ static bool32 HandleDirectSetupInput(u16 newKeys, u16 newlyPressedVkeys, u16 raw
         return TryOpenScoutPokedex(focusSp, rawVkeys);
     }
 
-    // Option 3: [SELECT] cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
+    // Option 3: [SELECT] quick-cycles Direct Scout macro rank filter: 0 (ALL) -> 1 (F) .. 9 (EX) -> 0.
     if (newKeys & SELECT_BUTTON)
     {
         sScoutUi.directRankFilter = (u8)((sScoutUi.directRankFilter + 1u) % (CUSTOM_SPECIES_MACRO_COUNT + 1u));
-        sScoutUi.directCursor = 0;
-        sScoutUi.directScroll = 0;
-        sDirectSortedCount = CountDirectFilteredEntries(sScoutUi.directRankFilter);
-        NormalizeDirectScroll();
+        RefreshDirectFilteredList(TRUE);
         SetStatus(CUSTOM_SCOUT_OK, GetRankFilterToast(sScoutUi.directRankFilter));
         PlaySE(SE_SELECT);
         CustomScoutUi_Publish();
         return TRUE;
     }
 
-    // Option 3: Virtual [Y] cycles catalog sort order across all 6 precomputed ROM modes.
+    // Option 3: Virtual [Y] opens the unified Filter & Sort modal (Sort / Rank / Ownership / Reset).
     if (newlyPressedVkeys & CUSTOM_MGBA_VKEY_Y)
     {
-        sScoutUi.directSortMode = (u8)((sScoutUi.directSortMode + 1u) % CUSTOM_MGBA_SCOUT_SORT_COUNT);
-        sScoutUi.directCursor = 0;
-        sScoutUi.directScroll = 0;
-        NormalizeDirectScroll();
-        SetStatus(CUSTOM_SCOUT_OK, GetSortToast(sScoutUi.directSortMode));
+        SetDirectFilterState(GetDirectOwnedFilter(), TRUE, CUSTOM_MGBA_SCOUT_SF_ROW_SORT);
         PlaySE(SE_SELECT);
         CustomScoutUi_Publish();
         return TRUE;
@@ -1325,13 +1560,14 @@ static bool32 HandleExitConfirmInput(u16 newKeys)
 
 static bool32 HandleResultInput(u16 newKeys)
 {
-    // A or B finishes the result card and returns to SETUP.
+    // A or B finishes the result card and returns to SETUP (refreshing owned filters).
     if (newKeys & (A_BUTTON | B_BUTTON))
     {
         if (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_GACHA)
             CustomScout_DiscardSession();
         sScoutUi.phase = CUSTOM_MGBA_SCOUT_PHASE_SETUP;
         sScoutUi.resultSpecies = SPECIES_NONE;
+        RefreshDirectFilteredList(FALSE);
         SetStatus(CUSTOM_SCOUT_OK, (sScoutUi.mode == CUSTOM_MGBA_SCOUT_MODE_GACHA)
             ? "続けて抽選するか、Bボタンで終了できます"
             : "続けて指名するか、Bボタンで終了できます");
