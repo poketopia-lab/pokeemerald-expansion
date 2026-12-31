@@ -1810,6 +1810,7 @@ static void FreeRestoreBattleData(void)
 #if CUSTOM_PASSIVE_ABILITY
     CustomPassive_ResetBattleState();
 #endif
+    CustomAiBattle_ResetBattleState();
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
 #endif
@@ -3217,6 +3218,7 @@ static void DoBattleIntro(void)
 #if CUSTOM_PASSIVE_ABILITY
         CustomPassive_ResetBattleState();
 #endif
+        CustomAiBattle_ResetBattleState();
         for (battler = 0; battler < gBattlersCount; battler++)
         {
             if (HasAnyBattleFlags(BATTLE_TYPE_SAFARI) && IsOnPlayerSide(battler))
@@ -5782,6 +5784,7 @@ static void ReturnFromBattleToOverworld(void)
 #if CUSTOM_PASSIVE_ABILITY
     CustomPassive_ResetBattleState();
 #endif
+    CustomAiBattle_ResetBattleState();
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
     CustomBattleUi_Reset();
 #endif

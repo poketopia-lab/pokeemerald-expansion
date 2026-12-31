@@ -3091,3 +3091,59 @@ TEST("CustomColosseum separates R1-5 regular NPCs, R6 Semifinal Leader +1, and R
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum role-aware fallback item switching avoids duplicates and protects status moves from Assault Vest")
+{
+    struct CustomColosseumMonSpec spec;
+    struct CustomColosseumMonSpec future[PARTY_SIZE];
+    enum Item used[PARTY_SIZE] = { 0 };
+
+    // NULL spec guard returns ITEM_NONE safely.
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(NULL, used, 0u, NULL, 0u), ITEM_NONE);
+
+    // Physical offense collision (Choice Band) selects physical offense fallback (Clear Amulet -> Life Orb).
+    memset(&spec, 0, sizeof(spec));
+    spec.species = SPECIES_CHARIZARD;
+    spec.heldItem = ITEM_CHOICE_BAND;
+    spec.moves[0] = MOVE_FLARE_BLITZ;
+    spec.moves[1] = MOVE_DRAGON_CLAW;
+    spec.moves[2] = MOVE_EARTHQUAKE;
+    spec.moves[3] = MOVE_PROTECT;
+    spec.points[1] = 32; // Atk
+    used[0] = ITEM_CHOICE_BAND;
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&spec, used, 1u, NULL, 0u), ITEM_CLEAR_AMULET);
+    used[1] = ITEM_CLEAR_AMULET;
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&spec, used, 2u, NULL, 0u), ITEM_LIFE_ORB);
+
+    // Special offense collision skips Assault Vest when any status move is present, but allows it on 4-attack sets.
+    memset(&spec, 0, sizeof(spec));
+    spec.species = SPECIES_VENUSAUR;
+    spec.heldItem = ITEM_CHOICE_SPECS;
+    spec.moves[0] = MOVE_ENERGY_BALL;
+    spec.moves[1] = MOVE_SLUDGE_BOMB;
+    spec.moves[2] = MOVE_EARTH_POWER;
+    spec.moves[3] = MOVE_PROTECT;
+    spec.points[3] = 32; // SpA
+    used[0] = ITEM_CHOICE_SPECS;
+    used[1] = ITEM_LIFE_ORB;
+    used[2] = ITEM_WISE_GLASSES;
+    used[3] = ITEM_EXPERT_BELT;
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&spec, used, 4u, NULL, 0u), ITEM_FOCUS_SASH);
+
+    spec.moves[3] = MOVE_WEATHER_BALL;
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&spec, used, 4u, NULL, 0u), ITEM_ASSAULT_VEST);
+
+    // Bulk/support collision (Eviolite) respects both usedItems and upcoming futureMembers slots.
+    memset(future, 0, sizeof(future));
+    future[1].species = SPECIES_PORYGON2;
+    future[1].heldItem = ITEM_EVIOLITE;
+    future[1].moves[0] = MOVE_TRICK_ROOM;
+    future[1].moves[1] = MOVE_RECOVER;
+    future[1].moves[2] = MOVE_ICE_BEAM;
+    future[1].moves[3] = MOVE_TRI_ATTACK;
+    future[1].points[0] = 32; // HP
+    future[2].species = SPECIES_BLASTOISE;
+    future[2].heldItem = ITEM_SITRUS_BERRY;
+    used[0] = ITEM_EVIOLITE;
+    EXPECT_EQ(CustomColosseum_PickRoleAwareFallbackItem(&future[1], used, 1u, future, 1u), ITEM_LEFTOVERS);
+}

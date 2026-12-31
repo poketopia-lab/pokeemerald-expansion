@@ -322,7 +322,7 @@ TEST("CustomBoxUi BST sort respects Balance Mode species base-stat overrides")
     EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_IVYSAUR);
     EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_LEDIAN);
 
-    /* Enable Balance stats/types -> Ledian jumps to 490 and sorts ahead of Ivysaur. */
+    /* Enable Balance stats/types -> Ledian jumps to 460 and sorts ahead of Ivysaur. */
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
     OpenBoxSortFilter();
     CustomBoxUi_StepInput(DPAD_DOWN, 0);
@@ -332,7 +332,7 @@ TEST("CustomBoxUi BST sort respects Balance Mode species base-stat overrides")
     CustomBoxUi_BuildPacket(&pkt);
 
     EXPECT_EQ(pkt.sortMode, CUSTOM_BOX_SORT_BST_DESC);
-    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_LEDIAN), 490u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_LEDIAN), 460u);
     EXPECT_EQ(GetBoxMonDataAt(0, 0, MON_DATA_SPECIES), SPECIES_LEDIAN);
     EXPECT_EQ(GetBoxMonDataAt(0, 1, MON_DATA_SPECIES), SPECIES_IVYSAUR);
 

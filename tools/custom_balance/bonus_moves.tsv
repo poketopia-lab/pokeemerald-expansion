@@ -6,12 +6,12 @@ SPECIES_UNOWN	MOVE_POWER_SWAP	MOVE_GUARD_SWAP	MOVE_SPEED_SWAP	MOVE_HEART_SWAP	Fu
 SPECIES_LEDIAN	MOVE_VICTORY_DANCE	MOVE_ICE_SPINNER	MOVE_CLOSE_COMBAT	MOVE_METEOR_MASH	Bug/Fighting Iron Fist synergy
 SPECIES_BUTTERFREE	MOVE_MOONBLAST	MOVE_EARTH_POWER	MOVE_HEAT_WAVE	MOVE_STICKY_WEB	Special coverage and hazard utility
 SPECIES_BEEDRILL	MOVE_GUNK_SHOT	MOVE_CLOSE_COMBAT	MOVE_FIRST_IMPRESSION	MOVE_LEECH_LIFE	High-tempo Bug/Poison offense
-SPECIES_DELIBIRD	MOVE_BOOMBURST	MOVE_EXTREME_SPEED	MOVE_HYPER_VOICE	MOVE_ROOST	Refrigerate sound/priority kit
+SPECIES_DELIBIRD	MOVE_U_TURN	MOVE_EXTREME_SPEED	MOVE_HYPER_VOICE	MOVE_ROOST	Delivery bird Refrigerate priority, agile U-turn drop-off, Hyper Voice, and Roost (no Boomburst overload)
 SPECIES_CHERRIM_OVERCAST	MOVE_BLAZE_KICK	MOVE_HEAT_WAVE	MOVE_FIERY_DANCE	MOVE_EARTH_POWER	Drought sun coverage
 SPECIES_CHERRIM_SUNSHINE	MOVE_BLAZE_KICK	MOVE_HEAT_WAVE	MOVE_FIERY_DANCE	MOVE_EARTH_POWER	Grass/Fire sun STAB and coverage
 SPECIES_PHIONE	MOVE_QUIVER_DANCE	MOVE_FREEZE_DRY	MOVE_WISH	MOVE_THUNDER	Drizzle rain sweeper/support kit
 SPECIES_CALYREX	MOVE_MYSTICAL_FIRE	MOVE_EARTH_POWER	MOVE_MOONBLAST	MOVE_THUNDERBOLT	Grassy Surge coverage
-SPECIES_SPINDA	MOVE_CLOSE_COMBAT	MOVE_FLEUR_CANNON	MOVE_DRACO_METEOR	MOVE_LEAF_STORM	Contrary stat-drop nukes
+SPECIES_SPINDA	MOVE_CLOSE_COMBAT	MOVE_HAMMER_ARM	MOVE_SPIN_OUT	MOVE_SLACK_OFF	Dizzy staggering panda ecologically fitting Contrary melee/spin moves and rest (replaces Fleur Cannon/Draco Meteor/Leaf Storm)
 SPECIES_LUVDISC	MOVE_MOONBLAST	MOVE_FREEZE_DRY	MOVE_QUIVER_DANCE	MOVE_SPARKLING_ARIA	Water/Fairy Soul-Heart kit
 SPECIES_SUNFLORA	MOVE_OVERHEAT	MOVE_FLAMETHROWER	MOVE_SCORCHING_SANDS	MOVE_QUIVER_DANCE	Grass/Fire Drought kit (avoids test/battle moves)
 SPECIES_KRICKETUNE	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	MOVE_STONE_EDGE	MOVE_TORCH_SONG	Maestro offensive coverage
@@ -50,18 +50,18 @@ SPECIES_WORMADAM_TRASH	MOVE_RECOVER	MOVE_BODY_PRESS	MOVE_STICKY_WEB	MOVE_VOLT_SW
 SPECIES_DELCATTY	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_ALLURING_VOICE	MOVE_SLACK_OFF	Normal/Fairy Fur Coat STAB, pivot, and recovery
 SPECIES_SUDOWOODO	MOVE_HORN_LEECH	MOVE_ACCELEROCK	MOVE_SHORE_UP	MOVE_CLOSE_COMBAT	Rock Head/Sap Sipper priority, recovery, and coverage
 SPECIES_CHATOT	MOVE_TORCH_SONG	MOVE_SPARKLING_ARIA	MOVE_OVERDRIVE	MOVE_EARTH_POWER	Punk Rock sound offense and Rock/Steel coverage
-SPECIES_RATICATE_ALOLA	MOVE_PARTING_SHOT	MOVE_CLOSE_COMBAT	MOVE_SLACK_OFF	MOVE_PSYCHIC_FANGS	Strong Jaw Dark/Normal pivot, recovery, and coverage
+SPECIES_RATICATE_ALOLA	MOVE_JAW_LOCK	MOVE_POISON_FANG	MOVE_SLACK_OFF	MOVE_PSYCHIC_FANGS	Gluttonous boss rat Strong Jaw biting kit and Slack Off nap (removes mini-Incineroar Parting Shot/Close Combat)
 SPECIES_WATCHOG	MOVE_EXTREME_SPEED	MOVE_CLOSE_COMBAT	MOVE_PARTING_SHOT	MOVE_POLTERGEIST	No Guard physical priority, pivot, and coverage
-SPECIES_FURRET	MOVE_EXTREME_SPEED	MOVE_TRIPLE_AXEL	MOVE_DRAIN_PUNCH	MOVE_VICTORY_DANCE	Fur Coat priority, coverage sustain, and Victory Dance
+SPECIES_FURRET	MOVE_EXTREME_SPEED	MOVE_TRIPLE_AXEL	MOVE_DRAIN_PUNCH	MOVE_CRUNCH	Nimble lookout scout priority, agile kicks, drain, and Crunch (removes Victory Dance and stale Fur Coat note)
 SPECIES_LINOONE	MOVE_CLOSE_COMBAT	MOVE_KNOCK_OFF	MOVE_ICE_SPINNER	MOVE_SWORDS_DANCE	Tough Claws coverage and Swords Dance setup
 SPECIES_PACHIRISU	MOVE_PARABOLIC_CHARGE	MOVE_DAZZLING_GLEAM	MOVE_PARTING_SHOT	MOVE_WISH	Electric/Fairy Prankster sustain and support pivot
-SPECIES_EMOLGA	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_PARTING_SHOT	MOVE_BOOMBURST	Galvanize special STAB, Fire coverage, and fast pivot
+SPECIES_EMOLGA	MOVE_HURRICANE	MOVE_HEAT_WAVE	MOVE_PARTING_SHOT	MOVE_HYPER_VOICE	Gliding electric squirrel Galvanize Hyper Voice STAB, gusts, and pivot (replaces 140-BP Boomburst)
 SPECIES_CARNIVINE	MOVE_STRENGTH_SAP	MOVE_JAW_LOCK	MOVE_FIRST_IMPRESSION	MOVE_POISON_FANG	Grass/Dark Strong Jaw biting STAB, priority, and sustain
 SPECIES_RATICATE	MOVE_EXTREME_SPEED	MOVE_CLOSE_COMBAT	MOVE_PSYCHIC_FANGS	MOVE_KNOCK_OFF	Strong Jaw/Guts fast physical priority and coverage
 SPECIES_FEAROW	MOVE_BRAVE_BIRD	MOVE_CLOSE_COMBAT	MOVE_EXTREME_SPEED	MOVE_BLAZE_KICK	Reckless recoil STAB, priority, and coverage
 SPECIES_SEAKING	MOVE_WAVE_CRASH	MOVE_DRAGON_DANCE	MOVE_CLOSE_COMBAT	MOVE_TRIPLE_AXEL	Physical Water recoil STAB, setup, and coverage
-SPECIES_WIGGLYTUFF	MOVE_EARTH_POWER	MOVE_BOOMBURST	MOVE_PARTING_SHOT	MOVE_MOONLIGHT	Fur Coat/Competitive nuke, Ground coverage, and sustain
-SPECIES_DEDENNE	MOVE_MOONBLAST	MOVE_BOOMBURST	MOVE_NASTY_PLOT	MOVE_FOLLOW_ME	Pixilate special nuke, setup, and Doubles redirection
+SPECIES_WIGGLYTUFF	MOVE_EARTH_POWER	MOVE_BOOMBURST	MOVE_PARTING_SHOT	MOVE_MOONLIGHT	Resonant balloon singer Boomburst, lunar Moonlight sustain, and pivot (no Fur Coat)
+SPECIES_DEDENNE	MOVE_MOONBLAST	MOVE_HYPER_VOICE	MOVE_NASTY_PLOT	MOVE_FOLLOW_ME	Antenna mouse Pixilate Hyper Voice STAB, Nasty Plot, and Follow Me (replaces 140-BP Boomburst)
 SPECIES_BIBAREL	MOVE_WAVE_CRASH	MOVE_CLOSE_COMBAT	MOVE_EXTREME_SPEED	MOVE_SLACK_OFF	Simple physical recoil STAB, priority, and sustain
 SPECIES_KECLEON	MOVE_TRIPLE_AXEL	MOVE_CLOSE_COMBAT	MOVE_EXTREME_SPEED	MOVE_POLTERGEIST	Protean multi-type physical coverage and priority
 SPECIES_HUNTAIL	MOVE_PSYCHIC_FANGS	MOVE_JAW_LOCK	MOVE_POISON_FANG	MOVE_FLIP_TURN	Deep-sea ambush viper biting kit (Strong Jaw + Deep Sea Tooth) and snake-like pivot
@@ -219,7 +219,7 @@ SPECIES_STOUTLAND	MOVE_PARTING_SHOT	MOVE_EXTREME_SPEED	MOVE_FOLLOW_ME	MOVE_CLOSE
 SPECIES_MABOSSTIFF	MOVE_PARTING_SHOT	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	Boss mastiff intimidating glare pivot, Stakeout ambush strike, family-dog nap, and fierce rush
 SPECIES_BOLTUND	MOVE_ICE_FANG	MOVE_JAW_LOCK	MOVE_SUPERCELL_SLAM	MOVE_EXTREME_SPEED	Electrified hunting hound completing Strong Jaw fangs, trapping bite, charged leg slam, and sprint
 SPECIES_GRAPPLOCT	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_RECOVER	MOVE_DARKEST_LARIAT	Marine octopus jet-propelled Technician strike, aquatic retreat, cephalopod regeneration, and grappling lariat
-SPECIES_FURFROU_NATURAL	MOVE_FOLLOW_ME	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	MOVE_PLAY_ROUGH	Royal guardian poodle king-shielding Follow Me, pampered rest, warning pivot, and playful strike (10 trims)
+SPECIES_FURFROU_NATURAL	MOVE_FOLLOW_ME	MOVE_QUICK_ATTACK	MOVE_PARTING_SHOT	MOVE_PLAY_ROUGH	Royal guardian poodle Follow Me, quick intercept, warning pivot, and Play Rough (removes Slack Off + Fur Coat wall loop)
 SPECIES_PYROAR	MOVE_NASTY_PLOT	MOVE_SCORCHING_SANDS	MOVE_PARTING_SHOT	MOVE_MORNING_SUN	Pride-leading savannah lion intimidating roar pivot, scorching desert sand, fierce ambition, and sunlit rest
 SPECIES_KLINKLANG	MOVE_HIGH_HORSEPOWER	MOVE_SUPERCELL_SLAM	MOVE_RAPID_SPIN	MOVE_BODY_PRESS	High-torque spinning gear mechanical horsepower, overcharged electric slam, rapid rotation, and iron press
 SPECIES_MUK	MOVE_RECOVER	MOVE_EARTHQUAKE	MOVE_SUCKER_PUNCH	MOVE_CLEAR_SMOG	Toxic sludge coalescing recovery, heavy mire quake, sneaky sludge ambush, and smog cloud
@@ -332,7 +332,7 @@ SPECIES_HARIYAMA	MOVE_MACH_PUNCH	MOVE_SLACK_OFF	MOVE_FOLLOW_ME	MOVE_HIGH_HORSEPO
 SPECIES_TAUROS_PALDEA_COMBAT	MOVE_MACH_PUNCH	MOVE_KNOCK_OFF	MOVE_PARTING_SHOT	MOVE_DRAIN_PUNCH	Close-quarters fighting bull swift horn jab, disarming charge, intimidating snort pivot, and rugged drain
 SPECIES_WISHIWASHI_SOLO	MOVE_WAVE_CRASH	MOVE_LIFE_DEW	MOVE_CHILLING_WATER	MOVE_WIDE_GUARD	Coordinated oceanic school crashing tide wave, soothing sea spray, chilling current, and shoal wide guard
 SPECIES_WISHIWASHI_SCHOOL	MOVE_WAVE_CRASH	MOVE_LIFE_DEW	MOVE_CHILLING_WATER	MOVE_WIDE_GUARD	Coordinated oceanic school crashing tide wave, soothing sea spray, chilling current, and shoal wide guard
-SPECIES_WYRDEER	MOVE_PARTING_SHOT	MOVE_RECOVER	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	Barrier-weaving mystic stag intimidating antler pivot, serene recovery, and focused psychic-fighting spheres
+SPECIES_WYRDEER	MOVE_PARTING_SHOT	MOVE_ICY_WIND	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	Barrier-weaving winter stag chilling Icy Wind, antler pivot, and aura blasts (removes Recover + Parting Shot loop)
 SPECIES_ARCTOVISH	MOVE_FLIP_TURN	MOVE_AQUA_JET	MOVE_ICE_SHARD	MOVE_WIDE_GUARD	Freezing-waters marine fossil swift aquatic pivot, chilled priority strikes, and bulky frost guard
 SPECIES_AVALUGG_HISUI	MOVE_ICE_HAMMER	MOVE_ACCELEROCK	MOVE_SLACK_OFF	MOVE_HEAD_SMASH	Rock-shattering icy jaw heavy glacial smash, priority stone shard, glacier rest, and reckless rock crash
 SPECIES_BELLIBOLT	MOVE_SCALD	MOVE_ICE_BEAM	MOVE_EARTH_POWER	MOVE_FOLLOW_ME	Amphibious belly-dynamo frog boiling water burst, chilly pond beam, muddy earth power, and bouncy decoy
@@ -352,7 +352,7 @@ SPECIES_DHELMISE	MOVE_FLIP_TURN	MOVE_SHADOW_SNEAK	MOVE_LEECH_LIFE	MOVE_WIDE_GUAR
 SPECIES_DONPHAN	MOVE_SLACK_OFF	MOVE_HEADLONG_RUSH	MOVE_CLOSE_COMBAT	MOVE_ACCELEROCK	Armored rolling elephant rugged prairie rest, full-weight tusk charge, heavy clash, and kicked pebble
 SPECIES_DUDUNSPARCE_TWO_SEGMENT	MOVE_SLACK_OFF	MOVE_NASTY_PLOT	MOVE_SPIKES	MOVE_U_TURN	Subterranean tunnel-boring dragon relaxed burrow nap, clever setup, rocky floor spikes, and burrow pivot
 SPECIES_JELLICENT	MOVE_FLIP_TURN	MOVE_CALM_MIND	MOVE_CLEAR_SMOG	MOVE_PARTING_SHOT	Jet-propelled ghostly jellyfish ocean-current pivot, regal calm, murky sea mist, and haunting retreat
-SPECIES_MUK_ALOLA	MOVE_RECOVER	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	MOVE_BULK_UP	Chemical sludge coalescing recovery, sneaky Dark-sludge ambush, toxic taunt pivot, and dense mass buildup
+SPECIES_MUK_ALOLA	MOVE_MORTAL_SPIN	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	MOVE_BULK_UP	Chemical sludge hazard spin, sneaky Dark ambush, toxic taunt pivot, and mass buildup (removes Recover + Parting Shot loop)
 SPECIES_SIGILYPH	MOVE_HURRICANE	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_NASTY_PLOT	Patrolling ancient city guardian desert gale hurricane, pure mystic spheres, and ancient focus
 SPECIES_STARMIE	MOVE_MOONBLAST	MOVE_AURA_SPHERE	MOVE_CALM_MIND	MOVE_FUTURE_SIGHT	Starlight-born geometric sea star lunar shimmer, radiant aura orb, calm focus, and starry foresight
 SPECIES_AGGRON	MOVE_SLACK_OFF	MOVE_ACCELEROCK	MOVE_WIDE_GUARD	MOVE_WAVE_CRASH	Mountain-reclaiming armored giant restful cavern nap, swift rock chip, towering shield, and heavy crash
@@ -360,7 +360,7 @@ SPECIES_BRONZONG	MOVE_RECOVER	MOVE_WILL_O_WISP	MOVE_AURA_SPHERE	MOVE_SCALD	Ancie
 SPECIES_DIGGERSBY	MOVE_SLACK_OFF	MOVE_EXTREME_SPEED	MOVE_CLOSE_COMBAT	MOVE_HEADLONG_RUSH	Site-digging lazy-lounging rabbit well-earned nap, swift sprint, heavy ear-slam clash, and earthshaking charge
 SPECIES_DURANT	MOVE_CLOSE_COMBAT	MOVE_HIGH_HORSEPOWER	MOVE_U_TURN	MOVE_MEGAHORN	Coordinated mountain-nest steel ant fierce defense brawl, heavy charge, rapid colony relay, and steel mandibles
 SPECIES_GASTRODON_WEST	MOVE_FLIP_TURN	MOVE_WIDE_GUARD	MOVE_TOXIC_SPIKES	MOVE_SCORCHING_SANDS	Tidal-beach sea slug coastal retreat pivot, squishy ally shield, viscous spikes, and heated beach sand
-SPECIES_GUZZLORD	MOVE_SLACK_OFF	MOVE_SUCKER_PUNCH	MOVE_PARTING_SHOT	MOVE_BULK_UP	Mountain-gobbling Ultra Beast keeps canonical all-prime 570 BST with gluttonous rest, ambush, and heavy bulk
+SPECIES_GUZZLORD	MOVE_SLACK_OFF	MOVE_SUCKER_PUNCH	MOVE_JAW_LOCK	MOVE_BULK_UP	Mountain-gobbling Ultra Beast gluttonous Slack Off, clamping Jaw Lock, ambush, and bulk (removes free Parting Shot)
 SPECIES_INFERNAPE	MOVE_HIGH_JUMP_KICK	MOVE_ICE_PUNCH	MOVE_TRIPLE_AXEL	MOVE_PARTING_SHOT	Acrobatic four-limb martial master leaping kick, spinning strike combo, Iron Fist frost jab, and taunting pivot
 SPECIES_JOLTEON	MOVE_AURA_SPHERE	MOVE_ICE_BEAM	MOVE_NASTY_PLOT	MOVE_SCALD	Charged-needle lightning fox focused energy orb, crisp static chill, sharp cunning, and heated spark
 SPECIES_KILOWATTREL	MOVE_HEAT_WAVE	MOVE_FOCUS_BLAST	MOVE_DEFOG	MOVE_ICY_WIND	Storm-riding ocean frigatebird warm updraft wave, focused gust blast, wing-clearing Defog, and sea chill
@@ -383,7 +383,7 @@ SPECIES_HERACROSS	MOVE_FIRST_IMPRESSION	MOVE_U_TURN	MOVE_MACH_PUNCH	MOVE_LEECH_L
 SPECIES_KINGDRA	MOVE_AURA_SPHERE	MOVE_DARK_PULSE	MOVE_CALM_MIND	MOVE_RECOVER	Deep-sea whirlpool dragon pressurized pulse spheres, serene ocean calm, and seafloor rest
 SPECIES_MEDICHAM	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_U_TURN	MOVE_KNOCK_OFF	Graceful yoga martial dancer swift inner-energy jab, foretold counter-ambush, fluid pivot, and disarming palm
 SPECIES_SILVALLY_NORMAL	MOVE_RECOVER	MOVE_EARTHQUAKE	MOVE_KNOCK_OFF	MOVE_CALM_MIND	Artificial RKS chimera keeps canonical 570 BST across all 18 Memory types with self-repair and versatile coverage
-SPECIES_SNORLAX	MOVE_SLACK_OFF	MOVE_DRAIN_PUNCH	MOVE_WIDE_GUARD	MOVE_FOLLOW_ME	Eat-and-sleep gentle giant signature Slack Off nap, hearty punch, child-shielding belly guard, and decoy
+SPECIES_SNORLAX	MOVE_PLAY_ROUGH	MOVE_DRAIN_PUNCH	MOVE_WIDE_GUARD	MOVE_FOLLOW_ME	Gentle giant playful tumble, hearty Drain Punch, belly Wide Guard, and decoy (keeps Rest recovery identity)
 SPECIES_TSAREENA	MOVE_CLOSE_COMBAT	MOVE_AXE_KICK	MOVE_MACH_PUNCH	MOVE_SWORDS_DANCE	Boisterous kicking monarch fierce leg barrage, high-impact axe kick, swift strike, and regal poise
 # Wave 7: All 69 remaining B- final/single-stage species (Polteageist x2 form group)
 SPECIES_INDEEDEE_M	MOVE_AURA_SPHERE	MOVE_FOCUS_BLAST	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	Attentive male valet focused psychic spheres, polite valet bow pivot, and protective service decoy
@@ -391,7 +391,7 @@ SPECIES_SCRAFTY	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_BODY_PRESS	MOVE_MACH_PUNCH
 SPECIES_FLAMIGO	MOVE_MACH_PUNCH	MOVE_FIRST_IMPRESSION	MOVE_HIGH_JUMP_KICK	MOVE_DEFOG	Synchronized flock striker swift martial jab, coordinated ambush, acrobatic kick, and wing sweep
 SPECIES_HOOPA_CONFINED	MOVE_AURA_SPHERE	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_WILL_O_WISP	Mischievous hoop-warping djinn reliable aura/lunar spheres, portal-ring pivot, and eerie ring flame
 SPECIES_CLOYSTER	MOVE_BULLET_SEED	MOVE_AQUA_JET	MOVE_FLIP_TURN	MOVE_BODY_PRESS	Jet-propulsion bivalve rapid volley shells, swift water jet, oceanic retreat, and iron-shell press
-SPECIES_UMBREON	MOVE_PARTING_SHOT	MOVE_SLACK_OFF	MOVE_BODY_PRESS	MOVE_NIGHT_SHADE	Nocturnal glowing-ring fox shadowy retreat pivot, moonlit rest, sturdy press, and lurking shadow
+SPECIES_UMBREON	MOVE_PARTING_SHOT	MOVE_HAZE	MOVE_BODY_PRESS	MOVE_NIGHT_SHADE	Nocturnal glowing-ring fox shadowy retreat pivot, dark Haze reset, Body Press, and lurking shadow (keeps Moonlight identity)
 SPECIES_AERODACTYL	MOVE_BRAVE_BIRD	MOVE_HEAD_SMASH	MOVE_ACCELEROCK	MOVE_U_TURN	Prehistoric sky sovereign Rock Head dive/smash charges, priority fossil fang rock, and aerial pivot
 SPECIES_CYCLIZAR	MOVE_EXTREME_SPEED	MOVE_PARTING_SHOT	MOVE_HIGH_HORSEPOWER	MOVE_FIRE_BLAST	Warm-hearted racing mount 70-mph sprint, nimble mount pivot, galloping charge, and warm exhaust blast
 SPECIES_FERALIGATR	MOVE_WAVE_CRASH	MOVE_SUCKER_PUNCH	MOVE_CLOSE_COMBAT	MOVE_JAW_LOCK	Intimidating jawed predator full-speed tidal crash, ambush snap, fierce close brawl, and clamping jaws
@@ -404,7 +404,7 @@ SPECIES_CETITAN	MOVE_SLACK_OFF	MOVE_WAVE_CRASH	MOVE_DRAIN_PUNCH	MOVE_IRON_HEAD	S
 SPECIES_COPPERAJAH	MOVE_SLACK_OFF	MOVE_CLOSE_COMBAT	MOVE_WIDE_GUARD	MOVE_ACCELEROCK	Hardworking copper elephant well-earned rest, heavy trunk smash, sturdy wide shield, and flung masonry
 SPECIES_CROBAT	MOVE_GUNK_SHOT	MOVE_PARTING_SHOT	MOVE_SLUDGE_WAVE	MOVE_SWORDS_DANCE	Silent four-winged night hunter heavy venom barrage, swooping taunt pivot, toxic wave, and sharp focus
 SPECIES_GARDEVOIR	MOVE_PARTING_SHOT	MOVE_FOLLOW_ME	MOVE_EARTH_POWER	MOVE_NASTY_PLOT	Devoted psychic protector graceful parting ward, life-giving Follow Me shield, psychic tremor, and sharp resolve
-SPECIES_GENGAR	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_RECOVER	MOVE_VACUUM_WAVE	Streetlight-shadow trickster eerie spirit flame, vanishing taunt pivot, ghostly reform, and quick wave
+SPECIES_GENGAR	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	MOVE_SNARL	MOVE_VACUUM_WAVE	Streetlight-shadow trickster eerie spirit flame, vanishing taunt pivot, chilling Snarl, and quick wave (removes Recover on glass cannon)
 SPECIES_LILLIGANT_HISUI	MOVE_MACH_PUNCH	MOVE_U_TURN	MOVE_HIGH_JUMP_KICK	MOVE_KNOCK_OFF	Snow-peak martial dancer swift blossom jab, nimble step pivot, soaring kick, and flower-sleeve swipe
 SPECIES_MILOTIC	MOVE_MOONBLAST	MOVE_PARTING_SHOT	MOVE_FREEZE_DRY	MOVE_WISH	Serene lake-dwelling beauty shimmering lunar wave, crystalline chill, and calming wish
 SPECIES_PAWMOT	MOVE_DRAIN_PUNCH	MOVE_ICE_SPINNER	MOVE_U_TURN	MOVE_EXTREME_SPEED	Defibrillator-palm brawler Iron Fist drain punch, agile spinning kick, quick dart pivot, and lightning rush
@@ -561,7 +561,7 @@ SPECIES_GRIMMSNARL	MOVE_KNOCK_OFF	MOVE_ENCORE	MOVE_MACH_PUNCH	MOVE_SWORDS_DANCE	
 SPECIES_MAUSHOLD_THREE	MOVE_FAKE_OUT	MOVE_QUICK_ATTACK	MOVE_EXTREME_SPEED	MOVE_KNOCK_OFF	Tight-knit mouse family (Three/Four) synchronized opening tap, darting scamper, and nimble swipe
 SPECIES_ANNIHILAPE	MOVE_MACH_PUNCH	MOVE_SUCKER_PUNCH	MOVE_SLACK_OFF	MOVE_PARTING_SHOT	Unfettered wrathful spirit swift phantom jab, fierce ambush, brooding calm, and furious glare
 SPECIES_GLISCOR	MOVE_PARTING_SHOT	MOVE_LEECH_LIFE	MOVE_FIRST_IMPRESSION	MOVE_CLOSE_COMBAT	Soundless swooping scorpion-bat silent branch ambush, fang drain, swooping clash, and gliding exit
-SPECIES_FERROTHORN	MOVE_RAPID_SPIN	MOVE_WIDE_GUARD	MOVE_SPIKY_SHIELD	MOVE_SYNTHESIS	Spike-shooting steel burr spinning thorn clear, broad iron shield, spiked guard, and sunlit growth
+SPECIES_FERROTHORN	MOVE_RAPID_SPIN	MOVE_WIDE_GUARD	MOVE_SPIKY_SHIELD	MOVE_METAL_BURST	Spike-shooting steel burr spinning thorn clear, broad iron shield, spiked guard, and Metal Burst (keeps Leech Seed recovery identity)
 SPECIES_LATIOS	MOVE_FLAMETHROWER	MOVE_MOONBLAST	MOVE_NASTY_PLOT	MOVE_PARTING_SHOT	Telepathic jet-speed eon dragon radiant breath, lunar shimmer, sharp intellect, and stealth disengage
 SPECIES_TORNADUS_THERIAN	MOVE_ROOST	MOVE_AURA_SPHERE	MOVE_MYSTICAL_FIRE	MOVE_PARTING_SHOT	Ocean-crossing storm bird cloud-top perch, swirling pressure orb, warm front flame, and wind retreat
 SPECIES_BLACEPHALON	MOVE_AURA_SPHERE	MOVE_NASTY_PLOT	MOVE_PARTING_SHOT	MOVE_FOCUS_BLAST	Firework-head Ultra Beast sparkling burst spheres, showman setup, and dazzling bow exit
@@ -1139,3 +1139,10 @@ SPECIES_IRON_BUNDLE	MOVE_FLASH_CANNON	MOVE_MIST	MOVE_SAFEGUARD	MOVE_HAZE	Ancient
 SPECIES_IRON_HANDS	MOVE_UPPER_HAND	MOVE_QUICK_GUARD	MOVE_WIDE_GUARD	MOVE_CIRCLE_THROW	Cybernetic athlete restrained priority slap, palm guards, and disciplined judo throw
 SPECIES_RAGING_BOLT	MOVE_MIST	MOVE_ECHOED_VOICE	MOVE_NOBLE_ROAR	MOVE_MAGNET_RISE	Thundercloud-maned tall ancestor restrained storm mist, booming cry, intimidation roar, and magnetic hover
 SPECIES_CHIEN_PAO	MOVE_FROST_BREATH	MOVE_TORMENT	MOVE_GRUDGE	MOVE_FEINT	Avalanche-leaping snow leopard restrained chill breath, spiteful grudge, and swift feint
+# --- Restrained ecological utility moves for classic restricted legendaries (no recovery/setup bloat) ---
+SPECIES_DIALGA	MOVE_TELEPORT	MOVE_METEOR_BEAM			Temporal diamond dragon restrained time-warp pivot and crystalline beam
+SPECIES_PALKIA	MOVE_TELEPORT	MOVE_VACUUM_WAVE			Spatial pearl dragon restrained space-warp pivot and shockwave priority
+SPECIES_GIRATINA_ALTERED	MOVE_SNARL	MOVE_NIGHT_SHADE			Distortion World ruler restrained eerie Snarl and fixed-damage shadow wave
+SPECIES_RESHIRAM	MOVE_AIR_SLASH	MOVE_POWER_GEM			Turbine-winged blazing white dragon restrained wind-gust and radiant gem
+SPECIES_ZEKROM	MOVE_IRON_HEAD	MOVE_BULK_UP			Thunder-generator black dragon restrained metallic ram and martial focus
+SPECIES_ZAMAZENTA_CROWNED	MOVE_SACRED_SWORD	MOVE_QUICK_GUARD			Armored shield hero restrained noble slash and priority ally guard

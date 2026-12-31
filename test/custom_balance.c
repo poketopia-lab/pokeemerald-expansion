@@ -220,25 +220,25 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BALANCE_STATS_TYPES_ON);
 
     // Butterfree stat buffs with TYPE_NONE keeping vanilla Bug/Flying typing.
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BUTTERFREE), 70u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BUTTERFREE), 69u);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_BUTTERFREE), 45u);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BUTTERFREE), 60u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_BUTTERFREE), 105u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_BUTTERFREE), 90u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_BUTTERFREE), 95u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BUTTERFREE), 59u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_BUTTERFREE), 103u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_BUTTERFREE), 89u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_BUTTERFREE), 83u);
     EXPECT_EQ(GetSpeciesType(SPECIES_BUTTERFREE, 0), TYPE_BUG);
     EXPECT_EQ(GetSpeciesType(SPECIES_BUTTERFREE, 1), TYPE_FLYING);
 
     // Meganium stat + dual type override (Grass/Fairy).
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MEGANIUM), 90u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MEGANIUM), 85u);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MEGANIUM), 82u);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_MEGANIUM), 105u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MEGANIUM), 95u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MEGANIUM), 105u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_MEGANIUM), 83u);
-    EXPECT_EQ(GetSpeciesBaseStat(SPECIES_MEGANIUM, STAT_HP), 90u);
-    EXPECT_EQ(GetSpeciesBaseStat(SPECIES_MEGANIUM, STAT_SPEED), 83u);
-    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_MEGANIUM), 560u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_MEGANIUM), 102u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MEGANIUM), 93u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MEGANIUM), 102u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_MEGANIUM), 86u);
+    EXPECT_EQ(GetSpeciesBaseStat(SPECIES_MEGANIUM, STAT_HP), 85u);
+    EXPECT_EQ(GetSpeciesBaseStat(SPECIES_MEGANIUM, STAT_SPEED), 86u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_MEGANIUM), 550u);
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 0), TYPE_GRASS);
     EXPECT_EQ(GetSpeciesType(SPECIES_MEGANIUM, 1), TYPE_FAIRY);
 
@@ -249,12 +249,12 @@ TEST("CustomBalance species stat/type buffs, Paradox nerfs, and Unown-B propagat
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FLUTTER_MANE), 130u);
 
     // Unown-B inherits canonical Unown balance stats.
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 78u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_UNOWN_B), 68u);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_UNOWN_B), 72u);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_UNOWN_B), 78u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_UNOWN_B), 115u);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_UNOWN_B), 78u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_UNOWN_B), 87u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_UNOWN_B), 68u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_UNOWN_B), 105u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_UNOWN_B), 68u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_UNOWN_B), 75u);
 
     // Untouched species and out-of-range direct API parameters return vanilla values.
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MEWTWO), gSpeciesInfo[SPECIES_MEWTWO].baseHP);
@@ -960,7 +960,7 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
     static const struct LowTierWaveCase sCases[] = {
         {
             .species = SPECIES_PARASECT,
-            .baseStats = { 85, 115, 95, 60, 105, 50 },
+            .baseStats = { 73, 115, 88, 60, 93, 48 },
             .type1 = TYPE_BUG,
             .type2 = TYPE_GHOST,
             .abilities = { ABILITY_EFFECT_SPORE, ABILITY_DRY_SKIN, ABILITY_POISON_HEAL },
@@ -968,7 +968,7 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         },
         {
             .species = SPECIES_FARFETCHD,
-            .baseStats = { 72, 115, 75, 58, 77, 105 },
+            .baseStats = { 61, 106, 64, 58, 68, 72 },
             .type1 = TYPE_FIGHTING,
             .type2 = TYPE_FLYING,
             .abilities = { ABILITY_SHARPNESS, ABILITY_INNER_FOCUS, ABILITY_DEFIANT },
@@ -976,7 +976,7 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         },
         {
             .species = SPECIES_PACHIRISU,
-            .baseStats = { 85, 50, 90, 75, 105, 100 },
+            .baseStats = { 72, 49, 79, 62, 96, 99 },
             .type1 = TYPE_ELECTRIC,
             .type2 = TYPE_FAIRY,
             .abilities = { ABILITY_PRANKSTER, ABILITY_CHEEK_POUCH, ABILITY_VOLT_ABSORB },
@@ -984,15 +984,15 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         },
         {
             .species = SPECIES_DELCATTY,
-            .baseStats = { 80, 85, 75, 85, 75, 100 },
+            .baseStats = { 76, 78, 70, 76, 65, 90 },
             .type1 = TYPE_NORMAL,
             .type2 = TYPE_FAIRY,
-            .abilities = { ABILITY_FUR_COAT, ABILITY_NORMALIZE, ABILITY_WONDER_SKIN },
+            .abilities = { ABILITY_DAZZLING, ABILITY_NORMALIZE, ABILITY_WONDER_SKIN },
             .bonusMoves = { MOVE_MOONBLAST, MOVE_PARTING_SHOT, MOVE_ALLURING_VOICE, MOVE_SLACK_OFF },
         },
         {
             .species = SPECIES_SPIDOPS,
-            .baseStats = { 80, 105, 107, 52, 100, 60 },
+            .baseStats = { 68, 105, 98, 52, 92, 53 },
             .type1 = TYPE_BUG,
             .type2 = TYPE_DARK,
             .abilities = { ABILITY_PRANKSTER, ABILITY_INSOMNIA, ABILITY_STAKEOUT },
@@ -1000,7 +1000,7 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         },
         {
             .species = SPECIES_CHATOT,
-            .baseStats = { 80, 65, 65, 115, 65, 116 },
+            .baseStats = { 77, 65, 55, 109, 53, 104 },
             .type1 = TYPE_NORMAL,
             .type2 = TYPE_FLYING,
             .abilities = { ABILITY_PUNK_ROCK, ABILITY_TANGLED_FEET, ABILITY_SCRAPPY },
@@ -1008,15 +1008,15 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         },
         {
             .species = SPECIES_WIGGLYTUFF,
-            .baseStats = { 145, 70, 70, 105, 75, 50 },
+            .baseStats = { 140, 70, 58, 98, 64, 50 },
             .type1 = TYPE_NORMAL,
             .type2 = TYPE_FAIRY,
-            .abilities = { ABILITY_CUTE_CHARM, ABILITY_COMPETITIVE, ABILITY_FUR_COAT },
+            .abilities = { ABILITY_CUTE_CHARM, ABILITY_COMPETITIVE, ABILITY_FRIEND_GUARD },
             .bonusMoves = { MOVE_EARTH_POWER, MOVE_BOOMBURST, MOVE_PARTING_SHOT, MOVE_MOONLIGHT },
         },
         {
             .species = SPECIES_BIBAREL,
-            .baseStats = { 94, 105, 80, 55, 80, 91 },
+            .baseStats = { 86, 101, 69, 55, 69, 83 },
             .type1 = TYPE_NORMAL,
             .type2 = TYPE_WATER,
             .abilities = { ABILITY_SIMPLE, ABILITY_UNAWARE, ABILITY_MOODY },
@@ -1095,10 +1095,16 @@ TEST("CustomBalance 24 low-tier wave OFF -> ON -> OFF round-trip for stats, type
         for (s = 0; s < NUM_ABILITY_SLOTS; s++)
             EXPECT_EQ(GetSpeciesAbility(tc->species, (u8)s), tc->abilities[s]);
 
-        EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanHp);
+        if (tc->baseStats[0] > van->baseHP)
+            EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanHp);
+        else
+            EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP), vanHp);
         EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HP),
                   GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MAX_HP));
-        EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanSpe);
+        if (tc->baseStats[5] > van->baseSpeed)
+            EXPECT_GT(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanSpe);
+        else
+            EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_SPEED), vanSpe);
 
         for (m = 0; m < CUSTOM_BALANCE_MAX_BONUS_MOVES; m++)
         {
@@ -1216,7 +1222,7 @@ TEST("CustomBalance independent 6-toggle matrix via CustomOptionMenu_CommitDraft
 #if CUSTOM_PASSIVE_ABILITY
         EXPECT_EQ(CustomPassive_IsEnabled(), passive);
         EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_RAICHU, ABILITY_STATIC),
-                  passive ? ABILITY_LEVITATE : ABILITY_NONE);
+                  passive ? ABILITY_MOTOR_DRIVE : ABILITY_NONE);
 #if CUSTOM_ABILITIES
         EXPECT_EQ(CustomPassive_GetEffectiveSpeciesPassive(SPECIES_ALTARIA, ABILITY_NATURAL_CURE),
                   passive ? ABILITY_CUSTOM_TEMPEST_VEIL : ABILITY_NONE);
@@ -1356,7 +1362,7 @@ TEST("CustomBalance Wave 2 Mega ability rescues, species overrides, form propaga
     EXPECT_EQ(GetSpeciesAbility(SPECIES_HOUNDOOM_MEGA, 0), ABILITY_DROUGHT);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SCEPTILE_MEGA, 0), ABILITY_SHARPNESS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_STEELIX_MEGA, 0), ABILITY_SAND_STREAM);
-    EXPECT_EQ(GetSpeciesAbility(SPECIES_AMPHAROS_MEGA, 0), ABILITY_FLUFFY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_AMPHAROS_MEGA, 0), ABILITY_ELECTRIC_SURGE);
 
     EXPECT_EQ(GetSpeciesType(SPECIES_LUXRAY, 0), TYPE_ELECTRIC);
     EXPECT_EQ(GetSpeciesType(SPECIES_LUXRAY, 1), TYPE_DARK);
@@ -1365,17 +1371,17 @@ TEST("CustomBalance Wave 2 Mega ability rescues, species overrides, form propaga
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTIVIRE, 1), ABILITY_IRON_FIST);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MAGMORTAR, 1), ABILITY_MEGA_LAUNCHER);
     EXPECT_EQ(GetSpeciesType(SPECIES_MASQUERAIN, 1), TYPE_WATER);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_HITMONTOP), 80u);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_HITMONTOP), 64u);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SWANNA, 0), ABILITY_DRIZZLE);
 
     // Cosmetic and battle form propagation checks.
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MOTHIM_SANDY), 112u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_MOTHIM_SANDY), 109u);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_MOTHIM_TRASH, MOVE_HEAT_WAVE), TRUE);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_VIVILLON_POKEBALL), 102u);
     EXPECT_EQ(CustomBalance_IsSpeciesBonusMove(SPECIES_VIVILLON_POKEBALL, MOVE_STICKY_WEB), TRUE);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MORPEKO_HANGRY), 112u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GULPING), 100u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GORGING), 100u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MORPEKO_HANGRY), 106u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GULPING), 96u);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_CRAMORANT_GORGING), 96u);
 
     // Cramorant Balance Abilities helpers active.
     EXPECT_EQ(CustomBalance_GetGulpMissileDamageDivisor(), 3u);
@@ -1546,29 +1552,29 @@ TEST("CustomBalance Wave 3 overrides, form propagation, and OFF vanilla parity")
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FALINKS, 1), ABILITY_STAMINA);
 
     EXPECT_EQ(GetSpeciesAbility(SPECIES_VELUZA, 1), ABILITY_REGENERATOR);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_VELUZA), 92);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_VELUZA), 85);
 
     /* Oricorio x4 preserves per-style type1 while propagating stats and bonus moves. */
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ORICORIO_SENSU), 112);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ORICORIO_POM_POM), 108);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ORICORIO_SENSU), 109);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ORICORIO_POM_POM), 100);
     EXPECT_EQ(GetSpeciesType(SPECIES_ORICORIO_SENSU, 0), TYPE_GHOST);
     EXPECT_EQ(GetSpeciesType(SPECIES_ORICORIO_POM_POM, 0), TYPE_ELECTRIC);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ORICORIO_SENSU, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_FIERY_DANCE);
 
     /* Squawkabilly x4 preserves per-color hidden abilities (Guts vs Sheer Force). */
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_GREEN), 112);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_YELLOW), 112);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_GREEN), 106);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SQUAWKABILLY_YELLOW), 106);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SQUAWKABILLY_GREEN, 2), ABILITY_GUTS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SQUAWKABILLY_YELLOW, 2), ABILITY_SHEER_FORCE);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SQUAWKABILLY_WHITE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_CLOSE_COMBAT);
 
-    /* Eiscue Ice & Noice synced to 520 BST. */
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_ICE), 98);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_ICE), 62);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_NOICE), 98);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_NOICE), 142);
+    /* Eiscue Ice & Noice synced to 502 BST. */
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_ICE), 92);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_ICE), 58);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_EISCUE_NOICE), 92);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_EISCUE_NOICE), 138);
 
     /* Unova elemental monkeys get Fast Eater in slot 0 when CUSTOM_ABILITIES is ON. */
 #if CUSTOM_ABILITIES
@@ -1774,14 +1780,14 @@ TEST("CustomBalance Wave 4 sub-legendary, C-tier overrides, Sawsbuck propagation
     EXPECT_EQ(GetSpeciesAbility(SPECIES_TOEDSCRUEL, 1), ABILITY_NONE);
 
     /* Sawsbuck x4 seasonal propagation. */
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SAWSBUCK_WINTER), 112);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_SAWSBUCK_AUTUMN), 109);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_SAWSBUCK_WINTER), 109);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_SAWSBUCK_AUTUMN), 102);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SAWSBUCK_SUMMER, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_CLOSE_COMBAT);
 
     /* Gourgeist 4 sizes keep distinct HP/Speed ladders. */
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_GOURGEIST_SMALL), 105);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GOURGEIST_SUPER), 95);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_GOURGEIST_SMALL), 103);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GOURGEIST_SUPER), 90);
 
     /* Restore OFF and verify exact revert. */
     CustomBalance_SetBalanceModeEnabled(FALSE);
@@ -2380,14 +2386,14 @@ TEST("CustomBalance Wave 5A calibrated minors, Furfrou 10-form propagation, Pyro
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_STOUTLAND), 95);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_STOUTLAND), 94);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_STOUTLAND), 118);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_STOUTLAND, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_PARTING_SHOT);
     EXPECT_EQ(movesOut[2], MOVE_FOLLOW_ME);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MABOSSTIFF), 95);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MABOSSTIFF), 85);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MABOSSTIFF), 90);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_MABOSSTIFF), 80);
 
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_BOLTUND), 110);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_BOLTUND, 1), ABILITY_MOTOR_DRIVE);
@@ -2397,8 +2403,8 @@ TEST("CustomBalance Wave 5A calibrated minors, Furfrou 10-form propagation, Pyro
     EXPECT_EQ(GetSpeciesAbility(SPECIES_GRAPPLOCT, 1), ABILITY_IRON_FIST);
 
     /* Furfrou 10-form propagation across stats, Guard Dog HA, and bonus moves. */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FURFROU_NATURAL), 85);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FURFROU_PHARAOH), 110);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FURFROU_NATURAL), 78);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_FURFROU_PHARAOH), 108);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FURFROU_KABUKI, 0), ABILITY_FUR_COAT);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FURFROU_KABUKI, 2), ABILITY_GUARD_DOG);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FURFROU_LA_REINE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
@@ -2422,13 +2428,13 @@ TEST("CustomBalance Wave 5A calibrated minors, Furfrou 10-form propagation, Pyro
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 1), ABILITY_STICKY_HOLD);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MUK, 2), ABILITY_POISON_TOUCH);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPIRITOMB), 75);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPIRITOMB), 61);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SPIRITOMB, 1), ABILITY_INTIMIDATE);
 
     EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDNIGHT, 0), ABILITY_SHARPNESS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDNIGHT, 2), ABILITY_NO_GUARD);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ARBOLIVA), 92);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ARBOLIVA), 83);
     EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_ARBOLIVA), 130);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ARBOLIVA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[2], MOVE_LIFE_DEW);
@@ -2470,14 +2476,14 @@ TEST("CustomBalance Wave 5B Gen 1-5 C- final evolutions and OFF vanilla parity")
     EXPECT_EQ(GetSpeciesAbility(SPECIES_POLIWRATH, 1), ABILITY_IRON_FIST);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_RAPIDASH, 0), ABILITY_RECKLESS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTRODE, 1), ABILITY_ELECTRIC_SURGE);
-    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLAREON, 1), ABILITY_FUR_COAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_FLAREON, 1), ABILITY_FLAME_BODY);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_LUDICOLO, 2), ABILITY_DANCER);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_RAMPARDOS, 1), ABILITY_ROCK_HEAD);
     EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 0), TYPE_GHOST);
     EXPECT_EQ(GetSpeciesType(SPECIES_MISMAGIUS, 1), TYPE_FAIRY);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_GLACEON, 1), ABILITY_SNOW_WARNING);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PROBOPASS, 2), ABILITY_LEVITATE);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DUSKNOIR), 70);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DUSKNOIR), 56);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_DUSKNOIR, 1), ABILITY_IRON_FIST);
     EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 0), TYPE_WATER);
     EXPECT_EQ(GetSpeciesType(SPECIES_SAMUROTT, 1), TYPE_FIGHTING);
@@ -2527,7 +2533,7 @@ TEST("CustomBalance Wave 5C Gen 6-9 C- finals, Alcremie x63, Minior x7+x7, Rotom
 
     EXPECT_EQ(GetSpeciesAbility(SPECIES_GOGOAT, 1), ABILITY_GRASSY_SURGE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SLURPUFF, 1), ABILITY_RIPEN);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_CLAWITZER), 73);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_CLAWITZER), 68);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_HELIOLISK, 1), ABILITY_SAND_RUSH);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_TOUCANNON, 0), ABILITY_FLASH_FIRE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_LYCANROC_MIDDAY, 0), ABILITY_TECHNICIAN);
@@ -2550,17 +2556,17 @@ TEST("CustomBalance Wave 5C Gen 6-9 C- finals, Alcremie x63, Minior x7+x7, Rotom
     EXPECT_EQ(movesOut[1], MOVE_TAILWIND);
 
     /* Alcremie x63 trim propagation (G-Max excluded). */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL), 85);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL), 78);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, 1), ABILITY_FRIEND_GUARD);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_ALCREMIE_RIBBON_RAINBOW_SWIRL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_WISH);
 
-    /* Minior 7 Meteor + 7 Core disjoint stat sync (identical 70 HP) + shared bonus moves. */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_METEOR_VIOLET), 70);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_MINIOR_METEOR_VIOLET), 115);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_CORE_VIOLET), 70);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MINIOR_CORE_VIOLET), 110);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_MINIOR_CORE_VIOLET), 125);
+    /* Minior 7 Meteor + 7 Core disjoint stat sync (identical 66 HP) + shared bonus moves. */
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_METEOR_VIOLET), 66);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_MINIOR_METEOR_VIOLET), 109);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MINIOR_CORE_VIOLET), 66);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MINIOR_CORE_VIOLET), 109);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_MINIOR_CORE_VIOLET), 123);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MINIOR_METEOR_VIOLET, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MINIOR_CORE_VIOLET, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[3], MOVE_ACCELEROCK);
@@ -2601,7 +2607,7 @@ TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ fina
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE), 70);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE), 59);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 0), ABILITY_STRONG_JAW);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE, 1), ABILITY_INTIMIDATE);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAWILE_MEGA), 50);
@@ -2609,12 +2615,12 @@ TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ fina
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MAWILE_MEGA, 0), ABILITY_HUGE_POWER);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_MAWILE_MEGA, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
 
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ABSOL), 105);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ABSOL), 90);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL, 0), ABILITY_SHARPNESS);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_ABSOL_MEGA), 115);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ABSOL_MEGA, 0), ABILITY_TOUGH_CLAWS);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SABLEYE), 70);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SABLEYE), 57);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE, 1), ABILITY_TOUGH_CLAWS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SABLEYE, 2), ABILITY_PRANKSTER);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SABLEYE_MEGA), 50);
@@ -2630,7 +2636,7 @@ TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ fina
     EXPECT_EQ(GetSpeciesAbility(SPECIES_AMPHAROS, 1), ABILITY_ELECTRIC_SURGE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MANECTRIC, 2), ABILITY_INTIMIDATE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SHARPEDO, 1), ABILITY_STRONG_JAW);
-    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALTARIA, 1), ABILITY_FLUFFY);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_ALTARIA, 1), ABILITY_PUNK_ROCK);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_HOUNDOOM, 0), ABILITY_INTIMIDATE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PINSIR, 0), ABILITY_SHARPNESS);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ABOMASNOW, 1), ABILITY_THICK_FAT);
@@ -2656,7 +2662,7 @@ TEST("CustomBalance Wave 5D A2 Mega-base isolation, Virizion 580 BST, A3 C+ fina
     EXPECT_EQ(GetSpeciesAbility(SPECIES_RIBOMBEE, 0), ABILITY_FRIEND_GUARD);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FORRETRESS, 1), ABILITY_FILTER);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_LEAFEON, 1), ABILITY_SHARPNESS);
-    EXPECT_EQ(GetSpeciesAbility(SPECIES_CINCCINO, 0), ABILITY_FUR_COAT);
+    EXPECT_EQ(GetSpeciesAbility(SPECIES_CINCCINO, 0), ABILITY_OVERCOAT);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_GOLURK, 1), ABILITY_SOLID_ROCK);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_MANTINE, 2), ABILITY_WIND_RIDER);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ELECTRODE_HISUI, 1), ABILITY_ELECTRIC_SURGE);
@@ -2720,8 +2726,8 @@ TEST("CustomBalance Wave 6 E-..C+ finals, cosmetic form groups, Mega rescues, an
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GUZZLORD), 223);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_DIGGERSBY), 56);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MEDICHAM), 60);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SOLO), 55);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SCHOOL), 55);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SOLO), 54);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_WISHIWASHI_SCHOOL), 54);
 
     /* Representative E-..C+ buffs & Colosseum ability preservation. */
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM, 1), ABILITY_PRANKSTER);
@@ -2737,11 +2743,11 @@ TEST("CustomBalance Wave 6 E-..C+ finals, cosmetic form groups, Mega rescues, an
     EXPECT_EQ(GetSpeciesAbility(SPECIES_STARMIE, 0), ABILITY_REGENERATOR);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_KINGDRA, 0), ABILITY_SWIFT_SWIM);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_KINGDRA, 2), ABILITY_MEGA_LAUNCHER);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_SNORLAX), 75);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_SNORLAX), 73);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_SNORLAX, 1), ABILITY_THICK_FAT);
 
     /* Cosmetic / Memory form-group propagations (Gastrodon x2, Dudunsparce x2, Florges x5, Silvally x18). */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GASTRODON_EAST), 115);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_GASTRODON_EAST), 114);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_GASTRODON_EAST, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_DUDUNSPARCE_THREE_SEGMENT, 1), ABILITY_EARTH_EATER);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DUDUNSPARCE_THREE_SEGMENT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
@@ -2813,7 +2819,7 @@ TEST("CustomBalance Wave 7 B- finals, Polteageist x2, Eeveelutions/Rotom sync, c
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ROTOM_WASH, 1), ABILITY_HYDRATION);
 
     /* Polteageist x2 cosmetic propagation. */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POLTEAGEIST_ANTIQUE), 68);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_POLTEAGEIST_ANTIQUE), 63);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_POLTEAGEIST_ANTIQUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[2], MOVE_SCALD);
 
@@ -2865,17 +2871,17 @@ TEST("CustomBalance Wave 8 B+ restrained polish, Sinistcha x2, canonical 570/580
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SINISTCHA_MASTERPIECE), 76);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SINISTCHA_MASTERPIECE), 74);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SINISTCHA_MASTERPIECE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(movesOut[0], MOVE_AURA_SPHERE);
 
     EXPECT_EQ(GetSpeciesAbility(SPECIES_HAXORUS, 0), ABILITY_SHARPNESS);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 20);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_BLISSEY), 12);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_AZUMARILL), 50);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_AZUMARILL), 105);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_AZUMARILL), 103);
     EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_MAROWAK_ALOLA), 80);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAROWAK_ALOLA), 80);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_TINKATON), 90);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_MAROWAK_ALOLA), 66);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_TINKATON), 81);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_DARMANITAN_STANDARD), 105);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DARMANITAN_STANDARD, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DARMANITAN_ZEN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
@@ -3004,15 +3010,15 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     CustomBalance_SetBalanceModeEnabled(TRUE);
     CustomBalance_SetBonusMovesEnabled(TRUE);
 
-    /* Competitive C-..A- NFEs keep strictly vanilla stats & abilities while gaining bonus moves; Partner Pikachu gains 505 BST lift (no Light Ball) keeping vanilla abilities. */
+    /* Competitive C-..A- NFEs keep strictly vanilla stats & abilities while gaining bonus moves; Partner Pikachu gains 465 BST lift (no Light Ball) keeping vanilla abilities. */
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PORYGON2), 90);
     EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_DUSCLOPS), 130);
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_CHANSEY), 250);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 55);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 100);
-    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 60);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 95);
-    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 75);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PIKACHU_STARTER), 50);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_PIKACHU_STARTER), 90);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_PIKACHU_STARTER), 55);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_PIKACHU_STARTER), 85);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_PIKACHU_STARTER), 65);
     EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_STARTER), 120);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 0), ABILITY_STATIC);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_STARTER, 2), ABILITY_LIGHTNING_ROD);
@@ -3035,13 +3041,13 @@ TEST("CustomBalance Wave 10 competitive Eviolite NFEs, Gen 1-2 NFEs, Pikachu/Pic
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_WYNAUT, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 0u);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_EEVEE_STARTER, 0), ABILITY_FRIEND_GUARD);
 
-    /* Pikachu x7 (Regular + Cosplay), Ash Cap x8 (60/95/60/105/70/115 Static-only), & Pichu x2 form-group propagation. */
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 115);
+    /* Pikachu x7 (Regular + Cosplay), Ash Cap x8 (52/85/52/90/62/108 Static-only), & Pichu x2 form-group propagation. */
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_WORLD), 108);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_WORLD, 0), ABILITY_STATIC);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PIKACHU_WORLD, 2), ABILITY_NONE);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_LIBRE), 100);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PIKACHU_LIBRE), 98);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PIKACHU_WORLD, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 32);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PICHU_SPIKY_EARED), 31);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_PICHU_SPIKY_EARED, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
 
     /* OFF again: verify exact restoration. */
@@ -3091,16 +3097,16 @@ TEST("CustomBalance Wave 11 Gen 3-5 NFEs, Burmy/Shellos/Deerling groups, gimmick
     EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 0), ABILITY_LEVITATE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_KLANG, 1), ABILITY_MOTOR_DRIVE);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_FRAXURE, 0), ABILITY_SHARPNESS);
-    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_CRANIDOS), 130);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_CRANIDOS), 129);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_CRANIDOS, 1), ABILITY_ROCK_HEAD);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_CLAMPERL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
 
     /* Burmy x3, Shellos x2, Deerling x4 propagation. */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BURMY_TRASH), 52);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_BURMY_TRASH), 50);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_BURMY_SANDY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHELLOS_EAST), 84);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHELLOS_EAST), 83);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SHELLOS_EAST, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_DEERLING_WINTER), 86);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_DEERLING_WINTER), 83);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_DEERLING_AUTUMN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
 
     /* OFF again: verify exact restoration. */
@@ -3147,23 +3153,23 @@ TEST("CustomBalance Wave 12 Gen 6-9 NFEs, 6 form groups, Pumpkaboo/Floette/Bunne
     EXPECT_EQ(GetSpeciesAbility(SPECIES_ROCKRUFF_OWN_TEMPO, 0), ABILITY_OWN_TEMPO);
 
     /* Pumpkaboo x4 preserves size-specific HP/Speed curve with Flash Fire slot 0. */
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SMALL), 52);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SMALL), 66);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SUPER), 70);
-    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SUPER), 48);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SMALL), 51);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SMALL), 64);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_PUMPKABOO_SUPER), 68);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_PUMPKABOO_SUPER), 47);
     EXPECT_EQ(GetSpeciesAbility(SPECIES_PUMPKABOO_SUPER, 0), ABILITY_FLASH_FIRE);
 
     /* 6 cosmetic form groups: Scatterbug x20, Spewpa x20, Flabebe x5, Floette x5, Sinistea x2, Poltchageist x2. */
     EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SCATTERBUG_POKEBALL), 48);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SCATTERBUG_POKEBALL, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPEWPA_FANCY), 58);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SPEWPA_FANCY), 57);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SPEWPA_FANCY, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLABEBE_WHITE), 54);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_FLABEBE_WHITE), 52);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLABEBE_WHITE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_FLOETTE_BLUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 86);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_SINISTEA_ANTIQUE), 84);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_SINISTEA_ANTIQUE, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
-    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 86);
+    EXPECT_EQ(GetSpeciesBaseSpAttack(SPECIES_POLTCHAGEIST_ARTISAN), 84);
     EXPECT_EQ(CustomBalance_GetSpeciesBonusMoves(SPECIES_POLTCHAGEIST_ARTISAN, movesOut, CUSTOM_BALANCE_MAX_BONUS_MOVES), 4u);
 
     /* Representative Paldea NFEs + Gimmighoul Chest/Roaming. */
@@ -3362,4 +3368,104 @@ TEST("CustomBalance pre-evolution bonus move inheritance, effective bitset, and 
     EXPECT_EQ(CustomBalance_IsDisallowedBonusMove(SPECIES_SILVALLY_FIRE, MOVE_BODY_PRESS), FALSE);
 
     gSaveBlock3Ptr->custom = savedCustom;
+}
+
+TEST("CustomBalance full rebalance invariants: Shedinja HP=1, Kanto starter parity, Alolan Raticate cap, and no added 2x bulk abilities")
+{
+    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    static const enum Species sNoAddedBulkMultSpecies[] = {
+        SPECIES_WIGGLYTUFF,
+        SPECIES_DELCATTY,
+        SPECIES_FLAREON,
+        SPECIES_FURRET,
+        SPECIES_ALTARIA,
+        SPECIES_WALREIN,
+        SPECIES_CINCCINO,
+        SPECIES_WYRDEER,
+        SPECIES_AMPHAROS_MEGA,
+    };
+    u32 i;
+    u32 slot;
+
+    CustomSave_InitDefaults();
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+
+    // Hard invariant: Shedinja baseHP MUST remain strictly 1 even with Balance Mode ON.
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHEDINJA), 1u);
+
+    // Kanto starter parity (+15 BST each matching buffed peer starters).
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_VENUSAUR), 540u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHARIZARD), 549u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_BLASTOISE), 545u);
+
+    // Rebalanced bulk outliers stay within sane tier caps.
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_RATICATE_ALOLA), 83u);
+    EXPECT_EQ(GetSpeciesBaseAttack(SPECIES_RATICATE_ALOLA), 88u);
+    EXPECT_EQ(GetSpeciesBaseDefense(SPECIES_RATICATE_ALOLA), 76u);
+    EXPECT_EQ(GetSpeciesBaseSpDefense(SPECIES_RATICATE_ALOLA), 86u);
+    EXPECT_EQ(GetSpeciesBaseSpeed(SPECIES_RATICATE_ALOLA), 85u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_RATICATE_ALOLA), 458u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_BASTIODON), 506u);
+
+    // No newly added 2x defensive multiplier abilities on rebalanced species.
+    for (i = 0; i < ARRAY_COUNT(sNoAddedBulkMultSpecies); i++)
+    {
+        for (slot = 0; slot < NUM_ABILITY_SLOTS; slot++)
+        {
+            enum Ability ab = GetSpeciesAbility(sNoAddedBulkMultSpecies[i], (u8)slot);
+            EXPECT_NE(ab, ABILITY_FUR_COAT);
+            EXPECT_NE(ab, ABILITY_FLUFFY);
+            EXPECT_NE(ab, ABILITY_ICE_SCALES);
+        }
+    }
+
+    // OFF restores exact vanilla parity for Kanto starters and Alolan Raticate.
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    EXPECT_EQ(GetSpeciesBaseHP(SPECIES_SHEDINJA), 1u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_VENUSAUR), 525u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_CHARIZARD), 534u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_BLASTOISE), 530u);
+    EXPECT_EQ(GetSpeciesBaseStatTotal(SPECIES_RATICATE_ALOLA), 413u);
+
+    gSaveBlock3Ptr->custom = savedCustom;
+}
+
+SINGLE_BATTLE_TEST("CustomBalance Lv50 Hoopa-Confined Aura Sphere breaks rebalanced Alolan Raticate with and without Chople Berry", s16 damage)
+{
+    enum Item heldItem;
+
+    PARAMETRIZE { heldItem = ITEM_NONE; }
+    PARAMETRIZE { heldItem = ITEM_CHOPLE_BERRY; }
+
+    GIVEN {
+        CustomSave_InitDefaults();
+        CustomBalance_SetBalanceModeEnabled(TRUE);
+        CustomBalance_SetBonusMovesEnabled(TRUE);
+        PLAYER(SPECIES_HOOPA_CONFINED) { Level(50); Speed(150); Moves(MOVE_AURA_SPHERE); }
+        OPPONENT(SPECIES_RATICATE_ALOLA) { Level(50); Speed(50); Item(heldItem); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Level(50); Speed(50); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        if (heldItem == ITEM_NONE)
+            TURN { MOVE(player, MOVE_AURA_SPHERE); SEND_OUT(opponent, 1); }
+        else
+            TURN { MOVE(player, MOVE_AURA_SPHERE); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_AURA_SPHERE, player);
+        if (heldItem == ITEM_NONE)
+        {
+            HP_BAR(opponent, hp: 0);
+        }
+        else
+        {
+            HP_BAR(opponent, captureDamage: &results[i].damage);
+        }
+    } THEN {
+        if (heldItem == ITEM_CHOPLE_BERRY)
+        {
+            // Even with Chople Berry halving 4x Fighting to 2x, uninvested Lv50 Hoopa deals > 55% HP.
+            EXPECT_GT(results[i].damage * 100, opponent->maxHP * 55);
+        }
+        CustomBalance_SetBonusMovesEnabled(FALSE);
+        CustomBalance_SetBalanceModeEnabled(FALSE);
+    }
 }

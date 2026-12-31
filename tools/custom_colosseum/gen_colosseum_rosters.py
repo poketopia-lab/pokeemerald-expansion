@@ -944,8 +944,8 @@ def _read_pools_tsv(
             raise ValueError(f"{loc}: unknown ai_style '{row['ai_style']}'")
 
         arch_idx = int(row["archetype_idx"])
-        if not (0 <= arch_idx <= 2):
-            raise ValueError(f"{loc}: archetype_idx {arch_idx} out of [0..2]")
+        if not (0 <= arch_idx <= 5):
+            raise ValueError(f"{loc}: archetype_idx {arch_idx} out of [0..5]")
         is_leader = _parse_bool01(row["is_leader"], "is_leader", loc)
         if is_leader and arch_idx != 0:
             raise ValueError(f"{loc}: leader pool must use archetype_idx=0 (fixed boss policy)")
