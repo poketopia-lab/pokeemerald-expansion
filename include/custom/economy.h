@@ -2,6 +2,7 @@
 #define GUARD_CUSTOM_ECONOMY_H
 
 #include "global.h"
+#include "constants/species.h"
 #include "custom/save_data.h"
 
 /*
@@ -35,6 +36,19 @@ enum CustomEconomyCategory
     CUSTOM_ECON_CAT_STATE_EDIT = 2, /* BP: HPT3 Status Editor commit billing (customFlags bit 18) */
     CUSTOM_ECON_CAT_ITEM_PACK = 3,  /* BP: HPT7 Item Packs sShopDefs[0..11] (customFlags bit 19) */
     CUSTOM_ECON_CAT_COUNT = 4,
+};
+
+/*
+ * 4 species-rank bands used to scale HPT3/HPT4 functional training BP costs
+ * via half-unit multipliers ((band + 1) / 2 = 0.5x / 1.0x / 1.5x / 2.0x).
+ */
+enum CustomEconomyRankBand
+{
+    CUSTOM_ECON_RANK_BAND_LOW   = 0, /* Macro F..D   (0.5x, ceiling) */
+    CUSTOM_ECON_RANK_BAND_MID   = 1, /* Macro C..B   (1.0x, baseline) */
+    CUSTOM_ECON_RANK_BAND_HIGH  = 2, /* Macro A..S   (1.5x, ceiling) */
+    CUSTOM_ECON_RANK_BAND_TOP   = 3, /* Macro SS..EX (2.0x) */
+    CUSTOM_ECON_RANK_BAND_COUNT = 4,
 };
 
 /*
@@ -221,6 +235,31 @@ bool32 CustomEconomy_CanAffordBp(enum CustomEconomyCategory category, u16 baseCo
  *   or balance is insufficient (balance unchanged).
  */
 bool32 CustomEconomy_TrySpendBp(enum CustomEconomyCategory category, u16 baseCost, u16 *outSpent);
+
+/*
+ * Maps a species into one of the 4 training BP rank bands (F..D=0.5x, C..B=1.0x,
+ * A..S=1.5x, SS..EX=2.0x) using CustomSpeciesRank_GetMacroTier().
+ *
+ * Params:
+ *   species - Target species enum ID.
+ * Returns:
+ *   enum CustomEconomyRankBand in [0..3]; defaults safely to CUSTOM_ECON_RANK_BAND_MID
+ *   for SPECIES_NONE, out-of-range IDs, or when CUSTOM_SPECIES_RANK is disabled.
+ */
+enum CustomEconomyRankBand CustomEconomy_GetTrainingRankBand(enum Species species);
+
+/*
+ * Scales a baseline (C..B = 1.0x) HPT3/HPT4 functional training BP unit price
+ * for `species` using ceiling half-step arithmetic ((baseBp * (band + 1) + 1) / 2).
+ * Cosmetic changes (ball, friendship, gender) are intentionally NOT passed here.
+ *
+ * Params:
+ *   baseBp  - Baseline BP unit cost from CustomEconomy_GetPrices().
+ *   species - Target Pokemon species enum ID.
+ * Returns:
+ *   0 when baseBp == 0; otherwise ceiling-scaled BP clamped at CUSTOM_COLOSSEUM_MAX_BP.
+ */
+u16 CustomEconomy_ScaleTrainingBpForSpecies(u16 baseBp, enum Species species);
 
 /*
  * Grants BP into SaveBlock3 (saturating at CUSTOM_COLOSSEUM_MAX_BP and tracking

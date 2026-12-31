@@ -126,7 +126,7 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
         EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
         EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
 
-        /* [L] wraps to category 5 (Special: Rentals & Cup Passes), navigate to Castle Pass (idx 2, 25 BP) */
+        /* [L] wraps to category 5 (Special: Rentals & Cup Passes), navigate to Castle Pass (idx 2, 45 BP) */
         EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
         EXPECT_EQ(CustomItemUi_GetState()->category, CUSTOM_ITEM_UI_SHOP_CAT_SPECIAL);
         EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
@@ -135,7 +135,7 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
         EXPECT_EQ(CustomItemUi_GetState()->confirmOpen, TRUE);
         EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
         EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
-        EXPECT_EQ(CustomColosseum_GetBp(), (u16)(60u - itemCost - 25u));
+        EXPECT_EQ(CustomColosseum_GetBp(), (u16)(60u - itemCost - 45u));
         EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_CASTLE), TRUE);
 
         /* [B] exits HPTM back to Tab 0 (Cups); [L] goes to Tab 3 (Records); verify HPT7 snapshot */
@@ -145,7 +145,7 @@ TEST("CustomColosseumUi navigates Lobby tabs, Setup options, BP Exchange, and ex
         EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
         EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
         CustomColosseumUi_BuildPacket(&pkt);
-        EXPECT_EQ(pkt.battlePoints, (u16)(60u - itemCost - 25u));
+        EXPECT_EQ(pkt.battlePoints, (u16)(60u - itemCost - 45u));
         EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_CASTLE].unlocked, 1);
         EXPECT((pkt.shopPurchasedMask & (1u << 2)) != 0);
     }
@@ -198,12 +198,12 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
         CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
     }
 
-    /* Result screen celebrates 7/7 clear at Gate default 100% (34 BP) + Master Rank, Reverse & Neon newly unlocked */
+    /* Result screen celebrates 7/7 clear at Gate default 100% (52 BP) + Master Rank, Reverse & Neon newly unlocked */
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(pkt.runCleared, 1);
     EXPECT_EQ(pkt.battlesWonInRun, 7);
-    EXPECT_EQ(pkt.bpEarnedInRun, 34);
+    EXPECT_EQ(pkt.bpEarnedInRun, 52);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_MASTER) != 0);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE) != 0);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_NEON) != 0);
@@ -222,7 +222,7 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(CustomColosseum_GetRunState()->runFailed, TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 34);
+    EXPECT_EQ(CustomColosseum_GetBp(), 52);
 
     /* Verify fast defeat retry bar: default cursor 0 = Immediate Rematch restarts Battle 1/7 in 1 press! */
     CustomColosseumUi_BuildPacket(&pkt);
@@ -346,32 +346,32 @@ TEST("CustomColosseumUi Phase C drives Cauldron setup, extraCups[4], Survival su
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
     EXPECT_EQ(pkt.cauldronLevel, 10u);
 
-    /* Win Round 1 (+5 BP = 2.5x of 2 BP), then voluntary B->B retire keeps 5 BP and preserves chosen 250% intensity (no clawback, no spill). */
+    /* Win Round 1 (+10 BP = 2.5x of 4 BP), then voluntary B->B retire keeps 10 BP and preserves chosen 250% intensity (no clawback, no spill). */
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
-    EXPECT_EQ(CustomColosseum_GetBp(), 5u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
-    EXPECT_EQ(CustomColosseum_GetBp(), 5u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
     EXPECT_EQ(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK, 0u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 10u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
 
-    /* Start again at 250% (step 10 -> 5 BP/win), win Round 1 (+5 BP -> 10 BP), lose Round 2 (1st loss -> pending retry, no clawback/spill yet),
-     * accept retry, and lose Round 2 again -> claws back +3 BP bonus and spills 2 steps (10 -> 8 = 200%)! */
+    /* Start again at 250% (step 10 -> 10 BP/win), win Round 1 (+10 BP -> 20 BP), lose Round 2 (1st loss -> pending retry, no clawback/spill yet),
+     * accept retry, and lose Round 2 again -> claws back +6 BP bonus and spills 2 steps (10 -> 8 = 200%)! */
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Immediate rematch at 250% */
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u);
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);
     CustomColosseumUi_BuildPacket(&pkt);
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u); /* 1st loss pauses for mid-run retry before clawback */
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u); /* 1st loss pauses for mid-run retry before clawback */
     EXPECT_NE(pkt.resultFlags & CUSTOM_MGBA_COLOSSEUM_RESFLAG_MIDRUN_RETRY, 0u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, FALSE);
     EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Accept mid-run retry */
     CustomColosseumUi_OnBattleFinished(B_OUTCOME_LOST);        /* 2nd loss finalizes defeat */
     CustomColosseumUi_BuildPacket(&pkt);
-    EXPECT_EQ(CustomColosseum_GetBp(), 7u); /* 5 previous + 2 base 1.0x */
+    EXPECT_EQ(CustomColosseum_GetBp(), 14u); /* 10 previous + 4 base 1.0x */
     EXPECT_NE(pkt.phaseCFlags & CUSTOM_MGBA_COLOSSEUM_PFLAG_CAULDRON_CLAWBACK, 0u);
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronLevel, 8u); /* Spilled 10 -> 8 (200%) */
     EXPECT_EQ(CustomColosseumUi_GetState()->cauldronSpilled, TRUE);

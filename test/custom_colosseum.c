@@ -299,7 +299,7 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(run->battleIndex, 0);
     EXPECT_EQ(run->playerRosterCount, PARTY_SIZE);
 
-    /* Battles 1..6: 6 distinct regular trainers, 4-mon Doubles slice; Gate default 100% (1.0x) awards +2 BP each */
+    /* Battles 1..6: 6 distinct regular trainers, 4-mon Doubles slice; Gate default 100% (1.0x) awards +4 BP each */
     for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; round++)
     {
         const struct CustomColosseumOpponentDef *opp = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
@@ -315,10 +315,10 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
         EXPECT_EQ(run->runActive, TRUE);
         EXPECT_EQ(run->battleIndex, round + 1);
-        EXPECT_EQ(run->lastBattleBpAwarded, 2);
+        EXPECT_EQ(run->lastBattleBpAwarded, 4);
     }
 
-    /* Battle 7: Gate Leader Green, clears cup at 100% (1.0x) for 2 + 20 = 22 BP (total 34 BP) */
+    /* Battle 7: Gate Leader Green, clears cup at 100% (1.0x) for 4 + 24 = 28 BP (total 52 BP) */
     {
         const struct CustomColosseumOpponentDef *leader = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
         EXPECT(leader != NULL);
@@ -330,10 +330,10 @@ TEST("CustomColosseum runs a full 7-battle cup, prevents duplicate opponents, aw
     EXPECT_EQ(run->runActive, FALSE);
     EXPECT_EQ(run->runCleared, TRUE);
     EXPECT_EQ(run->battlesWonInRun, 7);
-    EXPECT_EQ(run->lastBattleBpAwarded, 22);
-    EXPECT_EQ(run->bpEarnedInRun, 34);
-    EXPECT_EQ(CustomColosseum_GetBp(), 34);
-    EXPECT_EQ(CustomColosseum_GetLifetimeBp(), 34);
+    EXPECT_EQ(run->lastBattleBpAwarded, 28);
+    EXPECT_EQ(run->bpEarnedInRun, 52);
+    EXPECT_EQ(CustomColosseum_GetBp(), 52);
+    EXPECT_EQ(CustomColosseum_GetLifetimeBp(), 52);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalWins, 7);
     EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 7);
 
@@ -430,7 +430,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     }
     EXPECT_EQ(GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_LEVEL), 75);
 
-    /* Win 2 rounds at Gate default 100% (+4 BP), then forfeit on Round 3 -> keeps 4 BP, resets streak, no clear */
+    /* Win 2 rounds at Gate default 100% (+8 BP), then forfeit on Round 3 -> keeps 8 BP, resets streak, no clear */
     for (i = 0; i < 2; i++)
     {
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
@@ -440,7 +440,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_FORFEITED), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetRunState()->runActive, FALSE);
     EXPECT_EQ(CustomColosseum_GetRunState()->runFailed, TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 4);
+    EXPECT_EQ(CustomColosseum_GetBp(), 8);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalWins, 2);
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 1);
     EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 0);
@@ -453,29 +453,32 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_RENTAL, 3, NULL),
         CUSTOM_COLOSSEUM_ERR_LOCKED_RENTAL);
 
-    /* BP Shop: insufficient BP rejected (4 BP < 5 BP Muscle Band / 20 BP Rental), valid purchases deduct BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MUSCLE_BAND), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP);
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP); /* Rental 3 (20 BP) */
+    /* BP Shop: insufficient BP rejected (8 BP < 30 BP Rental), D-tier purchases deduct 2 BP each, then 2 BP < 4 BP Muscle Band */
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP); /* Rental 3 (30 BP) */
 
-    CustomColosseum_AddBp(100);
-    EXPECT_EQ(CustomColosseum_GetBp(), 104);
-
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK); /* D tier: 3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 101);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_OK); /* D tier: 2 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 6);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), TRUE);
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_STICKY_BARB), CUSTOM_COLOSSEUM_ERR_ALREADY_UNLOCKED);
 
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_BERSERK_GENE), CUSTOM_COLOSSEUM_OK); /* D tier: 3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 98);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_BERSERK_GENE), CUSTOM_COLOSSEUM_OK); /* D tier: 2 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 4);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_BERSERK_GENE), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FOCUS_SASH), FALSE);
 
-    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* Rental 3 (20 BP) */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MICLE_BERRY), CUSTOM_COLOSSEUM_OK); /* D tier: 2 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 2);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MUSCLE_BAND), CUSTOM_COLOSSEUM_ERR_INSUFFICIENT_BP); /* 2 < 4 BP */
+
+    CustomColosseum_AddBp(100);
+    EXPECT_EQ(CustomColosseum_GetBp(), 102);
+
+    EXPECT_EQ(CustomColosseum_PurchaseShopItem(0), CUSTOM_COLOSSEUM_OK); /* Rental 3 (30 BP) */
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(3), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 72);
 
     /* ITEM_PACK_FREE (bit 19) zeroes individual battle-item BP cost without affecting Rentals/Passes */
-    EXPECT_EQ(CustomColosseum_GetBattleItemEffectiveCostBp(ITEM_MUSCLE_BAND), 5);
+    EXPECT_EQ(CustomColosseum_GetBattleItemEffectiveCostBp(ITEM_MUSCLE_BAND), 4);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
     EXPECT_EQ(CustomColosseum_GetBattleItemEffectiveCostBp(ITEM_MUSCLE_BAND), 0);
     EXPECT_EQ(CustomColosseum_GetBattleItemEffectiveCostBp(ITEM_AUDINITE), 0);
@@ -483,7 +486,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(1), 0);  /* Rental 5 still costs BP */
     EXPECT_GT(CustomColosseum_GetShopEffectiveCostBp(2), 0);  /* Castle Pass still costs BP */
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MUSCLE_BAND), CUSTOM_COLOSSEUM_OK); /* -> 0 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 72);
     EXPECT_EQ(CustomColosseum_IsBattleItemOwned(ITEM_MUSCLE_BAND), TRUE);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
@@ -496,7 +499,7 @@ TEST("CustomColosseum handles mid-run losses, Factory rental-only, BP shop unloc
     EXPECT_EQ(CustomColosseum_IsCupUnlocked(CUSTOM_COLOSSEUM_STARVIEW), TRUE);
     EXPECT_EQ(CustomColosseum_IsRankUnlocked(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_RANK_MASTER), TRUE);
     EXPECT_EQ(CustomColosseum_IsRentalUnlocked(5), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 78);
+    EXPECT_EQ(CustomColosseum_GetBp(), 72);
 
     /* Disabling Sandbox restores earned unlock state cleanly */
     CustomColosseum_SetSandboxUnlocked(FALSE);
@@ -799,13 +802,13 @@ TEST("CustomColosseum individual battle-item shop enforces progression gates and
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_RED_ORB), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, FALSE);
 
-    /* Early individual purchases deduct exact single-item BP (D=3, C=5) */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_BERSERK_GENE), CUSTOM_COLOSSEUM_OK); /* 3 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_SILK_SCARF), CUSTOM_COLOSSEUM_OK);   /* 5 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MICLE_BERRY), CUSTOM_COLOSSEUM_OK);  /* 3 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_AUDINITE), CUSTOM_COLOSSEUM_OK);     /* 3 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_INCINIUM_Z), CUSTOM_COLOSSEUM_OK);   /* 3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 4983);
+    /* Early individual purchases deduct exact single-item BP (D=2, C=4) */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_BERSERK_GENE), CUSTOM_COLOSSEUM_OK); /* 2 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_SILK_SCARF), CUSTOM_COLOSSEUM_OK);   /* 4 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MICLE_BERRY), CUSTOM_COLOSSEUM_OK);  /* 2 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_AUDINITE), CUSTOM_COLOSSEUM_OK);     /* 2 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_INCINIUM_Z), CUSTOM_COLOSSEUM_OK);   /* 2 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 4988);
     EXPECT_EQ(CustomColosseum_CountOwnedBattleItems(), 5u);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_STICKY_BARB), FALSE); /* Only bought items are granted */
 
@@ -825,14 +828,14 @@ TEST("CustomColosseum individual battle-item shop enforces progression gates and
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_CHARIZARDITE_Y), TRUE);
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_MEWTWONITE_Y), FALSE);
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_RED_ORB), FALSE);
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_FOCUS_SASH), CUSTOM_COLOSSEUM_OK); /* A=12 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_SITRUS_BERRY), CUSTOM_COLOSSEUM_OK); /* A=12 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_FOCUS_SASH), CUSTOM_COLOSSEUM_OK); /* A=15 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_SITRUS_BERRY), CUSTOM_COLOSSEUM_OK); /* A=15 BP */
 
     /* Clearing 3 non-Castle base cups unlocks CASTLE_OR_3 (Mewtwonite Y) but NOT CASTLE_CLEAR (Red Orb) */
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_FACTORY].singlesClearRank = 1;
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_MEWTWONITE_Y), TRUE);
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_RED_ORB), FALSE);
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MEWTWONITE_Y), CUSTOM_COLOSSEUM_OK); /* S=16 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MEWTWONITE_Y), CUSTOM_COLOSSEUM_OK); /* S=25 BP */
 
     /* Sandbox bypasses CASTLE_CLEAR; disabling restores lock; clearing Castle unlocks Red Orb / Legend Plate */
     CustomColosseum_SetSandboxUnlocked(TRUE);
@@ -842,8 +845,8 @@ TEST("CustomColosseum individual battle-item shop enforces progression gates and
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_CASTLE].singlesClearRank = 1;
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_RED_ORB), TRUE);
     EXPECT_EQ(CustomColosseum_IsBattleItemUnlocked(ITEM_LEGEND_PLATE), TRUE);
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_RED_ORB), CUSTOM_COLOSSEUM_OK); /* EX=20 BP */
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_LEGEND_PLATE), CUSTOM_COLOSSEUM_OK); /* EX=20 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_RED_ORB), CUSTOM_COLOSSEUM_OK); /* EX=40 BP */
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_LEGEND_PLATE), CUSTOM_COLOSSEUM_OK); /* EX=40 BP */
 
     /* Buy every remaining catalog item individually and verify exhaustive 353/92/35/47 coverage */
     CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_ITEM_PACK, TRUE);
@@ -898,8 +901,8 @@ TEST("CustomColosseum individual berry purchases honor gates and infinite reuse 
     CustomSave_SetOwnedItemsMode(CUSTOM_OWNED_ITEMS_MODE_ON);
     CustomColosseum_AddBp(40);
 
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MICLE_BERRY), CUSTOM_COLOSSEUM_OK); /* D=3 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 37);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_MICLE_BERRY), CUSTOM_COLOSSEUM_OK); /* D=2 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 38);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_MICLE_BERRY), TRUE);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), FALSE);
     EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_HABAN_BERRY), CUSTOM_COLOSSEUM_ERR_LOCKED_SHOP);
@@ -911,8 +914,8 @@ TEST("CustomColosseum individual berry purchases honor gates and infinite reuse 
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_SITRUS_BERRY), FALSE);
 
     gSaveBlock3Ptr->custom.colosseum.cups[CUSTOM_COLOSSEUM_SUNSET].singlesClearRank = 1;
-    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_FIGY_BERRY), CUSTOM_COLOSSEUM_OK); /* A=12 BP */
-    EXPECT_EQ(CustomColosseum_GetBp(), 17);
+    EXPECT_EQ(CustomColosseum_PurchaseBattleItem(ITEM_FIGY_BERRY), CUSTOM_COLOSSEUM_OK); /* A=15 BP */
+    EXPECT_EQ(CustomColosseum_GetBp(), 15);
     EXPECT_EQ(CustomOwnedItems_HasItem(ITEM_FIGY_BERRY), TRUE);
 
     /* Equip the same purchased berry onto two Pokemon in infinite mode. */
@@ -935,7 +938,7 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
     CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
     SetMoney(&gSaveBlock1Ptr->money, 0);
 
-    /* Gate Standard at 100% (step 4 = 1.0x): 1,000 yen/win + 5,000 yen clear = 12,000 yen total (plus 34 BP). */
+    /* Gate Standard at 100% (step 4 = 1.0x): 1,000 yen/win + 5,000 yen clear = 12,000 yen total (plus 52 BP). */
     SeedValidHandParty();
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES,
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL, NULL), CUSTOM_COLOSSEUM_OK);
@@ -956,7 +959,7 @@ TEST("CustomColosseum awards prize money alongside BP on wins and clears")
     EXPECT_EQ(run->lastBattleMoneyAwarded, 6000u);
     EXPECT_EQ(run->moneyEarnedInRun, 12000u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 12000u);
-    EXPECT_EQ(CustomColosseum_GetBp(), 34u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 52u);
 
     /* Defeat at 100% preserves prior earned prize money while resetting lastBattleMoneyAwarded to 0. */
     EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_STARVIEW, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
@@ -1170,8 +1173,8 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
     EXPECT_EQ(opp, CustomColosseum_GetLeaderOpponentDefForRank(CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_RANK_MASTER));
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
 
-    /* Gate Standard (base 2 BP / 1000 yen per win) with 250% (step 10 = 2.5x -> 5 BP / 2500 yen per win).
-     * Win 2 -> voluntary Retire keeps 100% boosted (10 BP, 5000 yen)! */
+    /* Gate Standard (base 4 BP / 1000 yen per win) with 250% (step 10 = 2.5x -> 10 BP / 2500 yen per win).
+     * Win 2 -> voluntary Retire keeps 100% boosted (20 BP, 5000 yen)! */
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
@@ -1183,15 +1186,15 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     }
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
     EXPECT_EQ(CustomColosseum_RetireRun(), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetRunState()->runActive, FALSE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 5000u);
 
-    /* Same Gate Standard 250% (step 10) run: Win 2 (10 BP / 5000 yen, base 4 BP / 2000 yen), then LOSE Round 3:
-     * Cauldron bonus (+6 BP / +3000 yen) clawed back, 100% of 1.0x base (4 BP / 2000 yen) kept! */
+    /* Same Gate Standard 250% (step 10) run: Win 2 (20 BP / 5000 yen, base 8 BP / 2000 yen), then LOSE Round 3:
+     * Cauldron bonus (+12 BP / +3000 yen) clawed back, 100% of 1.0x base (8 BP / 2000 yen) kept! */
     ResetColosseumTestEnv();
     CustomColosseum_SetSandboxUnlocked(TRUE);
     SeedValidHandParty();
@@ -1204,16 +1207,16 @@ TEST("CustomColosseum Fiends Cauldron escalates opponent tiers, boosts rewards, 
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     }
-    EXPECT_EQ(CustomColosseum_GetBp(), 30u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 40u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 6000u);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 30u);       /* Pending retry holds bonus until finalized */
+    EXPECT_EQ(CustomColosseum_GetBp(), 40u);       /* Pending retry holds bonus until finalized */
     EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(CustomColosseum_GetBp(), 24u);       /* 20 pre-existing + 4 base 1.0x */
+    EXPECT_EQ(CustomColosseum_GetBp(), 28u);       /* 20 pre-existing + 8 base 1.0x */
     EXPECT_EQ(CustomEconomy_GetMoney(), 3000u);    /* 1000 pre-existing + 2000 base 1.0x */
-    EXPECT_EQ(CustomColosseum_GetRunState()->bpEarnedInRun, 4u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->bpEarnedInRun, 8u);
     EXPECT_EQ(CustomColosseum_GetRunState()->moneyEarnedInRun, 2000u);
 
     ResetColosseumTestEnv();
@@ -3166,7 +3169,7 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
     u32 i;
     const struct CustomColosseumRunState *run;
 
-    /* 1. Normal Gate Standard (100% = step 4: 2 BP / 1000 yen per win, 20 BP / 5000 yen clear). */
+    /* 1. Normal Gate Standard (100% = step 4: 4 BP / 1000 yen per win, 24 BP / 5000 yen clear). */
     ResetColosseumTestEnv();
     SeedValidHandParty();
     SetMoney(&gSaveBlock1Ptr->money, 0);
@@ -3174,10 +3177,10 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
         CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 4u, NULL), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetRunState()->midRunRetriesLeft, 1u);
 
-    /* Win Round 1 (+2 BP / +1000 yen). */
+    /* Win Round 1 (+4 BP / +1000 yen). */
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(CustomColosseum_GetBp(), 2u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 4u);
     EXPECT_EQ(CustomEconomy_GetMoney(), 1000u);
 
     /* Prepare Round 2 and snapshot opponent identity. */
@@ -3214,19 +3217,19 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
         EXPECT_EQ(GetMonData(&oppAfter[i], MON_DATA_HELD_ITEM), GetMonData(&oppBefore[i], MON_DATA_HELD_ITEM));
     }
 
-    /* Winning the retried Round 2 halves ONLY that battle's BP (2 -> 1) and money (1000 -> 500). */
+    /* Winning the retried Round 2 halves ONLY that battle's BP (4 -> 2) and money (1000 -> 500). */
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(run->lastBattleBpAwarded, 1u);
+    EXPECT_EQ(run->lastBattleBpAwarded, 2u);
     EXPECT_EQ(run->lastBattleMoneyAwarded, 500u);
-    EXPECT_EQ(run->bpEarnedInRun, 3u);
+    EXPECT_EQ(run->bpEarnedInRun, 6u);
     EXPECT_EQ(run->moneyEarnedInRun, 1500u);
     EXPECT_EQ(run->battleIndex, 2u);
     EXPECT_EQ(run->activeBattleIsRetry, FALSE);
 
-    /* Subsequent Round 3 win awards full 100% reward again (+2 BP / +1000 yen). */
+    /* Subsequent Round 3 win awards full 100% reward again (+4 BP / +1000 yen). */
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(run->lastBattleBpAwarded, 2u);
+    EXPECT_EQ(run->lastBattleBpAwarded, 4u);
     EXPECT_EQ(run->lastBattleMoneyAwarded, 1000u);
 
     /* Second defeat in the same run (midRunRetriesLeft == 0) finalizes immediately. */
@@ -3238,7 +3241,7 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
     EXPECT_EQ(CustomColosseum_GetSaveData()->totalLosses, 1u);
     EXPECT_EQ(CustomColosseum_GetSaveData()->currentStreak, 0u);
 
-    /* 2. Battle 7 (Leader) retry win halves ONLY Battle 7 win reward while keeping full Clear bonus (1 + 20 = 21 BP). */
+    /* 2. Battle 7 (Leader) retry win halves ONLY Battle 7 win reward while keeping full Clear bonus (2 + 24 = 26 BP). */
     ResetColosseumTestEnv();
     SeedValidHandParty();
     SetMoney(&gSaveBlock1Ptr->money, 0);
@@ -3255,9 +3258,9 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     run = CustomColosseum_GetRunState();
     EXPECT_EQ(run->runCleared, TRUE);
-    EXPECT_EQ(run->lastBattleBpAwarded, 21u);    /* 2/2 win + 20 clear */
+    EXPECT_EQ(run->lastBattleBpAwarded, 26u);    /* 4/2 win + 24 clear */
     EXPECT_EQ(run->lastBattleMoneyAwarded, 5500u); /* 1000/2 win + 5000 clear */
-    EXPECT_EQ(CustomColosseum_GetBp(), 33u);     /* 6*2 + 21 */
+    EXPECT_EQ(CustomColosseum_GetBp(), 50u);     /* 6*4 + 26 */
 
     /* 3. Above 100% Cauldron anti-exploit: losing then accepting retry and retiring BEFORE winning still claws back bonus. */
     ResetColosseumTestEnv();
@@ -3271,13 +3274,13 @@ TEST("CustomColosseum mid-run retry preserves round, opponent, cauldron, halves 
         CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
     }
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u);
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u);
     CustomColosseum_PrepareCurrentBattle(NULL, NULL);
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(CustomColosseum_GetBp(), 10u); /* Pending retry has not clawed back yet */
+    EXPECT_EQ(CustomColosseum_GetBp(), 20u); /* Pending retry has not clawed back yet */
     EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_RetireRun(), CUSTOM_COLOSSEUM_OK);
-    EXPECT_EQ(CustomColosseum_GetBp(), 4u);  /* Bonus clawed back on post-loss retire */
+    EXPECT_EQ(CustomColosseum_GetBp(), 8u);  /* Bonus clawed back on post-loss retire */
     EXPECT_EQ(CustomEconomy_GetMoney(), 2000u);
 
     /* 4. Mid-battle forfeit on first defeat finalizes immediately without offering mid-run retry. */
@@ -3354,6 +3357,62 @@ TEST("CustomColosseum mid-run retry restores Survival pre-battle HP/PP/status an
     EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
     EXPECT_EQ(CustomColosseum_GetRunState()->neonTradeAvailable, FALSE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum BP rewards scale monotonically across all 9 cups and individual items span 2 to 40 BP")
+{
+    static const enum CustomColosseumId sProgOrder[CUSTOM_COLOSSEUM_COUNT] = {
+        CUSTOM_COLOSSEUM_GATE,
+        CUSTOM_COLOSSEUM_SUNSET,
+        CUSTOM_COLOSSEUM_FACTORY,
+        CUSTOM_COLOSSEUM_REVERSE,
+        CUSTOM_COLOSSEUM_NEON,
+        CUSTOM_COLOSSEUM_SURVIVAL,
+        CUSTOM_COLOSSEUM_PRISM,
+        CUSTOM_COLOSSEUM_CASTLE,
+        CUSTOM_COLOSSEUM_STARVIEW,
+    };
+    static const u16 sExpectedStdTotal[CUSTOM_COLOSSEUM_COUNT] = { 52u, 58u, 70u, 77u, 87u, 96u, 109u, 130u, 170u };
+    static const u16 sExpectedMstTotal[CUSTOM_COLOSSEUM_COUNT] = { 97u, 116u, 133u, 147u, 160u, 185u, 204u, 246u, 306u };
+    u32 i;
+    u16 prevStd = 0;
+    u16 prevMst = 0;
+
+    ResetColosseumTestEnv();
+
+    /* All 9 cups increase monotonically by progression tier (fixing Castle inversion). */
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef(sProgOrder[i]);
+        u16 stdTotal;
+        u16 mstTotal;
+
+        EXPECT_NE(cup, NULL);
+        stdTotal = (u16)(cup->bpPerWinStandard * CUSTOM_COLOSSEUM_BATTLES_PER_CUP + cup->bpClearStandard);
+        mstTotal = (u16)(cup->bpPerWinMaster * CUSTOM_COLOSSEUM_BATTLES_PER_CUP + cup->bpClearMaster);
+        EXPECT_EQ(stdTotal, sExpectedStdTotal[i]);
+        EXPECT_EQ(mstTotal, sExpectedMstTotal[i]);
+        EXPECT_GT(stdTotal, prevStd);
+        EXPECT_GT(mstTotal, prevMst);
+        prevStd = stdTotal;
+        prevMst = mstTotal;
+    }
+
+    /* Non-item BP shop prices (Rentals & Cup Passes) scale with the expanded BP curve. */
+    EXPECT_EQ(CustomColosseum_GetShopDef(0)->costBp, 30u);
+    EXPECT_EQ(CustomColosseum_GetShopDef(1)->costBp, 50u);
+    EXPECT_EQ(CustomColosseum_GetShopDef(2)->costBp, 45u);
+    EXPECT_EQ(CustomColosseum_GetShopDef(3)->costBp, 80u);
+
+    /* Individual battle items span D=2, C=4, B=8, A=15, S=25, EX=40 BP. */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_BIG_ROOT)->costBp, 2u);        /* D */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_CHARCOAL)->costBp, 4u);        /* C */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_CLEAR_AMULET)->costBp, 8u);    /* B */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_CHOICE_SCARF)->costBp, 15u);   /* A */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_LATIOSITE)->costBp, 25u);      /* S */
+    EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_ADAMANT_ORB)->costBp, 40u);    /* EX */
 
     ResetColosseumTestEnv();
 }
