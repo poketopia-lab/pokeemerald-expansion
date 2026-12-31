@@ -610,7 +610,7 @@ struct CustomColosseumRunState
     u32 baseMoneyEarnedInRun;    /* 1.0x base money earned so far (guaranteed kept on defeat) */
     u32 lastBattleMoneyAwarded;  /* Prize money awarded by the most recent RecordBattleOutcome() */
     u8 playerRosterCount;        /* Valid entries in playerRoster[] */
-    u8 activeVariantIndex;       /* Active opponent roster pattern [0..2] for current battle */
+    u8 activeVariantIndex;       /* Active opponent roster pattern [0..5] for current battle */
     u8 opponentOrder[CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP]; /* 6 unique pool indices drawn from [0..9] */
     u8 opponentVariants[CUSTOM_COLOSSEUM_BATTLES_PER_CUP];      /* Pre-rolled pattern [0..2] per round */
     u8 lastSelectedSlots[PARTY_SIZE]; /* playerRoster indices sent into active battle */

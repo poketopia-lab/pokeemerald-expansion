@@ -1120,8 +1120,35 @@ def run_self_test(repo_root: pathlib.Path) -> int:
         assert e.points == cur.points, f"Curated points mismatch for {e.species}"
         assert e.moves == cur.moves, f"Curated moves mismatch for {e.species}"
 
-    # Verify special minimal sets and synthesized move-quality regressions.
+    # Verify Phase 4A newly Scout-eligible battle-distinct and notable collectible forms exist in catalog.
     by_sym = {e.species: e for e in entries1}
+    for req_form in (
+        "SPECIES_TATSUGIRI_DROOPY",
+        "SPECIES_TATSUGIRI_STRETCHY",
+        "SPECIES_PIKACHU_COSPLAY",
+        "SPECIES_PIKACHU_ROCK_STAR",
+        "SPECIES_PIKACHU_BELLE",
+        "SPECIES_PIKACHU_POP_STAR",
+        "SPECIES_PIKACHU_PHD",
+        "SPECIES_PIKACHU_LIBRE",
+        "SPECIES_DUDUNSPARCE_THREE_SEGMENT",
+        "SPECIES_MAUSHOLD_FOUR",
+        "SPECIES_SQUAWKABILLY_BLUE",
+        "SPECIES_SQUAWKABILLY_WHITE",
+        "SPECIES_SHELLOS_EAST",
+        "SPECIES_GASTRODON_EAST",
+        "SPECIES_SINISTEA_ANTIQUE",
+        "SPECIES_POLTEAGEIST_ANTIQUE",
+        "SPECIES_POLTCHAGEIST_ARTISAN",
+        "SPECIES_SINISTCHA_MASTERPIECE",
+        "SPECIES_KELDEO_RESOLUTE",
+        "SPECIES_MAGEARNA_ORIGINAL",
+        "SPECIES_ZARUDE_DADA",
+        "SPECIES_PICHU_SPIKY_EARED",
+    ):
+        assert req_form in by_sym, f"Phase 4A Scout form missing from catalog: {req_form}"
+
+    # Verify special minimal sets and synthesized move-quality regressions.
     for sym, expected_moves in SPECIAL_MINIMAL_SETS.items():
         assert by_sym[sym].moves == expected_moves, f"Unexpected minimal set for {sym}: {by_sym[sym].moves}"
     for e in entries1:

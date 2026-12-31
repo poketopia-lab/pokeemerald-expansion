@@ -2381,6 +2381,70 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
         assert used_zcrys == all_zcrys, f"Missing Z-Crystals: {sorted(all_zcrys - used_zcrys)}"
         assert len(gmax_forms) >= 34, f"Expected >=34 G-Max forms, got {len(gmax_forms)}"
         assert not inv_dmax_sets, f"REVERSE_INVERSE must not have dmax_level>0: {inv_dmax_sets[:5]}"
+
+        # Phase 4B production coverage invariants:
+        # 1) 100% of Scout-eligible species appear in both SINGLES and DOUBLES sets.
+        # 2) Zero EX..B curated-pool blind spots.
+        # 3) Minimum species diversity in previously narrow facility pool groups.
+        # 4) Multi-set RANK_POOL build diversity with balanced per-(species,format) total weight == 80.
+        rank_tool_dir = str(repo_root / "tools" / "custom_species_rank")
+        if rank_tool_dir not in sys.path:
+            sys.path.insert(0, rank_tool_dir)
+        import gen_species_rank as gsr
+
+        rank_results, _, _ = gsr.generate_ranks(repo_root)
+        scout_elig = [r for r in rank_results if r.flags & gsr.FLAG_SCOUT_ELIGIBLE]
+        by_sp_fmt: dict[tuple[str, str], list[SetRow]] = {}
+        for s in s_list:
+            by_sp_fmt.setdefault((s.species, s.format), []).append(s)
+
+        miss_s = sorted(r.symbol for r in scout_elig if not by_sp_fmt.get((r.symbol, "SINGLES")))
+        miss_d = sorted(r.symbol for r in scout_elig if not by_sp_fmt.get((r.symbol, "DOUBLES")))
+        assert not miss_s, f"Phase 4B: {len(miss_s)} Scout species lack SINGLES sets: {miss_s[:10]}"
+        assert not miss_d, f"Phase 4B: {len(miss_d)} Scout species lack DOUBLES sets: {miss_d[:10]}"
+
+        curated_species = {m.species for ml in m_map.values() for m in ml}
+        high_missing = sorted(
+            r.symbol
+            for r in scout_elig
+            if gsr.tier_to_macro(r.tier) in ("EX", "SS", "S", "A", "B")
+            and r.symbol not in curated_species
+        )
+        assert not high_missing, f"Phase 4B: {len(high_missing)} EX..B species missing from curated pools: {high_missing[:10]}"
+
+        group_species: dict[str, set[str]] = {}
+        for p in p_rows:
+            gset = group_species.setdefault(p.pool_group, set())
+            for m in m_map.get(p.pool_id, ()):
+                gset.add(m.species)
+        for pg, min_sp in (
+            ("SURVIVAL_ENDURANCE", 140),
+            ("NEON_TRADE", 155),
+            ("STARVIEW_ALL", 155),
+            ("REVERSE_INVERSE", 160),
+            ("CASTLE_GS", 160),
+        ):
+            got_sp = len(group_species.get(pg, set()))
+            assert got_sp >= min_sp, f"Phase 4B: {pg} unique species {got_sp} < {min_sp}"
+
+        rk_by_sp_fmt: dict[tuple[str, str], list[SetRow]] = {}
+        for s in s_list:
+            if s.pool_scope == ("RANK_POOL",):
+                rk_by_sp_fmt.setdefault((s.species, s.format), []).append(s)
+        rk_multi_pairs = {k: v for k, v in rk_by_sp_fmt.items() if len(v) >= 2}
+        rk_multi_species = {sp for sp, _ in rk_multi_pairs}
+        assert len(rk_multi_species) >= 180, (
+            f"Phase 4B: expected >=180 multi-set RANK_POOL species, got {len(rk_multi_species)}"
+        )
+        assert len(rk_multi_pairs) >= 350, (
+            f"Phase 4B: expected >=350 multi-set RANK_POOL (species,format) pairs, got {len(rk_multi_pairs)}"
+        )
+        for (sp, fmt), grp in rk_multi_pairs.items():
+            w_sum = sum(s.weight for s in grp)
+            assert w_sum == 80, (
+                f"Phase 4B: RANK_POOL multi-set weight sum for ({sp}, {fmt}) must be 80 for balanced draw, got {w_sum}"
+            )
+
         prod_species = len({s.species for s in s_list})
         prod_summary = (
             f"prod_pools={len(v_prod)}, prod_sets={len(s_list)}, prod_species={prod_species}, "
