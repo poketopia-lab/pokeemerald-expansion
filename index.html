@@ -239,11 +239,22 @@ main{max-width:1280px;margin:0 auto;padding:10px 10px 64px;}
       </select>
       <select id="sortBy" aria-label="並び替え">
         <option value="id">図鑑ID順</option>
+        <option value="cost">ランク（選択中ギミック）</option>
+        <option value="r_none">ランク: ギミックなし</option>
+        <option value="r_mega">ランク: メガ</option>
+        <option value="r_z">ランク: Zワザ</option>
+        <option value="r_dmax">ランク: ダイマ</option>
+        <option value="r_tera">ランク: テラス</option>
+        <option value="r_all">ランク: 全解禁</option>
+        <option value="d_mega">伸び幅: メガ差分</option>
+        <option value="d_z">伸び幅: Zワザ差分</option>
+        <option value="d_dmax">伸び幅: ダイマ差分</option>
+        <option value="d_tera">伸び幅: テラス差分</option>
+        <option value="d_all">伸び幅: 最大差分</option>
         <option value="bst">合計種族値</option>
         <option value="cb">総合耐久 (CB)</option>
         <option value="pb">物理耐久 (PB)</option>
         <option value="sb">特殊耐久 (SB)</option>
-        <option value="cost">ランクコスト</option>
         <option value="hp">HP</option>
         <option value="atk">こうげき</option>
         <option value="def">ぼうぎょ</option>
@@ -448,6 +459,13 @@ main{max-width:1280px;margin:0 auto;padding:10px 10px 64px;}
 
     const metric = (m) => {
       const st = effStats(m);
+      if (state.sort.startsWith("r_")) {
+        return activeCost(m, state.sort.slice(2));
+      }
+      if (state.sort.startsWith("d_")) {
+        const gk = state.sort.slice(2);
+        return activeCost(m, gk) - activeCost(m, "none");
+      }
       switch (state.sort) {
         case "bst": return bst(st);
         case "cb": return bulk(st).cb;
@@ -463,10 +481,19 @@ main{max-width:1280px;margin:0 auto;padding:10px 10px 64px;}
         default: return m.id;
       }
     };
+    const tieMetric = (m) => {
+      if (state.sort.startsWith("d_")) {
+        return activeCost(m, state.sort.slice(2));
+      }
+      return 0;
+    };
     const dir = state.desc ? -1 : 1;
     list.sort((a, b) => {
       const d = metric(a) - metric(b);
-      return d !== 0 ? d * dir : a.id - b.id;
+      if (d !== 0) return d * dir;
+      const t = tieMetric(a) - tieMetric(b);
+      if (t !== 0) return t * dir;
+      return a.id - b.id;
     });
 
     state.filtered = list;
@@ -866,23 +893,37 @@ main{max-width:1280px;margin:0 auto;padding:10px 10px 64px;}
     if (state.modalIdx >= 0) renderModal();
   };
 
+  const gimmickSel = document.getElementById("gimmickFilter");
+  const sortSel = document.getElementById("sortBy");
   document.getElementById("ruleFilter").onchange = (e) => {
     state.rule = e.target.value;
     applyFilter(true);
     if (state.modalIdx >= 0) renderModal();
   };
-  document.getElementById("gimmickFilter").onchange = (e) => {
+  gimmickSel.onchange = (e) => {
     state.gimmick = e.target.value;
+    if (state.sort.startsWith("r_")) {
+      state.sort = "r_" + state.gimmick;
+      sortSel.value = state.sort;
+    } else if (state.sort.startsWith("d_")) {
+      state.sort = state.gimmick === "none" ? "r_none" : ("d_" + state.gimmick);
+      sortSel.value = state.sort;
+    }
     applyFilter(true);
     if (state.modalIdx >= 0) renderModal();
   };
   typeSel.onchange = () => { state.type = Number(typeSel.value); applyFilter(true); };
   document.getElementById("rankFilter").onchange = (e) => { state.rank = e.target.value; applyFilter(true); };
-  document.getElementById("sortBy").onchange = (e) => {
+  sortSel.onchange = (e) => {
     state.sort = e.target.value;
+    if (state.sort.startsWith("r_") || state.sort.startsWith("d_")) {
+      state.gimmick = state.sort.slice(2);
+      gimmickSel.value = state.gimmick;
+    }
     state.desc = state.sort !== "id";
     document.getElementById("sortDir").textContent = state.desc ? "降順 ↓" : "昇順 ↑";
     applyFilter(true);
+    if (state.modalIdx >= 0) renderModal();
   };
   document.getElementById("sortDir").onclick = () => {
     state.desc = !state.desc;
