@@ -30,6 +30,7 @@
 #include "custom/owned_items.h"
 #include "custom/passive.h"
 #include "custom/save_data.h"
+#include "custom/species_rank.h"
 #include "custom/state_editor.h"
 #include "test/test.h"
 
@@ -3771,6 +3772,188 @@ TEST("CustomColosseum: CTS and OTS sheet pools and sets are strictly filtered by
     }
     EXPECT_EQ(sawOtsPoolInOts, TRUE);
     EXPECT_EQ(sawCtsPoolInCts, TRUE);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum: 100% baseline fixed Leaders stay +1..+2 tiers above each cup window while 275% preserves peak Leaders")
+{
+    /* Expected 6-mon quarter-cost sums [minSum..maxSum] and per-mon cap for all 9 cups at 100% (step 4). */
+    static const struct
+    {
+        u16 stdMinSum;
+        u16 stdMaxSum;
+        u8  stdMaxMon;
+        u16 mstMinSum;
+        u16 mstMaxSum;
+        u8  mstMaxMon;
+    } sLeader100Bounds[CUSTOM_COLOSSEUM_COUNT] = {
+        [CUSTOM_COLOSSEUM_GATE]     = {  45u,  56u, 10u,  54u,  64u, 12u },
+        [CUSTOM_COLOSSEUM_SUNSET]   = {  69u,  78u, 14u,  78u,  88u, 16u },
+        [CUSTOM_COLOSSEUM_FACTORY]  = {  93u, 102u, 18u, 102u, 112u, 20u },
+        [CUSTOM_COLOSSEUM_CASTLE]   = { 132u, 147u, 28u, 144u, 159u, 30u },
+        [CUSTOM_COLOSSEUM_STARVIEW] = { 159u, 174u, 32u, 171u, 186u, 34u },
+        [CUSTOM_COLOSSEUM_REVERSE]  = {  81u,  90u, 16u,  90u, 100u, 18u },
+        [CUSTOM_COLOSSEUM_SURVIVAL] = {  93u, 102u, 18u, 102u, 112u, 20u },
+        [CUSTOM_COLOSSEUM_NEON]     = {  93u, 102u, 18u, 102u, 112u, 20u },
+        [CUSTOM_COLOSSEUM_PRISM]    = { 114u, 126u, 22u, 123u, 135u, 24u },
+    };
+    struct Pokemon oppRoster[PARTY_SIZE];
+    struct CustomBattleRules rules;
+    struct CustomBattleRuleResult ruleRes;
+    u8 oppCount = 0;
+    u32 cup;
+    u32 fmt;
+    u32 rank;
+    u32 r;
+    u32 m;
+
+    for (cup = 0; cup < CUSTOM_COLOSSEUM_COUNT; cup++)
+    {
+        const struct CustomColosseumCupDef *cupDef = CustomColosseum_GetCupDef((enum CustomColosseumId)cup);
+        enum CustomColosseumEntrySource entrySrc = cupDef->rentalOnly
+            ? CUSTOM_COLOSSEUM_ENTRY_RENTAL
+            : CUSTOM_COLOSSEUM_ENTRY_PARTY;
+        bool32 isInverse = (cupDef->specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE);
+
+        for (fmt = 0; fmt < CUSTOM_COLOSSEUM_FORMAT_COUNT; fmt++)
+        {
+            bool32 isDoubles = (fmt == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+
+            for (rank = 0; rank < CUSTOM_COLOSSEUM_RANK_COUNT; rank++)
+            {
+                const struct CustomColosseumOpponentDef *activeOpp;
+                u16 poolIdx100;
+                u16 poolIdx275;
+                u16 sumQ = 0;
+                u8 maxQ = 0;
+                u16 minSum = (rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                    ? sLeader100Bounds[cup].mstMinSum
+                    : sLeader100Bounds[cup].stdMinSum;
+                u16 maxSum = (rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                    ? sLeader100Bounds[cup].mstMaxSum
+                    : sLeader100Bounds[cup].stdMaxSum;
+                u8 capQ = (rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                    ? sLeader100Bounds[cup].mstMaxMon
+                    : sLeader100Bounds[cup].stdMaxMon;
+
+                ResetColosseumTestEnv();
+                CustomColosseum_SetSandboxUnlocked(TRUE);
+                SeedValidHandParty();
+                EXPECT_EQ(CustomColosseum_BuildBattleRules((enum CustomColosseumId)cup, (enum CustomColosseumFormat)fmt, &rules), TRUE);
+
+                /* 1. Baseline 100% (step 4) Battle 7 uses dedicated LEADER_100_* fixed pool. */
+                EXPECT_EQ(CustomColosseum_StartRunWithCauldron((enum CustomColosseumId)cup,
+                    (enum CustomColosseumFormat)fmt,
+                    (enum CustomColosseumRank)rank,
+                    entrySrc,
+                    0,
+                    CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL,
+                    NULL), CUSTOM_COLOSSEUM_OK);
+                for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+                {
+                    if (cup == CUSTOM_COLOSSEUM_GATE && fmt == CUSTOM_COLOSSEUM_FORMAT_SINGLES
+                     && rank == CUSTOM_COLOSSEUM_RANK_STANDARD && r == 0u)
+                    {
+                        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+                        EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, TRUE);
+                    }
+                    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+                }
+
+                EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount), NULL);
+                EXPECT_EQ(oppCount, PARTY_SIZE);
+                EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, FALSE);
+                poolIdx100 = CustomColosseum_GetActiveRosterPoolIndex();
+                EXPECT_NE(poolIdx100, CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+                EXPECT_EQ(CustomColosseum_GetActiveRosterComboMask(), 0x003Fu);
+                activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+                EXPECT_NE(activeOpp, NULL);
+                EXPECT_EQ(activeOpp->isLeader, TRUE);
+                EXPECT_EQ(CustomBattleRules_ValidateParty(oppRoster, PARTY_SIZE, &rules, &ruleRes), TRUE);
+
+                for (m = 0; m < PARTY_SIZE; m++)
+                {
+                    u8 q = CustomSpeciesRank_GetMonCostQuarterForContext(
+                        &oppRoster[m], isDoubles, isInverse, cupDef->allowedGimmickMask);
+                    EXPECT_GT(q, 0u);
+                    EXPECT_LE(q, capQ);
+                    sumQ = (u16)(sumQ + q);
+                    if (q > maxQ)
+                        maxQ = q;
+                }
+                EXPECT_GE(sumQ, minSum);
+                EXPECT_LE(sumQ, maxSum);
+                EXPECT_LE(maxQ, capQ);
+                CustomColosseum_AbortRun();
+
+                /* 2. Curated 275% (step 11) Battle 7 preserves the separate high-tier LEADER_STD / LEADER_MST pool. */
+                EXPECT_EQ(CustomColosseum_StartRunWithCauldron((enum CustomColosseumId)cup,
+                    (enum CustomColosseumFormat)fmt,
+                    (enum CustomColosseumRank)rank,
+                    entrySrc,
+                    0,
+                    11u,
+                    NULL), CUSTOM_COLOSSEUM_OK);
+                for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+                    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+
+                EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount), NULL);
+                poolIdx275 = CustomColosseum_GetActiveRosterPoolIndex();
+                EXPECT_NE(poolIdx275, CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+                EXPECT_NE(poolIdx275, poolIdx100);
+                if (cup == CUSTOM_COLOSSEUM_GATE)
+                {
+                    u16 sum275 = CustomSpeciesRank_CalcPartyCostQuarterForContext(
+                        oppRoster, PARTY_SIZE, isDoubles, isInverse, cupDef->allowedGimmickMask);
+                    EXPECT_GE(sum275, 120u); /* Peak Gate Green (avg >= 20Q) preserved at 275%+ */
+                }
+                CustomColosseum_AbortRun();
+            }
+        }
+    }
+
+    /* 3. Factory 100% rental tier routing still resolves Giovanni / Lance / Red on LEADER_100_STD pools. */
+    {
+        static const u8 sTierRentals[3] = { 0u, 4u, 5u };
+        static const enum CustomColosseumId sExpectedLeaderCup[3] = {
+            CUSTOM_COLOSSEUM_FACTORY,
+            CUSTOM_COLOSSEUM_CASTLE,
+            CUSTOM_COLOSSEUM_STARVIEW,
+        };
+        u32 t;
+
+        for (t = 0; t < 3u; t++)
+        {
+            const struct CustomColosseumOpponentDef *baseOpp;
+            const struct CustomColosseumCupDef *expCup = CustomColosseum_GetCupDef(sExpectedLeaderCup[t]);
+            u16 sumQ = 0;
+
+            ResetColosseumTestEnv();
+            CustomColosseum_SetSandboxUnlocked(TRUE);
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_FACTORY,
+                CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD,
+                CUSTOM_COLOSSEUM_ENTRY_RENTAL,
+                sTierRentals[t],
+                CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL,
+                NULL), CUSTOM_COLOSSEUM_OK);
+            for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+            baseOpp = CustomColosseum_PrepareCurrentBattle(oppRoster, &oppCount);
+            EXPECT_EQ(baseOpp, CustomColosseum_GetLeaderOpponentDefForRank(sExpectedLeaderCup[t], CUSTOM_COLOSSEUM_RANK_STANDARD));
+            EXPECT_EQ(CustomColosseum_GetRunState()->usedIntensityDynamicRoster, FALSE);
+            for (m = 0; m < PARTY_SIZE; m++)
+            {
+                u8 q = CustomSpeciesRank_GetMonCostQuarterForContext(
+                    &oppRoster[m], TRUE, FALSE, expCup->allowedGimmickMask);
+                EXPECT_LE(q, sLeader100Bounds[sExpectedLeaderCup[t]].stdMaxMon);
+                sumQ = (u16)(sumQ + q);
+            }
+            EXPECT_GE(sumQ, sLeader100Bounds[sExpectedLeaderCup[t]].stdMinSum);
+            EXPECT_LE(sumQ, sLeader100Bounds[sExpectedLeaderCup[t]].stdMaxSum);
+        }
+    }
 
     ResetColosseumTestEnv();
 }
