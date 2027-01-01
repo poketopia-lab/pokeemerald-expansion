@@ -3505,11 +3505,34 @@ static bool32 SelectGeneratedRosterPool(
     if (specialCount == 0u && normalCount == 0u)
         return FALSE;
 
-    // Prioritize mode-exclusive pools when unlocked so special builds appear reliably under their mode.
-    // When a trainer has >3 eligible pools (archetypeIdx 3..5), hash runRosterSeed deterministically on
-    // non-first-meeting runs so higher archetypes are evenly reachable while preserving First-Meeting pool 0
-    // and deterministic mid-round re-prepare / retry.
-    if (specialCount > 0u)
+    // Mix unlocked mode-exclusive pools with normal pools (2:1 per pool) instead of
+    // forcing 100% special-only selection, while keeping First-Meeting canonical on normalIdxs[0].
+    if (specialCount > 0u && normalCount > 0u)
+    {
+        if (IsCurrentRunFirstMeeting())
+        {
+            chosenPoolIdx = normalIdxs[0];
+        }
+        else
+        {
+            u32 totalPoolWeight = (u32)normalCount + ((u32)specialCount * 2u);
+            u32 poolHash = MixVariantHash(
+                sRunState.runRosterSeed
+                ^ ((u32)sRunState.colosseumId << 24)
+                ^ ((u32)sRunState.format << 20)
+                ^ ((u32)sRunState.rank << 16)
+                ^ ((u32)sRunState.battleIndex << 12)
+                ^ ((u32)variantRoll << 4)
+                ^ 0xBB67AE85u);
+            u32 roll = poolHash % totalPoolWeight;
+
+            if (roll < (u32)normalCount)
+                chosenPoolIdx = normalIdxs[roll];
+            else
+                chosenPoolIdx = specialIdxs[(roll - (u32)normalCount) / 2u];
+        }
+    }
+    else if (specialCount > 0u)
     {
         if (specialCount <= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT || IsCurrentRunFirstMeeting())
         {
@@ -3640,6 +3663,37 @@ static enum Item GetEffectivePass1ItemForSlot(
  *   Selected index into sGeneratedRosterSets[] (falls back to ref[0] only if
  *   all candidates unexpectedly collide).
  */
+/*
+ * Counts baseline set variants referenced by mem whose reqFlags are already satisfied by
+ * pool->unlockCond.reqFlags. Used for deterministic pickOrder sorting so adding mode-gated
+ * same-item variants never reshuffles Item Clause slot priority (matches build-time lint).
+ *
+ * Params:
+ *   pool - Pool owning mem.
+ *   mem  - Member descriptor referencing sGeneratedRosterSetRefs[].
+ * Returns:
+ *   Number of baseline variants [0..mem->setRefCount].
+ */
+static u8 CountBaselineSetRefs(
+    const struct CustomColosseumRosterPool *pool,
+    const struct CustomColosseumRosterMember *mem)
+{
+    u8 count = 0u;
+    u8 i;
+    u16 baseReq = (pool != NULL) ? pool->unlockCond.reqFlags : 0u;
+
+    if (mem == NULL)
+        return 0u;
+    for (i = 0; i < mem->setRefCount; i++)
+    {
+        u16 setId = sGeneratedRosterSetRefs[mem->setRefOffset + i].setId;
+
+        if ((sGeneratedRosterSetMeta[setId].reqFlags & ~baseReq) == 0u)
+            count++;
+    }
+    return count;
+}
+
 static u16 SelectWeightedRosterSetId(
     const struct CustomColosseumRosterPool *pool,
     u8 slotId,
@@ -3653,6 +3707,7 @@ static u16 SelectWeightedRosterSetId(
     u32 totalWeight = 0u;
     u32 roll;
     u32 accum = 0u;
+    u16 firstEligibleSetId = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
     u8 i;
     u8 j;
 
@@ -3664,13 +3719,21 @@ static u16 SelectWeightedRosterSetId(
     if (mem->setRefCount == 1u)
         return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
 
-    // Sum weights across Item-Clause-compatible candidate sets.
+    // Sum weights across mode-eligible and Item-Clause-compatible candidate sets.
     for (i = 0; i < mem->setRefCount; i++)
     {
         const struct CustomColosseumRosterSetRef *ref = &sGeneratedRosterSetRefs[mem->setRefOffset + i];
-        enum Item effItem = GetEffectivePass1ItemForSlot(
-            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
+        enum Item effItem;
         bool32 conflict = FALSE;
+
+        // Skip mode-gated sets whose required Balance/Bonus/Passive flags are not active.
+        if ((sGeneratedRosterSetMeta[ref->setId].reqFlags & ~activeFlags) != 0u)
+            continue;
+        if (firstEligibleSetId == CUSTOM_COLOSSEUM_ROSTER_SET_NONE)
+            firstEligibleSetId = ref->setId;
+
+        effItem = GetEffectivePass1ItemForSlot(
+            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
 
         if (effItem != ITEM_NONE)
         {
@@ -3687,18 +3750,27 @@ static u16 SelectWeightedRosterSetId(
             totalWeight += ref->weight;
     }
 
-    // Defensive fallback to baseline set 0 (unreachable when build-time lint passes).
+    // Defensive fallback to the first mode-eligible baseline set (unreachable when build lint passes).
     if (totalWeight == 0u)
-        return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+    {
+        return (firstEligibleSetId != CUSTOM_COLOSSEUM_ROSTER_SET_NONE)
+            ? firstEligibleSetId
+            : sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+    }
 
     // Pick candidate via deterministic weighted draw from slotSeed.
     roll = MixVariantHash(slotSeed) % totalWeight;
     for (i = 0; i < mem->setRefCount; i++)
     {
         const struct CustomColosseumRosterSetRef *ref = &sGeneratedRosterSetRefs[mem->setRefOffset + i];
-        enum Item effItem = GetEffectivePass1ItemForSlot(
-            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
+        enum Item effItem;
         bool32 conflict = FALSE;
+
+        if ((sGeneratedRosterSetMeta[ref->setId].reqFlags & ~activeFlags) != 0u)
+            continue;
+
+        effItem = GetEffectivePass1ItemForSlot(
+            pool, slotId, sGeneratedRosterSets[ref->setId].heldItem, activeFlags, cauldron);
 
         if (effItem != ITEM_NONE)
         {
@@ -3719,8 +3791,10 @@ static u16 SelectWeightedRosterSetId(
             return ref->setId;
     }
 
-    // Defensive tail fallback to primary set.
-    return sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+    // Defensive tail fallback to first mode-eligible set.
+    return (firstEligibleSetId != CUSTOM_COLOSSEUM_ROSTER_SET_NONE)
+        ? firstEligibleSetId
+        : sGeneratedRosterSetRefs[mem->setRefOffset].setId;
 }
 
 /*
@@ -3964,6 +4038,8 @@ static void EnforceStrictNpcItemClause(
     u8 gimmickMask,
     bool32 isDoubles,
     bool32 isInverse,
+    u16 activeFlags,
+    u8 oppPassiveEligibleMask,
     u32 seed)
 {
     enum Item usedItems[PARTY_SIZE];
@@ -3995,12 +4071,16 @@ static void EnforceStrictNpcItemClause(
             continue;
         }
 
-        // First try redrawing a conflict-free set for the exact same species.
+        // First try redrawing a conflict-free, mode-legal set for the exact same species.
         {
             u16 pickedIdx = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
             u32 totalWeight = 0u;
             u32 idx;
             u32 slotSeed = seed ^ ((p + 1u) * 0x9E3779B9u);
+            u16 slotFlags = activeFlags;
+
+            if ((oppPassiveEligibleMask & (1u << p)) != 0u)
+                slotFlags |= COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE;
 
             for (idx = 0; idx < CUSTOM_COLOSSEUM_GENERATED_SET_COUNT; idx++)
             {
@@ -4012,6 +4092,8 @@ static void EnforceStrictNpcItemClause(
                 if (cand->species != members[p].species)
                     continue;
                 if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if ((meta->reqFlags & ~slotFlags) != 0u)
                     continue;
                 if (!isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
                     continue;
@@ -4107,21 +4189,21 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
     if (chosenCount != PARTY_SIZE)
         return FALSE;
 
-    // Order slots by (setRefCount ascending, slotId ascending) so fixed-item slots
-    // claim their items before flexible multi-set slots draw (matches build-time lint).
+    // Order slots by (baseline set count ascending, slotId ascending) so fixed-item slots
+    // claim their items before flexible multi-set slots draw (invariant across mode toggles).
     for (p = 0; p < PARTY_SIZE; p++)
         pickOrder[p] = (u8)p;
     for (p = 1; p < PARTY_SIZE; p++)
     {
         u8 keyPartyIdx = pickOrder[p];
         u8 keySlotId = chosenSlots[keyPartyIdx];
-        u8 keyCount = sGeneratedRosterMembers[pool->memberOffset + keySlotId].setRefCount;
+        u8 keyCount = CountBaselineSetRefs(pool, &sGeneratedRosterMembers[pool->memberOffset + keySlotId]);
         s32 j = (s32)p - 1;
 
         while (j >= 0)
         {
             u8 prevSlotId = chosenSlots[pickOrder[j]];
-            u8 prevCount = sGeneratedRosterMembers[pool->memberOffset + prevSlotId].setRefCount;
+            u8 prevCount = CountBaselineSetRefs(pool, &sGeneratedRosterMembers[pool->memberOffset + prevSlotId]);
 
             if (prevCount < keyCount || (prevCount == keyCount && prevSlotId <= keySlotId))
                 break;
@@ -4217,20 +4299,76 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
         isMaster,
         isStarviewFinal);
 
-    // Pass 2: apply PASSIVE_SLOT_ACTIVE overlays exclusively onto passive-eligible party slots.
-    if (sRunState.oppPassiveEligibleMask != 0u && pool->overlayCount > 0u)
+    // Pass 2: for passive-eligible slots, redraw weighted sets if PASSIVE_SLOT_ACTIVE
+    // variants exist for the slot, then apply matching PASSIVE_SLOT_ACTIVE overlays.
+    if (sRunState.oppPassiveEligibleMask != 0u)
     {
         u16 pass2Flags = (u16)(activeFlags | COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE);
 
         for (p = 0; p < PARTY_SIZE; p++)
         {
             u8 slotId = chosenSlots[p];
+            const struct CustomColosseumRosterMember *mem = &sGeneratedRosterMembers[pool->memberOffset + slotId];
             bool8 battleCore = ((coreMask & (1u << p)) != 0u) ? TRUE : FALSE;
             bool8 decoyFlag = ((decoyMask & (1u << p)) != 0u) ? TRUE : FALSE;
             bool32 changed = FALSE;
+            bool32 hasPassiveVariant = FALSE;
 
             if ((sRunState.oppPassiveEligibleMask & (1u << p)) == 0u)
                 continue;
+
+            // Check whether this slot exposes any PASSIVE_SLOT_ACTIVE-gated set variant.
+            for (i = 0; i < mem->setRefCount; i++)
+            {
+                u16 candReq = sGeneratedRosterSetMeta[sGeneratedRosterSetRefs[mem->setRefOffset + i].setId].reqFlags;
+
+                if ((candReq & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u
+                 && (candReq & ~pass2Flags) == 0u)
+                {
+                    hasPassiveVariant = TRUE;
+                    break;
+                }
+            }
+
+            if (hasPassiveVariant)
+            {
+                enum Item otherItems[PARTY_SIZE];
+                u8 otherCount = 0u;
+                u8 q;
+                u32 p2Seed = roundSetBaseSeed ^ (((u32)slotId + 1u) * 0x27D4EB2Du) ^ 0x50415332u;
+                u16 newSetId;
+
+                for (q = 0; q < PARTY_SIZE; q++)
+                {
+                    if (q != p && sRunState.activeSynthOppDef.members[q].heldItem != ITEM_NONE)
+                        otherItems[otherCount++] = sRunState.activeSynthOppDef.members[q].heldItem;
+                }
+
+                newSetId = SelectWeightedRosterSetId(
+                    pool, slotId, mem, pass2Flags, cauldron, p2Seed, otherItems, otherCount);
+                if (newSetId != sRunState.activeRosterSetIds[p])
+                {
+                    struct CustomColosseumMonSpec spec = sGeneratedRosterSets[newSetId];
+
+                    battleCore = ((mem->flags & COLOSSEUM_ROSTER_MEM_FLAG_BATTLE_CORE) != 0u) ? TRUE : FALSE;
+                    decoyFlag = ((mem->flags & COLOSSEUM_ROSTER_MEM_FLAG_DECOY) != 0u) ? TRUE : FALSE;
+                    for (i = 0; i < pool->overlayCount; i++)
+                    {
+                        const struct CustomColosseumRosterOverlay *ovl = &sGeneratedRosterOverlays[pool->overlayOffset + i];
+
+                        if (ovl->slotId != slotId)
+                            continue;
+                        if ((ovl->cond.reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u)
+                            continue;
+                        if (!RosterCondMatches(&ovl->cond, activeFlags, cauldron))
+                            continue;
+                        ApplyRosterOverlayToSlot(ovl, &spec, &battleCore, &decoyFlag);
+                    }
+                    sRunState.activeRosterSetIds[p] = newSetId;
+                    sRunState.activeSynthOppDef.members[p] = spec;
+                    changed = TRUE;
+                }
+            }
 
             for (i = 0; i < pool->overlayCount; i++)
             {
@@ -4273,6 +4411,8 @@ static bool32 TrySynthesizeGeneratedRoster(u16 activeFlags, u8 variantRoll)
         sRunState.activeGimmickMask,
         sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
         sCupDefs[sRunState.colosseumId].specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE,
+        activeFlags,
+        sRunState.oppPassiveEligibleMask,
         roundSetBaseSeed ^ 0x51A7BEEFu);
 
     // Derive legacy doublesCoreCount summary [1..2] alongside exact 6-bit battle-core/decoy masks.
@@ -4327,6 +4467,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
     u8 minQ = 1u;
     u8 maxQ = 40u;
     u8 gimmickMask;
+    u16 activeFlags;
     u16 chosenSetIds[PARTY_SIZE];
     u16 usedDex[PARTY_SIZE];
     enum Item usedItems[PARTY_SIZE];
@@ -4382,6 +4523,7 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
              ^ ((u32)cauldron << 12)
              ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu)
              ^ ((u32)variantRoll * 0x27D4EB2Du);
+    activeFlags = ComputeActiveRosterCondFlags(gimmickMask);
 
     // Draw 6 distinct NatDex species with deterministic weighted reservoir sampling.
     for (p = 0; p < PARTY_SIZE; p++)
@@ -4411,6 +4553,8 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
                 bool32 dup;
 
                 if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if ((meta->reqFlags & ~activeFlags) != 0u)
                     continue;
                 if (!isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
                     continue;
@@ -4570,6 +4714,119 @@ static bool32 TrySynthesizeIntensityRoster(const struct CustomColosseumOpponentD
         isLeader,
         isMaster,
         isStarviewFinal);
+
+    // Pass 2: for passive-eligible slots, redraw same-species weighted variants if
+    // any PASSIVE_SLOT_ACTIVE-gated build exists for that species under active modes.
+    if (sRunState.oppPassiveEligibleMask != 0u)
+    {
+        u16 pass2Flags = (u16)(activeFlags | COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE);
+        u8 reqFmtFlag = isDoubles ? COLOSSEUM_SET_META_DOUBLES : COLOSSEUM_SET_META_SINGLES;
+
+        for (p = 0; p < PARTY_SIZE; p++)
+        {
+            enum Species targetSp = sRunState.activeSynthOppDef.members[p].species;
+            bool32 hasPassiveSet = FALSE;
+            u16 pickedIdx = CUSTOM_COLOSSEUM_ROSTER_SET_NONE;
+            u32 totalWeight = 0u;
+            u32 p2Seed = baseSeed ^ (((u32)p + 1u) * 0x27D4EB2Du) ^ 0x524B5032u;
+
+            if ((sRunState.oppPassiveEligibleMask & (1u << p)) == 0u)
+                continue;
+
+            for (idx = 0; idx < CUSTOM_COLOSSEUM_GENERATED_SET_COUNT; idx++)
+            {
+                const struct CustomColosseumRosterSetMeta *meta = &sGeneratedRosterSetMeta[idx];
+
+                if (sGeneratedRosterSets[idx].species != targetSp)
+                    continue;
+                if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if ((meta->reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u
+                 && (meta->reqFlags & ~pass2Flags) == 0u)
+                {
+                    hasPassiveSet = TRUE;
+                    break;
+                }
+            }
+            if (!hasPassiveSet)
+                continue;
+
+            for (idx = 0; idx < CUSTOM_COLOSSEUM_GENERATED_SET_COUNT; idx++)
+            {
+                const struct CustomColosseumRosterSetMeta *meta = &sGeneratedRosterSetMeta[idx];
+                const struct CustomColosseumMonSpec *cand = &sGeneratedRosterSets[idx];
+                enum Item effItem;
+                u32 w;
+                u32 q;
+                bool32 dup = FALSE;
+
+                if (cand->species != targetSp)
+                    continue;
+                if ((meta->flags & reqFmtFlag) == 0u)
+                    continue;
+                if ((meta->reqFlags & ~pass2Flags) != 0u)
+                    continue;
+                if (!isInverse && (meta->flags & COLOSSEUM_SET_META_INVERSE_ONLY) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_MEGA)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_MEGA) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_Z_MOVE)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_Z) != 0u)
+                    continue;
+                if ((gimmickMask & (1u << GIMMICK_DYNAMAX)) == 0u
+                 && (meta->flags & COLOSSEUM_SET_META_NEEDS_DMAX) != 0u)
+                    continue;
+
+                effItem = cand->heldItem;
+                if (cauldron == 0u || roundEffTier <= 1u)
+                    effItem = ITEM_NONE;
+                else if (roundEffTier == 2u
+                      && effItem != ITEM_NONE
+                      && effItem != ITEM_ORAN_BERRY
+                      && effItem != ITEM_SITRUS_BERRY)
+                    effItem = ITEM_NONE;
+
+                if (effItem != ITEM_NONE)
+                {
+                    for (q = 0; q < PARTY_SIZE; q++)
+                    {
+                        if (q != p && sRunState.activeSynthOppDef.members[q].heldItem == effItem)
+                        {
+                            dup = TRUE;
+                            break;
+                        }
+                    }
+                    if (dup)
+                        continue;
+                }
+
+                w = (meta->weight > 0u) ? (u32)meta->weight : 1u;
+                totalWeight += w;
+                if ((MixVariantHash(p2Seed ^ ((u32)idx * 0x85EBCA6Bu)) % totalWeight) < w)
+                    pickedIdx = (u16)idx;
+            }
+
+            if (pickedIdx != CUSTOM_COLOSSEUM_ROSTER_SET_NONE && pickedIdx != sRunState.activeRosterSetIds[p])
+            {
+                struct CustomColosseumMonSpec spec = sGeneratedRosterSets[pickedIdx];
+
+                if (cauldron == 0u || roundEffTier <= 1u)
+                    spec.heldItem = ITEM_NONE;
+                else if (roundEffTier == 2u
+                      && spec.heldItem != ITEM_NONE
+                      && spec.heldItem != ITEM_ORAN_BERRY
+                      && spec.heldItem != ITEM_SITRUS_BERRY)
+                    spec.heldItem = ITEM_NONE;
+
+                sRunState.activeRosterSetIds[p] = pickedIdx;
+                sRunState.activeSynthOppDef.members[p] = spec;
+                CustomColosseum_BuildMonFromSpec(&sRunState.currentOpponentRoster[p],
+                                                 &sRunState.activeSynthOppDef.members[p],
+                                                 gimmickMask);
+            }
+        }
+    }
 
     sRunState.activeSynthOppValid = TRUE;
     sRunState.usedIntensityDynamicRoster = TRUE;
@@ -4747,6 +5004,8 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
             sRunState.activeGimmickMask,
             sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
             sCupDefs[sRunState.colosseumId].specialRule == CUSTOM_COLOSSEUM_RULE_REVERSE,
+            ComputeActiveRosterCondFlags(sRunState.activeGimmickMask),
+            0u,
             sRunState.runRosterSeed ^ ((u32)sRunState.battleIndex * 0x85EBCA6Bu));
         sRunState.activeSynthOppValid = TRUE;
         activeOpp = &sRunState.activeSynthOppDef;

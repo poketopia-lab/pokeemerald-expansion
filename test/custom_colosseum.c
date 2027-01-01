@@ -3541,3 +3541,125 @@ TEST("CustomColosseum: B_OUTCOME_DREW triggers clean same-battle rematch preserv
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum mode-gated sets filter cleanly OFF, mix when ON, and never force 100% special pools")
+{
+    struct Pokemon roster[PARTY_SIZE];
+    u8 count = 0;
+    u32 runIdx;
+    u32 r;
+    u32 s;
+
+    /* 1. Vanilla OFF (BAL_ABILITY=OFF, BONUS=OFF, PASSIVE=OFF):
+     *    Across curated runs and dynamic RANK_POOL runs, Magmortar/Torterra/Weavile/etc.
+     *    must never receive BAL_ABILITY slot1 (when vanilla is NONE) or BONUS moves. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+    CustomBalance_SetBalanceModeEnabled(FALSE);
+    CustomBalance_SetBonusMovesEnabled(FALSE);
+    CustomPassive_SetEnabled(FALSE);
+
+    for (runIdx = 0; runIdx < 16u; runIdx++)
+    {
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
+        for (r = 0; r < 4u; r++)
+        {
+            const struct CustomColosseumOpponentDef *opp;
+
+            EXPECT_NE(CustomColosseum_PrepareCurrentBattle(roster, &count), NULL);
+            opp = CustomColosseum_GetActiveOpponentVariantDef();
+            for (s = 0; s < PARTY_SIZE; s++)
+            {
+                if (opp->members[s].species == SPECIES_MAGMORTAR)
+                {
+                    EXPECT_NE(opp->members[s].abilitySlot, 1u);
+                    EXPECT_NE(GetMonData(&roster[s], MON_DATA_MOVE2), MOVE_AURA_SPHERE);
+                }
+                if (opp->members[s].species == SPECIES_WEAVILE)
+                {
+                    EXPECT_NE(opp->members[s].abilitySlot, 1u);
+                    EXPECT_NE(GetMonData(&roster[s], MON_DATA_MOVE4), MOVE_CLOSE_COMBAT);
+                }
+            }
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+        CustomColosseum_AbortRun();
+    }
+
+    /* 2. Mode ON (BAL_ABILITY=ON, BONUS=ON):
+     *    Gimmick Open MID_LATE Erika has both normal ALWAYS pools and showcase BAL_ABILITY&BONUS pool.
+     *    Verify mixed pool selection (both normal and showcase appear, never 100% forced) and
+     *    curated mode-gated set variants (e.g. Mega Launcher Magmortar / Technician Weavile) appear alongside base sets. */
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+    CustomBalance_SetBalanceModeEnabled(TRUE);
+    CustomBalance_SetBonusMovesEnabled(TRUE);
+    CustomPassive_SetEnabled(TRUE);
+
+    {
+        bool32 sawShowcasePool = FALSE;
+        bool32 sawNormalPool = FALSE;
+        bool32 sawMagmortarMegaLauncher = FALSE;
+        bool32 sawCorviknightPassiveVariant = FALSE;
+        bool32 sawCorviknightBaseVariant = FALSE;
+
+        /* Clear First-Meeting once on Gimmick Open Doubles Standard so non-first-meeting mixed hash runs. */
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 12u, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(roster, &count), NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
+
+        for (runIdx = 0; runIdx < 40u; runIdx++)
+        {
+            EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_PRISM, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+                CUSTOM_COLOSSEUM_RANK_STANDARD, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 12u, NULL), CUSTOM_COLOSSEUM_OK);
+            for (r = 0; r < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; r++)
+            {
+                const struct CustomColosseumOpponentDef *opp;
+
+                EXPECT_NE(CustomColosseum_PrepareCurrentBattle(roster, &count), NULL);
+                opp = CustomColosseum_GetActiveOpponentVariantDef();
+                if (r >= 3u && opp->trainerPic == TRAINER_PIC_LEADER_ERIKA_FRLG)
+                {
+                    if (opp->members[0].species == SPECIES_MAGMORTAR && opp->members[0].abilitySlot == 1u)
+                    {
+                        sawShowcasePool = TRUE;
+                        sawMagmortarMegaLauncher = TRUE;
+                        EXPECT_EQ(GetMonData(&roster[0], MON_DATA_MOVE2), MOVE_AURA_SPHERE);
+                    }
+                    else
+                    {
+                        sawNormalPool = TRUE;
+                    }
+                }
+                for (s = 0; s < PARTY_SIZE; s++)
+                {
+                    if (opp->members[s].species == SPECIES_CORVIKNIGHT)
+                    {
+                        if (GetMonData(&roster[s], MON_DATA_MOVE4) == MOVE_KNOCK_OFF)
+                            sawCorviknightPassiveVariant = TRUE;
+                        else
+                            sawCorviknightBaseVariant = TRUE;
+                    }
+                }
+                EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+            }
+            CustomColosseum_AbortRun();
+            if (sawShowcasePool && sawNormalPool && sawMagmortarMegaLauncher
+             && sawCorviknightPassiveVariant && sawCorviknightBaseVariant)
+                break;
+        }
+
+        EXPECT_EQ(sawShowcasePool, TRUE);
+        EXPECT_EQ(sawNormalPool, TRUE);
+        EXPECT_EQ(sawMagmortarMegaLauncher, TRUE);
+        EXPECT_EQ(sawCorviknightPassiveVariant, TRUE);
+        EXPECT_EQ(sawCorviknightBaseVariant, TRUE);
+    }
+
+    ResetColosseumTestEnv();
+}

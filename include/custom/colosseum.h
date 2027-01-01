@@ -492,6 +492,7 @@ struct CustomColosseumRosterSetMeta
 {
     u8 flags;                    /* COLOSSEUM_SET_META_* bitmask */
     u8 weight;                   /* Base draw weight [1..255] */
+    u16 reqFlags;                /* Required COLOSSEUM_ROSTER_COND_* bitmask (0 = always eligible) */
 };
 
 /*
