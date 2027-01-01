@@ -223,6 +223,12 @@ enum Ability CustomBattleHud_GetPublicObservedAbility(enum BattlerId battler)
     if (IsOpponentIllusionActive(battler))
         return ABILITY_NONE;
 
+#if CUSTOM_COLOSSEUM
+    // Open Team Sheet: opponent's non-transformed ability is public from Turn 1.
+    if (CustomColosseum_IsActiveBattleOpenSheet() && !mon->volatiles.transformed)
+        return GetBattlerAbilityIgnoreMoldBreaker(battler);
+#endif
+
     if (sPublicLedger.activeAbility[battler] != ABILITY_NONE)
         return (enum Ability)sPublicLedger.activeAbility[battler];
 
@@ -813,6 +819,23 @@ static void PopulateOpponentPublicMemory(struct CustomMgbaBattleHudPacket *pkt, 
     if (illusionActive || oppIdx >= 2u || battler >= MAX_BATTLERS_COUNT)
         return;
 
+    // Open Team Sheet: opponent's ability and all 4 moves are public from Turn 1
+    // (while still hiding disguised Illusion identity and EV/IV stats).
+#if CUSTOM_COLOSSEUM
+    if (CustomColosseum_IsActiveBattleOpenSheet() && !mon->volatiles.transformed)
+    {
+        observedAbility = (u16)((gBattleStruct != NULL) ? GetBattlerAbilityIgnoreMoldBreaker(battler) : mon->ability);
+        pkt->oppKnownAbility[oppIdx] = observedAbility;
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            enum Move mv = mon->moves[i];
+            pkt->oppKnownMoves[oppIdx][i] = (u16)mv;
+            pkt->oppKnownMoveTypes[oppIdx][i] = (mv != MOVE_NONE) ? (u8)GetMoveType(mv) : (u8)TYPE_NONE;
+        }
+        return;
+    }
+#endif
+
     // Prefer active-slot observed ability; fall back to party-slot memory when not transformed/suppressed.
     if (sPublicLedger.activeAbility[battler] != ABILITY_NONE)
         observedAbility = sPublicLedger.activeAbility[battler];
@@ -921,18 +944,25 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
 
     if (isOpponent && activeGimmick != GIMMICK_TERA)
     {
-        policy = CustomMgbaExt_GetTypeDisplayPolicy(visualSpecies);
-        if (policy == TYPE_DISPLAY_HIDDEN)
+        bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
+        openSheet = CustomColosseum_IsActiveBattleOpenSheet();
+#endif
+        if (!openSheet || illusionActive)
         {
-            types[0] = TYPE_MYSTERY;
-            types[1] = TYPE_MYSTERY;
-            types[2] = TYPE_MYSTERY;
-        }
-        else if (policy == TYPE_DISPLAY_BASE_ONLY)
-        {
-            types[0] = TYPE_NORMAL;
-            types[1] = TYPE_NORMAL;
-            types[2] = TYPE_MYSTERY;
+            policy = CustomMgbaExt_GetTypeDisplayPolicy(visualSpecies);
+            if (policy == TYPE_DISPLAY_HIDDEN)
+            {
+                types[0] = TYPE_MYSTERY;
+                types[1] = TYPE_MYSTERY;
+                types[2] = TYPE_MYSTERY;
+            }
+            else if (policy == TYPE_DISPLAY_BASE_ONLY)
+            {
+                types[0] = TYPE_NORMAL;
+                types[1] = TYPE_NORMAL;
+                types[2] = TYPE_MYSTERY;
+            }
         }
     }
 
@@ -992,18 +1022,24 @@ static void PopulateBattlerView(struct CustomMgbaBattleHudPacket *pkt, u8 slot, 
     }
     else
     {
+        bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
+        openSheet = CustomColosseum_IsActiveBattleOpenSheet();
+#endif
         out->hp = 0;
         out->maxHp = 0;
         out->ability = 0;
-        out->heldItem = 0;
+        out->heldItem = (openSheet && !illusionActive) ? (u16)mon->item : 0u;
         for (i = 0; i < MAX_MON_MOVES; i++)
         {
             out->moves[i] = 0;
             out->movePp[i] = 0;
         }
-        out->teraType = (activeGimmick == GIMMICK_TERA && gBattleStruct != NULL)
-            ? (u8)GetBattlerTeraType(battler)
-            : (u8)TYPE_NONE;
+        if ((activeGimmick == GIMMICK_TERA || (openSheet && !illusionActive && CustomColosseum_IsGimmickAllowed(GIMMICK_TERA)))
+         && gBattleStruct != NULL)
+            out->teraType = (u8)GetBattlerTeraType(battler);
+        else
+            out->teraType = (u8)TYPE_NONE;
 
         if (slot >= 2u && slot < 4u)
             PopulateOpponentPublicMemory(pkt, (u8)(slot - 2u), battler, illusionActive);

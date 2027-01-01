@@ -19,6 +19,9 @@
 #if CUSTOM_BALANCE
 #include "custom/balance.h"
 #endif
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "test/test.h"
 
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
@@ -640,5 +643,61 @@ TEST("CustomBattleHud HPT5 syncs balanceModeMask for OFF, 0x0F, and 0x1F")
     EndBattleHudFixture();
 }
 #endif // CUSTOM_BALANCE
+
+#if CUSTOM_COLOSSEUM
+TEST("CustomBattleHud HPT5 Open Team Sheet exposes opponent item, ability, 4 moves, Tera, and Plate type while redacting raw HP")
+{
+    static const enum Move sP0Moves[4] = { MOVE_EARTHQUAKE, MOVE_FLAMETHROWER, MOVE_PROTECT, MOVE_NONE };
+    static const enum Move sO0Moves[4] = { MOVE_JUDGMENT, MOVE_RECOVER, MOVE_PROTECT, MOVE_ICE_BEAM };
+    struct CustomMgbaBattleHudPacket pkt;
+
+    BeginBattleHudFixture(FALSE);
+    CustomSave_InitDefaults();
+    CustomColosseum_AbortRun();
+    SeedBattleMon(B_BATTLER_0, B_TRAINER_PLAYER, 0, SPECIES_GARCHOMP, 183, 183, ABILITY_ROUGH_SKIN, ITEM_LEFTOVERS, TYPE_GROUND, sP0Moves);
+    SeedBattleMon(B_BATTLER_1, B_TRAINER_OPPONENT_A, 0, SPECIES_ARCEUS_FIRE, 227, 227, ABILITY_MULTITYPE, ITEM_FLAME_PLATE, TYPE_FAIRY, sO0Moves);
+    gBattleMons[B_BATTLER_1].types[0] = TYPE_FIRE;
+    gBattleMons[B_BATTLER_1].types[1] = TYPE_FIRE;
+
+    /* 1. CLOSED sheet (Sunset allows Tera): opponent item, ability, moves, Tera, and Arceus Plate type remain hidden. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_CLOSED, CUSTOM_COLOSSEUM_MATCH_BO1, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_BeginBattleContext();
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.battlers[2].hp, 0u);
+    EXPECT_EQ(pkt.battlers[2].maxHp, 0u);
+    EXPECT_EQ(pkt.battlers[2].heldItem, ITEM_NONE);
+    EXPECT_EQ(pkt.battlers[2].teraType, TYPE_NONE);
+    EXPECT_EQ(pkt.battlers[2].typeDisplayPolicy, TYPE_DISPLAY_HIDDEN);
+    EXPECT_EQ(pkt.oppKnownAbility[0], ABILITY_NONE);
+    EXPECT_EQ(pkt.oppKnownMoves[0][0], MOVE_NONE);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
+
+    /* 2. OPEN sheet (Sunset allows Tera): opponent item, ability, all 4 moves, Tera, and Fire Plate type are public from Turn 1, while raw HP stays 0. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_SUNSET, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_OPEN, CUSTOM_COLOSSEUM_MATCH_LEADER_BO3, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_BeginBattleContext();
+    CustomBattleHud_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.battlers[2].hp, 0u);
+    EXPECT_EQ(pkt.battlers[2].maxHp, 0u);
+    EXPECT_EQ(pkt.battlers[2].heldItem, ITEM_FLAME_PLATE);
+    EXPECT_EQ(pkt.battlers[2].teraType, TYPE_FAIRY);
+    EXPECT_EQ(pkt.battlers[2].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(pkt.battlers[2].type1, TYPE_FIRE);
+    EXPECT_EQ(pkt.oppKnownAbility[0], ABILITY_MULTITYPE);
+    EXPECT_EQ(pkt.oppKnownMoves[0][0], MOVE_JUDGMENT);
+    EXPECT_EQ(pkt.oppKnownMoves[0][2], MOVE_PROTECT);
+    EXPECT_EQ(CustomBattleHud_GetPublicObservedAbility(B_BATTLER_1), ABILITY_MULTITYPE);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
+
+    EndBattleHudFixture();
+}
+#endif // CUSTOM_COLOSSEUM
 
 #endif // CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD

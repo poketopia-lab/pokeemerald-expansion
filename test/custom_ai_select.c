@@ -917,4 +917,72 @@ TEST("CustomAiTeamSelect stamps HPTB 0x130 selfDecoyMask and applies soft ROM fa
     ZeroPlayerPartyMons();
     CustomSave_InitDefaults();
 }
+
+TEST("CustomAiTeamSelect HPTB symmetric Open Team Sheet populates oppOts[6] & BO3 masks without EV/stat leaks")
+{
+    struct CustomMgbaAiSelectPacket pkt;
+    struct Pokemon selfBuf[PARTY_SIZE];
+    struct Pokemon oppBuf[PARTY_SIZE];
+    u8 mintTimid = NATURE_TIMID;
+    u8 teraGhost = TYPE_GHOST;
+    u8 picked[3] = { 0, 2, 4 };
+    u32 i;
+
+    CustomSave_InitDefaults();
+    CustomColosseum_AbortRun();
+    memset(selfBuf, 0, sizeof(selfBuf));
+    memset(oppBuf, 0, sizeof(oppBuf));
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        SeedMon(&selfBuf[i], SPECIES_GARCHOMP, ITEM_LEFTOVERS, MOVE_EARTHQUAKE, MOVE_DRAGON_CLAW, MOVE_PROTECT, MOVE_ROCK_SLIDE);
+        SeedMon(&oppBuf[i], SPECIES_FLUTTER_MANE, ITEM_FOCUS_SASH, MOVE_MOONBLAST, MOVE_SHADOW_BALL, MOVE_ICY_WIND, MOVE_PROTECT);
+    }
+    SeedMon(&oppBuf[0], SPECIES_ARCEUS_NORMAL, ITEM_SPLASH_PLATE, MOVE_JUDGMENT, MOVE_RECOVER, MOVE_PROTECT, MOVE_ICE_BEAM);
+    SetMonData(&oppBuf[0], MON_DATA_HIDDEN_NATURE, &mintTimid);
+    SetMonData(&oppBuf[0], MON_DATA_TERA_TYPE, &teraGhost);
+    CalculateMonStats(&oppBuf[0]);
+
+    /* 1. CLOSED sheet: sheetFlags == 0, oppOts zeroed, Arceus type stays hidden. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_CLOSED, CUSTOM_COLOSSEUM_MATCH_BO1, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfBuf, PARTY_SIZE, oppBuf, PARTY_SIZE, FALSE, 3, 0u, FALSE, &pkt), TRUE);
+    EXPECT_EQ(pkt.sheetFlags, 0u);
+    EXPECT_EQ(pkt.oppOts[0].flags, 0u);
+    EXPECT_EQ(pkt.oppOts[0].item, ITEM_NONE);
+    EXPECT_EQ(pkt.oppOts[0].moves[0], MOVE_NONE);
+    EXPECT_EQ(pkt.oppParty[0].typeDisplayPolicy, TYPE_DISPLAY_HIDDEN);
+    CustomColosseum_AbortRun();
+
+    /* 2. OPEN + FULL_BO3 sheet (Game 2 after Game 1 win): sheetFlags sets OPEN|BO3, oppOts[0] exposes
+     * item/ability/4 moves/Tera/Mint nature + Water Plate type, and bo3PrevOppPickedMask/LeadMask reflect Game 1! */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_OPEN, CUSTOM_COLOSSEUM_MATCH_FULL_BO3, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_RecordSelectedSlots(picked, 3u);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK); /* Game 1 -> 1-0 */
+
+    EXPECT_EQ(CustomAiTeamSelect_BuildPacket(selfBuf, PARTY_SIZE, oppBuf, PARTY_SIZE, FALSE, 3, 0u, FALSE, &pkt), TRUE);
+    EXPECT_NE(pkt.sheetFlags & CUSTOM_MGBA_AI_SELECT_SHEET_OPEN, 0u);
+    EXPECT_NE(pkt.sheetFlags & CUSTOM_MGBA_AI_SELECT_SHEET_BO3, 0u);
+    EXPECT_EQ(pkt.bo3PrevOppPickedMask, (u8)((1u << 0) | (1u << 2) | (1u << 4)));
+    EXPECT_EQ(pkt.bo3PrevOppLeadMask, (u8)(1u << 0));
+    EXPECT_NE(pkt.oppOts[0].flags & CUSTOM_MGBA_AI_SELECT_OTS_FLAG_VALID, 0u);
+    EXPECT_EQ(pkt.oppOts[0].item, ITEM_SPLASH_PLATE);
+    EXPECT_EQ(pkt.oppOts[0].ability, ABILITY_MULTITYPE);
+    EXPECT_EQ(pkt.oppOts[0].moves[0], MOVE_JUDGMENT);
+    EXPECT_EQ(pkt.oppOts[0].moves[2], MOVE_PROTECT);
+    EXPECT_EQ(pkt.oppOts[0].teraType, TYPE_GHOST);
+    EXPECT_EQ(pkt.oppOts[0].nature, NATURE_TIMID);
+    EXPECT_EQ(pkt.oppParty[0].typeDisplayPolicy, TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(pkt.oppParty[0].type1, TYPE_WATER);
+    EXPECT_EQ(pkt.oppParty[0].type2, TYPE_WATER);
+
+    CustomColosseum_AbortRun();
+    CustomSave_InitDefaults();
+}
 #endif

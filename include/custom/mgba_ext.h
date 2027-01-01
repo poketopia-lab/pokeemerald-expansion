@@ -161,6 +161,14 @@ struct CustomMgbaDiagRecord
 /* Explicit decoy-mask flag in HPTB 0x130 (bit 7 set = bits 0..5 are explicit decoy mask). */
 #define CUSTOM_MGBA_AI_DECOY_MASK_EXPLICIT         0x80u
 
+/* HPTB Open Team Sheet & BO3 context flags (offset 0x131). */
+#define CUSTOM_MGBA_AI_SELECT_SHEET_OPEN           (1u << 0)
+#define CUSTOM_MGBA_AI_SELECT_SHEET_BO3            (1u << 1)
+#define CUSTOM_MGBA_AI_SELECT_SHEET_GAME_SHIFT     2u
+#define CUSTOM_MGBA_AI_SELECT_OTS_FLAG_VALID       (1u << 0)
+#define CUSTOM_MGBA_AI_SELECT_OTS_FLAG_GMAX        (1u << 1)
+#define CUSTOM_MGBA_AI_SELECT_OTS_FLAG_DMAX        (1u << 2)
+
 #define CUSTOM_MGBA_EDITOR_BOX_SLOTS      30u
 #define CUSTOM_MGBA_EDITOR_ITEM_VISIBLE   10u
 #define CUSTOM_MGBA_MOVE_VISIBLE          10u
@@ -267,10 +275,23 @@ struct CustomMgbaPreviewMon
 #define CUSTOM_MGBA_PREVIEW_TIMER_PAUSE_ALLOWED   (1u << 3) /* pause toggle [ZL]/[L+R] is enabled */
 
 /* HPT1 preview round context flags (packed in roundFlags; 0 = non-Colosseum). */
-#define CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE          (1u << 0) /* 7-battle Colosseum run round badge valid */
-#define CUSTOM_MGBA_PREVIEW_ROUND_LEADER          (1u << 1) /* Battle 7 Leader or Cross-Cup Master Leader */
+#define CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE          (1u << 0) /* Colosseum run round badge valid */
+#define CUSTOM_MGBA_PREVIEW_ROUND_LEADER          (1u << 1) /* Final Leader or Cross-Cup Master Leader */
 #define CUSTOM_MGBA_PREVIEW_ROUND_RETRY           (1u << 2) /* Mid-run 1-battle retry (activeBattleIsRetry) */
-#define CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL         (1u << 3) /* Non-7-battle special exhibition (Opening/Sparring) */
+#define CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL         (1u << 3) /* Non-cup special exhibition (Opening/Sparring) */
+#define CUSTOM_MGBA_PREVIEW_ROUND_OPEN_SHEET      (1u << 4) /* Opponent uses Open Team Sheet (no EV/IV stats) */
+#define CUSTOM_MGBA_PREVIEW_ROUND_BO3             (1u << 5) /* Active round is Best-of-3 (first to 2 wins) */
+
+/* HPT1 roundReserved (0x04F) bitpacking for BO3 score & sheet mode (464 B ABI unchanged). */
+#define CUSTOM_MGBA_PREVIEW_BO3_PWINS_MASK        0x03u
+#define CUSTOM_MGBA_PREVIEW_BO3_OWINS_SHIFT       2u
+#define CUSTOM_MGBA_PREVIEW_BO3_GAME_SHIFT        4u
+#define CUSTOM_MGBA_PREVIEW_SHEET_MODE_SHIFT      6u
+#define CUSTOM_MGBA_PREVIEW_PACK_BO3_META(pWins, oWins, gameIdx, sheetMode) \
+    ((u8)(((pWins) & 0x03u) \
+        | (((oWins) & 0x03u) << CUSTOM_MGBA_PREVIEW_BO3_OWINS_SHIFT) \
+        | (((gameIdx) & 0x03u) << CUSTOM_MGBA_PREVIEW_BO3_GAME_SHIFT) \
+        | (((sheetMode) & 0x03u) << CUSTOM_MGBA_PREVIEW_SHEET_MODE_SHIFT)))
 
 struct CustomMgbaExtPacket
 {
@@ -974,6 +995,24 @@ enum CustomMgbaColosseumLobbyModal
 #define CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING (1u << 0) /* Awaiting second [A] to confirm opponent rank band */
 #define CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED         (1u << 1) /* Cauldron spilled -2 steps (-50%) after prior defeat */
 #define CUSTOM_MGBA_COLOSSEUM_IFLAG_LOCKED          (1u << 2) /* Highlighted intensity step is currently locked */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_SHEET_SHIFT     3u        /* bits 3..4: enum CustomColosseumSheetMode (0..2) */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_SHEET_MASK      (0x03u << 3)
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_MATCH_SHIFT     5u        /* bits 5..6: enum CustomColosseumMatchFormat (0..2) */
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_MATCH_MASK      (0x03u << 5)
+#define CUSTOM_MGBA_COLOSSEUM_IFLAG_ROUND_OPEN      (1u << 7) /* Intermission next round uses Open Team Sheet */
+
+/*
+ * HPT7 economyFlags (0x036) upper 6 bits (bits 0..1 unchanged: ITEM_PACK_FREE, SANDBOX_UNLOCK):
+ * - Intermission/Result: bits 2..3 = bo3PlayerWins (0..2), bits 4..5 = bo3OppWins (0..2),
+ *   bit 6 = ROUND_BO3 (active round is Best-of-3; game index = pWins + oWins).
+ * - Lobby Records tab: bits 2..5 = recordCombo [0..8] when bit 6 == 0, or bit 6 == 1 for ALL.
+ */
+#define CUSTOM_MGBA_COLOSSEUM_ECON_BO3_PWINS_SHIFT  2u
+#define CUSTOM_MGBA_COLOSSEUM_ECON_BO3_OWINS_SHIFT  4u
+#define CUSTOM_MGBA_COLOSSEUM_ECON_ROUND_BO3        (1u << 6)
+#define CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_SHIFT  2u
+#define CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_MASK   (0x0Fu << 2)
+#define CUSTOM_MGBA_COLOSSEUM_ECON_REC_ALL          (1u << 6)
 
 /*
  * 12-byte compact per-cup summary serialized into HPT7 v1 (2-byte aligned).
@@ -1380,6 +1419,20 @@ u16 CustomMgbaExt_ReadVirtualKeys(void);
  * without mutating the source Pokemon.
  */
 void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder);
+
+/*
+ * Serializes a real struct Pokemon into the 32-byte HPT1 CustomMgbaPreviewMon ABI
+ * with explicit Open Team Sheet control. When isOpponent && openSheet, exposes item,
+ * ability, 4 moves, Tera type, mint-resolved nature, and Plate/Memory-resolved types
+ * while keeping stats[6] strictly zeroed (EV/IV spreads stay hidden).
+ */
+void CustomMgbaExt_FillPreviewMonFromPokemonEx(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder, bool32 openSheet);
+
+/*
+ * Resolves the effective Open Team Sheet (type1, type2) of a species holding item,
+ * reflecting Arceus Plate and Silvally Memory types even when base species is stored.
+ */
+void CustomMgbaExt_ResolveOpenSheetTypes(enum Species species, enum Item item, u8 *outType1, u8 *outType2);
 
 /*
  * Strips hidden opponent information from an HPT1 preview entry in place.
@@ -2079,6 +2132,21 @@ struct CustomMgbaAiSelectOppMon
  * Host writes outStatus..outPlansEvaluated and outExtFlags/outGimmickPlan back
  * into EWRAM synchronously without changing HD overlay visibility or activeScreen.
  */
+/*
+ * 16-byte Open Team Sheet opponent disclosure slot carried inside HPTB / HPTL
+ * strictly when Open Team Sheet rules are active (ZERO EV/IV/stat disclosure).
+ */
+struct CustomMgbaAiOppOtsMon
+{
+    /*0x00*/ u16 item;
+    /*0x02*/ u16 ability;
+    /*0x04*/ u16 moves[4];
+    /*0x0C*/ u8 teraType;
+    /*0x0D*/ u8 nature;       /* Effective mint-resolved enum Nature (0..24) */
+    /*0x0E*/ u8 gimmickFlags; /* bit 0: G-Max factor, bit 1: can Dynamax */
+    /*0x0F*/ u8 flags;        /* bit 0: valid OTS entry */
+};
+
 struct CustomMgbaAiSelectPacket
 {
     /*0x000*/ u32 magic;               /* CUSTOM_MGBA_EXT_AI_SELECT_MAGIC ("HPTB") */
@@ -2114,9 +2182,14 @@ struct CustomMgbaAiSelectPacket
     /*0x12E*/ u8 selfPassiveEligibleMask; /* AI-side 6-mon slots eligible for passive evaluation */
     /*0x12F*/ u8 oppPassiveEligibleMask;  /* Player-side 6-mon slots with unlocked passives */
     /*0x130*/ u8 selfDecoyMask;           /* Bit 7: EXPLICIT flag; bits 0..5: bluff/decoy slots */
-    /*0x131*/ u8 reservedTail[159];
+    /*0x131*/ u8 sheetFlags;              /* CUSTOM_MGBA_AI_SELECT_SHEET_* (0 = Closed BO1) */
+    /*0x132*/ u8 bo3PrevOppPickedMask;    /* Publicly observed opp slots brought in prior BO3 game(s) */
+    /*0x133*/ u8 bo3PrevOppLeadMask;      /* Publicly observed opp slots led in prior BO3 game */
+    /*0x134*/ struct CustomMgbaAiOppOtsMon oppOts[6]; /* Exact OTS slots when SHEET_OPEN set (96 B) */
+    /*0x194*/ u8 reservedTail[60];
 };
 
+STATIC_ASSERT(sizeof(struct CustomMgbaAiOppOtsMon) == 16, CustomMgbaAiOppOtsMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiGimmickPlan) == 8, CustomMgbaAiGimmickPlanAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectSelfMon) == 32, CustomMgbaAiSelectSelfMonAbiSize);
 STATIC_ASSERT(sizeof(struct CustomMgbaAiSelectOppMon) == 8, CustomMgbaAiSelectOppMonAbiSize);
@@ -2127,6 +2200,8 @@ STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outSelectedRank) == 0x12
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, outVariantCount) == 0x12D, CustomMgbaAiSelectVariantCountOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selfPassiveEligibleMask) == 0x12E, CustomMgbaAiSelectPassiveMaskOffset);
 STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, selfDecoyMask) == 0x130, CustomMgbaAiSelectDecoyMaskOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, sheetFlags) == 0x131, CustomMgbaAiSelectSheetFlagsOffset);
+STATIC_ASSERT(offsetof(struct CustomMgbaAiSelectPacket, oppOts) == 0x134, CustomMgbaAiSelectOppOtsOffset);
 
 /*
  * Copies req into EWRAM, rings CUSTOM_MGBA_CMD_AI_SELECT_V1 synchronously,
@@ -3608,6 +3683,8 @@ const struct CustomMgbaPokedexPacket *CustomMgbaExt_GetLastPokedexPacket(void);
 
 #define CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS (1u << 0)
 #define CUSTOM_MGBA_AIB_INIT_FLAG_INVERSE       (1u << 1)
+#define CUSTOM_MGBA_AIB_INIT_FLAG_OPEN_SHEET    (1u << 2) /* Symmetric Open Team Sheet (no EV/IV stats) */
+#define CUSTOM_MGBA_AIB_INIT_FLAG_BO3_CARRYOVER (1u << 3) /* BO3 Game 2/3: retain prior opp behavior history */
 
 /* Host-side HPTL policy tiers carried in OP_INIT payload.init.difficultyTier (0x00A). */
 #define CUSTOM_MGBA_AIB_POLICY_AUTO_MAX         0u /* Legacy/unset -> treated as OPTIMAL on host */
@@ -3749,7 +3826,9 @@ struct CustomMgbaAiBattlePacket
             u8 oppTrainerClass;
             u8 aiStyleHint;
             u8 policyFlags;
-            u8 padInit[333];
+            u8 padOtsAlign;
+            struct CustomMgbaAiOppOtsMon oppOts[6]; /* 0x044..0x0A3 inside payload.init (96 B) */
+            u8 padInit[236];
         } init;
 
         struct

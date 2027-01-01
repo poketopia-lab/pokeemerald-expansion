@@ -185,7 +185,8 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
     EXPECT_EQ(CustomColosseumUi_GetState()->retireConfirm, FALSE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
 
-    /* Play through all 7 rounds via A (pendingBattlePreview) + OnBattleFinished(WON) */
+    /* Play through all 7 rounds via A (pendingBattlePreview) + OnBattleFinished(WON).
+     * Default UI rule is OPEN + LEADER_BO3, so Round 7 (Leader) requires 2 wins (+25% round BP bonus). */
     for (round = 0; round < CUSTOM_COLOSSEUM_BATTLES_PER_CUP; round++)
     {
         CustomColosseumUi_BuildPacket(&pkt);
@@ -196,14 +197,27 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
         EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
         EXPECT_EQ(CustomColosseumUi_GetState()->pendingBattlePreview, TRUE);
         CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+
+        if (round == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        {
+            /* Game 1 win stays in Intermission at BO3 1-0 before Game 2 clinches the series. */
+            CustomColosseumUi_BuildPacket(&pkt);
+            EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+            EXPECT_EQ(pkt.battleIndex, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+            EXPECT_NE(pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_ROUND_BO3, 0u);
+            EXPECT_EQ((pkt.economyFlags >> CUSTOM_MGBA_COLOSSEUM_ECON_BO3_PWINS_SHIFT) & 0x03u, 1u);
+
+            EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+            CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+        }
     }
 
-    /* Result screen celebrates 7/7 clear at Gate default 100% (52 BP) + Master Rank, Reverse & Neon newly unlocked */
+    /* Result screen celebrates 7/7 clear at Gate default 100% (53 BP = 6*4 + 5(BO3) + 24) + Master Rank, Reverse & Neon newly unlocked */
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(pkt.runCleared, 1);
     EXPECT_EQ(pkt.battlesWonInRun, 7);
-    EXPECT_EQ(pkt.bpEarnedInRun, 52);
+    EXPECT_EQ(pkt.bpEarnedInRun, 53);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_MASTER) != 0);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_REVERSE) != 0);
     EXPECT((pkt.newlyUnlockedMask & CUSTOM_MGBA_COLOSSEUM_NEW_NEON) != 0);
@@ -222,7 +236,7 @@ TEST("CustomColosseumUi drives full 7-battle loop to Result screen with mileston
     EXPECT_EQ(CustomColosseumUi_StepInput(B_BUTTON, 0), TRUE);
     EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
     EXPECT_EQ(CustomColosseum_GetRunState()->runFailed, TRUE);
-    EXPECT_EQ(CustomColosseum_GetBp(), 52);
+    EXPECT_EQ(CustomColosseum_GetBp(), 53);
 
     /* Verify fast defeat retry bar: default cursor 0 = Immediate Rematch restarts Battle 1/7 in 1 press! */
     CustomColosseumUi_BuildPacket(&pkt);
@@ -742,7 +756,9 @@ TEST("CustomColosseumUi defaults to 100% across cups, shows 0% reward confirmati
     EXPECT_EQ(pkt.cauldronMaxUnlocked, 4u);
     EXPECT_EQ(pkt.cauldronDefaultStep, 4u);
     EXPECT_EQ(pkt.cauldronSpilledFrom, CUSTOM_COLOSSEUM_CAULDRON_NONE);
-    EXPECT_EQ(pkt.intensityUiFlags, 0u);
+    EXPECT_EQ(pkt.intensityUiFlags & (CUSTOM_MGBA_COLOSSEUM_IFLAG_CONFIRM_PENDING | CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED | CUSTOM_MGBA_COLOSSEUM_IFLAG_LOCKED), 0u);
+    EXPECT_EQ((pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_SHEET_MASK) >> CUSTOM_MGBA_COLOSSEUM_IFLAG_SHEET_SHIFT, CUSTOM_COLOSSEUM_SHEET_OPEN);
+    EXPECT_EQ((pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_MATCH_MASK) >> CUSTOM_MGBA_COLOSSEUM_IFLAG_MATCH_SHIFT, CUSTOM_COLOSSEUM_MATCH_LEADER_BO3);
 
     /* Dial down to 0% -> pressing START opens ZERO_INTENSITY confirmation modal with safe default "いいえ" (1). */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE); /* Row 3: Cauldron */
@@ -1025,6 +1041,116 @@ TEST("CustomColosseumUi mid-run retry flow preserves cauldron on 1st loss, spill
     EXPECT_EQ(CustomColosseumUi_HasPendingPostRunAutosave(), TRUE);
     CustomColosseumUi_BuildPacket(&pkt);
     EXPECT_NE(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED, 0u);
+
+    ResetColosseumUiTestEnv();
+}
+
+TEST("CustomColosseumUi configures 7-row Sheet/Match modes, Intermission OTS items, FULL_BO3 4-round, and Records 9-mode filter")
+{
+    struct CustomMgbaColosseumPacket pkt;
+    u32 r;
+    bool32 anyItemVisible;
+
+    ResetColosseumUiTestEnv();
+    SeedUiValidParty();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    CustomColosseumUi_Init();
+
+    /* Default rule preferences: OPEN + LEADER_BO3. */
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedSheetMode, CUSTOM_COLOSSEUM_SHEET_OPEN);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedMatchFormat, CUSTOM_COLOSSEUM_MATCH_LEADER_BO3);
+
+    /* Enter Setup (row 6 START), step up through CAULDRON(5)->PARTY(4)->MATCH(3)->SHEET(2). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_START);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_PARTY);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_MATCH);
+    /* Switch LEADER_BO3 -> FULL_BO3 (4 rounds). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedMatchFormat, CUSTOM_COLOSSEUM_MATCH_FULL_BO3);
+    /* Move to SHEET row (2) and verify cycle OPEN -> CLOSED -> HYBRID -> OPEN. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_SHEET);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedSheetMode, CUSTOM_COLOSSEUM_SHEET_CLOSED);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedSheetMode, CUSTOM_COLOSSEUM_SHEET_HYBRID);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->selectedSheetMode, CUSTOM_COLOSSEUM_SHEET_OPEN);
+
+    /* Launch OPEN + FULL_BO3 (4-round) run and verify Intermission BO3 2-win progression & OTS item disclosure. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_ROUND_OPEN, 0u);
+    EXPECT_NE(pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_ROUND_BO3, 0u);
+
+    /* Win all 4 BO3 rounds (2 wins per round = 8 game wins, final leader at battleIndex == 3).
+     * Check OTS oppPreview[].heldItem disclosure on the fixed-item Final Leader round (r == 3). */
+    anyItemVisible = FALSE;
+    for (r = 0; r < CUSTOM_COLOSSEUM_BO3_FULL_BATTLES; r++)
+    {
+        u32 slotIdx;
+        CustomColosseumUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.battleIndex, r);
+        EXPECT_EQ(pkt.opponentIsLeader, (r == 3u) ? 1u : 0u);
+        for (slotIdx = 0; slotIdx < pkt.oppPreviewCount; slotIdx++)
+        {
+            if (pkt.oppPreview[slotIdx].heldItem != ITEM_NONE)
+                anyItemVisible = TRUE;
+        }
+        CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+        CustomColosseumUi_BuildPacket(&pkt);
+        EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION);
+        EXPECT_EQ((pkt.economyFlags >> CUSTOM_MGBA_COLOSSEUM_ECON_BO3_PWINS_SHIFT) & 0x03u, 1u);
+        CustomColosseumUi_OnBattleFinished(B_OUTCOME_WON);
+    }
+    EXPECT_EQ(anyItemVisible, TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.screenMode, CUSTOM_MGBA_COLOSSEUM_MODE_RESULT);
+    EXPECT_EQ(pkt.runCleared, 1u);
+    EXPECT_EQ(pkt.battlesWonInRun, CUSTOM_COLOSSEUM_BO3_FULL_BATTLES);
+
+    /* Return to Lobby -> Records tab and verify 9-mode filter isolates OPEN x FULL_BO3 clear from CLOSED x BO1. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(L_BUTTON, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_GetState()->activeTab, CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_NE(pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_REC_ALL, 0u);
+    EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank, 1u);
+
+    /* Cycle ALL -> combo 0 (OPEN x BO1: 0) -> combo 1 (OPEN x LEADER_BO3: 0) -> combo 2 (OPEN x FULL_BO3: 1!). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_REC_ALL, 0u);
+    EXPECT_EQ((pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_MASK) >> CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_SHIFT, 0u);
+    EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank, 0u);
+
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ((pkt.economyFlags & CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_MASK) >> CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_SHIFT, 2u);
+    EXPECT_EQ(pkt.cups[CUSTOM_COLOSSEUM_GATE].singlesClearRank, 1u);
+
+    /* Verify CLOSED sheet strictly redacts oppPreview[].heldItem in Intermission. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(R_BUTTON, 0), TRUE); /* Cups */
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE); /* Setup */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Cauldron */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Party */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Match */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);  /* Sheet */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* OPEN -> CLOSED */
+    EXPECT_EQ(CustomColosseumUi_StepInput(START_BUTTON, 0), TRUE);
+    CustomColosseumUi_ApplyPreStartSaveResult(TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.intensityUiFlags & CUSTOM_MGBA_COLOSSEUM_IFLAG_ROUND_OPEN, 0u);
+    for (r = 0; r < pkt.oppPreviewCount; r++)
+        EXPECT_EQ(pkt.oppPreview[r].heldItem, ITEM_NONE);
 
     ResetColosseumUiTestEnv();
 }

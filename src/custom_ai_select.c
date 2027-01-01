@@ -981,16 +981,75 @@ bool32 CustomAiTeamSelect_BuildPacket(
         dst->gimmickFlags = gflags;
     }
 
-    // Serialize opponent's STRICTLY public Team Preview info (never hidden items/moves/stats).
-    for (i = 0; i < clampedOpp; i++)
+    // Serialize opponent's public Team Preview info. Under Open Team Sheet, also populate
+    // symmetric OTS fields (item/ability/moves/Tera/nature, strictly NO EV/IV stats) and
+    // BO3 prior-game public pick/lead masks.
     {
-        struct CustomMgbaAiSelectOppMon *dst = &outPkt->oppParty[i];
-        ExtractPublicOppInfo(&oppRoster[i],
-                             &dst->species,
-                             &dst->type1,
-                             &dst->type2,
-                             &dst->typeDisplayPolicy,
-                             &dst->level);
+        bool32 openSheet = FALSE;
+        bool32 isBo3 = FALSE;
+#if CUSTOM_COLOSSEUM
+        const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+        if (run != NULL && run->runActive && run->specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+        {
+            openSheet = CustomColosseum_IsCurrentRoundOpenSheet();
+            isBo3 = CustomColosseum_IsCurrentRoundBo3();
+            if (openSheet)
+                outPkt->sheetFlags |= CUSTOM_MGBA_AI_SELECT_SHEET_OPEN;
+            if (isBo3)
+            {
+                outPkt->sheetFlags |= (u8)(CUSTOM_MGBA_AI_SELECT_SHEET_BO3
+                                         | ((run->bo3GameIndex & 0x03u) << CUSTOM_MGBA_AI_SELECT_SHEET_GAME_SHIFT));
+                outPkt->bo3PrevOppPickedMask = (u8)(run->bo3PrevPlayerPickedMask & 0x3Fu);
+                outPkt->bo3PrevOppLeadMask = (u8)(run->bo3PrevPlayerLeadMask & 0x3Fu);
+            }
+        }
+#endif
+        for (i = 0; i < clampedOpp; i++)
+        {
+            struct CustomMgbaAiSelectOppMon *dst = &outPkt->oppParty[i];
+            if (openSheet)
+            {
+                struct Pokemon copy = oppRoster[i];
+                enum Species sp = GetMonData(&copy, MON_DATA_SPECIES);
+                if (sp != SPECIES_NONE && sp < NUM_SPECIES && !GetMonData(&copy, MON_DATA_IS_EGG))
+                {
+                    enum Item item = (enum Item)GetMonData(&copy, MON_DATA_HELD_ITEM);
+                    struct CustomMgbaAiOppOtsMon *ots = &outPkt->oppOts[i];
+                    u8 gflags = 0u;
+
+                    dst->species = (u16)sp;
+                    dst->level = (u8)GetMonData(&copy, MON_DATA_LEVEL);
+                    dst->typeDisplayPolicy = (u8)TYPE_DISPLAY_PUBLIC;
+                    CustomMgbaExt_ResolveOpenSheetTypes(sp, item, &dst->type1, &dst->type2);
+
+                    ots->item = (u16)item;
+                    ots->ability = (u16)GetMonAbility(&copy);
+                    ots->moves[0] = (u16)GetMonData(&copy, MON_DATA_MOVE1);
+                    ots->moves[1] = (u16)GetMonData(&copy, MON_DATA_MOVE2);
+                    ots->moves[2] = (u16)GetMonData(&copy, MON_DATA_MOVE3);
+                    ots->moves[3] = (u16)GetMonData(&copy, MON_DATA_MOVE4);
+                    ots->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
+                    ots->nature = (u8)GetMonData(&copy, MON_DATA_HIDDEN_NATURE);
+                    if (GetMonData(&copy, MON_DATA_GIGANTAMAX_FACTOR))
+                        gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX;
+                    if ((outPkt->allowedGimmickMask & (1u << GIMMICK_DYNAMAX)) != 0
+                     && GetMonData(&copy, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
+                        gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX;
+                    ots->gimmickFlags = gflags;
+                    ots->flags = CUSTOM_MGBA_AI_SELECT_OTS_FLAG_VALID;
+                }
+            }
+            else
+            {
+                ExtractPublicOppInfo(&oppRoster[i],
+                                     &dst->species,
+                                     &dst->type1,
+                                     &dst->type2,
+                                     &dst->typeDisplayPolicy,
+                                     &dst->level);
+            }
+        }
+        (void)isBo3;
     }
 
     return TRUE;

@@ -237,9 +237,11 @@ TEST("CustomColosseumUi integrates HPTJ picker, inline HPTI inspect, cup-split m
         EXPECT_EQ(CustomColosseumUi_GetState()->setupCursor, CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT);
     }
 
-    /* Quick-cycle on Gate Row 2 (Party) cycles eligible entries: BT3 -> Standard Rental #1 -> ... -> Party. */
+    /* Quick-cycle on Gate Row 4 (Party) cycles eligible entries: BT3 -> Standard Rental #1 -> ... -> Party. */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 1: Rank */
-    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 2: Party */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 2: Sheet */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 3: Match */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 4: Party */
     EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* BT3 -> Rental #1 */
     EXPECT_EQ(CustomColosseumUi_GetState()->entrySource, CUSTOM_COLOSSEUM_ENTRY_RENTAL);
     EXPECT_EQ(CustomColosseumUi_GetState()->entryValid, 1u);

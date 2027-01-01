@@ -58,6 +58,8 @@ struct ColosseumReturnSelection
     u8 cupId;
     u8 format;
     u8 rank;
+    u8 sheetMode;
+    u8 matchFormat;
     u8 entrySource;
     u8 entryIndex;
     u8 cauldronLevel;
@@ -599,13 +601,15 @@ static void TryStartSelectedCup(void)
     sUiState.cauldronSpilled = FALSE;
     sUiState.cauldronSpilledFrom = CUSTOM_COLOSSEUM_CAULDRON_NONE;
 
-    res = CustomColosseum_StartRunWithCauldron(
+    res = CustomColosseum_StartRunWithRules(
         (enum CustomColosseumId)sUiState.selectedCup,
         (enum CustomColosseumFormat)sUiState.selectedFormat,
         (enum CustomColosseumRank)sUiState.selectedRank,
         (enum CustomColosseumEntrySource)sUiState.entrySource,
         sUiState.entryIndex,
         sUiState.cauldronLevel,
+        (enum CustomColosseumSheetMode)sUiState.selectedSheetMode,
+        (enum CustomColosseumMatchFormat)sUiState.selectedMatchFormat,
         &ruleResult);
 
     if (res != CUSTOM_COLOSSEUM_OK)
@@ -816,6 +820,8 @@ static void SaveReturnSelectionForEditJump(u8 source, u8 index)
     sReturnSelection.cupId = sUiState.selectedCup;
     sReturnSelection.format = sUiState.selectedFormat;
     sReturnSelection.rank = sUiState.selectedRank;
+    sReturnSelection.sheetMode = sUiState.selectedSheetMode;
+    sReturnSelection.matchFormat = sUiState.selectedMatchFormat;
     sReturnSelection.entrySource = source;
     sReturnSelection.entryIndex = index;
     sReturnSelection.cauldronLevel = sUiState.cauldronLevel;
@@ -909,6 +915,8 @@ void CustomColosseumUi_Init(void)
         sUiState.selectedCup = (sReturnSelection.cupId < CUSTOM_COLOSSEUM_COUNT) ? sReturnSelection.cupId : 0u;
         sUiState.selectedFormat = (sReturnSelection.format < CUSTOM_COLOSSEUM_FORMAT_COUNT) ? sReturnSelection.format : CUSTOM_COLOSSEUM_FORMAT_DOUBLES;
         sUiState.selectedRank = (sReturnSelection.rank < CUSTOM_COLOSSEUM_RANK_COUNT) ? sReturnSelection.rank : CUSTOM_COLOSSEUM_RANK_STANDARD;
+        sUiState.selectedSheetMode = (sReturnSelection.sheetMode < CUSTOM_COLOSSEUM_SHEET_COUNT) ? sReturnSelection.sheetMode : (u8)CUSTOM_COLOSSEUM_SHEET_OPEN;
+        sUiState.selectedMatchFormat = (sReturnSelection.matchFormat < CUSTOM_COLOSSEUM_MATCH_COUNT) ? sReturnSelection.matchFormat : (u8)CUSTOM_COLOSSEUM_MATCH_LEADER_BO3;
         sUiState.entrySource = (sReturnSelection.entrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT) ? sReturnSelection.entrySource : CUSTOM_COLOSSEUM_ENTRY_RENTAL;
         sUiState.entryIndex = sReturnSelection.entryIndex;
         sUiState.cauldronLevel = (sReturnSelection.cauldronLevel <= CUSTOM_COLOSSEUM_CAULDRON_MAX)
@@ -919,10 +927,12 @@ void CustomColosseumUi_Init(void)
     }
     else
     {
-        // Restore last Lobby selectors cleanly from SaveBlock3.
+        // Restore last Lobby selectors cleanly from SaveBlock3 v9 (default: Open + Leader BO3).
         sUiState.selectedCup = (save->lastColosseumId < CUSTOM_COLOSSEUM_COUNT) ? save->lastColosseumId : 0u;
         sUiState.selectedFormat = (save->lastFormat < CUSTOM_COLOSSEUM_FORMAT_COUNT) ? save->lastFormat : CUSTOM_COLOSSEUM_FORMAT_DOUBLES;
         sUiState.selectedRank = (save->lastRank < CUSTOM_COLOSSEUM_RANK_COUNT) ? save->lastRank : CUSTOM_COLOSSEUM_RANK_STANDARD;
+        sUiState.selectedSheetMode = (u8)CustomColosseum_GetLastSheetMode();
+        sUiState.selectedMatchFormat = (u8)CustomColosseum_GetLastMatchFormat();
 
         sUiState.entrySource = (save->lastEntrySource < CUSTOM_COLOSSEUM_ENTRY_COUNT)
             ? save->lastEntrySource
@@ -933,6 +943,7 @@ void CustomColosseumUi_Init(void)
             sUiState.entryIndex = CustomBattleTeams_GetLastViewedTeam();
         SyncCauldronToCupAndFormat(TRUE);
     }
+    sUiState.recordFilterCombo = CustomColosseum_GetLastRecordCombo();
 
     sUiState.ownEntrySource = (sUiState.entrySource == CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM)
         ? CUSTOM_COLOSSEUM_ENTRY_BATTLE_TEAM
@@ -1522,6 +1533,26 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                     SetStatusText("");
                 PlaySE(SE_SELECT);
                 break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_SHEET:
+                sUiState.selectedSheetMode = (u8)((sUiState.selectedSheetMode + CUSTOM_COLOSSEUM_SHEET_COUNT + delta) % CUSTOM_COLOSSEUM_SHEET_COUNT);
+                if (sUiState.selectedSheetMode == CUSTOM_COLOSSEUM_SHEET_OPEN)
+                    SetStatusText("オープン: 能力配分以外（道具/技/特性/性格/テラス/PAS）を公開");
+                else if (sUiState.selectedSheetMode == CUSTOM_COLOSSEUM_SHEET_CLOSED)
+                    SetStatusText("クローズド: 国内基準（持ち物・技・特性・テラス非公開）");
+                else
+                    SetStatusText("ハイブリッド: 道中クローズド → リーダー戦のみオープン");
+                PlaySE(SE_SELECT);
+                break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_MATCH:
+                sUiState.selectedMatchFormat = (u8)((sUiState.selectedMatchFormat + CUSTOM_COLOSSEUM_MATCH_COUNT + delta) % CUSTOM_COLOSSEUM_MATCH_COUNT);
+                if (sUiState.selectedMatchFormat == CUSTOM_COLOSSEUM_MATCH_LEADER_BO3)
+                    SetStatusText("リーダーBO3: 第1〜6戦BO1 / リーダー戦のみ2勝先取");
+                else if (sUiState.selectedMatchFormat == CUSTOM_COLOSSEUM_MATCH_BO1)
+                    SetStatusText("全戦BO1: 全7戦1本勝負（テンポ最優先）");
+                else
+                    SetStatusText("全戦BO3: 4連戦短縮（道中3戦＋リーダー、全戦2勝先取）");
+                PlaySE(SE_SELECT);
+                break;
             case CUSTOM_COLOSSEUM_SETUP_ROW_PARTY:
                 if (CycleEligibleEntryForCurrentCup(delta))
                 {
@@ -1584,6 +1615,32 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
                     SetStatusText(DescribeColosseumError(CUSTOM_COLOSSEUM_ERR_LOCKED_RANK, NULL));
                 else
                     SetStatusText("");
+                PlaySE(SE_SELECT);
+                RefreshLobbyPreviewAndEligibility();
+                sUiState.dirty = TRUE;
+                break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_SHEET:
+                sUiState.selectedSheetMode = (u8)((sUiState.selectedSheetMode + 1u) % CUSTOM_COLOSSEUM_SHEET_COUNT);
+                sUiState.intensityConfirmed = FALSE;
+                if (sUiState.selectedSheetMode == CUSTOM_COLOSSEUM_SHEET_OPEN)
+                    SetStatusText("オープン: 能力配分以外（道具/技/特性/性格/テラス/PAS）を公開");
+                else if (sUiState.selectedSheetMode == CUSTOM_COLOSSEUM_SHEET_CLOSED)
+                    SetStatusText("クローズド: 国内基準（持ち物・技・特性・テラス非公開）");
+                else
+                    SetStatusText("ハイブリッド: 道中クローズド → リーダー戦のみオープン");
+                PlaySE(SE_SELECT);
+                RefreshLobbyPreviewAndEligibility();
+                sUiState.dirty = TRUE;
+                break;
+            case CUSTOM_COLOSSEUM_SETUP_ROW_MATCH:
+                sUiState.selectedMatchFormat = (u8)((sUiState.selectedMatchFormat + 1u) % CUSTOM_COLOSSEUM_MATCH_COUNT);
+                sUiState.intensityConfirmed = FALSE;
+                if (sUiState.selectedMatchFormat == CUSTOM_COLOSSEUM_MATCH_LEADER_BO3)
+                    SetStatusText("リーダーBO3: 第1〜6戦BO1 / リーダー戦のみ2勝先取");
+                else if (sUiState.selectedMatchFormat == CUSTOM_COLOSSEUM_MATCH_BO1)
+                    SetStatusText("全戦BO1: 全7戦1本勝負（テンポ最優先）");
+                else
+                    SetStatusText("全戦BO3: 4連戦短縮（道中3戦＋リーダー、全戦2勝先取）");
                 PlaySE(SE_SELECT);
                 RefreshLobbyPreviewAndEligibility();
                 sUiState.dirty = TRUE;
@@ -1713,6 +1770,23 @@ static bool32 StepLobbyInput(u16 gbaNewKeys, u16 newVkeys)
         {
             sUiState.selectedCup = (u8)((sUiState.selectedCup + 1u) % CUSTOM_COLOSSEUM_COUNT);
             RefreshLobbyPreviewAndEligibility();
+            PlaySE(SE_SELECT);
+            sUiState.dirty = TRUE;
+        }
+        else if (gbaNewKeys & (DPAD_LEFT | DPAD_RIGHT))
+        {
+            // Cycle Records filter across All (0xFF) and all 9 (sheetMode x matchFormat) combinations.
+            s8 delta = (gbaNewKeys & DPAD_RIGHT) ? 1 : -1;
+            u8 curIdx = (sUiState.recordFilterCombo == CUSTOM_COLOSSEUM_RECORD_COMBO_ALL)
+                ? 0u
+                : (u8)(sUiState.recordFilterCombo + 1u);
+            u8 totalChoices = (u8)(CUSTOM_COLOSSEUM_MODE_COMBO_COUNT + 1u);
+            u8 nextIdx = (u8)((curIdx + totalChoices + delta) % totalChoices);
+
+            sUiState.recordFilterCombo = (nextIdx == 0u)
+                ? CUSTOM_COLOSSEUM_RECORD_COMBO_ALL
+                : (u8)(nextIdx - 1u);
+            CustomColosseum_SetLastRecordCombo(sUiState.recordFilterCombo);
             PlaySE(SE_SELECT);
             sUiState.dirty = TRUE;
         }
@@ -2658,11 +2732,21 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
             sUiState.lastRunClawedBackCauldron = FALSE;
             SetStatusText("時間切れで引き分け！ 同じ相手と再戦できます（Aで再戦）");
         }
+        else if (run->bo3MidSeries)
+        {
+            sUiState.lastRunClawedBackCauldron = FALSE;
+            if (run->bo3PlayerWins == 1u && run->bo3OppWins == 0u)
+                SetStatusText("BO3 1勝0敗！ あと1勝で勝利です（Aで第2試合へ）");
+            else if (run->bo3PlayerWins == 0u && run->bo3OppWins == 1u)
+                SetStatusText("BO3 0勝1敗… まだ続きます！ 選出を変えて第2試合へ（Aで次戦）");
+            else
+                SetStatusText("BO3 1勝1敗！ 運命の第3試合で決着です（Aで選出画面へ）");
+        }
         else if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
             SetStatusText("勝利！ HP/PPは引き継がれます（Yで補給 / Aで次の試合へ）");
         else if (rule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE && run->neonTradeAvailable)
             SetStatusText("勝利！ Yで直前の相手から1体トレード可能（Aで次の試合へ）");
-        else if (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX)
+        else if (CustomColosseum_IsLeaderBattleIndex(run->battleIndex, (enum CustomColosseumMatchFormat)run->matchFormat))
             SetStatusText("勝利！ いよいよ最終戦・コロシアムリーダー戦です！");
         else
             SetStatusText("勝利！ ポケモンを回復しました。次の試合へ進めます");
@@ -2776,6 +2860,22 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     outPkt->economyFlags = (u8)((CustomEconomy_IsCategoryFree(CUSTOM_ECON_CAT_ITEM_PACK) ? (1u << 0) : 0u)
                               | (CustomEconomy_IsSandboxAllFree() ? (1u << 1) : 0u));
 #endif
+    if (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY
+     && sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS)
+    {
+        if (sUiState.recordFilterCombo == CUSTOM_COLOSSEUM_RECORD_COMBO_ALL)
+            outPkt->economyFlags |= CUSTOM_MGBA_COLOSSEUM_ECON_REC_ALL;
+        else
+            outPkt->economyFlags |= (u8)((sUiState.recordFilterCombo & 0x0Fu) << CUSTOM_MGBA_COLOSSEUM_ECON_REC_COMBO_SHIFT);
+    }
+    else if (sUiState.screenMode != CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY
+          && sUiState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+    {
+        outPkt->economyFlags |= (u8)(((run->bo3PlayerWins & 0x03u) << CUSTOM_MGBA_COLOSSEUM_ECON_BO3_PWINS_SHIFT)
+                                   | ((run->bo3OppWins & 0x03u) << CUSTOM_MGBA_COLOSSEUM_ECON_BO3_OWINS_SHIFT));
+        if (CustomColosseum_IsCurrentRoundBo3())
+            outPkt->economyFlags |= CUSTOM_MGBA_COLOSSEUM_ECON_ROUND_BO3;
+    }
     outPkt->entryValid = sUiState.entryValid;
     outPkt->entryViolation = sUiState.entryViolation;
 
@@ -2890,22 +2990,50 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     {
         const struct CustomColosseumCupDef *cup = CustomColosseum_GetCupDef((enum CustomColosseumId)i);
         const struct CustomColosseumCupRecord *rec = CustomColosseum_GetCupRecord((enum CustomColosseumId)i);
+        const struct CustomColosseumModeCupRecord *modeRec = CustomColosseum_GetModeCupRecord((enum CustomColosseumId)i);
         struct CustomMgbaColosseumCupView *dst = (i < CUSTOM_MGBA_COLOSSEUM_CUP_COUNT)
             ? &outPkt->cups[i]
             : &outPkt->extraCups[i - CUSTOM_MGBA_COLOSSEUM_CUP_COUNT];
         u32 totalClears = (u32)rec->singlesClears + (u32)rec->doublesClears;
+        bool32 filterModeRecords = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY
+                                 && sUiState.activeTab == CUSTOM_MGBA_COLOSSEUM_TAB_RECORDS
+                                 && sUiState.recordFilterCombo < CUSTOM_COLOSSEUM_MODE_COMBO_COUNT
+                                 && modeRec != NULL);
 
         dst->unlocked = CustomColosseum_IsCupUnlocked((enum CustomColosseumId)i) ? 1u : 0u;
         dst->masterUnlocked = CustomColosseum_IsRankUnlocked((enum CustomColosseumId)i, CUSTOM_COLOSSEUM_RANK_MASTER) ? 1u : 0u;
         dst->restrictedPolicy = cup->restrictedPolicy;
         dst->gimmickMask = cup->allowedGimmickMask;
         dst->rentalOnly = cup->rentalOnly ? 1u : 0u;
-        dst->singlesClearRank = rec->singlesClearRank;
-        dst->doublesClearRank = rec->doublesClearRank;
-        dst->singlesBestWins = rec->singlesBestWins;
-        dst->doublesBestWins = rec->doublesBestWins;
+        if (filterModeRecords)
+        {
+            u8 fSheet = (u8)(sUiState.recordFilterCombo / CUSTOM_COLOSSEUM_MODE_MATCH_COUNT);
+            u8 fMatch = (u8)(sUiState.recordFilterCombo % CUSTOM_COLOSSEUM_MODE_MATCH_COUNT);
+            dst->singlesClearRank = CustomSave_GetColosseumModeClearRank(modeRec, FALSE, fSheet, fMatch);
+            dst->doublesClearRank = CustomSave_GetColosseumModeClearRank(modeRec, TRUE, fSheet, fMatch);
+            if (fSheet == CUSTOM_COLOSSEUM_SHEET_OPEN)
+            {
+                u32 otsClears = (u32)modeRec->otsSinglesClears + (u32)modeRec->otsDoublesClears;
+                dst->singlesBestWins = modeRec->otsSinglesBestWins;
+                dst->doublesBestWins = modeRec->otsDoublesBestWins;
+                dst->totalClears = (otsClears > 0xFFFFu) ? 0xFFFFu : (u16)otsClears;
+            }
+            else
+            {
+                dst->singlesBestWins = rec->singlesBestWins;
+                dst->doublesBestWins = rec->doublesBestWins;
+                dst->totalClears = (totalClears > 0xFFFFu) ? 0xFFFFu : (u16)totalClears;
+            }
+        }
+        else
+        {
+            dst->singlesClearRank = rec->singlesClearRank;
+            dst->doublesClearRank = rec->doublesClearRank;
+            dst->singlesBestWins = rec->singlesBestWins;
+            dst->doublesBestWins = rec->doublesBestWins;
+            dst->totalClears = (totalClears > 0xFFFFu) ? 0xFFFFu : (u16)totalClears;
+        }
         dst->bpClearStd = cup->bpClearStandard;
-        dst->totalClears = (totalClears > 0xFFFFu) ? 0xFFFFu : (u16)totalClears;
     }
 
     memcpy(outPkt->previewTeam, sUiState.previewTeam, sizeof(outPkt->previewTeam));
@@ -2920,7 +3048,15 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
     }
     else
     {
+        bool32 showOppOpenSheet = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION
+                                && CustomColosseum_IsCurrentRoundOpenSheet());
         memcpy(outPkt->oppPreview, sUiState.oppPreview, sizeof(outPkt->oppPreview));
+        if (!showOppOpenSheet)
+        {
+            // Keep Closed Sheet opponent items strictly concealed in EWRAM during Intermission.
+            for (i = 0; i < PARTY_SIZE; i++)
+                outPkt->oppPreview[i].heldItem = ITEM_NONE;
+        }
     }
     memcpy(outPkt->opponentNameUtf8, sUiState.opponentNameUtf8, sizeof(outPkt->opponentNameUtf8));
     memcpy(outPkt->opponentThemeUtf8, sUiState.opponentThemeUtf8, sizeof(outPkt->opponentThemeUtf8));
@@ -2952,6 +3088,20 @@ void CustomColosseumUi_BuildPacket(struct CustomMgbaColosseumPacket *outPkt)
             iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_SPILLED;
         if (activeStep > maxUnlocked)
             iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_LOCKED;
+        {
+            u8 effSheet = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.selectedSheetMode
+                : run->sheetMode;
+            u8 effMatch = (sUiState.screenMode == CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY)
+                ? sUiState.selectedMatchFormat
+                : run->matchFormat;
+
+            iflags |= (u8)(((effSheet & 0x03u) << CUSTOM_MGBA_COLOSSEUM_IFLAG_SHEET_SHIFT)
+                         | ((effMatch & 0x03u) << CUSTOM_MGBA_COLOSSEUM_IFLAG_MATCH_SHIFT));
+            if (sUiState.screenMode != CUSTOM_MGBA_COLOSSEUM_MODE_LOBBY
+             && CustomColosseum_IsCurrentRoundOpenSheet())
+                iflags |= CUSTOM_MGBA_COLOSSEUM_IFLAG_ROUND_OPEN;
+        }
         outPkt->intensityUiFlags = iflags;
     }
 

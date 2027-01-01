@@ -37,12 +37,18 @@
  *   the tail of struct CustomSaveData without shifting v1..v7 offsets.
  *   CustomSaveData grows from 1,300 B to 1,348 B and SaveBlock3 from 1,304 B
  *   to 1,352 B (sectors 0..11), leaving 272 B free in total SaveBlock3 capacity.
+ * - v9 appends colosseumModeMeta (4 B: lastSheetMode, lastMatchFormat,
+ *   lastRecordCombo) and colosseumModeCups[12] (192 B: 12 x 16-byte per-cup
+ *   records tracking all 9 sheetMode x matchFormat clear ranks plus Open Sheet
+ *   clears, streaks, max intensity, and BO3 series wins) without shifting
+ *   v1..v8 offsets. CustomSaveData grows from 1,348 B to 1,544 B and
+ *   SaveBlock3 from 1,352 B to 1,548 B (sectors 0..13), leaving 76 B free.
  * - Because v3+ uses direct enum Item bit indexing, any future upstream upgrade
  *   that renumbers enum Item must bump CUSTOM_SAVE_VERSION and remap bits inside
  *   CustomSave_OnLoad().
  */
 #define CUSTOM_SAVE_MAGIC               0x31435450u /* "PTC1" in little-endian */
-#define CUSTOM_SAVE_VERSION             8u
+#define CUSTOM_SAVE_VERSION             9u
 
 #define CUSTOM_SAVE_FLAG_BYTES          16u
 #define CUSTOM_SAVE_FLAG_COUNT          (CUSTOM_SAVE_FLAG_BYTES * 8u)
@@ -109,6 +115,10 @@
 #define CUSTOM_COLOSSEUM_MAX_BP           9999u
 #define CUSTOM_COLOSSEUM_CUP_FLAG_SINGLES_LAST_LOST (1u << 0)
 #define CUSTOM_COLOSSEUM_CUP_FLAG_DOUBLES_LAST_LOST (1u << 1)
+#define CUSTOM_COLOSSEUM_MODE_SHEET_COUNT  3u /* 0=Open, 1=Closed, 2=Hybrid */
+#define CUSTOM_COLOSSEUM_MODE_MATCH_COUNT  3u /* 0=BO1, 1=Leader-BO3, 2=Full-BO3 */
+#define CUSTOM_COLOSSEUM_MODE_COMBO_COUNT  (CUSTOM_COLOSSEUM_MODE_SHEET_COUNT * CUSTOM_COLOSSEUM_MODE_MATCH_COUNT)
+#define CUSTOM_COLOSSEUM_RECORD_COMBO_ALL  0xFFu
 
 #define CUSTOM_QUEST_MAX_COUNT            128u
 #define CUSTOM_QUEST_BIT_BYTES            (CUSTOM_QUEST_MAX_COUNT / 8u)
@@ -228,11 +238,43 @@ struct CustomPassiveUnlockSaveData
     /*0x000*/ u8 packedExp[CUSTOM_PASSIVE_EXP_PACKED_BYTES];
 };
 
+/*
+ * Persistent Colosseum rule preferences appended at v9 (4 B, 4-byte aligned).
+ * Defaults: lastSheetMode = 0 (Open Sheet), lastMatchFormat = 1 (Leader BO3),
+ * lastRecordCombo = CUSTOM_COLOSSEUM_RECORD_COMBO_ALL (0xFF).
+ */
+struct CustomColosseumModeMeta
+{
+    /*0x00*/ u8 lastSheetMode;   /* 0=Open, 1=Closed, 2=Hybrid */
+    /*0x01*/ u8 lastMatchFormat; /* 0=All-BO1 (7), 1=Leader-BO3 (7), 2=All-BO3 (4) */
+    /*0x02*/ u8 lastRecordCombo; /* 0..8 = specific (sheet*3+match), 0xFF = All */
+    /*0x03*/ u8 reserved;
+};
+
+/*
+ * Persistent per-cup multi-mode record block appended at v9 (16 B x 12 = 192 B).
+ * Encodes all 9 (sheetMode x matchFormat) clear ranks (2 bits each: 0=none,
+ * 1=Standard, 2=Master) independently for Singles and Doubles, alongside
+ * Open Sheet clear counts, best win streaks, max cleared intensity, and BO3
+ * series victories.
+ */
+struct CustomColosseumModeCupRecord
+{
+    /*0x00*/ u32 singlesModeClearBits; /* 9 x 2-bit clear ranks at (comboIdx * 2) */
+    /*0x04*/ u32 doublesModeClearBits; /* 9 x 2-bit clear ranks at (comboIdx * 2) */
+    /*0x08*/ u16 otsSinglesClears;     /* Total Open Sheet Singles cup clears */
+    /*0x0A*/ u16 otsDoublesClears;     /* Total Open Sheet Doubles cup clears */
+    /*0x0C*/ u8 otsSinglesBestWins;    /* Highest consecutive wins in Open Sheet Singles */
+    /*0x0D*/ u8 otsDoublesBestWins;    /* Highest consecutive wins in Open Sheet Doubles */
+    /*0x0E*/ u8 bo3SeriesWon;          /* Saturating count of BO3 series wins [0..255] */
+    /*0x0F*/ u8 otsMaxIntensityPacked; /* Low 4b: OTS Singles max step+1, High 4b: OTS Doubles */
+};
+
 struct CustomSaveData
 {
     /*0x000*/ u32 magic;                                         /* CUSTOM_SAVE_MAGIC ("PTC1") */
     /*0x004*/ u16 version;                                       /* CUSTOM_SAVE_VERSION */
-    /*0x006*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v7) */
+    /*0x006*/ u16 reserved;                                      /* Explicit header padding (0 in v1..v9) */
     /*0x008*/ u8 customFlags[CUSTOM_SAVE_FLAG_BYTES];            /* 128 persistent C-owned custom bit flags */
     /*0x018*/ u8 ownedItemFlags[CUSTOM_SAVE_OWNED_ITEM_BYTES];   /* 896 persistent 1-bit infinite-item ownership flags (v2: 512, v3+: 896) */
     /*0x088*/ struct CustomBattleTeamRegistry battleTeams;       /* 6x6 persistent battle team presets with held-item overrides (v4+) */
@@ -240,6 +282,8 @@ struct CustomSaveData
     /*0x190*/ struct CustomQuestSaveData quest;                  /* Poketopia Quest completion, claims, and challenge counters (v6+) */
     /*0x210*/ struct CustomPassiveUnlockSaveData passiveUnlock;  /* 1,025-species 6-bit passive unlock EXP table (v7+) */
     /*0x514*/ struct CustomColosseumCupRecord colosseumExtraCups[CUSTOM_COLOSSEUM_EXTRA_SAVE_SLOTS]; /* cups[8..11] (v8+) */
+    /*0x544*/ struct CustomColosseumModeMeta colosseumModeMeta;  /* Last sheet/match mode & record filter (v9+) */
+    /*0x548*/ struct CustomColosseumModeCupRecord colosseumModeCups[CUSTOM_COLOSSEUM_SAVE_SLOTS]; /* 12 x 16 B per-mode cup records (v9+) */
 };
 
 #ifdef STATIC_ASSERT
@@ -249,9 +293,91 @@ STATIC_ASSERT(sizeof(struct CustomColosseumCupRecord) == 12, CustomColosseumCupR
 STATIC_ASSERT(sizeof(struct CustomColosseumSaveData) == 116, CustomColosseumSaveDataAbiSize);
 STATIC_ASSERT(sizeof(struct CustomQuestSaveData) == 128, CustomQuestSaveDataAbiSize);
 STATIC_ASSERT(sizeof(struct CustomPassiveUnlockSaveData) == 772, CustomPassiveUnlockSaveDataAbiSize);
-STATIC_ASSERT(sizeof(struct CustomSaveData) == 1348, CustomSaveDataAbiSize);
+STATIC_ASSERT(sizeof(struct CustomColosseumModeMeta) == 4, CustomColosseumModeMetaAbiSize);
+STATIC_ASSERT(sizeof(struct CustomColosseumModeCupRecord) == 16, CustomColosseumModeCupRecordAbiSize);
+STATIC_ASSERT(sizeof(struct CustomSaveData) == 1544, CustomSaveDataAbiSize);
 STATIC_ASSERT((sizeof(struct CustomSaveData) % 4) == 0, CustomSaveDataAlign4);
 #endif
+
+/*
+ * Returns a mutable pointer to persistent v9 per-mode cup record for cupId,
+ * or NULL when data is NULL or cupId is out of range.
+ */
+static inline struct CustomColosseumModeCupRecord *CustomSave_GetColosseumModeCupRecordMut(
+    struct CustomSaveData *data,
+    u32 cupId)
+{
+    if (data == NULL || cupId >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+        return NULL;
+    return &data->colosseumModeCups[cupId];
+}
+
+/*
+ * Returns a read-only pointer to persistent v9 per-mode cup record for cupId,
+ * or NULL when data is NULL or cupId is out of range.
+ */
+static inline const struct CustomColosseumModeCupRecord *CustomSave_GetColosseumModeCupRecordConst(
+    const struct CustomSaveData *data,
+    u32 cupId)
+{
+    if (data == NULL || cupId >= CUSTOM_COLOSSEUM_SAVE_SLOTS)
+        return NULL;
+    return &data->colosseumModeCups[cupId];
+}
+
+/*
+ * Reads the 2-bit clear rank (0=none, 1=Standard, 2=Master) for one
+ * (sheetMode, matchFormat) combination from a v9 per-mode cup record.
+ */
+static inline u8 CustomSave_GetColosseumModeClearRank(
+    const struct CustomColosseumModeCupRecord *rec,
+    bool32 isDoubles,
+    u8 sheetMode,
+    u8 matchFormat)
+{
+    u32 comboIdx;
+    u32 bits;
+
+    if (rec == NULL
+     || sheetMode >= CUSTOM_COLOSSEUM_MODE_SHEET_COUNT
+     || matchFormat >= CUSTOM_COLOSSEUM_MODE_MATCH_COUNT)
+        return 0u;
+
+    comboIdx = (u32)sheetMode * CUSTOM_COLOSSEUM_MODE_MATCH_COUNT + (u32)matchFormat;
+    bits = isDoubles ? rec->doublesModeClearBits : rec->singlesModeClearBits;
+    return (u8)((bits >> (comboIdx * 2u)) & 0x03u);
+}
+
+/*
+ * Promotes the 2-bit clear rank (never downgrading) for one
+ * (sheetMode, matchFormat) combination inside a v9 per-mode cup record.
+ */
+static inline void CustomSave_PromoteColosseumModeClearRank(
+    struct CustomColosseumModeCupRecord *rec,
+    bool32 isDoubles,
+    u8 sheetMode,
+    u8 matchFormat,
+    u8 rankValue)
+{
+    u32 comboIdx;
+    u32 shift;
+    u32 *bits;
+    u8 prev;
+
+    if (rec == NULL
+     || sheetMode >= CUSTOM_COLOSSEUM_MODE_SHEET_COUNT
+     || matchFormat >= CUSTOM_COLOSSEUM_MODE_MATCH_COUNT)
+        return;
+
+    if (rankValue > 2u)
+        rankValue = 2u;
+    comboIdx = (u32)sheetMode * CUSTOM_COLOSSEUM_MODE_MATCH_COUNT + (u32)matchFormat;
+    shift = comboIdx * 2u;
+    bits = isDoubles ? &rec->doublesModeClearBits : &rec->singlesModeClearBits;
+    prev = (u8)(((*bits) >> shift) & 0x03u);
+    if (rankValue > prev)
+        *bits = ((*bits) & ~(0x03u << shift)) | ((u32)rankValue << shift);
+}
 
 /*
  * Returns a mutable pointer to persistent cup record slot cupId in [0, CUSTOM_COLOSSEUM_SAVE_SLOTS),

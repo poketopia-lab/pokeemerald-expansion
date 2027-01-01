@@ -3,7 +3,7 @@
 #include "save.h"
 #include "test/test.h"
 
-TEST("CustomSaveData v8 layout matches ABI and fits SaveBlock3 14-sector budget")
+TEST("CustomSaveData v9 layout matches ABI and fits SaveBlock3 14-sector budget")
 {
     EXPECT_EQ(sizeof(struct CustomBattleTeamSlot), 4);
     EXPECT_EQ(sizeof(struct CustomBattleTeamRegistry), 148);
@@ -11,7 +11,9 @@ TEST("CustomSaveData v8 layout matches ABI and fits SaveBlock3 14-sector budget"
     EXPECT_EQ(sizeof(struct CustomColosseumSaveData), 116);
     EXPECT_EQ(sizeof(struct CustomQuestSaveData), 128);
     EXPECT_EQ(sizeof(struct CustomPassiveUnlockSaveData), 772);
-    EXPECT_EQ(sizeof(struct CustomSaveData), 1348);
+    EXPECT_EQ(sizeof(struct CustomColosseumModeMeta), 4);
+    EXPECT_EQ(sizeof(struct CustomColosseumModeCupRecord), 16);
+    EXPECT_EQ(sizeof(struct CustomSaveData), 1544);
     EXPECT_EQ(sizeof(struct CustomSaveData) % 4, 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, magic), 0);
     EXPECT_EQ(offsetof(struct CustomSaveData, version), 4);
@@ -23,9 +25,11 @@ TEST("CustomSaveData v8 layout matches ABI and fits SaveBlock3 14-sector budget"
     EXPECT_EQ(offsetof(struct CustomSaveData, quest), 400);
     EXPECT_EQ(offsetof(struct CustomSaveData, passiveUnlock), 528);
     EXPECT_EQ(offsetof(struct CustomSaveData, colosseumExtraCups), 1300);
+    EXPECT_EQ(offsetof(struct CustomSaveData, colosseumModeMeta), 1348);
+    EXPECT_EQ(offsetof(struct CustomSaveData, colosseumModeCups), 1352);
 
-    // v1..v6 core payloads stay within SAVE_LINK sectors 0..4 (580 B); full v8 SaveBlock3
-    // (1,352 B) fits within 14 * 116-byte SAVE_NORMAL chunks (1,624 B) with even/4-byte alignment.
+    // v1..v6 core payloads stay within SAVE_LINK sectors 0..4 (580 B); full v9 SaveBlock3
+    // (1,548 B) fits within 14 * 116-byte SAVE_NORMAL chunks (1,624 B) with even/4-byte alignment.
     EXPECT_LE(sizeof(struct SaveBlock3), SAVE_BLOCK_3_CHUNK_SIZE * NUM_SECTORS_PER_SLOT);
     EXPECT_LE(offsetof(struct SaveBlock3, custom) + offsetof(struct CustomSaveData, passiveUnlock), SAVE_BLOCK_3_CHUNK_SIZE * 5);
     EXPECT_EQ(sizeof(struct SaveBlock3) % 2, 0);
@@ -331,6 +335,49 @@ TEST("CustomSave_OnLoad migrates v7 saves to v8 preserving passiveUnlock and zer
     EXPECT_EQ(CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, 8)->doublesClears, 0);
     EXPECT_EQ(CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_SAVE_SLOTS - 1)->singlesBestWins, 0);
     EXPECT_EQ(CustomSave_GetColosseumCupRecordConst(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_SAVE_SLOTS), NULL);
+}
+
+TEST("CustomSave_OnLoad migrates v8 saves to v9 with OPEN/LEADER_BO3 defaults and backfills legacy clears to CLOSED/BO1")
+{
+    const struct CustomColosseumModeCupRecord *modeGate;
+    const struct CustomColosseumModeCupRecord *modePrism;
+    struct CustomColosseumModeCupRecord *mutGate;
+
+    CustomSave_InitDefaults();
+    gSaveBlock3Ptr->custom.version = 8;
+    gSaveBlock3Ptr->custom.colosseum.cups[0].singlesClearRank = 2u;
+    gSaveBlock3Ptr->custom.colosseum.cups[0].doublesClearRank = 1u;
+    gSaveBlock3Ptr->custom.colosseumExtraCups[0].doublesClearRank = 2u;
+    memset(&gSaveBlock3Ptr->custom.colosseumModeMeta, 0xFF, sizeof(gSaveBlock3Ptr->custom.colosseumModeMeta));
+    memset(&gSaveBlock3Ptr->custom.colosseumModeCups, 0xFF, sizeof(gSaveBlock3Ptr->custom.colosseumModeCups));
+
+    EXPECT_EQ(CustomSave_IsValid(), FALSE);
+    CustomSave_OnLoad();
+
+    EXPECT_EQ(CustomSave_IsValid(), TRUE);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.version, CUSTOM_SAVE_VERSION);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseumModeMeta.lastSheetMode, 0u);   /* OPEN default */
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseumModeMeta.lastMatchFormat, 1u); /* LEADER_BO3 default */
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseumModeMeta.lastRecordCombo, CUSTOM_COLOSSEUM_RECORD_COMBO_ALL);
+
+    /* Legacy v8 clears backfill strictly into (sheet=1 CLOSED, match=0 BO1) and leave OPEN/BO3 at 0. */
+    modeGate = CustomSave_GetColosseumModeCupRecordConst(&gSaveBlock3Ptr->custom, 0u);
+    modePrism = CustomSave_GetColosseumModeCupRecordConst(&gSaveBlock3Ptr->custom, 8u);
+    EXPECT(modeGate != NULL);
+    EXPECT(modePrism != NULL);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modeGate, FALSE, 1u, 0u), 2u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modeGate, TRUE, 1u, 0u), 1u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modeGate, FALSE, 0u, 1u), 0u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modePrism, TRUE, 1u, 0u), 2u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modePrism, TRUE, 0u, 2u), 0u);
+
+    /* Promotion never downgrades higher ranks and isolates all 9 mode slots independently. */
+    mutGate = CustomSave_GetColosseumModeCupRecordMut(&gSaveBlock3Ptr->custom, 0u);
+    CustomSave_PromoteColosseumModeClearRank(mutGate, TRUE, 0u, 2u, 2u);
+    CustomSave_PromoteColosseumModeClearRank(mutGate, TRUE, 0u, 2u, 1u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(mutGate, TRUE, 0u, 2u), 2u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(mutGate, FALSE, 0u, 2u), 0u);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(mutGate, TRUE, 2u, 1u), 0u);
 }
 
 TEST("CustomSave_OnLoad migrates v3 saves to v6 preserving all 896-bit owned items and resetting teams, colosseum, and quest")

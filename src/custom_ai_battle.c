@@ -4934,31 +4934,92 @@ static void BuildInitPacket(struct CustomMgbaAiBattlePacket *outPkt)
     outPkt->payload.init.initFlags = CustomMgbaExt_IsHeadlessSyncMode() ? CUSTOM_MGBA_AIB_INIT_FLAG_FAST_HEADLESS : 0u;
     if (FlagGet(B_FLAG_INVERSE_BATTLE))
         outPkt->payload.init.initFlags |= CUSTOM_MGBA_AIB_INIT_FLAG_INVERSE;
-    outPkt->payload.init.trainerId = TRAINER_BATTLE_PARAM.opponentA;
-    outPkt->payload.init.poolId = 0u;
-    outPkt->payload.init.oppTrainerClass = 0u;
-
-    /* Strict non-peeking: only preview species, level, and policy-redacted types at raw slot i. */
-    oppLimit = gPartiesCount[B_TRAINER_PLAYER];
-    if (oppLimit > PARTY_SIZE)
-        oppLimit = PARTY_SIZE;
-    for (u8 i = 0; i < oppLimit; i++)
     {
-        struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
-        enum Species rawSpecies = GetMonData(mon, MON_DATA_SPECIES);
-        if (rawSpecies == SPECIES_NONE || rawSpecies >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
-            continue;
-        ExtractPublicSpeciesTypes(rawSpecies,
-                                  &outPkt->payload.init.oppSpecies[i],
-                                  &outPkt->payload.init.oppType1[i],
-                                  &outPkt->payload.init.oppType2[i],
-                                  &outPkt->payload.init.oppRevealPolicy[i]);
-        outPkt->payload.init.oppLevel[i] = (u8)GetMonData(mon, MON_DATA_LEVEL);
-        /* Phase 1: player passive abilities stay hidden until publicly revealed. */
-        outPkt->payload.init.oppPublicPassive[i] = 0u;
-        oppEnd = (u8)(i + 1u);
+        bool32 openSheet = FALSE;
+        enum BattlerId playerSideBattler = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+        if (playerSideBattler >= MAX_BATTLERS_COUNT)
+            playerSideBattler = B_BATTLER_0;
+#if CUSTOM_COLOSSEUM
+        if (CustomColosseum_IsActiveBattleOpenSheet())
+        {
+            openSheet = TRUE;
+            outPkt->payload.init.initFlags |= CUSTOM_MGBA_AIB_INIT_FLAG_OPEN_SHEET;
+        }
+        if (CustomColosseum_IsActiveBattleBo3())
+        {
+            const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
+            if (run != NULL && run->bo3GameIndex > 0u)
+                outPkt->payload.init.initFlags |= CUSTOM_MGBA_AIB_INIT_FLAG_BO3_CARRYOVER;
+        }
+#endif
+        outPkt->payload.init.trainerId = TRAINER_BATTLE_PARAM.opponentA;
+        outPkt->payload.init.poolId = 0u;
+        outPkt->payload.init.oppTrainerClass = 0u;
+
+        /* Closed Sheet: strictly preview species, level, and redacted types.
+         * Open Sheet: symmetric disclosure of item, ability, 4 moves, Tera, nature,
+         * passive, and Plate/Memory types (EV/IV/stats remain strictly hidden). */
+        oppLimit = gPartiesCount[B_TRAINER_PLAYER];
+        if (oppLimit > PARTY_SIZE)
+            oppLimit = PARTY_SIZE;
+        for (u8 i = 0; i < oppLimit; i++)
+        {
+            struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
+            enum Species rawSpecies = GetMonData(mon, MON_DATA_SPECIES);
+            if (rawSpecies == SPECIES_NONE || rawSpecies >= NUM_SPECIES || GetMonData(mon, MON_DATA_IS_EGG))
+                continue;
+            if (openSheet)
+            {
+                enum Item item = (enum Item)GetMonData(mon, MON_DATA_HELD_ITEM);
+                enum Ability normalAb = GetMonAbility(mon);
+                struct CustomMgbaAiOppOtsMon *ots = &outPkt->payload.init.oppOts[i];
+                u8 gflags = 0u;
+
+                outPkt->payload.init.oppSpecies[i] = (u16)rawSpecies;
+                outPkt->payload.init.oppRevealPolicy[i] = (u8)TYPE_DISPLAY_PUBLIC;
+                CustomMgbaExt_ResolveOpenSheetTypes(
+                    rawSpecies,
+                    item,
+                    &outPkt->payload.init.oppType1[i],
+                    &outPkt->payload.init.oppType2[i]);
+                outPkt->payload.init.oppLevel[i] = (u8)GetMonData(mon, MON_DATA_LEVEL);
+#if CUSTOM_PASSIVE_ABILITY
+                outPkt->payload.init.oppPublicPassive[i] = (u16)CustomPassive_GetPartySlotPassive(
+                    playerSideBattler, i, rawSpecies, normalAb);
+#else
+                outPkt->payload.init.oppPublicPassive[i] = 0u;
+#endif
+                ots->item = (u16)item;
+                ots->ability = (u16)normalAb;
+                ots->moves[0] = (u16)GetMonData(mon, MON_DATA_MOVE1);
+                ots->moves[1] = (u16)GetMonData(mon, MON_DATA_MOVE2);
+                ots->moves[2] = (u16)GetMonData(mon, MON_DATA_MOVE3);
+                ots->moves[3] = (u16)GetMonData(mon, MON_DATA_MOVE4);
+                ots->teraType = (u8)GetMonData(mon, MON_DATA_TERA_TYPE);
+                ots->nature = (u8)GetMonData(mon, MON_DATA_HIDDEN_NATURE);
+                if (GetMonData(mon, MON_DATA_GIGANTAMAX_FACTOR))
+                    gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_GIGANTAMAX;
+                if ((allowedMask & (1u << GIMMICK_DYNAMAX)) != 0
+                 && GetMonData(mon, MON_DATA_DYNAMAX_LEVEL) != BLOCK_AI_DYNAMAX)
+                    gflags |= CUSTOM_MGBA_AI_SELF_GFLAG_CAN_DYNAMAX;
+                ots->gimmickFlags = gflags;
+                ots->flags = CUSTOM_MGBA_AI_SELECT_OTS_FLAG_VALID;
+            }
+            else
+            {
+                ExtractPublicSpeciesTypes(rawSpecies,
+                                          &outPkt->payload.init.oppSpecies[i],
+                                          &outPkt->payload.init.oppType1[i],
+                                          &outPkt->payload.init.oppType2[i],
+                                          &outPkt->payload.init.oppRevealPolicy[i]);
+                outPkt->payload.init.oppLevel[i] = (u8)GetMonData(mon, MON_DATA_LEVEL);
+                /* Closed Sheet: player passive abilities stay hidden until publicly revealed. */
+                outPkt->payload.init.oppPublicPassive[i] = 0u;
+            }
+            oppEnd = (u8)(i + 1u);
+        }
+        outPkt->payload.init.oppCount = oppEnd;
     }
-    outPkt->payload.init.oppCount = oppEnd;
 }
 
 static void BuildSyncSelfPacket(struct CustomMgbaAiBattlePacket *outPkt)

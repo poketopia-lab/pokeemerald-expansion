@@ -9049,3 +9049,27 @@ p4_s_gate_paldea_hisui	4	0	BREAKER		0	0	SPECIES_TYPHLOSION_HISUI	p4_s_typhlosion
 p4_s_gate_paldea_hisui	5	0	PIVOT		0	0	SPECIES_MAUSHOLD_THREE	p4_s_maushold_three_wide,p4_s_maushold_three_sash	Phase 4B SPECIES_MAUSHOLD_THREE slot 5
 p4_s_gate_paldea_hisui	6	0	SWITCH		0	0	SPECIES_TAUROS_PALDEA_BLAZE	p4_s_tauros_paldea_blaze_scarf_ic_choice_band,p4_s_tauros_paldea_blaze_bulk	Phase 4B SPECIES_TAUROS_PALDEA_BLAZE slot 6
 p4_s_gate_paldea_hisui	7	0	TECH		0	0	SPECIES_GRENINJA_BATTLE_BOND	p4_s_greninja_battle_bond_orb	Phase 4B SPECIES_GRENINJA_BATTLE_BOND slot 7
+gate_d_mst_kai_ots	0	1	PIVOT		1	0	SPECIES_INCINEROAR	d_ots_incineroar_goggles_01	OTS Doubles Incineroar Intimidate Fake Out pivot
+gate_d_mst_kai_ots	1	1	PIVOT		1	0	SPECIES_RILLABOOM	d_ots_rillaboom_av_01	OTS Doubles Rillaboom Grassy Terrain AV pivot
+gate_d_mst_kai_ots	2	1	SWEEPER		1	0	SPECIES_FLUTTER_MANE	d_ots_flutter_mane_booster_01	OTS Doubles Flutter Mane Booster Icy Wind + Protect
+gate_d_mst_kai_ots	3	0	BREAKER		0	0	SPECIES_URSHIFU_RAPID_STRIKE	d_ots_urshifu_rapid_mystic_01	OTS Doubles Urshifu-Rapid Mystic Water Detect
+gate_d_mst_kai_ots	4	0	REDIRECTOR		0	0	SPECIES_AMOONGUSS	d_ots_amoonguss_helmet_01	OTS Doubles Amoonguss Rocky Helmet Spore + Protect
+gate_d_mst_kai_ots	5	0	TAILWIND		0	0	SPECIES_TORNADUS_INCARNATE	d_ots_tornadus_cloak_01	OTS Doubles Tornadus Covert Cloak Tailwind
+gate_d_mst_kai_cts	0	1	DECOY		1	0	SPECIES_ZOROARK_HISUI	d_cts_zoroark_h_specs_01	CTS Doubles Hisuian Zoroark Illusion Choice Specs bluff
+gate_d_mst_kai_cts	1	1	TR_SWEEPER		1	0	SPECIES_ARMAROUGE	d_cts_armarouge_wp_01	CTS Doubles Armarouge Weakness Policy surprise
+gate_d_mst_kai_cts	2	0	BREAKER		0	0	SPECIES_GLIMMORA	d_cts_glimmora_herb_01	CTS Doubles Glimmora Power Herb Meteor Beam lure
+gate_d_mst_kai_cts	3	1	REDIRECTOR		1	0	SPECIES_INDEEDEE_F	d_cts_indeedee_f_sash_01	CTS Doubles Indeedee-F Focus Sash Follow Me + Trick Room
+gate_d_mst_kai_cts	4	0	SWEEPER		0	0	SPECIES_CHIEN_PAO	d_cts_chien_pao_band_01	CTS Doubles Chien-Pao Choice Band surprise burst
+gate_d_mst_kai_cts	5	0	ACE		0	0	SPECIES_DRAGONITE	d_cts_dragonite_lum_01	CTS Doubles Dragonite Lum Berry Extreme Speed closer
+gate_s_mst_kai_ots	0	1	PIVOT		1	0	SPECIES_LANDORUS_THERIAN	s_ots_landorus_t_helmet_01	OTS Singles Landorus-T Rocky Helmet pivot
+gate_s_mst_kai_ots	1	1	SWEEPER		1	0	SPECIES_FLUTTER_MANE	s_ots_flutter_mane_booster_01	OTS Singles Flutter Mane Booster Pain Split
+gate_s_mst_kai_ots	2	1	ACE		1	0	SPECIES_DRAGONITE	s_ots_dragonite_boots_01	OTS Singles Dragonite HDB Roost Dragon Dance
+gate_s_mst_kai_ots	3	0	BREAKER		0	0	SPECIES_GHOLDENGO	s_ots_gholdengo_scarf_01	OTS Singles Gholdengo Scarf Trick
+gate_s_mst_kai_ots	4	0	WALL		0	0	SPECIES_TING_LU	s_ots_ting_lu_sitrus_01	OTS Singles Ting-Lu Sitrus Whirlwind anchor
+gate_s_mst_kai_ots	5	0	SWEEPER		0	0	SPECIES_URSHIFU_RAPID_STRIKE	s_ots_urshifu_rapid_punch_01	OTS Singles Urshifu-Rapid Punching Glove SD
+gate_s_mst_kai_cts	0	1	DECOY		1	0	SPECIES_ZOROARK_HISUI	s_cts_zoroark_h_sash_01	CTS Singles Hisuian Zoroark Focus Sash Illusion lure
+gate_s_mst_kai_cts	1	1	TECH		1	0	SPECIES_MIMIKYU	s_cts_mimikyu_red_card_01	CTS Singles Mimikyu Red Card anti-setup bluff
+gate_s_mst_kai_cts	2	0	LEAD		0	0	SPECIES_GLIMMORA	s_cts_glimmora_herb_01	CTS Singles Glimmora Power Herb Meteor Beam lure
+gate_s_mst_kai_cts	3	1	ACE		1	0	SPECIES_DRAGONITE	s_cts_dragonite_wp_01	CTS Singles Dragonite Weakness Policy surprise sweep
+gate_s_mst_kai_cts	4	0	BREAKER		0	0	SPECIES_GHOLDENGO	s_cts_gholdengo_balloon_01	CTS Singles Gholdengo Air Balloon lure
+gate_s_mst_kai_cts	5	0	SWEEPER		0	0	SPECIES_CHIEN_PAO	s_cts_chien_pao_band_01	CTS Singles Chien-Pao Choice Band burst

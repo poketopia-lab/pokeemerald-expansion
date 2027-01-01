@@ -3541,3 +3541,236 @@ TEST("CustomColosseum: B_OUTCOME_DREW triggers clean same-battle rematch preserv
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum: BO3 2-win progression, forfeit scoop, draw rematch, retry reset, Survival snap, Neon gate, and FULL_BO3 4-round")
+{
+    struct Pokemon oppBefore[PARTY_SIZE];
+    struct Pokemon oppAfter[PARTY_SIZE];
+    struct Pokemon damagedSlice[PARTY_SIZE];
+    const struct CustomColosseumRunState *run;
+    const struct CustomColosseumModeCupRecord *modeRec;
+    u8 oppCount = 0;
+    u8 picked[3] = { 0, 1, 2 };
+    u16 origHp0;
+    u16 lowHp = 12;
+    u32 i;
+    u32 round;
+
+    /* 1. OPEN + FULL_BO3 (4-round) in Survival: verify 4 rounds, BO3 1-0 -> 1-1 -> 2-1, Survival snapshot restored mid-series, and 4/4 clear. */
+    ResetColosseumTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_GetTotalBattlesForMatchFormat(CUSTOM_COLOSSEUM_MATCH_BO1), 7u);
+    EXPECT_EQ(CustomColosseum_GetTotalBattlesForMatchFormat(CUSTOM_COLOSSEUM_MATCH_LEADER_BO3), 7u);
+    EXPECT_EQ(CustomColosseum_GetTotalBattlesForMatchFormat(CUSTOM_COLOSSEUM_MATCH_FULL_BO3), 4u);
+
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_SURVIVAL,
+        CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_PARTY,
+        0,
+        4u,
+        CUSTOM_COLOSSEUM_SHEET_OPEN,
+        CUSTOM_COLOSSEUM_MATCH_FULL_BO3,
+        NULL), CUSTOM_COLOSSEUM_OK);
+
+    EXPECT(CustomColosseum_IsCurrentRoundOpenSheet());
+    EXPECT(CustomColosseum_IsCurrentRoundBo3());
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppBefore, &oppCount), NULL);
+    run = CustomColosseum_GetRunState();
+    origHp0 = GetMonData((struct Pokemon *)&run->playerRoster[0], MON_DATA_HP);
+
+    /* Game 1 win (1-0) stays on battleIndex 0, restores Survival HP snap, keeps same 6-mon opponent. */
+    CustomColosseum_RecordSelectedSlots(picked, 3);
+    for (i = 0; i < 3; i++)
+        damagedSlice[i] = run->playerRoster[i];
+    SetMonData(&damagedSlice[0], MON_DATA_HP, &lowHp);
+    CustomColosseum_SyncSurvivalPartyAfterBattle(damagedSlice, 3);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->battleIndex, 0u);
+    EXPECT_EQ(run->bo3PlayerWins, 1u);
+    EXPECT_EQ(run->bo3OppWins, 0u);
+    EXPECT_EQ(run->bo3MidSeries, TRUE);
+    EXPECT_EQ(GetMonData((struct Pokemon *)&run->playerRoster[0], MON_DATA_HP), origHp0);
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(oppAfter, &oppCount), NULL);
+    for (i = 0; i < PARTY_SIZE; i++)
+        EXPECT_EQ(GetMonData(&oppAfter[i], MON_DATA_SPECIES), GetMonData(&oppBefore[i], MON_DATA_SPECIES));
+
+    /* Game 2 forfeit scoop (1-1) stays in series (bo3OppWins was 0) instead of failing the run! */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_PLAYER_TELEPORTED), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->runActive, TRUE);
+    EXPECT_EQ(run->midRunRetryPending, FALSE);
+    EXPECT_EQ(run->bo3PlayerWins, 1u);
+    EXPECT_EQ(run->bo3OppWins, 1u);
+    EXPECT_EQ(run->bo3MidSeries, TRUE);
+
+    /* Game 3 15m draw keeps score at 1-1 without advancing or consuming retry. */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_DREW), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->bo3PlayerWins, 1u);
+    EXPECT_EQ(run->bo3OppWins, 1u);
+    EXPECT_EQ(run->activeBattleIsDrawRematch, TRUE);
+
+    /* Game 3 win (2-1) advances to battleIndex 1, resets BO3 counters, increments bo3SeriesWon. */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->battleIndex, 1u);
+    EXPECT_EQ(run->battlesWonInRun, 1u);
+    EXPECT_EQ(run->bo3PlayerWins, 0u);
+    EXPECT_EQ(run->bo3OppWins, 0u);
+    EXPECT_EQ(run->bo3MidSeries, FALSE);
+
+    /* Finish remaining 3 rounds (battleIndex 1, 2, 3=Leader) to clear FULL_BO3 in 4 rounds! */
+    for (round = 1u; round < 4u; round++)
+    {
+        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+        EXPECT_EQ(CustomColosseum_IsLeaderBattleIndex((u8)round, CUSTOM_COLOSSEUM_MATCH_FULL_BO3), (round == 3u) ? TRUE : FALSE);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    }
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->runCleared, TRUE);
+    EXPECT_EQ(run->battlesWonInRun, 4u);
+    modeRec = CustomSave_GetColosseumModeCupRecordConst(&gSaveBlock3Ptr->custom, CUSTOM_COLOSSEUM_SURVIVAL);
+    EXPECT(modeRec != NULL);
+    EXPECT_EQ(CustomSave_GetColosseumModeClearRank(modeRec, FALSE, CUSTOM_COLOSSEUM_SHEET_OPEN, CUSTOM_COLOSSEUM_MATCH_FULL_BO3), 1u);
+    EXPECT_EQ(modeRec->bo3SeriesWon, 4u);
+    EXPECT_EQ(modeRec->otsSinglesClears, 1u);
+
+    /* 2. HYBRID + LEADER_BO3 in Neon: R1..R6 Closed BO1, R7 Leader Open BO3; Neon trade blocked mid-series, enabled on series win; 0-2 triggers mid-run retry reset to 0-0. */
+    ResetColosseumTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    SeedValidHandParty();
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_NEON,
+        CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_PARTY,
+        0,
+        4u,
+        CUSTOM_COLOSSEUM_SHEET_HYBRID,
+        CUSTOM_COLOSSEUM_MATCH_LEADER_BO3,
+        NULL), CUSTOM_COLOSSEUM_OK);
+
+    for (round = 0; round < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; round++)
+    {
+        EXPECT_EQ(CustomColosseum_IsCurrentRoundOpenSheet(), FALSE);
+        EXPECT_EQ(CustomColosseum_IsCurrentRoundBo3(), FALSE);
+        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_GetRunState()->neonTradeAvailable, TRUE);
+    }
+
+    /* Round 7 Leader switches to OPEN + BO3. */
+    EXPECT_EQ(CustomColosseum_IsCurrentRoundOpenSheet(), TRUE);
+    EXPECT_EQ(CustomColosseum_IsCurrentRoundBo3(), TRUE);
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+
+    /* Losing Game 1 -> 0-1 mid-series (no retry modal yet); losing Game 2 -> 0-2 triggers mid-run retry; Accept resets BO3 to 0-0. */
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), FALSE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->bo3OppWins, 1u);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_IsMidRunRetryPending(), TRUE);
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_GetRunState()->bo3PlayerWins, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->bo3OppWins, 0u);
+    EXPECT_EQ(CustomColosseum_GetRunState()->bo3MidSeries, FALSE);
+    EXPECT_EQ(CustomColosseum_GetRunState()->battleIndex, CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX);
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum: CTS and OTS sheet pools and sets are strictly filtered by active sheet mode")
+{
+    const struct CustomColosseumRunState *run;
+    u32 trial;
+    u32 round;
+    bool32 sawOtsPoolInOts = FALSE;
+    bool32 sawCtsPoolInCts = FALSE;
+
+    /* Run Sunset Doubles Master (uses COLOSSEUM_POOL_GROUP_GATE_STD for regular rounds) at cauldron 11
+     * (tier > 10 -> SelectGeneratedRosterPool MASTER band) across Rounds 0..5 under OPEN vs CLOSED sheet modes. */
+    for (trial = 0; trial < 6u; trial++)
+    {
+        ResetColosseumTestEnv();
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+        SeedValidHandParty();
+        EXPECT_EQ(CustomColosseum_StartRunWithRules(
+            CUSTOM_COLOSSEUM_SUNSET,
+            CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER,
+            CUSTOM_COLOSSEUM_ENTRY_PARTY,
+            0,
+            11u,
+            CUSTOM_COLOSSEUM_SHEET_OPEN,
+            CUSTOM_COLOSSEUM_MATCH_BO1,
+            NULL), CUSTOM_COLOSSEUM_OK);
+
+        for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; round++)
+        {
+            u32 i;
+            const struct CustomColosseumOpponentDef *activeOpp;
+            EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+            run = CustomColosseum_GetRunState();
+            activeOpp = &run->activeSynthOppDef;
+            EXPECT_NE(activeOpp->archetypeUtf8, NULL);
+            /* Dedicated CTS-only pool (997) must never appear in OPEN sheet. */
+            EXPECT_NE(run->activeRosterPoolIdx, 997u);
+            EXPECT_EQ(strstr(activeOpp->archetypeUtf8, "CTS"), NULL);
+            for (i = 0; i < PARTY_SIZE; i++)
+            {
+                u16 sp = (u16)GetMonData((struct Pokemon *)&run->currentOpponentRoster[i], MON_DATA_SPECIES);
+                /* Dedicated CTS-only Hisuian Zoroark Illusion showcase set must never appear in OPEN sheet. */
+                EXPECT_NE(sp, SPECIES_ZOROARK_HISUI);
+            }
+            if (run->activeRosterPoolIdx == 996u && strstr(activeOpp->archetypeUtf8, "OTS") != NULL)
+                sawOtsPoolInOts = TRUE;
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+    }
+
+    for (trial = 0; trial < 6u; trial++)
+    {
+        ResetColosseumTestEnv();
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+        SeedValidHandParty();
+        EXPECT_EQ(CustomColosseum_StartRunWithRules(
+            CUSTOM_COLOSSEUM_SUNSET,
+            CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER,
+            CUSTOM_COLOSSEUM_ENTRY_PARTY,
+            0,
+            11u,
+            CUSTOM_COLOSSEUM_SHEET_CLOSED,
+            CUSTOM_COLOSSEUM_MATCH_BO1,
+            NULL), CUSTOM_COLOSSEUM_OK);
+
+        for (round = 0; round < CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP; round++)
+        {
+            u32 i;
+            const struct CustomColosseumOpponentDef *activeOpp;
+            EXPECT_NE(CustomColosseum_PrepareCurrentBattle(NULL, NULL), NULL);
+            run = CustomColosseum_GetRunState();
+            activeOpp = &run->activeSynthOppDef;
+            EXPECT_NE(activeOpp->archetypeUtf8, NULL);
+            /* Dedicated OTS-only pool (996) must never appear in CLOSED sheet. */
+            EXPECT_NE(run->activeRosterPoolIdx, 996u);
+            EXPECT_EQ(strstr(activeOpp->archetypeUtf8, "OTS"), NULL);
+            for (i = 0; i < PARTY_SIZE; i++)
+            {
+                u16 sp = (u16)GetMonData((struct Pokemon *)&run->currentOpponentRoster[i], MON_DATA_SPECIES);
+                if (run->activeRosterPoolIdx == 997u && sp == SPECIES_ZOROARK_HISUI && strstr(activeOpp->archetypeUtf8, "CTS") != NULL)
+                    sawCtsPoolInCts = TRUE;
+            }
+            EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        }
+    }
+    EXPECT_EQ(sawOtsPoolInOts, TRUE);
+    EXPECT_EQ(sawCtsPoolInCts, TRUE);
+
+    ResetColosseumTestEnv();
+}

@@ -11,6 +11,9 @@
 #include "custom/passive.h"
 #include "custom/save_data.h"
 #include "custom/species_rank.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #if CUSTOM_MGBA_EXT
 #include "custom/ai_battle.h"
 #endif
@@ -1009,9 +1012,15 @@ enum Ability CustomPassive_GetPublicBattlerPassive(enum BattlerId battler)
     if (GetBattlerSide(battler) == B_SIDE_PLAYER)
         return passive;
 
-    // Opponent-side battlers stay strictly concealed while disguised or unrevealed.
-    if (IsOpponentIllusionActive(battler) || !CustomPassive_IsBattlerRevealed(battler))
-        return ABILITY_NONE;
+    // Opponent-side battlers stay strictly concealed while disguised, or unrevealed in Closed Sheet.
+    {
+        bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
+        openSheet = CustomColosseum_IsActiveBattleOpenSheet() && !gBattleMons[battler].volatiles.transformed;
+#endif
+        if (IsOpponentIllusionActive(battler) || (!openSheet && !CustomPassive_IsBattlerRevealed(battler)))
+            return ABILITY_NONE;
+    }
 
     return passive;
 }

@@ -231,27 +231,41 @@ static void InitTrackerFromRoster(const struct Pokemon *roster, u8 maxCount, u8 
         e->valid = TRUE;
         e->personality = GetMonData((struct Pokemon *)&roster[i], MON_DATA_PERSONALITY);
         e->otId = GetMonData((struct Pokemon *)&roster[i], MON_DATA_OT_ID);
-        policy = (u8)CustomMgbaExt_GetTypeDisplayPolicy(sp);
-        e->basePolicy = policy;
+        {
+            bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
+            openSheet = CustomColosseum_IsActiveBattleOpenSheet();
+#endif
+            policy = openSheet ? (u8)TYPE_DISPLAY_PUBLIC : (u8)CustomMgbaExt_GetTypeDisplayPolicy(sp);
+            e->basePolicy = policy;
 
-        if (trackerMode == CUSTOM_MGBA_PARTY_OPP_PREVIEW_6)
-        {
-            e->previewSpecies = (u16)sp;
-            SeedPreviewTypes(sp, policy, &e->observedType1, &e->observedType2);
-        }
-        else if (trackerMode == CUSTOM_MGBA_PARTY_OPP_WILD_1)
-        {
-            e->previewSpecies = (u16)sp;
-            e->observedSpecies = (u16)sp;
-            e->revealed = TRUE;
-            SeedPreviewTypes(sp, TYPE_DISPLAY_PUBLIC, &e->observedType1, &e->observedType2);
-        }
-        else
-        {
-            // Overworld trainer without Team Preview: conceal species/types until sent out.
-            e->previewSpecies = SPECIES_NONE;
-            e->observedType1 = TYPE_NONE;
-            e->observedType2 = TYPE_NONE;
+            if (trackerMode == CUSTOM_MGBA_PARTY_OPP_PREVIEW_6)
+            {
+                e->previewSpecies = (u16)sp;
+                if (openSheet)
+                {
+                    u16 heldItem = (u16)GetMonData((struct Pokemon *)&roster[i], MON_DATA_HELD_ITEM);
+                    CustomMgbaExt_ResolveOpenSheetTypes(sp, heldItem, &e->observedType1, &e->observedType2);
+                }
+                else
+                {
+                    SeedPreviewTypes(sp, policy, &e->observedType1, &e->observedType2);
+                }
+            }
+            else if (trackerMode == CUSTOM_MGBA_PARTY_OPP_WILD_1)
+            {
+                e->previewSpecies = (u16)sp;
+                e->observedSpecies = (u16)sp;
+                e->revealed = TRUE;
+                SeedPreviewTypes(sp, TYPE_DISPLAY_PUBLIC, &e->observedType1, &e->observedType2);
+            }
+            else
+            {
+                // Overworld trainer without Team Preview: conceal species/types until sent out.
+                e->previewSpecies = SPECIES_NONE;
+                e->observedType1 = TYPE_NONE;
+                e->observedType2 = TYPE_NONE;
+            }
         }
         count++;
     }

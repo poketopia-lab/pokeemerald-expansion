@@ -230,6 +230,8 @@ COND_FLAG_BITS: dict[str, tuple[str, int]] = {
     "BONUS": ("COLOSSEUM_ROSTER_COND_BONUS", 1 << 8),
     "PASSIVE": ("COLOSSEUM_ROSTER_COND_PASSIVE", 1 << 9),
     "PASSIVE_SLOT_ACTIVE": ("COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE", 1 << 10),
+    "OPEN_SHEET": ("COLOSSEUM_ROSTER_COND_OPEN_SHEET", 1 << 11),
+    "CLOSED_SHEET": ("COLOSSEUM_ROSTER_COND_CLOSED_SHEET", 1 << 12),
 }
 
 # Overlay field bitmasks mirrored in include/custom/colosseum.h.
@@ -2126,9 +2128,9 @@ def render_header(
         lines.append("static const struct CustomColosseumMonSpec sGeneratedRosterSets[1] = {0};")
     lines.append("")
 
-    # Emit compact per-set metadata for runtime intensity rank-window filtering.
+    # Emit compact per-set metadata for runtime intensity rank-window & sheet filtering.
     if emitted_sets:
-        meta_entries: list[tuple[int, int]] = []
+        meta_entries: list[tuple[int, int, int]] = []
         for s in emitted_sets:
             sm = species_catalog[s.species]
             im = items_meta.get(s.item)
@@ -2149,11 +2151,19 @@ def render_header(
                 mflags |= (1 << 6)
             if sm.is_restricted or sm.is_mythical:
                 mflags |= (1 << 7)
-            meta_entries.append((mflags, s.weight))
+            req_flags = 0
+            if s.compat_tag == "OTS_ONLY" or s.compat_tag.startswith("OTS_") or s.compat_tag.endswith("_OTS"):
+                req_flags |= (1 << 11)  # COLOSSEUM_ROSTER_COND_OPEN_SHEET
+            elif s.compat_tag == "CTS_ONLY" or s.compat_tag.startswith("CTS_") or s.compat_tag.endswith("_CTS"):
+                req_flags |= (1 << 12)  # COLOSSEUM_ROSTER_COND_CLOSED_SHEET
+            meta_entries.append((mflags, s.weight, req_flags))
         lines.append(f"static const struct CustomColosseumRosterSetMeta sGeneratedRosterSetMeta[{len(meta_entries)}] =")
         lines.append("{")
-        for i in range(0, len(meta_entries), 8):
-            chunk = ", ".join(f"{{ 0x{fl:02X}u, {wt}u }}" for fl, wt in meta_entries[i : i + 8])
+        for i in range(0, len(meta_entries), 6):
+            chunk = ", ".join(
+                f"{{ 0x{fl:02X}u, {wt}u, 0x{rf:04X}u }}"
+                for fl, wt, rf in meta_entries[i : i + 6]
+            )
             lines.append(f"    {chunk},")
         lines.append("};")
     else:

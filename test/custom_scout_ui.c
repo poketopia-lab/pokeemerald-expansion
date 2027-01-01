@@ -1,5 +1,6 @@
 #include "global.h"
 #include "event_data.h"
+#include "malloc.h"
 #include "money.h"
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
@@ -492,10 +493,12 @@ static bool32 FindDirectScoutRowForSpecies(enum Species targetSpecies, struct Cu
 
 TEST("CustomScoutUi Direct Scout HPTA reflects Balance Mode OFF -> ON -> OFF ability/type parity and balanceModeMask")
 {
-    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomSaveData *savedCustom = Alloc(sizeof(*savedCustom));
     struct CustomMgbaScoutCatalogRow row;
     u8 mask = 0xFFu;
 
+    EXPECT(savedCustom != NULL);
+    *savedCustom = gSaveBlock3Ptr->custom;
     ResetScoutUiTestEnv();
 
     /* Default Champions ON exposes bit 6; turning Champions OFF yields exact 0x00 baseline. */
@@ -569,13 +572,14 @@ TEST("CustomScoutUi Direct Scout HPTA reflects Balance Mode OFF -> ON -> OFF abi
     EXPECT_EQ(row.type2, TYPE_GRASS);
 
     ResetScoutUiTestEnv();
-    gSaveBlock3Ptr->custom = savedCustom;
+    gSaveBlock3Ptr->custom = *savedCustom;
+    Free(savedCustom);
 }
 
 #if CUSTOM_PASSIVE_ABILITY
 TEST("CustomScoutUi HPTA populates passive, unlock flags, modMasks, BST deltas, and Gacha SETUP Pokedex")
 {
-    struct CustomSaveData savedCustom = gSaveBlock3Ptr->custom;
+    struct CustomSaveData *savedCustom = Alloc(sizeof(*savedCustom));
     struct CustomMgbaScoutPacket pkt;
     struct CustomMgbaScoutCatalogRow row;
     u8 mask = 0;
@@ -583,6 +587,8 @@ TEST("CustomScoutUi HPTA populates passive, unlock flags, modMasks, BST deltas, 
     enum Ability expectedLedianPassive;
     u8 reqExp;
 
+    EXPECT(savedCustom != NULL);
+    *savedCustom = gSaveBlock3Ptr->custom;
     ResetScoutUiTestEnv();
     CustomEconomy_AddMoney(20000u);
 
@@ -675,7 +681,8 @@ TEST("CustomScoutUi HPTA populates passive, unlock flags, modMasks, BST deltas, 
     EXPECT_EQ(pkt.focusedTeraType, pkt.candidates[0].teraType);
 
     ResetScoutUiTestEnv();
-    gSaveBlock3Ptr->custom = savedCustom;
+    gSaveBlock3Ptr->custom = *savedCustom;
+    Free(savedCustom);
 }
 #endif // CUSTOM_PASSIVE_ABILITY
 #endif // CUSTOM_BALANCE
