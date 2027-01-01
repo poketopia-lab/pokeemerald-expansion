@@ -70,6 +70,7 @@ enum CustomOptionId
     CUSTOM_OPT_PREVIEW_TIMER,
     CUSTOM_OPT_PREVIEW_TIMER_PAUSE,
     CUSTOM_OPT_BATTLE_TIMER_EXPIRY,
+    CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -116,6 +117,7 @@ struct CustomOptionDraft
     bool8 autosaveEnabled;         /* TRUE = Auto-Save ON for Colosseum/Training/Scout (bit 34 clear) */
     bool8 previewTimerEnabled;     /* TRUE = 120s Team Preview timer ON (bit 35 clear) */
     bool8 previewTimerPauseAllowed;/* TRUE = Team Preview timer pause allowed with hidden screen (bit 36 clear) */
+    bool8 scoutIncludePreEvo;      /* FALSE = final-stage + exceptions only (bit 38 clear), TRUE = include all pre-evos */
 };
 
 /*

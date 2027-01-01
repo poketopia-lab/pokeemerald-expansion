@@ -42,11 +42,11 @@ TEST("CustomOptionMenu registry exposes GAME, UI, RULE, BOOST, and ALL categorie
 
     EXPECT_EQ(CUSTOM_OPTION_MENU, TRUE);
     EXPECT_EQ(allCount, CUSTOM_OPT_COUNT);
-    EXPECT_EQ(CUSTOM_OPT_COUNT, 36);
+    EXPECT_EQ(CUSTOM_OPT_COUNT, 37);
     EXPECT_EQ(gameCount, 6);   /* 5 vanilla SaveBlock2 options + SAVE & EXIT */
     EXPECT_EQ(uiCount, 8);     /* 7 everyday Poketopia play/UI options + SAVE & EXIT */
     EXPECT_EQ(ruleCount, 9);   /* 8 competitive regulation & balance options + SAVE & EXIT */
-    EXPECT_EQ(boostCount, 16); /* 15 boost/freebie/unlock/assist/convenience options + SAVE & EXIT */
+    EXPECT_EQ(boostCount, 17); /* 16 boost/freebie/unlock/assist/convenience options + SAVE & EXIT */
     EXPECT_EQ((u8)(gameCount - 1u + uiCount - 1u + ruleCount - 1u + boostCount - 1u + 1u), allCount);
     EXPECT_EQ(CustomOptionMenu_GetVisibleCount(CUSTOM_OPTION_CAT_COUNT), 0);
 
@@ -414,16 +414,19 @@ TEST("CustomOptionMenu syncs EV SYSTEM, IV 31 LOCK, and LV50 LOCK bidirectionall
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 5);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_HOME_FULL_MENU);
-    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 8);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 7);
     EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_IV_FIXED);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO);
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 9);
     EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_IV_FIXED);
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 10);
     EXPECT(entry != NULL);
-    EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_LEVEL_FIXED);
     entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 11);
+    EXPECT(entry != NULL);
+    EXPECT_EQ(entry->id, CUSTOM_OPT_AFFECTION_ASSIST);
+    entry = CustomOptionMenu_GetEntryAt(CUSTOM_OPTION_CAT_BOOST, 12);
     EXPECT(entry != NULL);
     EXPECT_EQ(entry->id, CUSTOM_OPT_SHIFT_ASSIST);
 
@@ -528,7 +531,7 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_TEXT_SPEED, OPTIONS_TEXT_SPEED_INSTANT);
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_HOME_FULL_MENU, 0); /* ON */
 
-    /* ALL tab serializes all 36 entries grouped by GAME(5) -> UI(7) -> RULE(8) -> BOOST(15) -> CLOSE(1). */
+    /* ALL tab serializes all 37 entries grouped by GAME(5) -> UI(7) -> RULE(8) -> BOOST(16) -> CLOSE(1). */
     CustomOptionMenu_BuildHdPacket(&pkt, CUSTOM_OPTION_CAT_ALL, 25, 18, &draft, TRUE);
     EXPECT_EQ(pkt.magic, CUSTOM_MGBA_EXT_OPTION_MAGIC);
     EXPECT_EQ(pkt.version, CUSTOM_MGBA_EXT_ABI_VERSION);
@@ -568,8 +571,21 @@ TEST("CustomOptionMenu BuildHdPacket serializes HPTH v1 464B ABI for all categor
     EXPECT_EQ(pkt.entryIds[26], CUSTOM_OPT_PASSIVE_ALL_UNLOCKED);
     EXPECT_EQ(pkt.choices[26], 1u);
     EXPECT_EQ(pkt.choiceCounts[26], 2u);
+    EXPECT_EQ(pkt.entryIds[27], CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO);
+    EXPECT_EQ(pkt.choices[27], 1u);
+    EXPECT_EQ(pkt.choiceCounts[27], 2u);
     EXPECT_EQ(pkt.entryIds[CUSTOM_OPT_COUNT - 1], CUSTOM_OPT_CLOSE);
     EXPECT_EQ(pkt.choiceCounts[CUSTOM_OPT_COUNT - 1], 0u);
+
+    /* Toggling CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO commits bit 38 cleanly (0=ON, 1=OFF default). */
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO, 0u);
+    EXPECT_EQ(draft.scoutIncludePreEvo, TRUE);
+    CustomOptionMenu_CommitDraft(&draft);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO), TRUE);
+    CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO, 1u);
+    EXPECT_EQ(draft.scoutIncludePreEvo, FALSE);
+    CustomOptionMenu_CommitDraft(&draft);
+    EXPECT_EQ(CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO), FALSE);
 
     /* Toggling CUSTOM_OPT_BATTLE_TIMER_EXPIRY commits bit 37 cleanly (0=DRAW default, 1=TOD). */
     CustomOptionMenu_SetDraftChoice(&draft, CUSTOM_OPT_BATTLE_TIMER_EXPIRY, 1u);

@@ -169,6 +169,41 @@ void CustomScout_FillOwnedSpeciesBitset(u8 *outBitset, u32 bitsetBytes);
 void CustomScout_CountOwnedSpeciesBatch(const u16 *speciesList, u16 *outCounts, u32 count);
 
 /*
+ * Reports whether the Option Menu toggle CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO
+ * (bit 38) is active, unlocking non-exception pre-evolutions across Gacha and
+ * Direct Scout.
+ *
+ * Returns:
+ *   TRUE when non-exception pre-evolutions are enabled; FALSE (default) when
+ *   Scout restricts pools to final-stage and allowlisted pre-evo species only.
+ */
+bool32 CustomScout_IsIncludePreEvoEnabled(void);
+
+/*
+ * Reports whether `species` belongs to the default competitive Scout pool:
+ * either a final-stage/non-evolving species (CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE)
+ * or an explicitly allowlisted pre-evolution (CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION).
+ *
+ * Params:
+ *   species - Target species enum ID.
+ * Returns:
+ *   TRUE when final-stage or allowlisted exception; FALSE for other pre-evos or invalid IDs.
+ */
+bool32 CustomScout_IsSpeciesFinalOrException(enum Species species);
+
+/*
+ * Reports whether `species` is permitted in the active Scout pool under the
+ * current CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO option state.
+ *
+ * Params:
+ *   species - Target species enum ID.
+ * Returns:
+ *   TRUE when CustomScout_IsIncludePreEvoEnabled() is TRUE (for valid non-NONE
+ *   species) or CustomScout_IsSpeciesFinalOrException(species) is TRUE; FALSE otherwise.
+ */
+bool32 CustomScout_IsSpeciesInActivePool(enum Species species);
+
+/*
  * Evaluates the player's highest unlocked Scout tier [0..3] from Colosseum cup
  * clear records (and Sandbox Unlock override).
  *

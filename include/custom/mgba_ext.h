@@ -1828,6 +1828,19 @@ enum CustomMgbaScoutOwnedFilter
 };
 
 /*
+ * Direct Scout evolution-stage filter states packed in CustomMgbaScoutPacket.directFilterPacked.
+ * When Option bit 38 (CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO) is OFF, ROM clamps
+ * the active filter to FINAL_OR_EXC so non-exception pre-evolutions stay hidden.
+ */
+enum CustomMgbaScoutEvoFilter
+{
+    CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC = 0, /* Default: final-stage + allowlisted pre-evo exceptions */
+    CUSTOM_MGBA_SCOUT_EVO_ALL = 1,          /* Include all scoutable species (requires Option ON) */
+    CUSTOM_MGBA_SCOUT_EVO_PRE_EVO_ONLY = 2, /* Show only non-exception pre-evolutions (requires Option ON) */
+    CUSTOM_MGBA_SCOUT_EVO_COUNT = 3,
+};
+
+/*
  * Rows inside the Direct Scout [Y] Unified Filter & Sort modal.
  */
 enum CustomMgbaScoutFilterModalRow
@@ -1835,8 +1848,9 @@ enum CustomMgbaScoutFilterModalRow
     CUSTOM_MGBA_SCOUT_SF_ROW_SORT = 0,  /* Sort order (6 ROM presets) */
     CUSTOM_MGBA_SCOUT_SF_ROW_RANK = 1,  /* Macro species rank filter (ALL / F..EX) */
     CUSTOM_MGBA_SCOUT_SF_ROW_OWNED = 2, /* Ownership filter (ALL / UNOWNED / OWNED) */
-    CUSTOM_MGBA_SCOUT_SF_ROW_RESET = 3, /* Reset sort & filters to defaults and close */
-    CUSTOM_MGBA_SCOUT_SF_ROW_COUNT = 4,
+    CUSTOM_MGBA_SCOUT_SF_ROW_EVO = 3,   /* Evolution stage filter (FINAL+EXC / ALL / PRE-EVO; locked when Option OFF) */
+    CUSTOM_MGBA_SCOUT_SF_ROW_RESET = 4, /* Reset sort & filters to defaults and close */
+    CUSTOM_MGBA_SCOUT_SF_ROW_COUNT = 5,
 };
 
 #define CUSTOM_MGBA_SCOUT_ROW_PACK_RARITY_TIER(rarity, tier) \
@@ -1844,17 +1858,24 @@ enum CustomMgbaScoutFilterModalRow
 #define CUSTOM_MGBA_SCOUT_ROW_GET_RARITY(packed) ((u8)((packed) & 0x0Fu))
 #define CUSTOM_MGBA_SCOUT_ROW_GET_TIER(packed)   ((u8)(((packed) >> 4) & 0x0Fu))
 
+/* Bit 7 of CustomMgbaScoutPacket.freeFlags carries CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO (bits 0..3 hold economy free mask). */
+#define CUSTOM_MGBA_SCOUT_FREE_FLAG_PRE_EVO_POOL (1u << 7)
+
 #define CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK   0x03u
 #define CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN   (1u << 2)
 #define CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT 3u
-#define CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK  (0x03u << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT)
-#define CUSTOM_MGBA_SCOUT_PACK_DIRECT_FILTER(ownedFlt, modalOpen, modalCur) \
+#define CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK  (0x07u << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT)
+#define CUSTOM_MGBA_SCOUT_DFILT_EVO_SHIFT    6u
+#define CUSTOM_MGBA_SCOUT_DFILT_EVO_MASK     (0x03u << CUSTOM_MGBA_SCOUT_DFILT_EVO_SHIFT)
+#define CUSTOM_MGBA_SCOUT_PACK_DIRECT_FILTER(ownedFlt, modalOpen, modalCur, evoFlt) \
     ((u8)(((ownedFlt) & CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK) \
         | ((modalOpen) ? CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN : 0u) \
-        | (((modalCur) & 0x03u) << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT)))
-#define CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(packed)  ((u8)((packed) & CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK))
+        | (((modalCur) & 0x07u) << CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT) \
+        | (((evoFlt) & 0x03u) << CUSTOM_MGBA_SCOUT_DFILT_EVO_SHIFT)))
+#define CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(packed)     ((u8)((packed) & CUSTOM_MGBA_SCOUT_DFILT_OWNED_MASK))
 #define CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(packed) (((packed) & CUSTOM_MGBA_SCOUT_DFILT_MODAL_OPEN) != 0u)
-#define CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(packed) ((u8)(((packed) & CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK) >> CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT))
+#define CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(packed)    ((u8)(((packed) & CUSTOM_MGBA_SCOUT_DFILT_CURSOR_MASK) >> CUSTOM_MGBA_SCOUT_DFILT_CURSOR_SHIFT))
+#define CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(packed)       ((u8)(((packed) & CUSTOM_MGBA_SCOUT_DFILT_EVO_MASK) >> CUSTOM_MGBA_SCOUT_DFILT_EVO_SHIFT))
 
 /*
  * 16-byte compact Gacha candidate card serialized into HPTA v1 (2-byte aligned).
@@ -1918,7 +1939,7 @@ struct CustomMgbaScoutPacket
     /*0x026*/ u8 unlockedTier;        /* Highest unlocked Scout tier [0..3] */
     /*0x027*/ u8 selectedTier;        /* Focused Gacha tier [0..3] */
     /*0x028*/ u8 masterBonusMask;     /* Bit t == 1 if Master clear odds boost tier t */
-    /*0x029*/ u8 freeFlags;           /* 4-bit effective economy free mask (bit 0 = Scout) */
+    /*0x029*/ u8 freeFlags;           /* bits 0..3 effective economy free mask (bit 0 = Scout); bit 7 = pre-evo pool ON */
     /*0x02A*/ u8 sandboxUnlocked;     /* 1 = Sandbox Unlock (bit 11) ON */
     /*0x02B*/ u8 gachaCursor;         /* Focused cell [0..8] in 3x3 PICK9 grid */
     /*0x02C*/ u8 confirmCursor;       /* 0 = NO (safe default for EXIT_CONFIRM), 1 = YES */
@@ -1947,7 +1968,7 @@ struct CustomMgbaScoutPacket
     /*0x1CC*/ u8 focusedTeraType;               /* Focused Gacha/Direct entry Tera type (0 when unset) */
     /*0x1CD*/ u8 focusedAbilitySpecModMask;     /* CUSTOM_POKEDEX_ABSPEC_SLOT0 (normal) | _PASSIVE (passive) */
     /*0x1CE*/ u8 focusedPassiveFlags;           /* CUSTOM_MGBA_PASSIVE_FLAG_* for focused entry */
-    /*0x1CF*/ u8 directFilterPacked;            /* bits 0..1 ownedFilter, bit 2 [Y] modal open, bits 3..4 modal cursor */
+    /*0x1CF*/ u8 directFilterPacked;            /* bits 0..1 ownedFilter, bit 2 [Y] modal open, bits 3..5 cursor, bits 6..7 evoFilter */
 };
 
 STATIC_ASSERT(sizeof(struct CustomMgbaScoutCard) == 16, CustomMgbaScoutCardAbiSize);

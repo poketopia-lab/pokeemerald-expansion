@@ -2,7 +2,6 @@
 # Format: species<TAB>reason
 # Alias enum names are resolved to canonical species IDs; duplicate canonical IDs fail validation.
 SPECIES_PIKACHU	Iconic Light Ball glass-cannon pre-evolution
-SPECIES_HAPPINY	Notable Eviolite support line entry
 SPECIES_CHANSEY	Premier Eviolite special wall
 SPECIES_PORYGON2	Premier Eviolite Trick Room pivot
 SPECIES_CLEFAIRY	Friend Guard and Follow Me Eviolite support

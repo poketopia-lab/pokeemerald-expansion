@@ -78,8 +78,10 @@ TEST("CustomScoutUi HPTA packet ABI is 464 B and publishes header invariants cle
     EXPECT_EQ(pkt.activeCost, 3000u);
     EXPECT_EQ(pkt.activeWeights[0], 75u);
     EXPECT_EQ(pkt.activeWeights[1], 25u);
-    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
+    EXPECT_EQ(pkt.directTotal, 696u);
     EXPECT_EQ(pkt.directRankFilter, 0u);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC);
+    EXPECT_EQ((u8)(pkt.freeFlags & CUSTOM_MGBA_SCOUT_FREE_FLAG_PRE_EVO_POOL), 0u);
     EXPECT_EQ(pkt.directVisibleCount, CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
 
     CustomScoutUi_Publish();
@@ -299,12 +301,18 @@ TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and 
     u8 filterState;
     u16 boughtSpecies;
 
-    expectedCounts[0] = CustomScout_GetCatalogCount();
-    for (i = 0; i < expectedCounts[0]; i++)
     {
-        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry((u16)i);
-        expectedCounts[(u8)CustomSpeciesRank_GetMacroTier(entry->species) + 1u]++;
+        u16 totalCat = CustomScout_GetCatalogCount();
+        for (i = 0; i < totalCat; i++)
+        {
+            const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry((u16)i);
+            if (!CustomScout_IsSpeciesFinalOrException(entry->species))
+                continue;
+            expectedCounts[0]++;
+            expectedCounts[(u8)CustomSpeciesRank_GetMacroTier(entry->species) + 1u]++;
+        }
     }
+    EXPECT_EQ(expectedCounts[0], 696u);
 
     ResetScoutUiTestEnv();
     CustomEconomy_AddMoney(20000u);
@@ -324,16 +332,32 @@ TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and 
 
     CustomScoutUi_BuildPacket(&pkt);
     tierOrder = CustomScout_GetDirectSortOrder(CUSTOM_MGBA_SCOUT_SORT_TIER);
-    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
+    EXPECT_EQ(pkt.directTotal, expectedCounts[0]);
     EXPECT_EQ(pkt.directVisibleCount, 8u);
     EXPECT_LE(pkt.directScroll, pkt.directCursor);
     EXPECT_LT(pkt.directCursor, pkt.directScroll + CUSTOM_MGBA_SCOUT_DIRECT_VISIBLE);
-    for (i = 0; i < pkt.directVisibleCount; i++)
-        EXPECT_EQ(pkt.directRows[i].catalogIndex, tierOrder[pkt.directScroll + i]);
+    {
+        u16 totalCat = CustomScout_GetCatalogCount();
+        u16 matched = 0;
+        u16 expectedRow = 0;
+        for (i = 0; i < totalCat && expectedRow < pkt.directVisibleCount; i++)
+        {
+            const struct CustomScoutEntry *ent = CustomScout_GetCatalogEntry(tierOrder[i]);
+            if (!CustomScout_IsSpeciesFinalOrException(ent->species))
+                continue;
+            if (matched >= pkt.directScroll)
+            {
+                EXPECT_EQ(pkt.directRows[expectedRow].catalogIndex, tierOrder[i]);
+                expectedRow++;
+            }
+            matched++;
+        }
+        EXPECT_EQ(expectedRow, pkt.directVisibleCount);
+    }
 
     /* Jump past end clamps cleanly to (directTotal - 1); [ZL] steps back 40 rows */
     {
-        u16 total = CustomScout_GetCatalogCount();
+        u16 total = expectedCounts[0];
         for (i = 0; i < 40; i++)
         {
             EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
@@ -367,7 +391,7 @@ TEST("CustomScoutUi Direct Scout [SELECT] rank filter, [X]/[START] Pokedex, and 
     EXPECT_EQ(CustomScoutUi_StepInput(SELECT_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(pkt.directRankFilter, 0u);
-    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
+    EXPECT_EQ(pkt.directTotal, expectedCounts[0]);
     EXPECT_EQ(strcmp((const char *)pkt.statusUtf8, sExpectedToasts[0]), 0);
 
 #if CUSTOM_POKEDEX_HD_UI
@@ -410,15 +434,26 @@ static bool32 FindDirectScoutRowForSpecies(enum Species targetSpecies, struct Cu
     if (tierOrder == NULL || outRow == NULL)
         return FALSE;
 
-    // Locate targetSpecies inside the deterministic Tier-sorted Direct Scout list.
-    for (pos = 0; pos < total; pos++)
+    // Locate targetSpecies inside the filtered Tier-sorted Direct Scout list.
     {
-        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(tierOrder[pos]);
-        if (entry != NULL && entry->species == targetSpecies)
-            break;
+        u16 filteredPos = 0;
+        bool32 foundTarget = FALSE;
+        for (pos = 0; pos < total; pos++)
+        {
+            const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(tierOrder[pos]);
+            if (entry == NULL || !CustomScout_IsSpeciesFinalOrException(entry->species))
+                continue;
+            if (entry->species == targetSpecies)
+            {
+                pos = filteredPos;
+                foundTarget = TRUE;
+                break;
+            }
+            filteredPos++;
+        }
+        if (!foundTarget)
+            return FALSE;
     }
-    if (pos >= total)
-        return FALSE;
 
     // Reset Direct Scout to index 0, then page + step cursor onto pos so it is visible.
     CustomScoutUi_Init();
@@ -715,13 +750,25 @@ TEST("CustomScoutUi HPTA populates ownedCount on Gacha cards and Direct rows and
                 EXPECT_EQ(pkt.directRows[i].ownedCount, 0u);
         }
 
-        /* Navigate directly to Venusaur in Tier sort and verify ownedCount == 2 (1 Party + 1 PC). */
-        for (pos = 0; pos < total; pos++)
+        /* Navigate directly to Venusaur in Tier sort (filtered default pool) and verify ownedCount == 2. */
         {
-            if (CustomScout_GetCatalogEntry(tierOrder[pos])->species == SPECIES_VENUSAUR)
-                break;
+            u16 filteredPos = 0u;
+            bool32 foundPos = FALSE;
+            for (pos = 0; pos < total; pos++)
+            {
+                const struct CustomScoutEntry *ent = CustomScout_GetCatalogEntry(tierOrder[pos]);
+                if (!CustomScout_IsSpeciesFinalOrException(ent->species))
+                    continue;
+                if (ent->species == SPECIES_VENUSAUR)
+                {
+                    pos = filteredPos;
+                    foundPos = TRUE;
+                    break;
+                }
+                filteredPos++;
+            }
+            EXPECT_EQ(foundPos, TRUE);
         }
-        EXPECT_LT(pos, total);
         while (cur + 40u <= pos)
         {
             CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_ZR);
@@ -757,15 +804,15 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
 {
     struct CustomMgbaScoutPacket pkt;
     struct Pokemon mon;
-    u16 fullCatalog = CustomScout_GetCatalogCount();
+    u16 defaultPool = 696u;
     u16 boughtSpecies;
     u32 i;
 
     ResetScoutUiTestEnv();
     CustomEconomy_AddMoney(50000u);
 
-    /* Seed exactly 2 owned species: Bulbasaur (Party) and Charizard (PC Box 0). */
-    CreateMonWithIVs(&mon, SPECIES_BULBASAUR, 50u, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    /* Seed exactly 2 owned final-stage species: Venusaur (Party) and Charizard (PC Box 0). */
+    CreateMonWithIVs(&mon, SPECIES_VENUSAUR, 50u, 0x11111111u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
     gParties[B_TRAINER_PLAYER][0] = mon;
     CreateMonWithIVs(&mon, SPECIES_CHARIZARD, 50u, 0x22222222u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
     gPokemonStoragePtr->boxes[0][0] = mon.box;
@@ -780,7 +827,7 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(pkt.directFilterPacked), TRUE);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_SF_ROW_SORT);
 
-    /* Row 0 RIGHT steps Sort TIER -> TYPE; Row 2 RIGHT sets UNOWNED filter (fullCatalog - 2). */
+    /* Row 0 RIGHT steps Sort TIER -> TYPE; Row 2 RIGHT sets UNOWNED filter (defaultPool - 2). */
     EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
     EXPECT_EQ(CustomScoutUi_GetState()->directSortMode, CUSTOM_MGBA_SCOUT_SORT_TYPE);
     EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 1: Rank */
@@ -788,7 +835,7 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
     EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* ALL -> UNOWNED */
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_OWNED_UNOWNED);
-    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 2u));
+    EXPECT_EQ(pkt.directTotal, (u16)(defaultPool - 2u));
     for (i = 0; i < pkt.directVisibleCount; i++)
         EXPECT_EQ(pkt.directRows[i].ownedCount, 0u);
 
@@ -813,16 +860,17 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);   /* Safe no-op on empty list */
     EXPECT_EQ(CustomScoutUi_GetState()->phase, CUSTOM_MGBA_SCOUT_PHASE_SETUP);
 
-    /* Reopen [Y] -> Row 3 (Reset) -> [A] resets all filters & sort to defaults and closes modal. */
+    /* Reopen [Y] -> Row 4 (Reset) -> [A] resets all filters & sort to defaults and closes modal. */
     EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
-    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_UP, 0), TRUE); /* Wrap 0 -> 3 (Reset) */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_UP, 0), TRUE); /* Wrap 0 -> 4 (Reset) */
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(pkt.directFilterPacked), FALSE);
     EXPECT_EQ(pkt.directSortMode, CUSTOM_MGBA_SCOUT_SORT_TIER);
     EXPECT_EQ(pkt.directRankFilter, 0u);
     EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_OWNED_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_OWNED_ALL);
-    EXPECT_EQ(pkt.directTotal, fullCatalog);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC);
+    EXPECT_EQ(pkt.directTotal, defaultPool);
 
     /* Set UNOWNED filter, close modal, purchase top unowned mon, and verify list shrinks by 1 on return. */
     EXPECT_EQ(CustomScoutUi_StepInput(0, 0), TRUE);
@@ -832,7 +880,7 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
     EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* UNOWNED */
     EXPECT_EQ(CustomScoutUi_StepInput(B_BUTTON, 0), TRUE);
     CustomScoutUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 2u));
+    EXPECT_EQ(pkt.directTotal, (u16)(defaultPool - 2u));
     boughtSpecies = pkt.directRows[0].species;
     EXPECT_EQ(pkt.directRows[0].ownedCount, 0u);
 
@@ -840,8 +888,66 @@ TEST("CustomScoutUi Direct Scout [Y] unified Filter/Sort modal filters UNOWNED/O
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE); /* RESULT */
     EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE); /* Return to SETUP (must refresh UNOWNED count) */
     CustomScoutUi_BuildPacket(&pkt);
-    EXPECT_EQ(pkt.directTotal, (u16)(fullCatalog - 3u));
+    EXPECT_EQ(pkt.directTotal, (u16)(defaultPool - 3u));
     EXPECT_NE(pkt.directRows[0].species, boughtSpecies);
+
+    ResetScoutUiTestEnv();
+}
+
+TEST("CustomScoutUi [Y] modal locks Evo Stage when Option OFF and cycles FINAL+EXC / ALL / PRE-EVO when Option ON")
+{
+    struct CustomMgbaScoutPacket pkt;
+    u32 i;
+
+    ResetScoutUiTestEnv();
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
+
+    /* Option bit 38 OFF: Row 3 (Evo Stage) stays locked at FINAL_OR_EXC (696). */
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 1: Rank */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 2: Owned */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 3: Evo Stage */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ((u8)(pkt.freeFlags & CUSTOM_MGBA_SCOUT_FREE_FLAG_PRE_EVO_POOL), 0u);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_FILTER_CURSOR(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_SF_ROW_EVO);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC);
+    EXPECT_EQ(pkt.directTotal, 696u);
+
+    /* Option bit 38 ON: re-init still defaults to FINAL_OR_EXC (696), and Row 3 now cycles 696 -> 1163 -> 467. */
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO);
+    CustomScoutUi_Init();
+    EXPECT_EQ(CustomScoutUi_StepInput(R_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_NE((u8)(pkt.freeFlags & CUSTOM_MGBA_SCOUT_FREE_FLAG_PRE_EVO_POOL), 0u);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC);
+    EXPECT_EQ(pkt.directTotal, 696u);
+
+    EXPECT_EQ(CustomScoutUi_StepInput(0, CUSTOM_MGBA_VKEY_Y), TRUE);
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 1 */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 2 */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 3: Evo Stage */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* FINAL_OR_EXC -> ALL */
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_ALL);
+    EXPECT_EQ(pkt.directTotal, CustomScout_GetCatalogCount());
+    EXPECT_EQ(pkt.directTotal, 1163u);
+
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_RIGHT, 0), TRUE); /* ALL -> PRE_EVO_ONLY */
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_PRE_EVO_ONLY);
+    EXPECT_EQ(pkt.directTotal, 467u);
+    for (i = 0; i < pkt.directVisibleCount; i++)
+        EXPECT_EQ(CustomScout_IsSpeciesFinalOrException((enum Species)pkt.directRows[i].species), FALSE);
+
+    /* Row 4 (Reset) restores FINAL_OR_EXC (696) and closes modal. */
+    EXPECT_EQ(CustomScoutUi_StepInput(DPAD_DOWN, 0), TRUE); /* Row 4: Reset */
+    EXPECT_EQ(CustomScoutUi_StepInput(A_BUTTON, 0), TRUE);
+    CustomScoutUi_BuildPacket(&pkt);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_IS_FILTER_MODAL_OPEN(pkt.directFilterPacked), FALSE);
+    EXPECT_EQ(CUSTOM_MGBA_SCOUT_GET_EVO_FILTER(pkt.directFilterPacked), CUSTOM_MGBA_SCOUT_EVO_FINAL_OR_EXC);
+    EXPECT_EQ(pkt.directTotal, 696u);
 
     ResetScoutUiTestEnv();
 }
