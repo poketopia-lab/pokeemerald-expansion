@@ -12,6 +12,7 @@
 #include "field_player_avatar.h"
 #include "fldeff_misc.h"
 #include "follower_npc.h"
+#include "m4a.h"
 #include "main.h"
 #include "mirage_tower.h"
 #include "overworld.h"
@@ -412,6 +413,20 @@ static u16 ComputeTimerTenthsRoundedUp(u16 frames)
     return tenths;
 }
 
+/*
+ * Records and triggers a sound effect for interactive Team Preview feedback.
+ * Kept out of TogglePick() so timeout auto-fill does not stack multiple SE calls.
+ * Stops SE1 before starting SE1-bound cues so higher-priority SE_PC_OFF (pri=5)
+ * never blocks immediate follow-up SE_SUCCESS / SE_BOO / SE_FAILURE (pri=4).
+ */
+static void PlayPreviewSe(u16 seId)
+{
+    sPreviewState.lastSePlayed = seId;
+    if (seId != SE_SELECT)
+        m4aMPlayStop(&gMPlayInfo_SE1);
+    PlaySE(seId);
+}
+
 static bool32 TryConfirmSelectedPartyInternal(bool32 playFailureSe)
 {
     if (sPreviewState.selectedCount == sPreviewState.pickCount
@@ -433,6 +448,8 @@ static bool32 TryConfirmSelectedPartyInternal(bool32 playFailureSe)
         sPreviewState.timerPaused = FALSE;
         sPreviewState.confirmed = TRUE;
         sPreviewState.active = FALSE;
+        // Distinct confirmation cue (SE_SUCCESS on SE1) separates final confirm from per-mon SE_SELECT.
+        PlayPreviewSe(SE_SUCCESS);
 #if CUSTOM_MGBA_EXT
         CustomMgbaExt_HideOverlay();
 #endif
@@ -451,7 +468,7 @@ static bool32 TryConfirmSelectedPartyInternal(bool32 playFailureSe)
     }
 #endif
     if (playFailureSe)
-        PlaySE(SE_FAILURE);
+        PlayPreviewSe(SE_FAILURE);
     return FALSE;
 }
 
@@ -526,7 +543,7 @@ static bool32 TryOpenPokedexFromTeamPreview(u16 rawVkeys)
 
     if (CustomPokedexUi_OpenBattleRestricted(entries, count, initialIdx, rawVkeys))
     {
-        PlaySE(SE_SELECT);
+        PlayPreviewSe(SE_SELECT);
         return TRUE;
     }
 
@@ -604,6 +621,8 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     if (!sPreviewState.active)
         return FALSE;
 
+    // Reset per-frame SE trace so callers/tests inspect only audio triggered by this step.
+    sPreviewState.lastSePlayed = 0u;
     newVkeys = (u16)(vkeysNow & (u16)(~sPreviewState.prevVkeys));
     sPreviewState.prevVkeys = vkeysNow;
 
@@ -632,7 +651,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         {
             sPreviewState.timerPaused = FALSE;
             sPreviewState.dirty = TRUE;
-            PlaySE(SE_SELECT);
+            PlayPreviewSe(SE_SELECT);
             CustomTeamPreview_Publish();
         }
         return TRUE;
@@ -642,7 +661,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
     {
         sPreviewState.timerPaused = TRUE;
         sPreviewState.dirty = TRUE;
-        PlaySE(SE_SELECT);
+        PlayPreviewSe(SE_SELECT);
         CustomTeamPreview_Publish();
         return TRUE;
     }
@@ -691,6 +710,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         {
             sPreviewState.detailTab = CUSTOM_MGBA_TAB_MOVES;
             sPreviewState.dirty = TRUE;
+            PlayPreviewSe(SE_SELECT);
         }
     }
     else if (gbaNewKeys & R_BUTTON)
@@ -699,6 +719,7 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
         {
             sPreviewState.detailTab = CUSTOM_MGBA_TAB_STATS;
             sPreviewState.dirty = TRUE;
+            PlayPreviewSe(SE_SELECT);
         }
     }
     else if (newVkeys & CUSTOM_MGBA_VKEY_X)
@@ -707,17 +728,34 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
             ? CUSTOM_MGBA_TAB_STATS
             : CUSTOM_MGBA_TAB_MOVES;
         sPreviewState.dirty = TRUE;
+        PlayPreviewSe(SE_SELECT);
     }
 
     // Virtual [Y] reorders focused selected slot toward lead
     if (newVkeys & CUSTOM_MGBA_VKEY_Y)
-        CustomTeamPreview_ReorderFocusedPickWithY();
+    {
+        if (CustomTeamPreview_ReorderFocusedPickWithY())
+            PlayPreviewSe(SE_SELECT);
+    }
 
-    // [A] picks or unpicks the focused player slot
+    // [A] picks or unpicks the focused player slot with distinct pick/unpick/full feedback
     if (gbaNewKeys & A_BUTTON)
     {
         if (sPreviewState.focusSide == 0)
-            CustomTeamPreview_TogglePick(sPreviewState.focusSlot);
+        {
+            u8 prevCount = sPreviewState.selectedCount;
+            if (CustomTeamPreview_TogglePick(sPreviewState.focusSlot))
+            {
+                if (sPreviewState.selectedCount > prevCount)
+                    PlayPreviewSe(SE_SELECT);
+                else
+                    PlayPreviewSe(SE_PC_OFF);
+            }
+            else
+            {
+                PlayPreviewSe(SE_BOO);
+            }
+        }
     }
 
     // [B] pops last pick, or cancels preview when 0 picked and cancel is allowed
@@ -729,15 +767,22 @@ bool32 CustomTeamPreview_StepInput(u16 gbaNewKeys, u16 vkeysNow)
             sPreviewState.selectedSlots[sPreviewState.selectedCount] = 0;
             SyncSelectionOrder();
             sPreviewState.dirty = TRUE;
+            PlayPreviewSe(SE_PC_OFF);
         }
         else if (sPreviewState.allowCancel)
         {
             sPreviewState.cancelled = TRUE;
             sPreviewState.active = FALSE;
+            PlayPreviewSe(SE_PC_OFF);
 #if CUSTOM_MGBA_EXT
             CustomMgbaExt_HideOverlay();
 #endif
             return FALSE;
+        }
+        else
+        {
+            // Mandatory battle cannot be cancelled; give audible rejection feedback.
+            PlayPreviewSe(SE_BOO);
         }
     }
 
@@ -1422,23 +1467,22 @@ static void Task_CustomTeamPreview(u8 taskId)
                     CustomTeamPreview_CommitOpponentSelectionForBattle();
                 }
 
+                // Confirmation SE (SE_SUCCESS) is already played inside CustomTeamPreview_StepInput().
                 CustomTeamPreview_CommitConfirmedPartyForBattle();
-                PlaySE(SE_SELECT);
                 DestroyTask(taskId);
                 StartConfirmedBattleTransition();
                 return;
             }
 
-            // Cancelled before entering a scripted opt-in battle.
+            // Cancelled before entering a scripted opt-in battle (SE_PC_OFF already played in StepInput).
             memset(&sBattleSession, 0, sizeof(sBattleSession));
             gSpecialVar_Result = 0;
-            PlaySE(SE_PC_OFF);
             DestroyTask(taskId);
             ScriptContext_Enable();
             return;
         }
 
-        // Standalone Script 7 demo path (no battle transition).
+        // Standalone Script 7 demo path (no battle transition; SE already played in StepInput).
         if (sPreviewState.confirmed)
         {
             u32 i;
@@ -1448,13 +1492,11 @@ static void Task_CustomTeamPreview(u8 taskId)
             gPartiesCount[B_TRAINER_PLAYER] = sPreviewState.builtEntryCount;
             gSpecialVar_Result = TRUE;
             gSpecialVar_0x8004 = sPreviewState.builtEntryCount;
-            PlaySE(SE_SELECT);
         }
         else
         {
             gSpecialVar_Result = FALSE;
             gSpecialVar_0x8004 = 0;
-            PlaySE(SE_PC_OFF);
         }
         DestroyTask(taskId);
         ScriptContext_Enable();

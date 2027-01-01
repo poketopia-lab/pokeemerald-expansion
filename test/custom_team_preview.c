@@ -11,9 +11,11 @@
 #include "constants/moves.h"
 #include "constants/opponents.h"
 #include "constants/pokemon.h"
+#include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/battle_rules.h"
 #include "custom/battle_teams.h"
+#include "custom/colosseum.h"
 #include "custom/mgba_ext.h"
 #include "custom/owned_items.h"
 #include "custom/save_data.h"
@@ -728,4 +730,185 @@ TEST("CustomTeamPreview 2-minute timer pauses cleanly and auto-fills remaining p
     EXPECT_EQ(st->selectedSlots[1], 0u);
     EXPECT_EQ(st->selectedSlots[2], 1u);
     EXPECT_EQ(st->selectedSlots[3], 3u);
+    EXPECT_EQ(st->lastSePlayed, SE_SUCCESS);
+}
+
+TEST("CustomTeamPreview triggers distinct SE for pick, unpick, undo, reject, cancel, and confirm")
+{
+    struct Pokemon player[6];
+    struct Pokemon opp[6];
+    struct CustomBattleRules rules;
+    const struct CustomTeamPreviewState *st;
+
+    memset(&rules, 0, sizeof(rules));
+    rules.allowDuplicateHeldItems = TRUE;
+    rules.allowDuplicateSpecies = TRUE;
+    rules.minPartySize = 3;
+    rules.maxPartySize = 3;
+
+    CreateAliveMon(&player[0], SPECIES_CHARIZARD, 50);
+    CreateAliveMon(&player[1], SPECIES_BLASTOISE, 50);
+    CreateAliveMon(&player[2], SPECIES_VENUSAUR, 50);
+    CreateAliveMon(&player[3], SPECIES_PIKACHU, 50);
+    CreateOpponentMon(&opp[0], SPECIES_GARCHOMP, ITEM_NONE);
+    CreateOpponentMon(&opp[1], SPECIES_TYRANITAR, ITEM_NONE);
+    CreateOpponentMon(&opp[2], SPECIES_METAGROSS, ITEM_NONE);
+
+    // Cancellable preview (InitFromParties defaults allowCancel = TRUE): [B] at 0 picks closes with SE_PC_OFF.
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, 3, 3, &rules));
+    st = CustomTeamPreview_GetState();
+    EXPECT(!CustomTeamPreview_StepInput(B_BUTTON, 0));
+    EXPECT_EQ(st->cancelled, TRUE);
+    EXPECT_EQ(st->lastSePlayed, SE_PC_OFF);
+
+    // Pick #1, #2, #3 emit SE_SELECT; unpick via [A] and undo via [B] emit SE_PC_OFF; full [A] emits SE_BOO.
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, 3, 3, &rules));
+    st = CustomTeamPreview_GetState();
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 1u);
+    EXPECT_EQ(st->lastSePlayed, SE_SELECT);
+
+    // START with incomplete party emits SE_FAILURE.
+    EXPECT(CustomTeamPreview_StepInput(START_BUTTON, 0));
+    EXPECT_EQ(st->lastSePlayed, SE_FAILURE);
+
+    EXPECT(CustomTeamPreview_StepInput(DPAD_DOWN, 0));
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 2u);
+    EXPECT_EQ(st->lastSePlayed, SE_SELECT);
+
+    // Unpicking an already-chosen slot via [A] emits SE_PC_OFF.
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 1u);
+    EXPECT_EQ(st->lastSePlayed, SE_PC_OFF);
+
+    // Re-pick slot 1 (#2) and slot 2 (#3).
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->lastSePlayed, SE_SELECT);
+    EXPECT(CustomTeamPreview_StepInput(DPAD_DOWN, 0));
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 3u);
+    EXPECT_EQ(st->lastSePlayed, SE_SELECT);
+
+    // Picking a 4th slot while already at pickCount emits SE_BOO.
+    EXPECT(CustomTeamPreview_StepInput(DPAD_DOWN, 0));
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 3u);
+    EXPECT_EQ(st->lastSePlayed, SE_BOO);
+
+    // [B] pops the last pick with SE_PC_OFF.
+    EXPECT(CustomTeamPreview_StepInput(B_BUTTON, 0));
+    EXPECT_EQ(st->selectedCount, 2u);
+    EXPECT_EQ(st->lastSePlayed, SE_PC_OFF);
+
+    // Re-pick slot 3 (#3) and confirm with [START] -> SE_SUCCESS.
+    EXPECT(CustomTeamPreview_StepInput(A_BUTTON, 0));
+    EXPECT_EQ(st->lastSePlayed, SE_SELECT);
+    EXPECT(!CustomTeamPreview_StepInput(START_BUTTON, 0));
+    EXPECT_EQ(st->confirmed, TRUE);
+    EXPECT_EQ(st->lastSePlayed, SE_SUCCESS);
+
+    // Mandatory battle (allowCancel = FALSE): [B] at 0 picks emits SE_BOO and stays active.
+    CustomSave_InitDefaults();
+    InitTrainerBattleParameter();
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    TRAINER_BATTLE_PARAM.opponentA = TRAINER_CALVIN_1;
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][0], SPECIES_CHARIZARD, 50);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][1], SPECIES_BLASTOISE, 50);
+    CreateAliveMon(&gParties[B_TRAINER_PLAYER][2], SPECIES_VENUSAUR, 50);
+    gPartiesCount[B_TRAINER_PLAYER] = 3;
+    CreateAliveMon(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_GARCHOMP, 50);
+    EXPECT_EQ(CustomTeamPreview_PrepareLiveBattleSession(FALSE, TRUE, FALSE), TRUE);
+    st = CustomTeamPreview_GetState();
+    EXPECT_EQ(st->allowCancel, FALSE);
+    EXPECT(CustomTeamPreview_StepInput(B_BUTTON, 0));
+    EXPECT_EQ(st->active, TRUE);
+    EXPECT_EQ(st->cancelled, FALSE);
+    EXPECT_EQ(st->lastSePlayed, SE_BOO);
+}
+
+TEST("CustomTeamPreview publishes HPT1 Colosseum round metadata for regular, retry, leader, and special battles")
+{
+    struct Pokemon player[6];
+    struct Pokemon opp[6];
+    u8 oppCount = 0;
+    const struct CustomMgbaExtPacket *pkt;
+    u32 r;
+
+    CustomSave_InitDefaults();
+    CustomColosseum_AbortRun();
+    ZeroPlayerPartyMons();
+
+    CreateAliveMon(&player[0], SPECIES_CHARIZARD, 50);
+    CreateAliveMon(&player[1], SPECIES_BLASTOISE, 50);
+    CreateAliveMon(&player[2], SPECIES_VENUSAUR, 50);
+    CreateAliveMon(&player[3], SPECIES_PIKACHU, 50);
+    for (r = 0; r < 4; r++)
+        gParties[B_TRAINER_PLAYER][r] = player[r];
+    gPartiesCount[B_TRAINER_PLAYER] = 4;
+    CreateOpponentMon(&opp[0], SPECIES_GARCHOMP, ITEM_NONE);
+    CreateOpponentMon(&opp[1], SPECIES_TYRANITAR, ITEM_NONE);
+    CreateOpponentMon(&opp[2], SPECIES_METAGROSS, ITEM_NONE);
+
+    // Non-Colosseum preview leaves round metadata cleared.
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, 3, 3, NULL));
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags, 0u);
+    EXPECT_EQ(pkt->roundNumber, 0u);
+    EXPECT_EQ(pkt->roundTotal, 0u);
+
+    // Opening Exhibition sets ROUND_SPECIAL without showing "Battle X/7".
+    EXPECT_EQ(CustomColosseum_StartOpeningExhibition(), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomColosseum_PrepareCurrentBattle(opp, &oppCount) != NULL);
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, oppCount, 3, NULL));
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags, CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL);
+    EXPECT_EQ(pkt->roundNumber, 0u);
+    EXPECT_EQ(pkt->roundTotal, 0u);
+    CustomColosseum_AbortRun();
+
+    // Standard 7-battle run: Battle 1/7 -> Retry Battle 1/7 -> advance to Battle 7/7 Leader.
+    EXPECT_EQ(CustomColosseum_StartRun(
+        CUSTOM_COLOSSEUM_GATE,
+        CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL,
+        0,
+        NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomColosseum_PrepareCurrentBattle(opp, &oppCount) != NULL);
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, oppCount, 3, NULL));
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags, CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE);
+    EXPECT_EQ(pkt->roundNumber, 1u);
+    EXPECT_EQ(pkt->roundTotal, CUSTOM_COLOSSEUM_BATTLES_PER_CUP);
+
+    // Mid-run 1-battle retry sets ROUND_RETRY on the replayed round.
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomColosseum_IsMidRunRetryPending());
+    EXPECT_EQ(CustomColosseum_AcceptMidRunRetry(), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomColosseum_PrepareCurrentBattle(opp, &oppCount) != NULL);
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags, (u8)(CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE | CUSTOM_MGBA_PREVIEW_ROUND_RETRY));
+    EXPECT_EQ(pkt->roundNumber, 1u);
+    EXPECT_EQ(pkt->roundTotal, CUSTOM_COLOSSEUM_BATTLES_PER_CUP);
+
+    // Win Battles 1..6 to reach Battle 7/7 Leader.
+    for (r = 0; r < CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX; r++)
+    {
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+        EXPECT(CustomColosseum_PrepareCurrentBattle(opp, &oppCount) != NULL);
+    }
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags, (u8)(CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE | CUSTOM_MGBA_PREVIEW_ROUND_LEADER));
+    EXPECT_EQ(pkt->roundNumber, 7u);
+    EXPECT_EQ(pkt->roundTotal, CUSTOM_COLOSSEUM_BATTLES_PER_CUP);
+
+    CustomColosseum_AbortRun();
 }

@@ -38,6 +38,7 @@ struct CustomTeamPreviewState
     u16 prevVkeys;
     u16 timerFrames;               /* Remaining Team Preview timer frames [0..7200] */
     u16 lastPublishedTenths;       /* Cached 0.1s value to throttle timer HUD publishes */
+    u16 lastSePlayed;              /* Most recent SE_* triggered during StepInput (0 = none) */
     bool8 timerEnabled;            /* TRUE when live 120s Team Preview countdown is active */
     bool8 timerPauseAllowed;       /* TRUE when [ZL]/[L+R] pause with hidden screen is permitted */
     bool8 timerPaused;             /* TRUE while timer is paused and preview board is hidden */
