@@ -5084,3 +5084,8 @@ BattleScript_LegendPlateFormChange::
 	printstring STRINGID_PKMNCHANGEDTYPE
 	waitmessage B_WAIT_TIME_LONG
 	return
+
+BattleScript_CustomTimerDrawEnd::
+	printstring STRINGID_BATTLEEND
+	waitmessage B_WAIT_TIME_LONG
+	end

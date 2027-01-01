@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle.h"
+#include "main.h"
 #include "pokemon.h"
 #include "constants/battle.h"
 #include "constants/moves.h"
@@ -16,19 +17,25 @@
 struct CustomBattleTimerState
 {
     u32 totalFrames;
+    u32 lastTotalVblank;
+    u32 lastInputVblank;
     u16 turnFrames;
     u16 lastTurnNumber;
     u8 phase;
     bool8 initialized;
     bool8 enabled;
     bool8 hasTurnNumber;
+    bool8 hasTotalVblank;
+    bool8 hasInputVblank;
     bool8 activeThisFrame;
     bool8 expiredTurn;
     bool8 expiredTotal;
-    bool8 totalExpiredForfeitPending;
+    bool8 totalExpiredPending;
 };
 
 static EWRAM_DATA struct CustomBattleTimerState sTimer = {0};
+/* Persists past FreeRestoreBattleData()->InitBattle(TRUE) until CB2_EndTrainerBattle consumes it. */
+static EWRAM_DATA bool8 sLastDrawFromTimer = FALSE;
 
 static bool32 IsBattleTimerOptionEnabled(void)
 {
@@ -37,6 +44,28 @@ static bool32 IsBattleTimerOptionEnabled(void)
         return TRUE;
 
     return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF) ? FALSE : TRUE;
+}
+
+enum CustomBattleTimerExpiryMode CustomBattleTimer_GetExpiryMode(void)
+{
+    // Bit 37 clear (default) => Draw/Rematch; set => TOD judgment.
+    if (!CustomSave_IsValid())
+        return CUSTOM_BTIMER_EXPIRY_DRAW;
+
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON)
+        ? CUSTOM_BTIMER_EXPIRY_TOD
+        : CUSTOM_BTIMER_EXPIRY_DRAW;
+}
+
+void CustomBattleTimer_SetExpiryMode(enum CustomBattleTimerExpiryMode mode)
+{
+    if (!CustomSave_IsValid())
+        CustomSave_InitDefaults();
+
+    if (mode == CUSTOM_BTIMER_EXPIRY_TOD)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON);
 }
 
 bool32 CustomBattleTimer_IsBattleTypeSupported(void)
@@ -74,6 +103,9 @@ void CustomBattleTimer_InitBattle(bool32 forceDisable)
     sTimer.turnFrames = CUSTOM_BTIMER_TURN_MAX_FRAMES;
     sTimer.initialized = TRUE;
     sTimer.enabled = (!forceDisable && IsBattleTimerOptionEnabled()) ? TRUE : FALSE;
+    // Clear previous timer-draw flag only when starting a new battle, not on post-battle teardown.
+    if (!forceDisable)
+        sLastDrawFromTimer = FALSE;
 }
 
 void CustomBattleTimer_BeginTurnInput(u16 turnNumber)
@@ -98,6 +130,68 @@ void CustomBattleTimer_PauseLivePhase(void)
     sTimer.phase = CUSTOM_BTIMER_PHASE_IDLE;
 }
 
+/*
+ * Decrements the 15-minute total match clock by one frame while deduplicating
+ * across BattleMainCB1 (StepInputFrame) and BattleMainCB2 (StepTotalFrame) on
+ * the same VBlank. Tight-loop unit tests that only invoke StepInputFrame()
+ * without advancing gMain.vblankCounter1 still decrement once per call.
+ */
+static enum CustomBattleTimerEvent StepTotalClockOnce(bool32 fromInputStep)
+{
+    u32 vblank;
+
+    if (!sTimer.initialized || !sTimer.enabled)
+        return CUSTOM_BTIMER_EVT_NONE;
+    if (gBattleOutcome != 0)
+        return CUSTOM_BTIMER_EVT_NONE;
+
+    if (sTimer.expiredTotal || sTimer.totalFrames == 0u)
+    {
+        sTimer.totalFrames = 0u;
+        sTimer.expiredTotal = TRUE;
+        sTimer.totalExpiredPending = TRUE;
+        return CUSTOM_BTIMER_EVT_TOTAL_EXPIRED;
+    }
+
+    vblank = gMain.vblankCounter1;
+    if (fromInputStep)
+    {
+        // Skip only if StepTotalFrame() already ticked on this exact VBlank.
+        if (vblank != 0u && sTimer.hasTotalVblank && sTimer.lastTotalVblank == vblank)
+            return CUSTOM_BTIMER_EVT_NONE;
+        sTimer.lastInputVblank = vblank;
+        sTimer.hasInputVblank = TRUE;
+    }
+    else
+    {
+        // Skip if either StepInputFrame() or StepTotalFrame() already ticked on this VBlank.
+        if (vblank != 0u)
+        {
+            if (sTimer.hasInputVblank && sTimer.lastInputVblank == vblank)
+                return CUSTOM_BTIMER_EVT_NONE;
+            if (sTimer.hasTotalVblank && sTimer.lastTotalVblank == vblank)
+                return CUSTOM_BTIMER_EVT_NONE;
+            sTimer.lastTotalVblank = vblank;
+            sTimer.hasTotalVblank = TRUE;
+        }
+    }
+
+    sTimer.totalFrames--;
+    if (sTimer.totalFrames == 0u)
+    {
+        sTimer.expiredTotal = TRUE;
+        sTimer.totalExpiredPending = TRUE;
+        return CUSTOM_BTIMER_EVT_TOTAL_EXPIRED;
+    }
+
+    return CUSTOM_BTIMER_EVT_NONE;
+}
+
+enum CustomBattleTimerEvent CustomBattleTimer_StepTotalFrame(void)
+{
+    return StepTotalClockOnce(FALSE);
+}
+
 enum CustomBattleTimerEvent CustomBattleTimer_StepInputFrame(enum CustomBattleTimerPhase phase, enum BattlerId battler)
 {
     (void)battler;
@@ -112,22 +206,9 @@ enum CustomBattleTimerEvent CustomBattleTimer_StepInputFrame(enum CustomBattleTi
     sTimer.activeThisFrame = TRUE;
     sTimer.phase = (u8)phase;
 
-    // Total 15m match expiry always overrides turn expiry and arms immediate forfeit.
-    if (sTimer.expiredTotal || sTimer.totalFrames == 0u)
-    {
-        sTimer.totalFrames = 0u;
-        sTimer.expiredTotal = TRUE;
-        sTimer.totalExpiredForfeitPending = TRUE;
+    // Total 15m match expiry always overrides turn expiry and arms immediate resolution.
+    if (StepTotalClockOnce(TRUE) == CUSTOM_BTIMER_EVT_TOTAL_EXPIRED)
         return CUSTOM_BTIMER_EVT_TOTAL_EXPIRED;
-    }
-
-    sTimer.totalFrames--;
-    if (sTimer.totalFrames == 0u)
-    {
-        sTimer.expiredTotal = TRUE;
-        sTimer.totalExpiredForfeitPending = TRUE;
-        return CUSTOM_BTIMER_EVT_TOTAL_EXPIRED;
-    }
 
     if (sTimer.turnFrames > 0u)
         sTimer.turnFrames--;
@@ -242,12 +323,133 @@ u8 CustomBattleTimer_PickFirstSwitchPartySlot(enum BattlerId battler, u8 already
     return PARTY_SLOT_NONE;
 }
 
-bool32 CustomBattleTimer_ConsumeTotalExpiredForfeit(void)
+struct TodSideSummary
 {
-    if (!sTimer.totalExpiredForfeitPending)
+    u32 aliveCount;
+    u32 hpRatioScaledSum; /* Sum of (hp * 10000 / maxHP) across alive mons */
+    u32 rawHpSum;
+};
+
+/*
+ * Accumulates alive count, scaled HP% sum, and raw HP sum for one battle party,
+ * substituting live gBattleMons[] HP for any battler currently active on the field.
+ */
+static void AccumulatePartyTodSummary(const struct Pokemon *party, u8 side, struct TodSideSummary *out)
+{
+    u32 i;
+
+    if (party == NULL || out == NULL)
+        return;
+
+    for (i = 0u; i < PARTY_SIZE; i++)
+    {
+        const struct Pokemon *mon = &party[i];
+        enum Species species = (enum Species)GetMonData((struct Pokemon *)mon, MON_DATA_SPECIES);
+        u32 hp;
+        u32 maxHp;
+        enum BattlerId b;
+        bool32 matchedActive = FALSE;
+
+        if (species == SPECIES_NONE || species >= NUM_SPECIES)
+            continue;
+        if (GetMonData((struct Pokemon *)mon, MON_DATA_IS_EGG))
+            continue;
+
+        hp = GetMonData((struct Pokemon *)mon, MON_DATA_HP);
+        maxHp = GetMonData((struct Pokemon *)mon, MON_DATA_MAX_HP);
+
+        // Prefer live field HP/maxHP over stale party HP (which only syncs on switch/end-of-battle).
+        for (b = 0; b < gBattlersCount && b < MAX_BATTLERS_COUNT; b++)
+        {
+            if (GetBattlerSide(b) == side
+             && !(gAbsentBattlerFlags & (1u << b))
+             && GetBattlerParty(b) == party
+             && gBattlerPartyIndexes[b] == i
+             && gBattleMons[b].species != SPECIES_NONE
+             && gBattleMons[b].maxHP > 0u)
+            {
+                hp = gBattleMons[b].hp;
+                maxHp = gBattleMons[b].maxHP;
+                matchedActive = TRUE;
+                break;
+            }
+        }
+        (void)matchedActive;
+
+        if (hp == 0u || maxHp == 0u)
+            continue;
+        if (hp > maxHp)
+            hp = maxHp;
+
+        out->aliveCount++;
+        out->hpRatioScaledSum += (u32)(((u64)hp * 10000u) / maxHp);
+        out->rawHpSum += hp;
+    }
+}
+
+u8 CustomBattleTimer_EvaluateTodOutcome(void)
+{
+    struct TodSideSummary playerSum = {0};
+    struct TodSideSummary oppSum = {0};
+
+    AccumulatePartyTodSummary(gParties[B_TRAINER_PLAYER], B_SIDE_PLAYER, &playerSum);
+    if (HasAnyBattleFlags(BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_MULTI))
+        AccumulatePartyTodSummary(gParties[B_TRAINER_PARTNER], B_SIDE_PLAYER, &playerSum);
+
+    AccumulatePartyTodSummary(gParties[B_TRAINER_OPPONENT_A], B_SIDE_OPPONENT, &oppSum);
+    if (HasAnyBattleFlags(BATTLE_TYPE_TWO_OPPONENTS | BATTLE_TYPE_MULTI))
+        AccumulatePartyTodSummary(gParties[B_TRAINER_OPPONENT_B], B_SIDE_OPPONENT, &oppSum);
+
+    // 1. Living Pokemon count.
+    if (playerSum.aliveCount != oppSum.aliveCount)
+        return (playerSum.aliveCount > oppSum.aliveCount) ? B_OUTCOME_WON : B_OUTCOME_LOST;
+
+    // 2. Remaining HP percentage sum.
+    if (playerSum.hpRatioScaledSum != oppSum.hpRatioScaledSum)
+        return (playerSum.hpRatioScaledSum > oppSum.hpRatioScaledSum) ? B_OUTCOME_WON : B_OUTCOME_LOST;
+
+    // 3. Remaining raw HP sum.
+    if (playerSum.rawHpSum != oppSum.rawHpSum)
+        return (playerSum.rawHpSum > oppSum.rawHpSum) ? B_OUTCOME_WON : B_OUTCOME_LOST;
+
+    // 4. Exact tie resolves as Draw (rematch).
+    return B_OUTCOME_DREW;
+}
+
+u8 CustomBattleTimer_ResolveTotalExpiredOutcome(void)
+{
+    if (CustomBattleTimer_GetExpiryMode() == CUSTOM_BTIMER_EXPIRY_TOD)
+        return CustomBattleTimer_EvaluateTodOutcome();
+
+    return B_OUTCOME_DREW;
+}
+
+bool32 CustomBattleTimer_ConsumeTotalExpiredOutcome(u8 *outOutcome)
+{
+    u8 resolved;
+
+    if (!sTimer.totalExpiredPending)
         return FALSE;
 
-    sTimer.totalExpiredForfeitPending = FALSE;
+    sTimer.totalExpiredPending = FALSE;
+    resolved = CustomBattleTimer_ResolveTotalExpiredOutcome();
+    sLastDrawFromTimer = (resolved == B_OUTCOME_DREW) ? TRUE : FALSE;
+    if (outOutcome != NULL)
+        *outOutcome = resolved;
+    return TRUE;
+}
+
+bool32 CustomBattleTimer_ConsumeTotalExpiredForfeit(void)
+{
+    return CustomBattleTimer_ConsumeTotalExpiredOutcome(NULL);
+}
+
+bool32 CustomBattleTimer_ConsumeDrawNoWhiteout(void)
+{
+    if (!sLastDrawFromTimer)
+        return FALSE;
+
+    sLastDrawFromTimer = FALSE;
     return TRUE;
 }
 
@@ -293,7 +495,7 @@ void CustomBattleTimer_SetRemainingTotalFramesForTest(u32 totalFrames)
     sTimer.totalFrames = totalFrames;
     sTimer.expiredTotal = (totalFrames == 0u) ? TRUE : FALSE;
     if (totalFrames > 0u)
-        sTimer.totalExpiredForfeitPending = FALSE;
+        sTimer.totalExpiredPending = FALSE;
 }
 
 void CustomBattleTimer_SetRemainingTurnFramesForTest(u16 turnFrames)

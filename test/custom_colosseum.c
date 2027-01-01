@@ -3468,3 +3468,76 @@ TEST("CustomColosseum multi-archetype trainers reach archetypeIdx >= 3 on non-fi
 
     ResetColosseumTestEnv();
 }
+
+TEST("CustomColosseum: B_OUTCOME_DREW triggers clean same-battle rematch preserving retries, Cauldron, opponent, and Survival HP")
+{
+    struct Pokemon rosterBefore[PARTY_SIZE];
+    struct Pokemon rosterAfter[PARTY_SIZE];
+    struct Pokemon damagedSlice[PARTY_SIZE];
+    const struct CustomColosseumRunState *run;
+    u8 countBefore = 0;
+    u8 countAfter = 0;
+    u8 selectedSlots[3] = { 0, 1, 2 };
+    u16 origHp0;
+    u16 lowHp = 10;
+    u32 i;
+
+    ResetColosseumTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    SeedValidHandParty();
+
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(
+        CUSTOM_COLOSSEUM_SURVIVAL,
+        CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_PARTY,
+        0,
+        4u,
+        NULL), CUSTOM_COLOSSEUM_OK);
+
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(rosterBefore, &countBefore), NULL);
+    EXPECT_EQ(countBefore, PARTY_SIZE);
+
+    run = CustomColosseum_GetRunState();
+    origHp0 = GetMonData((struct Pokemon *)&run->playerRoster[0], MON_DATA_HP);
+    EXPECT(origHp0 > lowHp);
+
+    // Simulate entering Battle 1 in Survival, taking damage, then ending in 15-minute B_OUTCOME_DREW.
+    CustomColosseum_RecordSelectedSlots(selectedSlots, 3u);
+    for (i = 0; i < 3u; i++)
+        damagedSlice[i] = run->playerRoster[i];
+    SetMonData(&damagedSlice[0], MON_DATA_HP, &lowHp);
+    CustomColosseum_SyncSurvivalPartyAfterBattle(damagedSlice, 3u);
+    EXPECT_EQ(GetMonData((struct Pokemon *)&run->playerRoster[0], MON_DATA_HP), lowHp);
+
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_DREW), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->runActive, TRUE);
+    EXPECT_EQ(run->midRunRetryPending, FALSE);
+    EXPECT_EQ(run->midRunRetriesLeft, 1u);
+    EXPECT_EQ(run->activeBattleIsRetry, FALSE);
+    EXPECT_EQ(run->activeBattleIsDrawRematch, TRUE);
+    EXPECT_EQ(run->battleIndex, 0u);
+    EXPECT_EQ(run->cauldronLevel, 4u);
+    EXPECT_EQ(run->battlesWonInRun, 0u);
+    EXPECT_EQ(gSaveBlock3Ptr->custom.colosseum.totalLosses, 0u);
+    // Survival HP must be restored cleanly to pre-battle snapshot.
+    EXPECT_EQ(GetMonData((struct Pokemon *)&run->playerRoster[0], MON_DATA_HP), origHp0);
+
+    // Re-preparing the round preserves the exact same 6-mon opponent roster.
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(rosterAfter, &countAfter), NULL);
+    EXPECT_EQ(countAfter, PARTY_SIZE);
+    for (i = 0; i < PARTY_SIZE; i++)
+        EXPECT_EQ(GetMonData(&rosterAfter[i], MON_DATA_SPECIES), GetMonData(&rosterBefore[i], MON_DATA_SPECIES));
+
+    // Winning the draw rematch clears activeBattleIsDrawRematch and awards full (non-halved) BP.
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    run = CustomColosseum_GetRunState();
+    EXPECT_EQ(run->activeBattleIsDrawRematch, FALSE);
+    EXPECT_EQ(run->battleIndex, 1u);
+    EXPECT_EQ(run->battlesWonInRun, 1u);
+    EXPECT_EQ(run->midRunRetriesLeft, 1u);
+    EXPECT(run->lastBattleBpAwarded > 0u);
+
+    ResetColosseumTestEnv();
+}

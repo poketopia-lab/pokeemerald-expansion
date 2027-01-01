@@ -586,6 +586,7 @@ struct CustomColosseumRunState
     u8 midRunRetriesLeft;        /* Remaining single-battle retry chances in this run [0..1] */
     bool8 midRunRetryPending;    /* TRUE after a non-forfeit defeat while awaiting retry vs finalize */
     bool8 activeBattleIsRetry;   /* TRUE while replaying a retried round (win reward halved) */
+    bool8 activeBattleIsDrawRematch; /* TRUE while replaying the same round after a 15m draw (no penalty) */
     u8 pendingDefeatOutcome;     /* Original B_OUTCOME_* held while midRunRetryPending is TRUE */
     bool8 survivalPreBattleSnapValid; /* TRUE when survivalPreBattleSnap holds pre-battle HP/PP/status */
     struct CustomColosseumSurvivalSlotSnap survivalPreBattleSnap[PARTY_SIZE];

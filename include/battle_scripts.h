@@ -657,5 +657,6 @@ extern const u8 BattleScript_CustomFastEaterJabocaRowapRipen[];
 #if CUSTOM_LEGEND_PLATE
 extern const u8 BattleScript_LegendPlateFormChange[];
 #endif
+extern const u8 BattleScript_CustomTimerDrawEnd[];
 
 #endif // GUARD_BATTLE_SCRIPTS_H

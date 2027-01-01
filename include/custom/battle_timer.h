@@ -34,6 +34,24 @@ enum CustomBattleTimerEvent
     CUSTOM_BTIMER_EVT_TOTAL_EXPIRED,
 };
 
+/* Resolution rule applied when the 15-minute total match clock reaches 0:00. */
+enum CustomBattleTimerExpiryMode
+{
+    CUSTOM_BTIMER_EXPIRY_DRAW = 0, /* 15m expiry ends in B_OUTCOME_DREW (rematch) */
+    CUSTOM_BTIMER_EXPIRY_TOD  = 1, /* 15m expiry judges alive count -> HP% sum -> HP sum -> Draw */
+};
+
+/*
+ * Reads the persistent 15-minute expiry resolution mode from SaveBlock3
+ * (default CUSTOM_BTIMER_EXPIRY_DRAW when bit 37 is clear or save invalid).
+ */
+enum CustomBattleTimerExpiryMode CustomBattleTimer_GetExpiryMode(void);
+
+/*
+ * Updates the persistent 15-minute expiry resolution mode flag in SaveBlock3.
+ */
+void CustomBattleTimer_SetExpiryMode(enum CustomBattleTimerExpiryMode mode);
+
 /*
  * Reports whether the active battle mode should auto-enable the player battle timer.
  *
@@ -69,15 +87,29 @@ void CustomBattleTimer_InitBattle(bool32 forceDisable);
 void CustomBattleTimer_BeginTurnInput(u16 turnNumber);
 
 /*
- * Clears the active-ticking HUD indicator during animations, fades, scripts, or
- * opponent turns without modifying remaining frame counts.
+ * Clears the active-ticking HUD indicator for the 60s turn clock during
+ * animations, fades, scripts, or opponent turns without modifying remaining frames.
  */
 void CustomBattleTimer_PauseLivePhase(void);
 
 /*
- * Advances the player turn and total match clocks by exactly one input frame.
+ * Advances ONLY the 15-minute total match clock by one frame during live battle
+ * execution (including move effects, Tera/Dynamax/Mega/Z animations, messages,
+ * and opponent turns), stopping automatically once gBattleOutcome != 0.
+ * Uses gMain.vblankCounter1 deduplication in live play so calling both
+ * StepInputFrame() and StepTotalFrame() on the same frame decrements once.
+ *
+ * Returns:
+ *   CUSTOM_BTIMER_EVT_TOTAL_EXPIRED when totalFrames hits or is already 0,
+ *   otherwise CUSTOM_BTIMER_EVT_NONE.
+ */
+enum CustomBattleTimerEvent CustomBattleTimer_StepTotalFrame(void);
+
+/*
+ * Advances the player 60s turn clock by one input frame (and decrements the 15m
+ * total clock once if StepTotalFrame() has not already ticked this VBlank).
  * Total-clock expiry takes priority over simultaneous turn-clock expiry and arms
- * the one-shot forfeit flag consumed by battle_main.c.
+ * the one-shot total-expiry outcome consumed by battle_main.c.
  *
  * Params:
  *   phase   - Active player selection phase (IDLE is a non-decrementing no-op).
@@ -131,13 +163,47 @@ enum BattlerId CustomBattleTimer_PickRandomLivingFoeTarget(enum BattlerId attack
 u8 CustomBattleTimer_PickFirstSwitchPartySlot(enum BattlerId battler, u8 alreadyChosenMask);
 
 /*
- * Consumes the one-shot immediate-forfeit flag armed by total-clock expiry so
- * battle_main.c ends the match with B_OUTCOME_FORFEITED without a YES/NO prompt.
+ * Evaluates standard TOD (Time Over Decision) judgment across the player side
+ * vs opponent side active battle parties (preferring live gBattleMons[] HP for
+ * battlers currently on the field over cached gParties[] HP):
+ *   1. Living Pokemon count (HP > 0)
+ *   2. Sum of remaining HP ratios (integer scaled hp * 10000 / maxHP)
+ *   3. Sum of remaining raw HP values
+ *   4. Exact tie -> B_OUTCOME_DREW
+ *
+ * Returns:
+ *   B_OUTCOME_WON, B_OUTCOME_LOST, or B_OUTCOME_DREW.
+ */
+u8 CustomBattleTimer_EvaluateTodOutcome(void);
+
+/*
+ * Resolves the 15-minute expiry outcome according to CustomBattleTimer_GetExpiryMode():
+ * returns B_OUTCOME_DREW in DRAW mode, or CustomBattleTimer_EvaluateTodOutcome() in TOD mode.
+ */
+u8 CustomBattleTimer_ResolveTotalExpiredOutcome(void);
+
+/*
+ * Consumes the one-shot 15-minute total-clock expiry trigger once, resolving and
+ * writing the resulting B_OUTCOME_* (WON / LOST / DREW) to outOutcome.
+ * Records the timer-draw no-whiteout marker when the resolved outcome is B_OUTCOME_DREW.
  *
  * Returns:
  *   TRUE once after total expiry; FALSE on subsequent calls until re-armed.
  */
+bool32 CustomBattleTimer_ConsumeTotalExpiredOutcome(u8 *outOutcome);
+
+/*
+ * Legacy wrapper around CustomBattleTimer_ConsumeTotalExpiredOutcome(NULL) kept
+ * for unit test compatibility.
+ */
 bool32 CustomBattleTimer_ConsumeTotalExpiredForfeit(void);
+
+/*
+ * Consumes the one-shot marker indicating that the most recently ended battle
+ * concluded via 15-minute timer draw so normal trainer battles return to the
+ * overworld for rematch instead of triggering whiteout.
+ */
+bool32 CustomBattleTimer_ConsumeDrawNoWhiteout(void);
 
 /*
  * Captures the current HUD-facing timer snapshot rounded up so 0.1s/1s remains

@@ -905,6 +905,19 @@ void CustomTeamPreview_SetTimerConfigForTest(bool32 enabled, bool32 pauseAllowed
     sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
 }
 
+void CustomTeamPreview_ApplyConfiguredTimer(void)
+{
+#if !TESTING
+    sPreviewState.timerEnabled = CustomTeamPreview_IsTimerEnabled() ? TRUE : FALSE;
+#else
+    sPreviewState.timerEnabled = FALSE;
+#endif
+    sPreviewState.timerPauseAllowed = CustomTeamPreview_IsTimerPauseAllowed() ? TRUE : FALSE;
+    sPreviewState.timerPaused = FALSE;
+    sPreviewState.timerFrames = CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES;
+    sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
+}
+
 bool32 CustomTeamPreview_CanInterceptCurrentBattle(bool32 isFacility, bool32 requireHostProbe)
 {
 #if !CUSTOM_MGBA_EXT || !CUSTOM_BATTLE_TEAM_PREVIEW
@@ -1011,15 +1024,7 @@ bool32 CustomTeamPreview_PrepareLiveBattleSession(bool32 isFacility, bool32 reta
         return FALSE;
 
     sPreviewState.allowCancel = allowCancel ? TRUE : FALSE;
-#if !TESTING
-    sPreviewState.timerEnabled = CustomTeamPreview_IsTimerEnabled() ? TRUE : FALSE;
-#else
-    sPreviewState.timerEnabled = FALSE;
-#endif
-    sPreviewState.timerPauseAllowed = CustomTeamPreview_IsTimerPauseAllowed() ? TRUE : FALSE;
-    sPreviewState.timerPaused = FALSE;
-    sPreviewState.timerFrames = CUSTOM_TEAM_PREVIEW_TIMER_MAX_FRAMES;
-    sPreviewState.lastPublishedTenths = ComputeTimerTenthsRoundedUp(sPreviewState.timerFrames);
+    CustomTeamPreview_ApplyConfiguredTimer();
     SnapshotCurrentPlayerPartyToSession();
     memcpy(sBattleSession.originalSlotMap, origSlotMap, sizeof(origSlotMap));
     sBattleSession.retainBattleChanges = retainBattleChanges ? TRUE : FALSE;
