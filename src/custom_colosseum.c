@@ -3506,17 +3506,47 @@ static bool32 SelectGeneratedRosterPool(
         return FALSE;
 
     // Prioritize mode-exclusive pools when unlocked so special builds appear reliably under their mode.
+    // When a trainer has >3 eligible pools (archetypeIdx 3..5), hash runRosterSeed deterministically on
+    // non-first-meeting runs so higher archetypes are evenly reachable while preserving First-Meeting pool 0
+    // and deterministic mid-round re-prepare / retry.
     if (specialCount > 0u)
     {
-        chosenPoolIdx = specialIdxs[variantRoll % specialCount];
+        if (specialCount <= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT || IsCurrentRunFirstMeeting())
+        {
+            chosenPoolIdx = specialIdxs[variantRoll % specialCount];
+        }
+        else
+        {
+            u32 poolHash = MixVariantHash(
+                sRunState.runRosterSeed
+                ^ ((u32)sRunState.colosseumId << 24)
+                ^ ((u32)sRunState.format << 20)
+                ^ ((u32)sRunState.rank << 16)
+                ^ ((u32)sRunState.battleIndex << 12)
+                ^ ((u32)variantRoll << 4)
+                ^ 0xBB67AE85u);
+            chosenPoolIdx = specialIdxs[poolHash % specialCount];
+        }
     }
     else if (normalCount == 1u || sGeneratedRosterPools[normalIdxs[0]].isLeader)
     {
         chosenPoolIdx = normalIdxs[0];
     }
-    else
+    else if (normalCount <= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT || IsCurrentRunFirstMeeting())
     {
         chosenPoolIdx = normalIdxs[variantRoll % normalCount];
+    }
+    else
+    {
+        u32 poolHash = MixVariantHash(
+            sRunState.runRosterSeed
+            ^ ((u32)sRunState.colosseumId << 24)
+            ^ ((u32)sRunState.format << 20)
+            ^ ((u32)sRunState.rank << 16)
+            ^ ((u32)sRunState.battleIndex << 12)
+            ^ ((u32)variantRoll << 4)
+            ^ 0x6A09E667u);
+        chosenPoolIdx = normalIdxs[poolHash % normalCount];
     }
 
     pool = &sGeneratedRosterPools[chosenPoolIdx];

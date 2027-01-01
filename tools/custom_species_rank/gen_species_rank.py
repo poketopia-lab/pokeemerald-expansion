@@ -347,13 +347,6 @@ RAW_CHAMPIONS_DELTAS: dict[str, tuple[float, float]] = {
 # Explicit non-standard / unobtainable / cosmetic-only species excluded from Scout pools.
 EXPLICIT_EXCLUDED_SPECIES: frozenset[str] = frozenset({
     "SPECIES_ETERNATUS_ETERNAMAX",
-    "SPECIES_PICHU_SPIKY_EARED",
-    "SPECIES_PIKACHU_COSPLAY",
-    "SPECIES_PIKACHU_ROCK_STAR",
-    "SPECIES_PIKACHU_BELLE",
-    "SPECIES_PIKACHU_POP_STAR",
-    "SPECIES_PIKACHU_PHD",
-    "SPECIES_PIKACHU_LIBRE",
     "SPECIES_PIKACHU_HOENN",
     "SPECIES_PIKACHU_SINNOH",
     "SPECIES_PIKACHU_UNOVA",
@@ -363,6 +356,36 @@ EXPLICIT_EXCLUDED_SPECIES: frozenset[str] = frozenset({
     "SPECIES_PIKACHU_WORLD",
     "SPECIES_GRENINJA_ASH",
     "SPECIES_ZYGARDE_COMPLETE",
+})
+
+# Distinct battle-relevant or notable non-swarm forms kept Scout-eligible even when
+# their base stats, types, and abilities match another form of the same National Dex species.
+# Pass 2 still maps them in cosmetic_base_by_variant so rank/passive inheritance stays aligned.
+SCOUT_DISTINCT_FORM_ALLOWLIST: frozenset[str] = frozenset({
+    # Mechanically distinct in battle (Commander/Order Up stat, signature move, or weight bracket).
+    "SPECIES_TATSUGIRI_DROOPY",
+    "SPECIES_TATSUGIRI_STRETCHY",
+    "SPECIES_PIKACHU_COSPLAY",
+    "SPECIES_PIKACHU_ROCK_STAR",
+    "SPECIES_PIKACHU_BELLE",
+    "SPECIES_PIKACHU_POP_STAR",
+    "SPECIES_PIKACHU_PHD",
+    "SPECIES_PIKACHU_LIBRE",
+    "SPECIES_DUDUNSPARCE_THREE_SEGMENT",
+    # Notable single/pair collectible forms (excludes high-count cosmetic swarms like Alcremie/Unown/Vivillon).
+    "SPECIES_MAUSHOLD_FOUR",
+    "SPECIES_SQUAWKABILLY_BLUE",
+    "SPECIES_SQUAWKABILLY_WHITE",
+    "SPECIES_SHELLOS_EAST",
+    "SPECIES_GASTRODON_EAST",
+    "SPECIES_SINISTEA_ANTIQUE",
+    "SPECIES_POLTEAGEIST_ANTIQUE",
+    "SPECIES_POLTCHAGEIST_ARTISAN",
+    "SPECIES_SINISTCHA_MASTERPIECE",
+    "SPECIES_KELDEO_RESOLUTE",
+    "SPECIES_MAGEARNA_ORIGINAL",
+    "SPECIES_ZARUDE_DADA",
+    "SPECIES_PICHU_SPIKY_EARED",
 })
 
 # Pikachu forms excluded from Light Ball's 2.0x offensive boost in Poketopia balance.
@@ -3407,11 +3430,21 @@ def identify_excluded_and_cosmetic_bases(
     battle_only_targets: set[str],
     alias_map: dict[str, str],
 ) -> tuple[set[int], dict[int, int]]:
-    """Identify excluded forms and map Pass 2 cosmetic duplicates to their canonical base ID."""
+    """Identify excluded forms and map Pass 2 cosmetic duplicates to their canonical base ID.
+
+    Args:
+      records: Active canonical species records keyed by species_id.
+      battle_only_targets: Species symbols only reachable via in-battle form changes.
+      alias_map: Alias-to-canonical symbol mapping from constants/species.h.
+    Returns:
+      Tuple (excluded_ids, cosmetic_base_by_variant). Forms in SCOUT_DISTINCT_FORM_ALLOWLIST
+      still record cosmetic_base_by_variant for rank/passive parity, but stay out of excluded_ids.
+    """
     excluded: set[int] = set()
     cosmetic_base_by_variant: dict[int, int] = {}
     canon_battle_targets = {alias_map.get(s, s) for s in battle_only_targets}
     canon_explicit = {alias_map.get(s, s) for s in EXPLICIT_EXCLUDED_SPECIES}
+    canon_distinct_allowlist = {alias_map.get(s, s) for s in SCOUT_DISTINCT_FORM_ALLOWLIST}
 
     for sid, rec in records.items():
         if (
@@ -3429,6 +3462,8 @@ def identify_excluded_and_cosmetic_bases(
         if allowed_base is not None and rec.symbol != allowed_base:
             excluded.add(sid)
 
+    # Group functionally equivalent forms while keeping Light-Ball-banned Pikachu separate
+    # from Light-Ball-legal Cosplay Pikachu so PIKACHU_ORIGINAL keeps its independent rank.
     groups: dict[tuple, list[int]] = {}
     for sid, rec in records.items():
         if sid in excluded or rec.nat_dex_symbol == "NATIONAL_DEX_NONE":
@@ -3439,6 +3474,7 @@ def identify_excluded_and_cosmetic_bases(
             (rec.base_hp, rec.base_atk, rec.base_def, rec.base_spa, rec.base_spd, rec.base_spe),
             rec.abilities,
             rec.can_evolve,
+            rec.symbol in _NO_LIGHT_BALL_PIKACHU,
         )
         groups.setdefault(sig, []).append(sid)
 
@@ -3447,8 +3483,9 @@ def identify_excluded_and_cosmetic_bases(
             sids.sort()
             base_sid = sids[0]
             for variant_sid in sids[1:]:
-                excluded.add(variant_sid)
                 cosmetic_base_by_variant[variant_sid] = base_sid
+                if records[variant_sid].symbol not in canon_distinct_allowlist:
+                    excluded.add(variant_sid)
 
     return excluded, cosmetic_base_by_variant
 
@@ -6865,15 +6902,45 @@ def run_self_test(repo_root: pathlib.Path) -> int:
     assert get_res("SPECIES_BLISSEY").si_tera == -1
     assert get_res("SPECIES_AMOONGUSS").dg_tera == 0 and get_res("SPECIES_AMOONGUSS").di_tera == -1
 
-    # Verify Scout eligibility (all non-excluded species, including unevolved) & Arceus/cosmetic/Tera propagation invariants.
+    # Verify Scout eligibility (all non-excluded species, including unevolved and Phase 4A distinct forms)
+    # & Arceus/cosmetic/Tera propagation invariants.
     elig_count = sum(1 for r in results1 if r.flags & FLAG_SCOUT_ELIGIBLE)
-    assert elig_count >= 1100, f"Expected >= 1100 Scout-eligible species (incl. unevolved), got {elig_count}"
+    assert elig_count == 1163, f"Expected 1163 Scout-eligible species (incl. Phase 4A forms), got {elig_count}"
     assert get_res("SPECIES_CATERPIE").flags & FLAG_SCOUT_ELIGIBLE
     assert not (get_res("SPECIES_CATERPIE").flags & FLAG_FINAL_STAGE)
     assert get_res("SPECIES_COSMOG").flags & FLAG_SCOUT_ELIGIBLE
+    assert get_res("SPECIES_PIKACHU_ORIGINAL").flags & FLAG_SCOUT_ELIGIBLE
+    assert get_res("SPECIES_PIKACHU_ORIGINAL").cost_quarter == 4
+    for distinct_sym in (
+        "SPECIES_TATSUGIRI_DROOPY",
+        "SPECIES_TATSUGIRI_STRETCHY",
+        "SPECIES_PIKACHU_COSPLAY",
+        "SPECIES_PIKACHU_ROCK_STAR",
+        "SPECIES_PIKACHU_BELLE",
+        "SPECIES_PIKACHU_POP_STAR",
+        "SPECIES_PIKACHU_PHD",
+        "SPECIES_PIKACHU_LIBRE",
+        "SPECIES_DUDUNSPARCE_THREE_SEGMENT",
+        "SPECIES_MAUSHOLD_FOUR",
+        "SPECIES_SQUAWKABILLY_BLUE",
+        "SPECIES_SQUAWKABILLY_WHITE",
+        "SPECIES_SHELLOS_EAST",
+        "SPECIES_GASTRODON_EAST",
+        "SPECIES_SINISTEA_ANTIQUE",
+        "SPECIES_POLTEAGEIST_ANTIQUE",
+        "SPECIES_POLTCHAGEIST_ARTISAN",
+        "SPECIES_SINISTCHA_MASTERPIECE",
+        "SPECIES_KELDEO_RESOLUTE",
+        "SPECIES_MAGEARNA_ORIGINAL",
+        "SPECIES_ZARUDE_DADA",
+        "SPECIES_PICHU_SPIKY_EARED",
+    ):
+        assert get_res(distinct_sym).flags & FLAG_SCOUT_ELIGIBLE, f"Expected {distinct_sym} to be Scout-eligible"
     assert not (get_res("SPECIES_RAYQUAZA_MEGA").flags & FLAG_SCOUT_ELIGIBLE)
     assert not (get_res("SPECIES_ARCEUS_FAIRY").flags & FLAG_SCOUT_ELIGIBLE)
     assert not (get_res("SPECIES_UNOWN_B").flags & FLAG_SCOUT_ELIGIBLE)
+    assert not (get_res("SPECIES_PIKACHU_HOENN").flags & FLAG_SCOUT_ELIGIBLE)
+    assert not (get_res("SPECIES_VIVILLON_POLAR").flags & FLAG_SCOUT_ELIGIBLE)
     arceus_base = get_res("SPECIES_ARCEUS_NORMAL")
     assert arceus_base.cost_quarter >= 38 and arceus_base.tier == "EX"
     for r in results1:

@@ -674,3 +674,53 @@ TEST("CustomScout counts exact owned species across Party and PC excluding eggs 
 
     ResetScoutTestEnv();
 }
+
+TEST("CustomScout Phase 4A includes battle-distinct and notable forms separately from base forms")
+{
+    static const enum Species sPhase4AForms[] = {
+        SPECIES_TATSUGIRI_DROOPY,
+        SPECIES_TATSUGIRI_STRETCHY,
+        SPECIES_PIKACHU_COSPLAY,
+        SPECIES_PIKACHU_ROCK_STAR,
+        SPECIES_PIKACHU_BELLE,
+        SPECIES_PIKACHU_POP_STAR,
+        SPECIES_PIKACHU_PHD,
+        SPECIES_PIKACHU_LIBRE,
+        SPECIES_DUDUNSPARCE_THREE_SEGMENT,
+        SPECIES_MAUSHOLD_FOUR,
+        SPECIES_SINISTCHA_MASTERPIECE,
+        SPECIES_MAGEARNA_ORIGINAL,
+    };
+    struct Pokemon mon;
+    u32 count;
+    u32 i;
+    u32 k;
+
+    ResetScoutTestEnv();
+    count = CustomScout_GetCatalogCount();
+    EXPECT_EQ(count, 1163u);
+
+    for (k = 0; k < ARRAY_COUNT(sPhase4AForms); k++)
+    {
+        bool32 found = FALSE;
+        for (i = 0; i < count; i++)
+        {
+            if (CustomScout_GetCatalogEntry(i)->species == sPhase4AForms[k])
+            {
+                found = TRUE;
+                break;
+            }
+        }
+        EXPECT_EQ(found, TRUE);
+    }
+
+    /* Owning Tatsugiri Curly keeps Droopy and Stretchy unowned (exact-species tracking). */
+    CreateMonWithIVs(&mon, SPECIES_TATSUGIRI_CURLY, 50u, 0x44444444u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    gParties[B_TRAINER_PLAYER][0] = mon;
+    CalculatePlayerPartyCount();
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_TATSUGIRI_CURLY), 1u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_TATSUGIRI_DROOPY), 0u);
+    EXPECT_EQ(CustomScout_CountOwnedSpecies(SPECIES_TATSUGIRI_STRETCHY), 0u);
+
+    ResetScoutTestEnv();
+}

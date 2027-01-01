@@ -2050,7 +2050,7 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
         EXPECT_NE(baseOpp, NULL);
         EXPECT_NE(varOpp, NULL);
         EXPECT_NE(poolIdx, CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
-        EXPECT_LT(vIdx, CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT);
+        EXPECT_LT(vIdx, 6u);
         EXPECT_EQ(GetMonData(&rosterA[0], MON_DATA_SPECIES), varOpp->members[0].species);
 
         /* Re-preparing the same round keeps the exact same archetype, pool, combo, and species. */
@@ -2064,7 +2064,7 @@ TEST("CustomColosseum varies regular rosters across retries and rematches while 
         EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
         EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
     }
-    EXPECT_EQ(regularMask, 0x7u);
+    EXPECT_EQ(regularMask & 0x7u, 0x7u);
 
     /* 3. Fixed boss (Sunset Leader Brock) always stays locked across repeated post-clear rematches. */
     for (runIdx = 0; runIdx < 8u; runIdx++)
@@ -2435,7 +2435,7 @@ TEST("CustomColosseum Priority 3 Doubles synthesizes unique trainers, clauses, r
                 EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
             }
         }
-        EXPECT_EQ(variantMask, 0x07u);
+        EXPECT_EQ(variantMask & 0x07u, 0x07u);
         EXPECT_EQ(sawDistinctCombo, TRUE);
     }
 
@@ -3413,6 +3413,58 @@ TEST("CustomColosseum BP rewards scale monotonically across all 9 cups and indiv
     EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_CHOICE_SCARF)->costBp, 15u);   /* A */
     EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_LATIOSITE)->costBp, 25u);      /* S */
     EXPECT_EQ(CustomColosseum_FindBattleItem(ITEM_ADAMANT_ORB)->costBp, 40u);    /* EX */
+
+    ResetColosseumTestEnv();
+}
+
+TEST("CustomColosseum multi-archetype trainers reach archetypeIdx >= 3 on non-first runs while keeping first-meeting canonical")
+{
+    struct Pokemon rosterA[PARTY_SIZE];
+    struct Pokemon rosterB[PARTY_SIZE];
+    u8 count = 0;
+    u32 runIdx;
+    u8 seenMask = 0;
+
+    ResetColosseumTestEnv();
+    CustomColosseum_SetSandboxUnlocked(TRUE);
+    SeedValidHandParty();
+
+    /* First-meeting run on Survival Master (where trainers have 4 archetypes 0..3) stays at archetype 0. */
+    EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+        CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(rosterA, &count), NULL);
+    EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), 0u);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+    EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
+
+    /* Subsequent runs must reach archetypeIdx 3 as well as 0..2, and stay deterministic on re-prepare. */
+    for (runIdx = 0; runIdx < 48u; runIdx++)
+    {
+        u8 vIdx;
+        u16 poolIdx;
+        u16 comboMask;
+
+        EXPECT_EQ(CustomColosseum_StartRunWithCauldron(CUSTOM_COLOSSEUM_SURVIVAL, CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_MASTER, CUSTOM_COLOSSEUM_ENTRY_PARTY, 0, 11u, NULL), CUSTOM_COLOSSEUM_OK);
+        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(rosterA, &count), NULL);
+        vIdx = CustomColosseum_GetActiveVariantIndex();
+        poolIdx = CustomColosseum_GetActiveRosterPoolIndex();
+        comboMask = CustomColosseum_GetActiveRosterComboMask();
+        EXPECT_NE(poolIdx, CUSTOM_COLOSSEUM_ROSTER_POOL_NONE);
+        EXPECT_LT(vIdx, 6u);
+
+        EXPECT_NE(CustomColosseum_PrepareCurrentBattle(rosterB, &count), NULL);
+        EXPECT_EQ(CustomColosseum_GetActiveVariantIndex(), vIdx);
+        EXPECT_EQ(CustomColosseum_GetActiveRosterPoolIndex(), poolIdx);
+        EXPECT_EQ(CustomColosseum_GetActiveRosterComboMask(), comboMask);
+
+        seenMask |= (u8)(1u << vIdx);
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_LOST), CUSTOM_COLOSSEUM_OK);
+        EXPECT_EQ(CustomColosseum_FinalizePendingDefeat(), CUSTOM_COLOSSEUM_OK);
+    }
+
+    EXPECT_NE(seenMask & (1u << 3), 0u);
+    EXPECT_EQ(seenMask & 0x7u, 0x7u);
 
     ResetColosseumTestEnv();
 }

@@ -590,7 +590,13 @@ TEST("CustomSpeciesRank propagated Plate, cosmetic, and Tera/Stellar form ranks 
     EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_UNOWN_B), FALSE);
 
     EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_MAGEARNA_ORIGINAL), CustomSpeciesRank_GetCostQuarter(SPECIES_MAGEARNA));
-    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_MAGEARNA_ORIGINAL), FALSE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_MAGEARNA_ORIGINAL), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_GetCostQuarter(SPECIES_TATSUGIRI_DROOPY), CustomSpeciesRank_GetCostQuarter(SPECIES_TATSUGIRI_CURLY));
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_TATSUGIRI_DROOPY), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_TATSUGIRI_STRETCHY), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_DUDUNSPARCE_THREE_SEGMENT), TRUE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_VIVILLON_POLAR), FALSE);
+    EXPECT_EQ(CustomSpeciesRank_IsScoutEligible(SPECIES_PIKACHU_HOENN), FALSE);
 
     EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_TEAL_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_TEAL));
     EXPECT_GE(CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_WELLSPRING_TERA), CustomSpeciesRank_GetCostQuarter(SPECIES_OGERPON_WELLSPRING));
