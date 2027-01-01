@@ -3510,11 +3510,23 @@ static bool32 SelectGeneratedRosterPool(
     }
 
     // Map current round and rank into (roundBand, aligned trainerIndex).
+    // At baseline 100% (step 4), Battle 7 uses dedicated tier-calibrated LEADER_100_* fixed
+    // rosters (+1..+2 tiers above each cup's 100% regular window) while 275%+ preserves
+    // the high-tier LEADER_STD / LEADER_MST boss rosters intact.
     if (isLeader)
     {
-        roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldron >= 13u)
-            ? COLOSSEUM_ROSTER_BAND_LEADER_MST
-            : COLOSSEUM_ROSTER_BAND_LEADER_STD;
+        if (cauldron == CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL)
+        {
+            roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+                ? COLOSSEUM_ROSTER_BAND_LEADER_100_MST
+                : COLOSSEUM_ROSTER_BAND_LEADER_100_STD;
+        }
+        else
+        {
+            roundBand = (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldron >= 13u)
+                ? COLOSSEUM_ROSTER_BAND_LEADER_MST
+                : COLOSSEUM_ROSTER_BAND_LEADER_STD;
+        }
         trainerIndex = 0u;
     }
     else if (sRunState.rank == CUSTOM_COLOSSEUM_RANK_MASTER)
@@ -4848,9 +4860,10 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (variantRoll >= CUSTOM_COLOSSEUM_ROSTER_VARIANT_COUNT)
         variantRoll = 0u;
 
-    // Battle 7 at baseline 100% (step 4) preserves each facility's fixed signature Leader
-    // roster/ace. Non-100% Cauldron steps with effective tier F..A+ (0..10) draw dynamically
-    // from the full 1,133-species set pool (R6 Semifinal +1 tier, R7 Final +2 tiers).
+    // Battle 7 at baseline 100% (step 4) routes into dedicated tier-calibrated fixed Leader
+    // rosters (LEADER_100_STD / LEADER_100_MST, +1..+2 tiers above each cup's 100% regular
+    // window). Non-100% Cauldron steps with effective tier F..A+ (0..10) draw dynamically
+    // from the full set dictionary (R6 Semifinal +1 tier, R7 Final +2 tiers).
     activeFlags = ComputeActiveRosterCondFlags(sRunState.activeGimmickMask);
     useFixed100Leader = (sRunState.specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE
                       && CustomColosseum_IsLeaderBattleIndex(

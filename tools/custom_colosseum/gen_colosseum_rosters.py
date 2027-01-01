@@ -206,6 +206,8 @@ ROUND_BAND_MAP: dict[str, tuple[str, int]] = {
     "MASTER": ("COLOSSEUM_ROSTER_BAND_MASTER", 3),
     "LEADER_STD": ("COLOSSEUM_ROSTER_BAND_LEADER_STD", 4),
     "LEADER_MST": ("COLOSSEUM_ROSTER_BAND_LEADER_MST", 5),
+    "LEADER_100_STD": ("COLOSSEUM_ROSTER_BAND_LEADER_100_STD", 6),
+    "LEADER_100_MST": ("COLOSSEUM_ROSTER_BAND_LEADER_100_MST", 7),
 }
 
 AI_STYLE_MAP: dict[str, str] = {
@@ -1726,7 +1728,13 @@ def validate_and_compile_rosters(
 
         must_slots = [m.slot_id for m in raw_members if m.must_include]
         cand_slots = [m.slot_id for m in raw_members if not m.must_include]
-        is_fixed_pool = pool.is_leader or pool.round_band in ("WARMUP", "LEADER_STD", "LEADER_MST")
+        is_fixed_pool = pool.is_leader or pool.round_band in (
+            "WARMUP",
+            "LEADER_STD",
+            "LEADER_MST",
+            "LEADER_100_STD",
+            "LEADER_100_MST",
+        )
 
         if is_fixed_pool:
             if len(must_slots) != PARTY_SIZE or len(raw_members) != PARTY_SIZE:
@@ -2454,6 +2462,95 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
             assert w_sum == 80, (
                 f"Phase 4B: RANK_POOL multi-set weight sum for ({sp}, {fmt}) must be 80 for balanced draw, got {w_sum}"
             )
+
+        # Baseline 100% fixed Leader invariants: all 9 facilities x 2 formats x Std/Mst (36 pools)
+        # must stay calibrated +1..+2 tiers above each facility's 100% regular window with no
+        # extreme high-rank outliers.
+        rank_by_sym = {r.symbol: r for r in rank_results}
+
+        def _ctx_rank_q(sp_sym: str, is_doubles: bool, is_inverse: bool, gmask: int) -> int:
+            r = rank_by_sym.get(sp_sym)
+            if r is None and sp_sym in species_catalog:
+                r = rank_by_sym.get(species_catalog[sp_sym].canonical)
+            if r is None:
+                return 0
+            if not is_inverse and not is_doubles:
+                bc, deltas = r.s_base, (r.g_mega, r.g_z, r.g_dmax, r.g_tera)
+            elif not is_inverse and is_doubles:
+                bc, deltas = r.d_base, (r.dg_mega, r.dg_z, r.dg_dmax, r.dg_tera)
+            elif is_inverse and not is_doubles:
+                bc, deltas = r.s_inv, (r.si_mega, r.si_z, r.si_dmax, r.si_tera)
+            else:
+                bc, deltas = r.d_inv, (r.di_mega, r.di_z, r.di_dmax, r.di_tera)
+            if gmask == 0:
+                best = bc
+            else:
+                best = -1000
+                for gi in range(4):
+                    if gmask & (1 << gi):
+                        best = max(best, bc + deltas[gi])
+            return max(1, min(40, best))
+
+        def _eff_set_q(srow: SetRow, is_doubles: bool, is_inverse: bool, gmask: int) -> int:
+            eff_sp = srow.species
+            im = items_meta.get(srow.item)
+            he = im.hold_effect if im is not None else ""
+            if (gmask & 1) != 0:
+                if he == "HOLD_EFFECT_MEGA_STONE":
+                    suf = "_MEGA_X" if srow.item.endswith("_X") else ("_MEGA_Y" if srow.item.endswith("_Y") else "_MEGA")
+                    if _ctx_rank_q(srow.species + suf, is_doubles, is_inverse, gmask) > 0:
+                        eff_sp = srow.species + suf
+                elif (srow.species, srow.item) == ("SPECIES_KYOGRE", "ITEM_BLUE_ORB"):
+                    eff_sp = "SPECIES_KYOGRE_PRIMAL"
+                elif (srow.species, srow.item) == ("SPECIES_GROUDON", "ITEM_RED_ORB"):
+                    eff_sp = "SPECIES_GROUDON_PRIMAL"
+                elif srow.species == "SPECIES_RAYQUAZA" and "MOVE_DRAGON_ASCENT" in srow.moves:
+                    eff_sp = "SPECIES_RAYQUAZA_MEGA"
+            if (gmask & 2) != 0 and srow.item == "ITEM_ULTRANECROZIUM_Z":
+                eff_sp = "SPECIES_NECROZMA_ULTRA"
+            if srow.item == "ITEM_RUSTED_SWORD" and srow.species.startswith("SPECIES_ZACIAN"):
+                eff_sp = "SPECIES_ZACIAN_CROWNED"
+            if srow.item == "ITEM_RUSTED_SHIELD" and srow.species.startswith("SPECIES_ZAMAZENTA"):
+                eff_sp = "SPECIES_ZAMAZENTA_CROWNED"
+            return _ctx_rank_q(eff_sp, is_doubles, is_inverse, gmask)
+
+        leader100_bounds: dict[str, tuple[bool, int, tuple[float, float, int], tuple[float, float, int]]] = {
+            "GATE_STD": (False, 0b0000, (7.5, 9.2, 10), (9.0, 10.6, 12)),
+            "SUNSET_NO_GIMMICK": (False, 0b1000, (11.5, 13.0, 14), (13.0, 14.6, 16)),
+            "REVERSE_INVERSE": (True, 0b1000, (13.5, 15.0, 16), (15.0, 16.6, 18)),
+            "FACTORY_LEADER": (False, 0b1000, (15.5, 17.0, 18), (17.0, 18.6, 20)),
+            "SURVIVAL_ENDURANCE": (False, 0b1000, (15.5, 17.0, 18), (17.0, 18.6, 20)),
+            "NEON_TRADE": (False, 0b1000, (15.5, 17.0, 18), (17.0, 18.6, 20)),
+            "GIMMICK_OPEN": (False, 0b1111, (19.0, 21.0, 22), (20.5, 22.5, 24)),
+            "CASTLE_GS": (False, 0b1000, (22.0, 24.5, 28), (24.0, 26.5, 30)),
+            "STARVIEW_ALL": (False, 0b1111, (26.5, 29.0, 32), (28.5, 31.0, 34)),
+        }
+        leader100_seen: set[tuple[str, str, str]] = set()
+        for p in p_rows:
+            if p.round_band not in ("LEADER_100_STD", "LEADER_100_MST"):
+                continue
+            assert p.is_leader, f"100% leader pool '{p.pool_id}' must set is_leader=1"
+            leader100_seen.add((p.pool_group, p.format, p.round_band))
+            is_inv, gmask, std_rng, mst_rng = leader100_bounds[p.pool_group]
+            lo_avg, hi_avg, max_cap = std_rng if p.round_band == "LEADER_100_STD" else mst_rng
+            is_dbl = p.format == "DOUBLES"
+            qs = [_eff_set_q(s_by_id[m.set_ids[0]], is_dbl, is_inv, gmask) for m in m_map[p.pool_id]]
+            avg_q = sum(qs) / len(qs)
+            assert lo_avg <= avg_q <= hi_avg, (
+                f"100% leader '{p.pool_id}' avg cost {avg_q:.2f} outside [{lo_avg}, {hi_avg}] (qs={qs})"
+            )
+            assert max(qs) <= max_cap, (
+                f"100% leader '{p.pool_id}' max cost {max(qs)} exceeds cap {max_cap} (qs={qs})"
+            )
+        expected_leader100 = {
+            (pg, fmt, band)
+            for pg in leader100_bounds
+            for fmt in ("SINGLES", "DOUBLES")
+            for band in ("LEADER_100_STD", "LEADER_100_MST")
+        }
+        assert leader100_seen == expected_leader100, (
+            f"Missing 100% leader pools: {sorted(expected_leader100 - leader100_seen)}"
+        )
 
         prod_species = len({s.species for s in s_list})
         prod_summary = (
