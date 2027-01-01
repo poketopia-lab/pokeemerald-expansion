@@ -16,6 +16,9 @@
 #include "random.h"
 #include "custom/balance.h"
 #endif
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 
 bool32 IsOnSwitchInActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].onSwitchIn; }
 bool32 IsMirrorHerbActivation(enum HoldEffect holdEffect)          { return gHoldEffectsInfo[holdEffect].mirrorHerb; }
@@ -142,6 +145,9 @@ static enum ItemEffect TryBerserkGene(enum BattlerId battler)
         else
 #endif
             gBattleMons[battler].volatiles.confusionTimer = PERMANENT_VOLATILE;
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_EmitBattleConfusionSet(battler, CUSTOM_MGBA_BATTLE_CONFUSION_SRC_BERSERK_GENE, gBattleMons[battler].volatiles.confusionTimer, ITEM_BERSERK_GENE);
+#endif
     }
 
     SetStatChange(battler, STAT_ATK, 2);

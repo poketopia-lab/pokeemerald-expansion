@@ -83,6 +83,9 @@
 #include "custom/battle_msg_hd.h"
 #endif
 #endif
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 #include "test/battle.h"
 #include "battle_util.h"
 #include "constants/pokemon.h"
@@ -1359,6 +1362,9 @@ void SetNonVolatileStatus(enum BattlerId battlerAtk, enum BattlerId effectBattle
             gBattleMons[effectBattler].status1 |= STATUS1_SLEEP_TURN(RandomUniform(RNG_SLEEP_TURNS, 2, 5));
         else
             gBattleMons[effectBattler].status1 |= STATUS1_SLEEP_TURN(RandomUniform(RNG_SLEEP_TURNS, 2, 8));
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_EmitBattleSleepSet(effectBattler, CUSTOM_MGBA_BATTLE_SLEEP_SRC_MOVE, gBattleMons[effectBattler].status1 & STATUS1_SLEEP, GetConfig(B_SLEEP_TURNS) >= GEN_CHAMPIONS);
+#endif
         TryActivateSleepClause(effectBattler, gBattlerPartyIndexes[effectBattler]);
         gBattlescriptCurrInstr = BattleScript_MoveEffectSleep;
         break;

@@ -38,6 +38,9 @@
 #include "constants/game_stat.h"
 #include "custom/abilities.h"
 #include "custom/passive.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 
 #define SetEffectFail(failScript, ...) \
     do \
@@ -155,6 +158,9 @@ static void HandleSetEffectConfusion(struct BattleCalcValues *cv, struct SetEffe
     else if (!cv->onlyChecking)
     {
         gBattleMons[se->effectBattler].volatiles.confusionTimer = RandomUniform(RNG_CONFUSION_TURNS, 2, B_CONFUSION_TURNS); // 2-5 turns
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_EmitBattleConfusionSet(se->effectBattler, CUSTOM_MGBA_BATTLE_CONFUSION_SRC_MOVE, gBattleMons[se->effectBattler].volatiles.confusionTimer, cv->move);
+#endif
         BattleScriptPushAndSet(se->script, BattleScript_MoveEffectConfusion);
     }
 }
@@ -2772,6 +2778,9 @@ static void HandleSetEffectRest(struct BattleCalcValues *cv, struct SetEffect *s
                                                     ? B_MSG_REST_STATUSED
                                                     : B_MSG_REST;
         gBattleMons[se->effectBattler].status1 = STATUS1_SLEEP_TURN(3);
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_EmitBattleSleepSet(se->effectBattler, CUSTOM_MGBA_BATTLE_SLEEP_SRC_REST, 3u, GetConfig(B_SLEEP_TURNS) >= GEN_CHAMPIONS);
+#endif
         BtlController_EmitSetMonData(se->effectBattler, B_COMM_TO_CONTROLLER, REQUEST_STATUS_BATTLE, 0,
                                      sizeof(gBattleMons[se->effectBattler].status1), &gBattleMons[se->effectBattler].status1);
         MarkBattlerForControllerExec(se->effectBattler);

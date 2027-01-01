@@ -91,7 +91,28 @@ enum CustomMgbaDiagEvent
     CUSTOM_MGBA_DIAG_PARTY_PICKER_REJECTED = 6,
     CUSTOM_MGBA_DIAG_COLOSSEUM_PREVIEW_INIT_FAIL = 7,
     CUSTOM_MGBA_DIAG_SAVE_STATE = 8,
+    CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_ROLL = 9,
+    CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_SET = 10,
+    CUSTOM_MGBA_DIAG_BATTLE_PARALYSIS_ROLL = 11,
+    CUSTOM_MGBA_DIAG_BATTLE_FREEZE_ROLL = 12,
+    CUSTOM_MGBA_DIAG_BATTLE_SLEEP_SET = 13,
+    CUSTOM_MGBA_DIAG_BATTLE_START_RULES = 14,
 };
+
+/* Source identifiers for CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_SET (detail bits 2..4). */
+#define CUSTOM_MGBA_BATTLE_CONFUSION_SRC_MOVE         0u
+#define CUSTOM_MGBA_BATTLE_CONFUSION_SRC_BERSERK_GENE 1u
+#define CUSTOM_MGBA_BATTLE_CONFUSION_SRC_FATIGUE      2u
+#define CUSTOM_MGBA_BATTLE_CONFUSION_SRC_BERRY        3u
+
+/* Source identifiers for CUSTOM_MGBA_DIAG_BATTLE_SLEEP_SET (detail bits 2..4). */
+#define CUSTOM_MGBA_BATTLE_SLEEP_SRC_MOVE 0u
+#define CUSTOM_MGBA_BATTLE_SLEEP_SRC_YAWN 1u
+#define CUSTOM_MGBA_BATTLE_SLEEP_SRC_REST 2u
+
+#if TESTING
+#define CUSTOM_MGBA_DIAG_TEST_HISTORY_CAP 32u
+#endif
 
 /* Detail payloads for CUSTOM_MGBA_DIAG_SAVE_STATE (drives top-right Report icon toast). */
 #define CUSTOM_MGBA_SAVE_IND_MANUAL_WRITING 0u
@@ -3139,9 +3160,106 @@ void CustomMgbaExt_EmitDiagEvent(enum CustomMgbaDiagEvent eventId, u8 detail, u1
 const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void);
 
 /*
- * Clears the cached last diagnostic event record (used by unit tests).
+ * Clears the cached last diagnostic event record (and TESTING history buffer).
  */
 void CustomMgbaExt_ClearLastDiagEvent(void);
+
+#if TESTING
+/*
+ * Returns the number of diagnostic events captured since the last clear
+ * (capped at CUSTOM_MGBA_DIAG_TEST_HISTORY_CAP). TESTING builds only.
+ */
+u32 CustomMgbaExt_GetDiagEventHistoryCount(void);
+
+/*
+ * Returns a read-only pointer to the index-th captured diagnostic event in
+ * chronological order, or NULL when index >= CustomMgbaExt_GetDiagEventHistoryCount().
+ * TESTING builds only.
+ */
+const struct CustomMgbaDiagRecord *CustomMgbaExt_GetDiagEventHistoryAt(u32 index);
+#endif
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_START_RULES with active mode/balance/Champions
+ * status rule flags at battle initialization.
+ *
+ * Preconditions:
+ *   gBattleTypeFlags is initialized for the incoming battle; SaveBlock3 is mapped.
+ * Postconditions:
+ *   Emits one 0x0014 doorbell on Poketopia mGBA (no-op on stock mGBA / GBA).
+ */
+void CustomMgbaExt_EmitBattleStartRules(void);
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_SET when a battler becomes confused.
+ *
+ * Params:
+ *   battler      - Battler slot index [0..3].
+ *   source       - CUSTOM_MGBA_BATTLE_CONFUSION_SRC_* identifier [0..7].
+ *   initialTimer - Initial confusionTimer value (2..5 or PERMANENT_VOLATILE=16).
+ *   sourceId     - Move or Item ID that caused confusion (clamped to 11 bits [0..2047]).
+ */
+void CustomMgbaExt_EmitBattleConfusionSet(u8 battler, u8 source, u8 initialTimer, u16 sourceId);
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_ROLL on every confusion action check
+ * (self-hit, acted normally, or snapped out of confusion).
+ *
+ * Params:
+ *   battler     - Battler slot index [0..3].
+ *   didSelfHit  - TRUE when the confusion self-damage roll triggered.
+ *   isPermanent - TRUE when confusionTimer was PERMANENT_VOLATILE before decrement.
+ *   snappedOut  - TRUE when confusionTimer reached 0 and cleared confusion.
+ *   timerAfter  - Remaining confusionTimer after this check (0..16).
+ *   chancePct   - Effective self-hit percentage rule used (33 or 50).
+ */
+void CustomMgbaExt_EmitBattleConfusionRoll(
+    u8 battler,
+    bool32 didSelfHit,
+    bool32 isPermanent,
+    bool32 snappedOut,
+    u8 timerAfter,
+    u8 chancePct);
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_PARALYSIS_ROLL on every paralysis immobility check
+ * (both fully paralyzed and able to move).
+ *
+ * Params:
+ *   battler        - Battler slot index [0..3].
+ *   fullyParalyzed - TRUE when paralysis prevented movement.
+ *   chanceX2       - Effective immobility rate in 0.5% units (25 = 12.5%, 50 = 25%).
+ */
+void CustomMgbaExt_EmitBattleParalysisRoll(u8 battler, bool32 fullyParalyzed, u8 chanceX2);
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_FREEZE_ROLL on every freeze thaw check
+ * (both stayed frozen and thawed out, including Champions 3rd-attempt forced thaw).
+ *
+ * Params:
+ *   battler           - Battler slot index [0..3].
+ *   didThaw           - TRUE when the battler thawed on this check.
+ *   forcedCap         - TRUE when thaw occurred due to the freezeTurns cap rather than RNG.
+ *   freezeTurnsBefore - Recorded freezeTurns value prior to this check (0..7).
+ *   chancePct         - Effective per-attempt thaw probability percentage (25 or 20).
+ */
+void CustomMgbaExt_EmitBattleFreezeRoll(
+    u8 battler,
+    bool32 didThaw,
+    bool32 forcedCap,
+    u8 freezeTurnsBefore,
+    u8 chancePct);
+
+/*
+ * Emits CUSTOM_MGBA_DIAG_BATTLE_SLEEP_SET when sleep turns are assigned.
+ *
+ * Params:
+ *   battler         - Battler slot index [0..3].
+ *   source          - CUSTOM_MGBA_BATTLE_SLEEP_SRC_* identifier [0..7].
+ *   sleepTurns      - Raw STATUS1_SLEEP turn counter assigned (e.g. 2..8).
+ *   isChampionsRule - TRUE when GEN_CHAMPIONS sleep turn distribution was active.
+ */
+void CustomMgbaExt_EmitBattleSleepSet(u8 battler, u8 source, u8 sleepTurns, bool32 isChampionsRule);
 
 /*
  * Notifies the Poketopia mGBA host of live Report / Auto-Save state changes

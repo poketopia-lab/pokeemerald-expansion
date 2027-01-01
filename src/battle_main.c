@@ -70,6 +70,7 @@
 #if CUSTOM_MGBA_EXT
 #include "custom/ai_battle.h"
 #include "custom/battle_msg_hd.h"
+#include "custom/mgba_ext.h"
 #endif
 #if CUSTOM_MGBA_EXT && CUSTOM_PARTY_HD_UI
 #include "custom/party_ui.h"
@@ -611,6 +612,9 @@ static void CB2_InitBattleInternal(void)
     SetVBlankCallback(VBlankCB_Battle);
     SetUpBattleVarsAndBirchZigzagoon();
     CustomBattleTimer_InitBattle(!CustomBattleTimer_IsBattleTypeSupported());
+#if CUSTOM_MGBA_EXT
+    CustomMgbaExt_EmitBattleStartRules();
+#endif
 
     if (HasAnyBattleFlags(BATTLE_TYPE_MULTI)
      && (TESTING || HasAnyBattleFlags(BATTLE_TYPE_BATTLE_TOWER | BATTLE_TYPE_INGAME_PARTNER)))
