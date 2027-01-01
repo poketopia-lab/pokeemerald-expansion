@@ -1,4 +1,7 @@
 #include "global.h"
+#include "battle.h"
+#include "config_changes.h"
+#include "item.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
 #include "constants/items.h"
@@ -57,6 +60,10 @@ static EWRAM_DATA u32 sSeqModal = 0;
 static EWRAM_DATA struct CustomMgbaAiBattlePacket sCustomMgbaAiBattleBuf = {0};
 static EWRAM_DATA u32 sSeqAiBattle = 0;
 static EWRAM_DATA struct CustomMgbaDiagRecord sLastDiagEvent = {0};
+#if TESTING
+static EWRAM_DATA struct CustomMgbaDiagRecord sDiagEventHistory[CUSTOM_MGBA_DIAG_TEST_HISTORY_CAP] = {0};
+static EWRAM_DATA u32 sDiagEventHistoryCount = 0u;
+#endif
 
 /* UTF-8 title byte arrays (stored raw to avoid preproc charmap translation). */
 static const u8 sPocTitleUtf8[] = {
@@ -1194,6 +1201,14 @@ void CustomMgbaExt_EmitDiagEvent(enum CustomMgbaDiagEvent eventId, u8 detail, u1
     sLastDiagEvent.eventId = (u8)eventId;
     sLastDiagEvent.detail = detail;
     sLastDiagEvent.arg1 = arg1;
+#if TESTING
+    // Retain chronological event history in TESTING builds so multi-event turns can be asserted.
+    if (sDiagEventHistoryCount < CUSTOM_MGBA_DIAG_TEST_HISTORY_CAP)
+    {
+        sDiagEventHistory[sDiagEventHistoryCount] = sLastDiagEvent;
+        sDiagEventHistoryCount++;
+    }
+#endif
 
     // Emit host register doorbell only when Poketopia-extended mGBA is attached.
     if (!CustomMgbaExt_Probe())
@@ -1213,6 +1228,129 @@ const struct CustomMgbaDiagRecord *CustomMgbaExt_GetLastDiagEvent(void)
 void CustomMgbaExt_ClearLastDiagEvent(void)
 {
     memset(&sLastDiagEvent, 0, sizeof(sLastDiagEvent));
+#if TESTING
+    memset(sDiagEventHistory, 0, sizeof(sDiagEventHistory));
+    sDiagEventHistoryCount = 0u;
+#endif
+}
+
+#if TESTING
+u32 CustomMgbaExt_GetDiagEventHistoryCount(void)
+{
+    // Returns recorded count up to CUSTOM_MGBA_DIAG_TEST_HISTORY_CAP.
+    return sDiagEventHistoryCount;
+}
+
+const struct CustomMgbaDiagRecord *CustomMgbaExt_GetDiagEventHistoryAt(u32 index)
+{
+    // Guard out-of-range indices safely for test callers.
+    if (index >= sDiagEventHistoryCount)
+        return NULL;
+
+    return &sDiagEventHistory[index];
+}
+#endif
+
+void CustomMgbaExt_EmitBattleStartRules(void)
+{
+    u8 modeMask = 0u;
+    u8 detail;
+    u16 arg1 = 0u;
+    bool32 isDoubles = IsDoubleBattle();
+    bool32 isColosseum = FALSE;
+    u8 cupId = 0u;
+    bool32 berserkSoftened = FALSE;
+
+    // Collect active runtime balance/Champions mode bits and Colosseum context.
+#if CUSTOM_BALANCE
+    modeMask = CustomBalance_GetActiveModeMask();
+    berserkSoftened = CustomBalance_IsItemsActive()
+                   && GetItemHoldEffectParam(ITEM_BERSERK_GENE) != 0u;
+#endif
+#if CUSTOM_COLOSSEUM
+    isColosseum = CustomColosseum_IsBattleActive();
+    if (isColosseum)
+        cupId = CustomColosseum_GetRunState()->colosseumId;
+#endif
+
+    // Pack modeMask (bits 0..6) + doubles flag (bit 7) into detail.
+    detail = (u8)((modeMask & 0x7Fu) | (isDoubles ? 0x80u : 0u));
+
+    // Pack facility context and effective status-rule toggles into arg1.
+    if (isColosseum)
+        arg1 |= (1u << 0);
+    arg1 |= (u16)((cupId & 0xFu) << 1);
+    if (GetConfig(B_CONFUSION_SELF_DMG_CHANCE) >= GEN_7)
+        arg1 |= (1u << 5);
+    if (GetConfig(B_PARALYSIS_CHANCE) >= GEN_CHAMPIONS)
+        arg1 |= (1u << 6);
+    if (GetConfig(B_SLEEP_TURNS) >= GEN_CHAMPIONS)
+        arg1 |= (1u << 7);
+    if (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS)
+        arg1 |= (1u << 8);
+    if (berserkSoftened)
+        arg1 |= (1u << 9);
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_START_RULES, detail, arg1);
+}
+
+void CustomMgbaExt_EmitBattleConfusionSet(u8 battler, u8 source, u8 initialTimer, u16 sourceId)
+{
+    u8 clampedTimer = (initialTimer > 31u) ? 31u : initialTimer;
+    u8 detail = (u8)((battler & 0x3u) | ((source & 0x7u) << 2));
+    u16 arg1 = (u16)((clampedTimer & 0x1Fu) | ((sourceId & 0x7FFu) << 5));
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_SET, detail, arg1);
+}
+
+void CustomMgbaExt_EmitBattleConfusionRoll(
+    u8 battler,
+    bool32 didSelfHit,
+    bool32 isPermanent,
+    bool32 snappedOut,
+    u8 timerAfter,
+    u8 chancePct)
+{
+    u8 clampedTimer = (timerAfter > 31u) ? 31u : timerAfter;
+    u8 clampedChance = (chancePct > 127u) ? 127u : chancePct;
+    u8 detail = (u8)((battler & 0x3u)
+        | (didSelfHit ? 0x04u : 0u)
+        | (isPermanent ? 0x08u : 0u)
+        | (snappedOut ? 0x10u : 0u));
+    u16 arg1 = (u16)((clampedTimer & 0x1Fu) | ((clampedChance & 0x7Fu) << 5));
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_CONFUSION_ROLL, detail, arg1);
+}
+
+void CustomMgbaExt_EmitBattleParalysisRoll(u8 battler, bool32 fullyParalyzed, u8 chanceX2)
+{
+    u8 detail = (u8)((battler & 0x3u) | (fullyParalyzed ? 0x04u : 0u));
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_PARALYSIS_ROLL, detail, (u16)chanceX2);
+}
+
+void CustomMgbaExt_EmitBattleFreezeRoll(
+    u8 battler,
+    bool32 didThaw,
+    bool32 forcedCap,
+    u8 freezeTurnsBefore,
+    u8 chancePct)
+{
+    u8 clampedTurns = (freezeTurnsBefore > 7u) ? 7u : freezeTurnsBefore;
+    u8 detail = (u8)((battler & 0x3u)
+        | (didThaw ? 0x04u : 0u)
+        | (forcedCap ? 0x08u : 0u)
+        | ((clampedTurns & 0x7u) << 4));
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_FREEZE_ROLL, detail, (u16)chancePct);
+}
+
+void CustomMgbaExt_EmitBattleSleepSet(u8 battler, u8 source, u8 sleepTurns, bool32 isChampionsRule)
+{
+    u8 detail = (u8)((battler & 0x3u) | ((source & 0x7u) << 2));
+    u16 arg1 = (u16)((sleepTurns & 0xFu) | (isChampionsRule ? 0x10u : 0u));
+
+    CustomMgbaExt_EmitDiagEvent(CUSTOM_MGBA_DIAG_BATTLE_SLEEP_SET, detail, arg1);
 }
 
 void CustomMgbaExt_PublishPokedex(const struct CustomMgbaPokedexPacket *pkt)

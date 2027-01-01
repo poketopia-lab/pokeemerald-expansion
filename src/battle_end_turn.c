@@ -16,6 +16,9 @@
 #include "constants/moves.h"
 #include "custom/abilities.h"
 #include "custom/passive.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 #if CUSTOM_PASSIVE_ABILITY
 
 static bool32 IsEndTurnFirstBlockAbility(enum Ability ability)
@@ -1181,6 +1184,9 @@ static bool32 HandleEndTurnYawn(struct BattleCalcValues *cv, enum BattlerId batt
                 else
                     gBattleMons[battler].status1 |= (RandomUniform(RNG_SLEEP_TURNS, 2, 8));
 
+#if CUSTOM_MGBA_EXT
+                CustomMgbaExt_EmitBattleSleepSet(battler, CUSTOM_MGBA_BATTLE_SLEEP_SRC_YAWN, gBattleMons[battler].status1 & STATUS1_SLEEP, GetConfig(B_SLEEP_TURNS) >= GEN_CHAMPIONS);
+#endif
                 CancelMultiTurnMoves(battler);
                 TryActivateSleepClause(battler, gBattlerPartyIndexes[battler]);
                 BtlController_EmitSetMonData(battler, B_COMM_TO_CONTROLLER, REQUEST_STATUS_BATTLE, 0, 4, &gBattleMons[battler].status1);

@@ -18,6 +18,9 @@
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
 #include "custom/battle_ui.h"
 #endif
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 
 void AllocateBattleGfxResources(void)
 {
@@ -237,16 +240,26 @@ u32 BattlePalace_TryEscapeStatus(enum BattlerId battler)
         case 1:
             if (gBattleMons[battler].status1 & STATUS1_FREEZE)
             {
-                if (Random() % (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS ? 4 : 5) != 0 && GetBattlerPartyState(battler)->freezeTurns < 2)
+                u8 freezeTurnsBefore = GetBattlerPartyState(battler)->freezeTurns;
+                bool32 isChampFreeze = (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS);
+                bool32 rolledThaw = (Random() % (isChampFreeze ? 4 : 5) == 0);
+
+                if (!rolledThaw && freezeTurnsBefore < 2)
                 {
                     // Still frozen
-                    if (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS)
+                    if (isChampFreeze)
                         GetBattlerPartyState(battler)->freezeTurns++;
+#if CUSTOM_MGBA_EXT
+                    CustomMgbaExt_EmitBattleFreezeRoll(battler, FALSE, FALSE, freezeTurnsBefore, isChampFreeze ? 25u : 20u);
+#endif
                     gBattlescriptCurrInstr = BattleScript_MoveUsedIsFrozen;
                 }
                 else
                 {
                     // Unfreeze
+#if CUSTOM_MGBA_EXT
+                    CustomMgbaExt_EmitBattleFreezeRoll(battler, TRUE, !rolledThaw, freezeTurnsBefore, isChampFreeze ? 25u : 20u);
+#endif
                     GetBattlerPartyState(battler)->freezeTurns = 0;
                     gBattleMons[battler].status1 &= ~(STATUS1_FREEZE);
                     gBattleScripting.battler = battler;

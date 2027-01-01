@@ -18,6 +18,9 @@
 #include "overworld.h"
 #include "constants/battle_move_resolution.h"
 #include "constants/songs.h"
+#if CUSTOM_MGBA_EXT
+#include "custom/mgba_ext.h"
+#endif
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
 #include "custom/battle_hud.h"
 #if CUSTOM_QUEST
@@ -203,15 +206,25 @@ static enum CancelerResult CancelerAsleepOrFrozen(struct BattleCalcValues *cv)
     }
     else if (gBattleMons[cv->battlerAtk].status1 & STATUS1_FREEZE && !MoveThawsUser(cv->move))
     {
-        if (!RandomPercentage(RNG_FROZEN, (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS ? 25 : 20)) && GetBattlerPartyState(cv->battlerAtk)->freezeTurns < 2)
+        u8 freezeTurnsBefore = GetBattlerPartyState(cv->battlerAtk)->freezeTurns;
+        u8 thawChance = (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS ? 25 : 20);
+        bool32 rolledThaw = RandomPercentage(RNG_FROZEN, thawChance);
+
+        if (!rolledThaw && freezeTurnsBefore < 2)
         {
             result = CANCELER_RESULT_FAILURE;
             if (GetConfig(B_FREEZE_TURNS) >= GEN_CHAMPIONS)
                 GetBattlerPartyState(cv->battlerAtk)->freezeTurns++;
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_EmitBattleFreezeRoll(cv->battlerAtk, FALSE, FALSE, freezeTurnsBefore, thawChance);
+#endif
             gBattlescriptCurrInstr = BattleScript_MoveUsedIsFrozen;
         }
         else // unfreeze
         {
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_EmitBattleFreezeRoll(cv->battlerAtk, TRUE, !rolledThaw, freezeTurnsBefore, thawChance);
+#endif
             DefrostBattler(cv->battlerAtk, STATUS1_FREEZE);
             result = CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
             BattleScriptCall(BattleScript_BattlerDefrosted);
@@ -448,14 +461,20 @@ static enum CancelerResult CancelerConfused(struct BattleCalcValues *cv)
 
     if (vol->confusionTimer)
     {
-        if (vol->confusionTimer != PERMANENT_VOLATILE)
+        bool32 isPermanent = (vol->confusionTimer == PERMANENT_VOLATILE);
+        u8 chancePct = (GetConfig(B_CONFUSION_SELF_DMG_CHANCE) >= GEN_7 ? 33 : 50);
+
+        if (!isPermanent)
             vol->confusionTimer--;
 
         if (vol->confusionTimer)
         {
              // confusion dmg
-            if (RandomPercentage(RNG_CONFUSION, (GetConfig(B_CONFUSION_SELF_DMG_CHANCE) >= GEN_7 ? 33 : 50)))
+            if (RandomPercentage(RNG_CONFUSION, chancePct))
             {
+#if CUSTOM_MGBA_EXT
+                CustomMgbaExt_EmitBattleConfusionRoll(cv->battlerAtk, TRUE, isPermanent, FALSE, vol->confusionTimer, chancePct);
+#endif
                 gBattleCommunication[MULTISTRING_CHOOSER] = TRUE;
                 gBattlerTarget = gBattlerAttacker;
                 struct DamageContext dmgCtx = {0};
@@ -475,6 +494,9 @@ static enum CancelerResult CancelerConfused(struct BattleCalcValues *cv)
             }
             else
             {
+#if CUSTOM_MGBA_EXT
+                CustomMgbaExt_EmitBattleConfusionRoll(cv->battlerAtk, FALSE, isPermanent, FALSE, vol->confusionTimer, chancePct);
+#endif
                 gBattleCommunication[MULTISTRING_CHOOSER] = FALSE;
                 BattleScriptCall(BattleScript_MoveUsedIsConfused);
                 return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
@@ -482,6 +504,9 @@ static enum CancelerResult CancelerConfused(struct BattleCalcValues *cv)
         }
         else // snapped out of confusion
         {
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_EmitBattleConfusionRoll(cv->battlerAtk, FALSE, FALSE, TRUE, 0u, chancePct);
+#endif
             BattleScriptCall(BattleScript_MoveUsedIsConfusedNoMore);
             return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
         }
@@ -506,12 +531,20 @@ static enum CancelerResult CancelerGhost(struct BattleCalcValues *cv) // GHOST i
 static enum CancelerResult CancelerParalyzed(struct BattleCalcValues *cv)
 {
     if (gBattleMons[cv->battlerAtk].status1 & STATUS1_PARALYSIS
-        && !(B_MAGIC_GUARD == GEN_4 && IsAbilityAndRecord(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_MAGIC_GUARD))
-        && (RandomWeighted(RNG_PARALYSIS, (GetConfig(B_PARALYSIS_CHANCE) >= GEN_CHAMPIONS ? 7 : 3), 1)))
+        && !(B_MAGIC_GUARD == GEN_4 && IsAbilityAndRecord(cv->battlerAtk, cv->abilities[cv->battlerAtk], ABILITY_MAGIC_GUARD)))
     {
-        CancelMultiTurnMoves(gBattlerAttacker);
-        gBattlescriptCurrInstr = BattleScript_MoveUsedIsParalyzed;
-        return CANCELER_RESULT_FAILURE;
+        bool32 isChampions = (GetConfig(B_PARALYSIS_CHANCE) >= GEN_CHAMPIONS);
+        bool32 fullyParalyzed = RandomWeighted(RNG_PARALYSIS, (isChampions ? 7 : 3), 1);
+
+#if CUSTOM_MGBA_EXT
+        CustomMgbaExt_EmitBattleParalysisRoll(cv->battlerAtk, fullyParalyzed, isChampions ? 25u : 50u);
+#endif
+        if (fullyParalyzed)
+        {
+            CancelMultiTurnMoves(gBattlerAttacker);
+            gBattlescriptCurrInstr = BattleScript_MoveUsedIsParalyzed;
+            return CANCELER_RESULT_FAILURE;
+        }
     }
     return CANCELER_RESULT_SUCCESS;
 }
@@ -6350,6 +6383,9 @@ static enum MoveEndResult MoveEndRampage(struct BattleCalcValues *cv)
         {
             gBattleScripting.battler = cv->battlerAtk;
             gBattleMons[cv->battlerAtk].volatiles.confusionTimer = RandomUniform(RNG_CONFUSION_TURNS, 2, B_CONFUSION_TURNS); // 2-5 turns
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_EmitBattleConfusionSet(cv->battlerAtk, CUSTOM_MGBA_BATTLE_CONFUSION_SRC_FATIGUE, gBattleMons[cv->battlerAtk].volatiles.confusionTimer, cv->move);
+#endif
             BattleScriptCall(BattleScript_ConfusionAfterRampage);
             result = MOVEEND_RESULT_BREAK;
         }
@@ -6376,6 +6412,9 @@ static enum MoveEndResult MoveEndConfusionAfterSkyDrop(struct BattleCalcValues *
         {
             gBattleScripting.battler = cv->battlerDef;
             gBattleMons[cv->battlerDef].volatiles.confusionTimer = RandomUniform(RNG_CONFUSION_TURNS, 2, B_CONFUSION_TURNS); // 2-5 turns
+#if CUSTOM_MGBA_EXT
+            CustomMgbaExt_EmitBattleConfusionSet(cv->battlerDef, CUSTOM_MGBA_BATTLE_CONFUSION_SRC_FATIGUE, gBattleMons[cv->battlerDef].volatiles.confusionTimer, MOVE_SKY_DROP);
+#endif
             BattleScriptCall(BattleScript_ConfusionAfterRampage);
             result = MOVEEND_RESULT_BREAK;
         }
