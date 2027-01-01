@@ -1774,6 +1774,8 @@ void BattleMainCB2(void)
     RunTextPrinters();
     UpdatePaletteFade();
     RunTasks();
+    // Advance total 15m match clock across animations/gimmicks/messages before HPT8 sync.
+    CustomBattleTimer_StepTotalFrame();
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HUD
     CustomBattleHud_SyncLiveOverlay();
 #endif
@@ -3891,34 +3893,46 @@ enum
     STATE_SELECTION_SCRIPT_MAY_RUN
 };
 
-static void TriggerTimerForfeitImmediate(void)
+static void TriggerTimerTotalExpiredImmediate(u8 outcome)
 {
     gBattleControllerExecFlags = 0;
     gCurrentTurnActionNumber = gBattlersCount;
     gBattlerAttacker = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
-    gBattleOutcome = B_OUTCOME_RAN;
-    gCurrentActionFuncId = B_ACTION_FINISHED;
+    gBattleOutcome = outcome;
     if (gBattleResources != NULL && gBattleResources->battleScriptsStack != NULL)
         gBattleResources->battleScriptsStack->size = 0;
-    HandleEndTurn_RanFromBattle();
-    if (gBattleOutcome != B_OUTCOME_FORFEITED)
+
+    if (outcome == B_OUTCOME_WON)
     {
-        gBattlescriptCurrInstr = BattleScript_PrintPlayerForfeited;
-        gBattleOutcome = B_OUTCOME_FORFEITED;
+        HandleEndTurn_BattleWon();
+    }
+    else if (outcome == B_OUTCOME_LOST)
+    {
+        HandleEndTurn_BattleLost();
+    }
+    else
+    {
+        gBattleOutcome = B_OUTCOME_DREW;
+        gBattleTextBuff1[0] = B_OUTCOME_DREW;
+        gCurrentActionFuncId = 0;
+        BattleStopLowHpSound();
+        gBattlescriptCurrInstr = BattleScript_CustomTimerDrawEnd;
+        gBattleMainFunc = HandleEndTurn_FinishBattle;
     }
 }
 
 static void HandleTurnActionSelectionState(void)
 {
     s32 i;
+    u8 expiredOutcome = 0;
 
     if (gMain.callback2 == BattleMainCB2
      && !gPaletteFade.active
      && gBattleControllerExecFlags == 0
      && gBattleOutcome == 0
-     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+     && CustomBattleTimer_ConsumeTotalExpiredOutcome(&expiredOutcome))
     {
-        TriggerTimerForfeitImmediate();
+        TriggerTimerTotalExpiredImmediate(expiredOutcome);
         return;
     }
 
@@ -4169,6 +4183,16 @@ static void HandleTurnActionSelectionState(void)
                     break;
                 }
 
+                if (gMain.callback2 == BattleMainCB2
+                 && !gPaletteFade.active
+                 && gBattleOutcome == 0
+                 && gBattleResources->bufferB[battler][1] == B_ACTION_RUN
+                 && CustomBattleTimer_ConsumeTotalExpiredOutcome(&expiredOutcome))
+                {
+                    TriggerTimerTotalExpiredImmediate(expiredOutcome);
+                    return;
+                }
+
                 if (IsTrainerBattle()
                     && (HasAnyBattleFlags(BATTLE_TYPE_FRONTIER | BATTLE_TYPE_TRAINER_HILL)
 #if CUSTOM_COLOSSEUM
@@ -4177,17 +4201,14 @@ static void HandleTurnActionSelectionState(void)
                         )
                     && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
-                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives from pre-confirmed surrender.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
-                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
-                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
-#else
-                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
-#endif
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
                     {
                         gBattleCommunication[battler]++;
                         return;
                     }
+#endif
                     gSelectionBattleScripts[battler] = BattleScript_AskIfWantsToForfeitMatch;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;
@@ -4196,17 +4217,14 @@ static void HandleTurnActionSelectionState(void)
                 }
                 else if (CanPlayerForfeitNormalTrainerBattle() && gBattleResources->bufferB[battler][1] == B_ACTION_RUN)
                 {
-                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives while another battler is still executing.
+                    // Skip forfeit Yes/No prompt when B_ACTION_RUN arrives from pre-confirmed surrender.
 #if CUSTOM_MGBA_EXT && CUSTOM_BATTLE_HD_UI
-                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler)
-                     || (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit()))
-#else
-                    if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active && gBattleOutcome == 0 && CustomBattleTimer_ConsumeTotalExpiredForfeit())
-#endif
+                    if (CustomBattleUi_ConsumePreConfirmedSurrender(battler))
                     {
                         gBattleCommunication[battler]++;
                         return;
                     }
+#endif
                     gSelectionBattleScripts[battler] = BattleScript_QuestionForfeitBattle;
                     gBattleCommunication[battler] = STATE_SELECTION_SCRIPT_MAY_RUN;
                     gBattleStruct->battlerState[battler].selectionScriptFinished = FALSE;
@@ -5323,14 +5341,16 @@ static void CheckChangingTurnOrderEffects(void)
 
 static void RunTurnActionsFunctions(void)
 {
+    u8 expiredOutcome = 0;
+
     CustomBattleTimer_PauseLivePhase();
     if (gMain.callback2 == BattleMainCB2
      && !gPaletteFade.active
      && gBattleControllerExecFlags == 0
      && gBattleOutcome == 0
-     && CustomBattleTimer_ConsumeTotalExpiredForfeit())
+     && CustomBattleTimer_ConsumeTotalExpiredOutcome(&expiredOutcome))
     {
-        TriggerTimerForfeitImmediate();
+        TriggerTimerTotalExpiredImmediate(expiredOutcome);
         return;
     }
 

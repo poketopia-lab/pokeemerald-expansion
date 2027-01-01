@@ -4657,9 +4657,11 @@ const struct CustomColosseumOpponentDef *CustomColosseum_PrepareCurrentBattle(
     if (outOpponentCount != NULL)
         *outOpponentCount = 0;
 
-    // During an accepted mid-run retry, preserve the exact opponent 6-mon roster,
-    // trainer metadata, passive eligibility, and AI flags already rolled for this round.
-    if (sRunState.runActive && sRunState.activeBattleIsRetry && sRunState.activeSynthOppValid)
+    // During an accepted mid-run retry or 15m draw rematch, preserve the exact opponent
+    // 6-mon roster, trainer metadata, passive eligibility, and AI flags already rolled for this round.
+    if (sRunState.runActive
+     && (sRunState.activeBattleIsRetry || sRunState.activeBattleIsDrawRematch)
+     && sRunState.activeSynthOppValid)
     {
         if (outOpponentRoster != NULL)
             memcpy(outOpponentRoster, sRunState.currentOpponentRoster, sizeof(sRunState.currentOpponentRoster));
@@ -5311,8 +5313,22 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
     isDoubles = (sRunState.format == CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
     multQ = CustomColosseum_GetCauldronMultiplierQuarter(sRunState.cauldronLevel);
 
+    if (battleOutcome == B_OUTCOME_DREW)
+    {
+        // 15-minute draw triggers a clean same-battle rematch without consuming the
+        // mid-run retry chance, spilling Fiend's Cauldron, halving rewards, or mutating stats.
+        sRunState.lastBattleBpAwarded = 0;
+        sRunState.lastBattleMoneyAwarded = 0;
+        sRunState.activeBattleIsDrawRematch = TRUE;
+        sRunState.neonTradeAvailable = FALSE;
+        RestoreSurvivalPreBattleState();
+        CustomAiTeamSelect_ResetBattlePlan();
+        return CUSTOM_COLOSSEUM_OK;
+    }
+
     if (battleOutcome == B_OUTCOME_WON)
     {
+        sRunState.activeBattleIsDrawRematch = FALSE;
         // Increment persistent win counters and active streak safely without u16 wrap.
         if (save->totalWins < 0xFFFFu)
             save->totalWins++;
@@ -5476,6 +5492,7 @@ enum CustomColosseumResult CustomColosseum_RecordBattleOutcome(u8 battleOutcome)
 
     // First non-forfeit defeat while a mid-run retry chance remains pauses the run
     // without spilling Fiend's Cauldron, clawing back bonuses, or wiping the opponent.
+    sRunState.activeBattleIsDrawRematch = FALSE;
     if (battleOutcome != B_OUTCOME_FORFEITED && sRunState.midRunRetriesLeft > 0u)
     {
         sRunState.midRunRetryPending = TRUE;

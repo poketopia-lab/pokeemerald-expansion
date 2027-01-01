@@ -2756,7 +2756,22 @@ void BufferStringBattle(enum StringID stringID, enum BattlerId battler)
             if (!(BattlerIsPlayer(battler) || BattlerIsPlayer(GetPartnerBattler(battler))) && gBattleTextBuff1[0] != B_OUTCOME_DREW)
                 gBattleTextBuff1[0] ^= (B_OUTCOME_LOST | B_OUTCOME_WON);
 
-            if (HasAnyBattleFlags(BATTLE_TYPE_MULTI))
+            if (!HasAnyBattleFlags(BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
+            {
+                switch (gBattleTextBuff1[0])
+                {
+                case B_OUTCOME_WON:
+                    stringPtr = sText_PlayerDefeatedLinkTrainerTrainer1;
+                    break;
+                case B_OUTCOME_LOST:
+                    stringPtr = sText_PlayerLostAgainstTrainer1;
+                    break;
+                case B_OUTCOME_DREW:
+                    stringPtr = sText_PlayerBattledToDrawTrainer1;
+                    break;
+                }
+            }
+            else if (HasAnyBattleFlags(BATTLE_TYPE_MULTI))
             {
                 switch (gBattleTextBuff1[0])
                 {

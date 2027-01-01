@@ -33,6 +33,7 @@
 #include "metatile_behavior.h"
 #include "mirage_tower.h"
 #include "palette.h"
+#include "custom/battle_timer.h"
 #include "random.h"
 #include "safari_zone.h"
 #include "script.h"
@@ -1650,7 +1651,10 @@ static void CB2_EndTrainerBattle(void)
     }
     else if (IsPlayerDefeated(gBattleOutcome))
     {
-        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE || InTrainerHillChallenge() || FlagGet(B_FLAG_NO_WHITEOUT))
+        if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE
+         || InTrainerHillChallenge()
+         || FlagGet(B_FLAG_NO_WHITEOUT)
+         || (gBattleOutcome == B_OUTCOME_DREW && CustomBattleTimer_ConsumeDrawNoWhiteout()))
             SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
         else
             SetMainCallback2(CB2_WhiteOut);
@@ -1676,7 +1680,10 @@ static void CB2_EndRematchBattle(void)
     }
     else if (IsPlayerDefeated(gBattleOutcome) == TRUE)
     {
-        SetMainCallback2(CB2_WhiteOut);
+        if (gBattleOutcome == B_OUTCOME_DREW && CustomBattleTimer_ConsumeDrawNoWhiteout())
+            SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
+        else
+            SetMainCallback2(CB2_WhiteOut);
     }
     else
     {

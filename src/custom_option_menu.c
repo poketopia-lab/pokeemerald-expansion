@@ -265,6 +265,12 @@ static const u8 *const sSurrenderModeChoices[CUSTOM_SURRENDER_MODE_COUNT] =
     [CUSTOM_SURRENDER_MODE_HOLD_DIALOG] = COMPOUND_STRING("HOLD+DLG"),
 };
 
+static const u8 *const sTimerExpiryChoices[2] =
+{
+    [0] = COMPOUND_STRING("DRAW"),
+    [1] = COMPOUND_STRING("TOD"),
+};
+
 static const u8 *const sCategoryTabNames[CUSTOM_OPTION_CAT_COUNT] =
 {
     [CUSTOM_OPTION_CAT_GAME]  = sText_TabGame,
@@ -337,7 +343,14 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .id = CUSTOM_OPT_BATTLE_TIMER,
         .category = CUSTOM_OPTION_CAT_UI,
         .label = COMPOUND_STRING("BATTLE TIMER"),
-        .description = COMPOUND_STRING("60s/turn & 15m total (0s=defeat)."),
+        .description = COMPOUND_STRING("60s/turn & 15m total incl. anims."),
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_BATTLE_TIMER_EXPIRY,
+        .category = CUSTOM_OPTION_CAT_UI,
+        .label = COMPOUND_STRING("15M EXPIRY"),
+        .description = COMPOUND_STRING("15m timeout: Draw rematch or TOD."),
         .choiceCount = 2,
     },
     {
@@ -748,6 +761,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->passiveAllUnlocked = FALSE;
 #endif
     draft->battleTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF) ? FALSE : TRUE;
+    draft->battleTimerTod = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON) ? TRUE : FALSE;
     draft->autosaveEnabled = CustomSave_IsAutosaveEnabled() ? TRUE : FALSE;
     draft->previewTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF) ? FALSE : TRUE;
     draft->previewTimerPauseAllowed = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE) ? FALSE : TRUE;
@@ -842,6 +856,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
     else
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    if (draft->battleTimerTod != FALSE)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON);
     CustomSave_SetAutosaveEnabled(draft->autosaveEnabled != FALSE);
     if (draft->previewTimerEnabled != FALSE)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF);
@@ -924,6 +942,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->passiveAllUnlocked ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_BATTLE_TIMER:
         return draft->battleTimerEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
+    case CUSTOM_OPT_BATTLE_TIMER_EXPIRY:
+        return draft->battleTimerTod ? 1u : 0u; /* 0 = DRAW, 1 = TOD */
     case CUSTOM_OPT_AUTOSAVE:
         return draft->autosaveEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_PREVIEW_TIMER:
@@ -1037,6 +1057,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_BATTLE_TIMER:
         draft->battleTimerEnabled = (choice == 0);
+        break;
+    case CUSTOM_OPT_BATTLE_TIMER_EXPIRY:
+        draft->battleTimerTod = (choice != 0);
         break;
     case CUSTOM_OPT_AUTOSAVE:
         draft->autosaveEnabled = (choice == 0);
@@ -1238,6 +1261,9 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_PREVIEW_TIMER:
     case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
+        break;
+    case CUSTOM_OPT_BATTLE_TIMER_EXPIRY:
+        DrawBinaryChoices(y, sTimerExpiryChoices[0], sTimerExpiryChoices[1], choice);
         break;
     case CUSTOM_OPT_SURRENDER_MODE:
         DrawCarouselChoice(y, sSurrenderModeChoices[choice]);

@@ -20,6 +20,7 @@
 
 static void ResetTimerTestState(void)
 {
+    gBattleOutcome = 0u;
     gBattleTypeFlags = 0u;
     gBattlersCount = 0u;
     gAbsentBattlerFlags = 0u;
@@ -447,5 +448,125 @@ TEST("CustomBattleTimer: GetTimerExpiryMove uses active battle move over stale p
     EXPECT_EQ(Test_GetTimerExpiryMove(B_BATTLER_0, 0u), MOVE_FLAMETHROWER);
     EXPECT_EQ(Test_GetTimerExpiryMove(B_BATTLER_0, MAX_MON_MOVES), MOVE_NONE);
 
+    ResetTimerTestState();
+}
+
+TEST("CustomBattleTimer: StepTotalFrame ticks total 15m clock during animations without ticking 60s turn clock and deduplicates per VBlank")
+{
+    u16 turnTenths = 0;
+    u16 totalSeconds = 0;
+    u8 flags = 0;
+    u32 savedVblank = gMain.vblankCounter1;
+
+    ResetTimerTestState();
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    gBattleOutcome = 0;
+    gMain.vblankCounter1 = 0u;
+    CustomBattleTimer_InitBattle(FALSE);
+    CustomBattleTimer_BeginTurnInput(1u);
+
+    // During animation/live frames, StepTotalFrame decrements totalFrames only (60s turn clock stays intact).
+    gMain.vblankCounter1 = 100u;
+    EXPECT_EQ(CustomBattleTimer_StepTotalFrame(), CUSTOM_BTIMER_EVT_NONE);
+    // Calling StepTotalFrame or StepInputFrame again within the same VBlank must NOT double-decrement totalFrames.
+    EXPECT_EQ(CustomBattleTimer_StepTotalFrame(), CUSTOM_BTIMER_EVT_NONE);
+    EXPECT_EQ(CustomBattleTimer_StepInputFrame(CUSTOM_BTIMER_PHASE_ACTION, B_BATTLER_0), CUSTOM_BTIMER_EVT_NONE);
+
+    // Advance 59 more distinct VBlanks in live animation phase -> total reaches exactly 899s (60 total ticks), turn stays at 3599 frames (60.0s).
+    for (u32 f = 1u; f < 60u; f++)
+    {
+        gMain.vblankCounter1 = 100u + f;
+        EXPECT_EQ(CustomBattleTimer_StepTotalFrame(), CUSTOM_BTIMER_EVT_NONE);
+    }
+    CustomBattleTimer_GetHudSnapshot(&turnTenths, &totalSeconds, &flags);
+    EXPECT_EQ(totalSeconds, 899u);
+    EXPECT_EQ(turnTenths, 600u);
+
+    // Once gBattleOutcome != 0, StepTotalFrame stops decrementing.
+    CustomBattleTimer_SetRemainingTotalFramesForTest(1u);
+    gBattleOutcome = B_OUTCOME_WON;
+    gMain.vblankCounter1 = 200u;
+    EXPECT_EQ(CustomBattleTimer_StepTotalFrame(), CUSTOM_BTIMER_EVT_NONE);
+    CustomBattleTimer_GetHudSnapshot(&turnTenths, &totalSeconds, &flags);
+    EXPECT_EQ(totalSeconds, 1u);
+
+    gBattleOutcome = 0;
+    gMain.vblankCounter1 = savedVblank;
+    ResetTimerTestState();
+}
+
+TEST("CustomBattleTimer: 15m expiry respects Draw vs TOD option and evaluates alive -> HP% -> raw HP -> Draw with live field HP")
+{
+    u8 outcome = 0;
+    u16 hp;
+    u16 maxHp;
+
+    ResetTimerTestState();
+    CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_BATTLE_TIMER_OFF);
+    gBattleOutcome = 0;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    gBattlersCount = 2;
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
+    gAbsentBattlerFlags = 0;
+    ZeroPlayerPartyMons();
+    ZeroEnemyPartyMons();
+    memset(gBattleMons, 0, sizeof(gBattleMons));
+
+    // Seed 2v2 active parties: Player has 2 alive, Opponent has 1 alive + 1 fainted.
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_CHARIZARD, 50, 0x4001u, OTID_STRUCT_PLAYER_ID, 31);
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][1], SPECIES_BLASTOISE, 50, 0x4002u, OTID_STRUCT_PLAYER_ID, 31);
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][0], SPECIES_VENUSAUR, 50, 0x4003u, OTID_STRUCT_PLAYER_ID, 31);
+    CreateMonWithIVs(&gParties[B_TRAINER_OPPONENT_A][1], SPECIES_SNORLAX, 50, 0x4004u, OTID_STRUCT_PLAYER_ID, 31);
+    hp = 0;
+    SetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_HP, &hp);
+
+    gBattlerPartyIndexes[B_BATTLER_0] = PARTY_SLOT_0;
+    gBattlerPartyIndexes[B_BATTLER_1] = PARTY_SLOT_0;
+    gBattleMons[B_BATTLER_0].species = SPECIES_CHARIZARD;
+    gBattleMons[B_BATTLER_0].maxHP = 150;
+    gBattleMons[B_BATTLER_0].hp = 150;
+    gBattleMons[B_BATTLER_1].species = SPECIES_VENUSAUR;
+    gBattleMons[B_BATTLER_1].maxHP = 150;
+    gBattleMons[B_BATTLER_1].hp = 150;
+
+    // Default expiry mode is DRAW (bit 37 clear) -> always resolves to B_OUTCOME_DREW and arms no-whiteout marker.
+    EXPECT_EQ(CustomBattleTimer_GetExpiryMode(), CUSTOM_BTIMER_EXPIRY_DRAW);
+    CustomBattleTimer_InitBattle(FALSE);
+    CustomBattleTimer_SetRemainingTotalFramesForTest(1u);
+    EXPECT_EQ(CustomBattleTimer_StepTotalFrame(), CUSTOM_BTIMER_EVT_TOTAL_EXPIRED);
+    EXPECT_EQ(CustomBattleTimer_ConsumeTotalExpiredOutcome(&outcome), TRUE);
+    EXPECT_EQ(outcome, B_OUTCOME_DREW);
+    EXPECT_EQ(CustomBattleTimer_ConsumeDrawNoWhiteout(), TRUE);
+    EXPECT_EQ(CustomBattleTimer_ConsumeDrawNoWhiteout(), FALSE);
+
+    // Switch option to TOD: Player 2 alive vs Opponent 1 alive -> B_OUTCOME_WON.
+    CustomBattleTimer_SetExpiryMode(CUSTOM_BTIMER_EXPIRY_TOD);
+    EXPECT_EQ(CustomBattleTimer_GetExpiryMode(), CUSTOM_BTIMER_EXPIRY_TOD);
+    EXPECT_EQ(CustomBattleTimer_ResolveTotalExpiredOutcome(), B_OUTCOME_WON);
+
+    // Equalize alive count (1 vs 1) and verify live gBattleMons[] HP overrides stale party HP for HP% comparison.
+    hp = 0;
+    SetMonData(&gParties[B_TRAINER_PLAYER][1], MON_DATA_HP, &hp);
+    gBattleMons[B_BATTLER_0].hp = 50;  /* 33.33% */
+    gBattleMons[B_BATTLER_1].hp = 120; /* 80.00% */
+    EXPECT_EQ(CustomBattleTimer_EvaluateTodOutcome(), B_OUTCOME_LOST);
+
+    // Same HP% (50% each), higher raw HP wins (200/400 vs 75/150 -> Player wins).
+    gBattleMons[B_BATTLER_0].maxHP = 400;
+    gBattleMons[B_BATTLER_0].hp = 200;
+    gBattleMons[B_BATTLER_1].maxHP = 150;
+    gBattleMons[B_BATTLER_1].hp = 75;
+    EXPECT_EQ(CustomBattleTimer_EvaluateTodOutcome(), B_OUTCOME_WON);
+
+    // Exact tie on alive count, HP%, and raw HP -> B_OUTCOME_DREW.
+    maxHp = 150;
+    gBattleMons[B_BATTLER_0].maxHP = maxHp;
+    gBattleMons[B_BATTLER_0].hp = 75;
+    gBattleMons[B_BATTLER_1].maxHP = maxHp;
+    gBattleMons[B_BATTLER_1].hp = 75;
+    EXPECT_EQ(CustomBattleTimer_EvaluateTodOutcome(), B_OUTCOME_DREW);
+
+    CustomBattleTimer_SetExpiryMode(CUSTOM_BTIMER_EXPIRY_DRAW);
     ResetTimerTestState();
 }

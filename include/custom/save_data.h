@@ -96,6 +96,7 @@
 #define CUSTOM_SAVE_FLAG_AUTOSAVE_OFF             34u /* 0 = Auto-Save ON (default), 1 = OFF (manual save confirm before Colosseum) */
 #define CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF        35u /* 0 = Team Preview Timer ON (120s, default), 1 = OFF */
 #define CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE   36u /* 0 = Team Preview Timer Pause Allowed (screen hidden, default), 1 = Disallowed */
+#define CUSTOM_SAVE_FLAG_BATTLE_TIMER_TOD_ON      37u /* 0 = 15m expiry Draw/Rematch (default), 1 = TOD judgment */
 
 #define CUSTOM_BATTLE_TEAM_COUNT          6u
 #define CUSTOM_BATTLE_TEAM_MEMBER_COUNT   6u

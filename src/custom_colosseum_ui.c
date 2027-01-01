@@ -2614,7 +2614,10 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
             sUiState.resultActionCount = 2u;
             sUiState.resultActionCursor = 0u;
             sUiState.resultFlags = CUSTOM_MGBA_COLOSSEUM_RESFLAG_PARTICIPATED;
-            SetStatusText("ナイスファイト！ すぐ再戦するか、参加ボーナスをもらってホームへ進めます");
+            if (battleOutcome == B_OUTCOME_DREW)
+                SetStatusText("時間切れで引き分け！ 再戦するか、ホームへ進めます");
+            else
+                SetStatusText("ナイスファイト！ すぐ再戦するか、参加ボーナスをもらってホームへ進めます");
         }
         sUiState.dirty = TRUE;
         return;
@@ -2644,13 +2647,18 @@ void CustomColosseumUi_OnBattleFinished(u8 battleOutcome)
 
     if (run->runActive)
     {
-        // Advance cleanly to next round Intermission and prepare next opponent.
+        // Advance cleanly to next round Intermission (or same-round rematch after a 15m draw).
         const struct CustomColosseumOpponentDef *nextOpp = CustomColosseum_PrepareCurrentBattle(NULL, NULL);
         enum CustomColosseumSpecialRule rule = CustomColosseum_GetSpecialRule((enum CustomColosseumId)run->colosseumId);
 
         SyncIntermissionPreviewFromRun(nextOpp);
         sUiState.screenMode = CUSTOM_MGBA_COLOSSEUM_MODE_INTERMISSION;
-        if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
+        if (battleOutcome == B_OUTCOME_DREW)
+        {
+            sUiState.lastRunClawedBackCauldron = FALSE;
+            SetStatusText("時間切れで引き分け！ 同じ相手と再戦できます（Aで再戦）");
+        }
+        else if (rule == CUSTOM_COLOSSEUM_RULE_SURVIVAL)
             SetStatusText("勝利！ HP/PPは引き継がれます（Yで補給 / Aで次の試合へ）");
         else if (rule == CUSTOM_COLOSSEUM_RULE_NEON_TRADE && run->neonTradeAvailable)
             SetStatusText("勝利！ Yで直前の相手から1体トレード可能（Aで次の試合へ）");
@@ -3385,6 +3393,9 @@ static void BeginRoundTeamPreview(void)
         CustomColosseumUi_Publish();
         return;
     }
+
+    // Apply persistent 120s Team Preview timer & pause options to Colosseum rounds too.
+    CustomTeamPreview_ApplyConfiguredTimer();
 
     sUiState.pendingBattlePreview = FALSE;
     sUiState.inTeamPreview = TRUE;

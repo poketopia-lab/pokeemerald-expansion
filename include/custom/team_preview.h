@@ -155,6 +155,19 @@ bool32 CustomTeamPreview_StepTimerFrame(void);
 void CustomTeamPreview_SetTimerConfigForTest(bool32 enabled, bool32 pauseAllowed, u16 remainingFrames);
 
 /*
+ * Applies the persistent Team Preview timer & pause options (SaveBlock3 flags)
+ * to the active preview session (disabled automatically under TESTING=1).
+ *
+ * Preconditions:
+ *   CustomTeamPreview_InitFromParties() (or InitFromBattleTeam) has initialized
+ *   sPreviewState for the current live battle / Colosseum round.
+ * Postconditions:
+ *   sPreviewState.timerEnabled, timerPauseAllowed, timerPaused, timerFrames, and
+ *   lastPublishedTenths match the configured 120s Team Preview clock settings.
+ */
+void CustomTeamPreview_ApplyConfiguredTimer(void);
+
+/*
  * Evaluates whether the currently configured gBattleTypeFlags / party state is
  * eligible for automatic pre-battle Team Preview interception.
  *

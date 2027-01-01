@@ -69,6 +69,7 @@ enum CustomOptionId
     CUSTOM_OPT_AUTOSAVE,
     CUSTOM_OPT_PREVIEW_TIMER,
     CUSTOM_OPT_PREVIEW_TIMER_PAUSE,
+    CUSTOM_OPT_BATTLE_TIMER_EXPIRY,
     CUSTOM_OPT_CLOSE,
     CUSTOM_OPT_COUNT,
 };
@@ -111,6 +112,7 @@ struct CustomOptionDraft
     bool8 passiveAbility;       /* TRUE = 2nd species passive ability ON (bit 29) */
     bool8 passiveAllUnlocked;   /* TRUE = Unlock all species passives immediately (bit 32) */
     bool8 battleTimerEnabled;      /* TRUE = 60s/turn & 15m total battle timer ON (bit 33 clear) */
+    bool8 battleTimerTod;          /* FALSE = 15m expiry Draw/Rematch (bit 37 clear), TRUE = TOD judgment */
     bool8 autosaveEnabled;         /* TRUE = Auto-Save ON for Colosseum/Training/Scout (bit 34 clear) */
     bool8 previewTimerEnabled;     /* TRUE = 120s Team Preview timer ON (bit 35 clear) */
     bool8 previewTimerPauseAllowed;/* TRUE = Team Preview timer pause allowed with hidden screen (bit 36 clear) */
