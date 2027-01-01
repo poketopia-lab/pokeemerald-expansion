@@ -78,6 +78,8 @@ SETS_HEADER: tuple[str, ...] = (
     "ev_rationale",
 )
 
+SETS_HEADER_V2: tuple[str, ...] = SETS_HEADER + ("cond_expr", "base_set_id")
+
 MEMBERS_HEADER: tuple[str, ...] = (
     "pool_id",
     "slot_id",
@@ -99,6 +101,7 @@ VALID_DIFF_KINDS: frozenset[str] = frozenset({
     "DEF_BIAS",
     "TERA",
     "GIMMICK",
+    "MODE",
 })
 
 OVERLAYS_HEADER: tuple[str, ...] = (
@@ -365,6 +368,9 @@ class SetRow:
     points: tuple[int, int, int, int, int, int]
     moves: tuple[str, str, str, str]
     ev_rationale: str
+    req_flags: int = 0
+    cond_expr: str = "ALWAYS"
+    base_set_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -1006,7 +1012,7 @@ def _check_ev_rationale_item_consistency(
             continue
         if kw == "珠" and any(x in ev_rationale for x in ("真珠", "宝珠", "こんごうだま", "しらたま", "はっきんだま")):
             continue
-        if kw == "眼鏡" and "黒い眼鏡" in ev_rationale:
+        if kw == "眼鏡" and any(x in ev_rationale for x in ("黒い眼鏡", "色眼鏡")):
             continue
         if kw == "スカーフ" and "シルクのスカーフ" in ev_rationale:
             continue
@@ -1045,8 +1051,9 @@ def _read_sets_tsv(
         raise FileNotFoundError(f"rosters_sets.tsv not found: {path}")
 
     header_seen = False
-    ordered: list[SetRow] = []
-    by_id: dict[str, SetRow] = {}
+    is_v2_header = False
+    raw_rows: list[tuple[int, dict[str, str]]] = []
+    seen_ids: set[str] = set()
 
     for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         stripped = raw.strip()
@@ -1054,31 +1061,96 @@ def _read_sets_tsv(
             continue
         cols = raw.split("\t")
         if not header_seen:
-            if tuple(c.strip() for c in cols) != SETS_HEADER:
-                raise ValueError(f"{path}:{lineno}: header mismatch: expected {SETS_HEADER}, got {tuple(cols)}")
+            hdr = tuple(c.strip() for c in cols)
+            if hdr == SETS_HEADER:
+                is_v2_header = False
+            elif hdr == SETS_HEADER_V2:
+                is_v2_header = True
+            else:
+                raise ValueError(
+                    f"{path}:{lineno}: header mismatch: expected {SETS_HEADER} or {SETS_HEADER_V2}, got {hdr}"
+                )
             header_seen = True
             continue
-        if len(cols) != len(SETS_HEADER):
-            raise ValueError(f"{path}:{lineno}: expected {len(SETS_HEADER)} columns, got {len(cols)}")
+        if is_v2_header:
+            if not (len(SETS_HEADER) <= len(cols) <= len(SETS_HEADER_V2)):
+                raise ValueError(
+                    f"{path}:{lineno}: expected {len(SETS_HEADER)}..{len(SETS_HEADER_V2)} columns, got {len(cols)}"
+                )
+            padded = [c.strip() for c in cols] + [""] * (len(SETS_HEADER_V2) - len(cols))
+            row = dict(zip(SETS_HEADER_V2, padded))
+        else:
+            if len(cols) != len(SETS_HEADER):
+                raise ValueError(f"{path}:{lineno}: expected {len(SETS_HEADER)} columns, got {len(cols)}")
+            row = dict(zip(SETS_HEADER, [c.strip() for c in cols]))
+            row["cond_expr"] = ""
+            row["base_set_id"] = ""
 
         loc = f"{path.name}:{lineno}"
-        row = dict(zip(SETS_HEADER, [c.strip() for c in cols]))
-
         set_id = row["set_id"]
         if not re.match(r"^[a-z0-9_]+$", set_id):
             raise ValueError(f"{loc}: invalid set_id '{set_id}'")
-        if set_id in by_id:
+        if set_id in seen_ids:
             raise ValueError(f"{loc}: duplicate set_id '{set_id}'")
+        seen_ids.add(set_id)
+        raw_rows.append((lineno, row))
 
-        sp = row["species"]
+    raw_by_id: dict[str, dict[str, str]] = {r["set_id"]: r for _, r in raw_rows}
+    ordered: list[SetRow] = []
+    by_id: dict[str, SetRow] = {}
+    inherit_fields = (
+        "item",
+        "ability_slot",
+        "nature",
+        "tera_type",
+        "iv_speed_zero",
+        "dmax_level",
+        "gmax_factor",
+        "is_shiny",
+        "points",
+        "moves",
+    )
+
+    for lineno, row in raw_rows:
+        loc = f"{path.name}:{lineno}"
+        set_id = row["set_id"]
+        base_set_id = row.get("base_set_id", "").strip()
+        eff_row = dict(row)
+        if base_set_id:
+            if base_set_id == set_id:
+                raise ValueError(f"{loc}: set '{set_id}' cannot inherit from itself")
+            parent_raw = raw_by_id.get(base_set_id)
+            if parent_raw is None:
+                raise ValueError(f"{loc}: set '{set_id}' references unknown base_set_id '{base_set_id}'")
+            if parent_raw.get("base_set_id", "").strip():
+                raise ValueError(
+                    f"{loc}: set '{set_id}' chains inheritance through '{base_set_id}' (max depth 1)"
+                )
+            if eff_row["species"] and eff_row["species"] != parent_raw["species"]:
+                raise ValueError(
+                    f"{loc}: set '{set_id}' species '{eff_row['species']}' != base '{base_set_id}' species '{parent_raw['species']}'"
+                )
+            if not eff_row["species"]:
+                eff_row["species"] = parent_raw["species"]
+            if eff_row["format"] and eff_row["format"] != parent_raw["format"]:
+                raise ValueError(
+                    f"{loc}: set '{set_id}' format '{eff_row['format']}' != base '{base_set_id}' format '{parent_raw['format']}'"
+                )
+            if not eff_row["format"]:
+                eff_row["format"] = parent_raw["format"]
+            for field in inherit_fields:
+                if not eff_row[field]:
+                    eff_row[field] = parent_raw[field]
+
+        sp = eff_row["species"]
         if sp not in species_catalog:
             raise ValueError(f"{loc}: unknown species '{sp}'")
 
-        fmt = row["format"]
+        fmt = eff_row["format"]
         if fmt not in FORMAT_MAP:
             raise ValueError(f"{loc}: unknown format '{fmt}'")
 
-        raw_scope = [tok.strip() for tok in row["pool_scope"].split(",") if tok.strip()]
+        raw_scope = [tok.strip() for tok in eff_row["pool_scope"].split(",") if tok.strip()]
         if not raw_scope:
             raise ValueError(f"{loc}: pool_scope must be non-empty")
         if "ALL" in raw_scope:
@@ -1095,19 +1167,19 @@ def _read_sets_tsv(
                     raise ValueError(f"{loc}: unknown pool_scope group '{g}'")
             pool_scope = tuple(sorted(set(raw_scope)))
 
-        compat_tag = row["compat_tag"]
+        compat_tag = eff_row["compat_tag"]
         if not re.match(r"^[A-Z0-9_]+$", compat_tag):
             raise ValueError(f"{loc}: invalid compat_tag '{compat_tag}'")
 
-        weight = int(row["weight"])
+        weight = int(eff_row["weight"])
         if not (1 <= weight <= MAX_SET_WEIGHT):
             raise ValueError(f"{loc}: weight {weight} out of [1..{MAX_SET_WEIGHT}]")
 
-        diff_kind = row["diff_kind"]
+        diff_kind = eff_row["diff_kind"]
         if diff_kind not in VALID_DIFF_KINDS:
             raise ValueError(f"{loc}: unknown diff_kind '{diff_kind}'")
 
-        item = row["item"]
+        item = eff_row["item"]
         if item != "ITEM_NONE":
             if item not in items_meta:
                 raise ValueError(f"{loc}: unknown item '{item}'")
@@ -1115,30 +1187,37 @@ def _read_sets_tsv(
             if im.is_mail or im.pocket in UNALLOWED_ITEM_POCKETS:
                 raise ValueError(f"{loc}: disallowed held item '{item}' (pocket={im.pocket})")
 
-        ability_slot = int(row["ability_slot"])
+        ability_slot = int(eff_row["ability_slot"])
         if ability_slot not in (0, 1, 2):
             raise ValueError(f"{loc}: ability_slot {ability_slot} out of [0..2]")
 
-        nature = row["nature"]
+        nature = eff_row["nature"]
         if nature not in valid_natures:
             raise ValueError(f"{loc}: unknown nature '{nature}'")
 
-        tera_type = row["tera_type"]
+        tera_type = eff_row["tera_type"]
         if tera_type not in valid_types:
             raise ValueError(f"{loc}: unknown tera_type '{tera_type}'")
 
-        iv_speed_zero = _parse_bool01(row["iv_speed_zero"], "iv_speed_zero", loc)
-        dmax_level = int(row["dmax_level"])
+        iv_speed_zero = _parse_bool01(eff_row["iv_speed_zero"], "iv_speed_zero", loc)
+        dmax_level = int(eff_row["dmax_level"])
         if dmax_level not in (0, 10):
             raise ValueError(f"{loc}: dmax_level must be 0 or 10, got {dmax_level}")
-        gmax_factor = _parse_bool01(row["gmax_factor"], "gmax_factor", loc)
-        is_shiny = _parse_bool01(row["is_shiny"], "is_shiny", loc)
-        points = _parse_points(row["points"], loc)
-        moves = _parse_moves(row["moves"], valid_moves, loc)
+        gmax_factor = _parse_bool01(eff_row["gmax_factor"], "gmax_factor", loc)
+        is_shiny = _parse_bool01(eff_row["is_shiny"], "is_shiny", loc)
+        points = _parse_points(eff_row["points"], loc)
+        moves = _parse_moves(eff_row["moves"], valid_moves, loc)
 
-        ev_rationale = row["ev_rationale"]
+        ev_rationale = eff_row["ev_rationale"]
         if not ev_rationale:
             raise ValueError(f"{loc}: ev_rationale must be non-empty")
+
+        raw_cond = eff_row.get("cond_expr", "").strip() or "ALWAYS"
+        parsed_cond = _parse_cond_expr(raw_cond, allow_slot_passive=True, loc=loc)
+        if parsed_cond.forbid_flags != 0 or parsed_cond.min_cauldron != 0:
+            raise ValueError(
+                f"{loc}: set '{set_id}' cond_expr '{raw_cond}' only supports positive reqFlags (no '!' or CAULDRON>=N)"
+            )
 
         # Require dmax_level=10 on Dynamax-exclusive scoped sets (GIMMICK_OPEN / STARVIEW_ALL)
         # so all 6 party slots remain situationally Dynamax-eligible.
@@ -1169,6 +1248,9 @@ def _read_sets_tsv(
             points=points,
             moves=moves,
             ev_rationale=ev_rationale,
+            req_flags=parsed_cond.req_flags,
+            cond_expr=parsed_cond.raw_expr,
+            base_set_id=base_set_id,
         )
         ordered.append(srow)
         by_id[set_id] = srow
@@ -1801,7 +1883,13 @@ def validate_and_compile_rosters(
             for mem in raw_members:
                 pairs: list[tuple[str, str, str]] = []
                 ovls = overlays_by_slot[mem.slot_id]
-                for idx_s, sid in enumerate(mem.set_ids):
+                eligible_sids = [sid for sid in mem.set_ids if (sets_by_id[sid].req_flags & ~flags) == 0]
+                if not eligible_sids:
+                    slot_errs.append(
+                        f"pool '{pool.pool_id}' slot {mem.slot_id} ({mem.species}): no eligible set_id under flags=0x{flags:03X}"
+                    )
+                    continue
+                for idx_s, sid in enumerate(eligible_sids):
                     base_spec = _bind_member_set(mem, sets_by_id[sid])
                     cur_p1 = base_spec
                     for ovl in ovls:
@@ -1830,6 +1918,25 @@ def validate_and_compile_rosters(
                 item_pairs[mem.slot_id] = pairs
             return item_pairs, primaries, slot_errs
 
+        # Validate every referenced set strictly against its own exact req_flags so
+        # partial-mode toggles (e.g. BAL_ABILITY ON without BONUS) can never leak illegal moves/abilities.
+        for mem in raw_members:
+            for sid in mem.set_ids:
+                srow = sets_by_id[sid]
+                exact_flags = gimmick_bit | pool.unlock_cond.req_flags | srow.req_flags
+                errs = _check_single_slot_spec(
+                    pool,
+                    _bind_member_set(mem, srow),
+                    exact_flags,
+                    species_catalog,
+                    items_meta,
+                    bonus_by_sp,
+                    bal_abilities,
+                    f"pool '{pool.pool_id}' slot {mem.slot_id} set '{sid}' exact req_flags=0x{exact_flags:03X}",
+                )
+                if errs:
+                    raise ValueError(errs[0])
+
         # Check all individual slot specs in base state first.
         base_item_pairs, base_primaries, base_slot_errs = resolve_slot_items_and_primary(base_flags, base_cauldron)
         if base_slot_errs:
@@ -1840,6 +1947,7 @@ def validate_and_compile_rosters(
         valid_combos: list[int] = []
         first_rejection: str | None = None
         reachable_base_sets: set[tuple[int, str]] = set()
+        reachable_all_sets: set[tuple[int, str]] = set()
         slots_in_any_combo: set[int] = set()
 
         for picked_cands in itertools.combinations(cand_slots, need_cands):
@@ -1858,7 +1966,7 @@ def validate_and_compile_rosters(
 
             ordered_slots = sorted(
                 [raw_members[sid] for sid in chosen_ids],
-                key=lambda m: (len(m.set_ids), m.slot_id),
+                key=lambda m: (len(base_item_pairs[m.slot_id]), m.slot_id),
             )
             combo_reach: set[tuple[int, str]] = set()
             item_err = _check_greedy_item_clause(
@@ -1873,6 +1981,7 @@ def validate_and_compile_rosters(
                     mask |= (1 << sid)
                 valid_combos.append(mask)
                 reachable_base_sets.update(combo_reach)
+                reachable_all_sets.update(combo_reach)
                 slots_in_any_combo.update(chosen_ids)
             elif first_rejection is None:
                 first_rejection = item_err
@@ -1882,17 +1991,18 @@ def validate_and_compile_rosters(
                 f"pool '{pool.pool_id}': 0 valid 6-Pokemon combinations found (sample error: {first_rejection})"
             )
 
-        # Ensure every set_id on every combo-participating slot is actually reachable (never 100% item-blocked).
+        # Ensure every base-eligible set_id on combo-participating slots is reachable in base state.
         for sid_slot in sorted(slots_in_any_combo):
             mem = raw_members[sid_slot]
             for set_id in mem.set_ids:
-                if (sid_slot, set_id) not in reachable_base_sets:
-                    raise ValueError(
-                        f"pool '{pool.pool_id}' slot {sid_slot} ({mem.species}): set_id '{set_id}' "
-                        f"is unreachable (blocked by Item Clause in every valid combo)"
-                    )
+                if (sets_by_id[set_id].req_flags & ~base_flags) == 0:
+                    if (sid_slot, set_id) not in reachable_base_sets:
+                        raise ValueError(
+                            f"pool '{pool.pool_id}' slot {sid_slot} ({mem.species}): set_id '{set_id}' "
+                            f"is unreachable (blocked by Item Clause in every valid combo)"
+                        )
 
-        # Verify every valid combo across representative runtime mode combinations (overlays must never break clauses).
+        # Verify every valid combo across representative runtime mode combinations (overlays and conditional sets must never break clauses).
         bal_all = (
             COND_FLAG_BITS["BAL_STATS"][1]
             | COND_FLAG_BITS["BAL_ABILITY"][1]
@@ -1953,13 +2063,25 @@ def validate_and_compile_rosters(
                 if check_it:
                     ordered_slots = sorted(
                         [raw_members[sid] for sid in chosen_ids],
-                        key=lambda m: (len(m.set_ids), m.slot_id),
+                        key=lambda m: (len(base_item_pairs[m.slot_id]), m.slot_id),
                     )
-                    item_err = _check_greedy_item_clause(ordered_slots, st_item_pairs, ctx)
+                    st_reach: set[tuple[int, str]] = set()
+                    item_err = _check_greedy_item_clause(ordered_slots, st_item_pairs, ctx, reachable_sets=st_reach)
                     if item_err is not None:
                         raise ValueError(item_err)
+                    reachable_all_sets.update(st_reach)
             seen_combo_species_states.add(sp_sig)
             seen_combo_item_states.add(it_sig)
+
+        # Ensure every conditional set_id on combo-participating slots is reachable in at least one valid mode state.
+        for sid_slot in sorted(slots_in_any_combo):
+            mem = raw_members[sid_slot]
+            for set_id in mem.set_ids:
+                if (sid_slot, set_id) not in reachable_all_sets:
+                    raise ValueError(
+                        f"pool '{pool.pool_id}' slot {sid_slot} ({mem.species}): conditional set_id '{set_id}' "
+                        f"is unreachable across all mode states (blocked by Item Clause or unsatisfiable req_flags)"
+                    )
 
         bucket_key = (pool.pool_group, pool.format, pool.round_band)
         tmap = trainer_ids_by_bucket.setdefault(bucket_key, {})
@@ -1978,16 +2100,22 @@ def validate_and_compile_rosters(
         )
 
     # Validate standalone RANK_POOL sets used directly by runtime intensity rank-window synthesis.
+    bal_ab_bit = COND_FLAG_BITS["BAL_ABILITY"][1]
+    bonus_bit = COND_FLAG_BITS["BONUS"][1]
     for sid, srow in sets_by_id.items():
         if srow.pool_scope != ("RANK_POOL",):
             continue
         sm = species_catalog[srow.species]
-        if sm.abilities[srow.ability_slot] == "ABILITY_NONE":
-            raise ValueError(f"RANK_POOL set '{sid}' ({srow.species}) ability_slot={srow.ability_slot} resolves to ABILITY_NONE")
-        sp_bonus = bonus_by_sp.get(sm.canonical, set())
-        for mv in srow.moves:
-            if mv != "MOVE_NONE" and mv in sp_bonus:
-                raise ValueError(f"RANK_POOL set '{sid}' ({srow.species}) uses bonus move {mv}")
+        eff_ab = bal_abilities.get(sm.canonical, sm.abilities) if (srow.req_flags & bal_ab_bit) != 0 else sm.abilities
+        if eff_ab[srow.ability_slot] == "ABILITY_NONE":
+            raise ValueError(
+                f"RANK_POOL set '{sid}' ({srow.species}) ability_slot={srow.ability_slot} resolves to ABILITY_NONE under req_flags=0x{srow.req_flags:03X}"
+            )
+        if (srow.req_flags & bonus_bit) == 0:
+            sp_bonus = bonus_by_sp.get(sm.canonical, set())
+            for mv in srow.moves:
+                if mv != "MOVE_NONE" and mv in sp_bonus:
+                    raise ValueError(f"RANK_POOL set '{sid}' ({srow.species}) uses bonus move {mv} without BONUS in cond_expr")
 
     if check_unused_sets:
         unused = sorted(
@@ -2126,9 +2254,9 @@ def render_header(
         lines.append("static const struct CustomColosseumMonSpec sGeneratedRosterSets[1] = {0};")
     lines.append("")
 
-    # Emit compact per-set metadata for runtime intensity rank-window filtering.
+    # Emit compact per-set metadata for runtime intensity rank-window and mode-gated filtering.
     if emitted_sets:
-        meta_entries: list[tuple[int, int]] = []
+        meta_entries: list[tuple[int, int, int]] = []
         for s in emitted_sets:
             sm = species_catalog[s.species]
             im = items_meta.get(s.item)
@@ -2149,11 +2277,11 @@ def render_header(
                 mflags |= (1 << 6)
             if sm.is_restricted or sm.is_mythical:
                 mflags |= (1 << 7)
-            meta_entries.append((mflags, s.weight))
+            meta_entries.append((mflags, s.weight, s.req_flags))
         lines.append(f"static const struct CustomColosseumRosterSetMeta sGeneratedRosterSetMeta[{len(meta_entries)}] =")
         lines.append("{")
-        for i in range(0, len(meta_entries), 8):
-            chunk = ", ".join(f"{{ 0x{fl:02X}u, {wt}u }}" for fl, wt in meta_entries[i : i + 8])
+        for i in range(0, len(meta_entries), 6):
+            chunk = ", ".join(f"{{ 0x{fl:02X}u, {wt}u, 0x{rq:04X}u }}" for fl, wt, rq in meta_entries[i : i + 6])
             lines.append(f"    {chunk},")
         lines.append("};")
     else:
@@ -2429,7 +2557,7 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
 
         rk_by_sp_fmt: dict[tuple[str, str], list[SetRow]] = {}
         for s in s_list:
-            if s.pool_scope == ("RANK_POOL",):
+            if s.pool_scope == ("RANK_POOL",) and s.req_flags == 0:
                 rk_by_sp_fmt.setdefault((s.species, s.format), []).append(s)
         rk_multi_pairs = {k: v for k, v in rk_by_sp_fmt.items() if len(v) >= 2}
         rk_multi_species = {sp for sp, _ in rk_multi_pairs}
@@ -2706,7 +2834,116 @@ def _run_self_test(repo_root: pathlib.Path) -> None:
     except ValueError as exc:
         assert "GIMMICK_OPEN" in str(exc)
 
-    print(f"gen_colosseum_rosters.py --self-test PASS (17 negative checks OK; {prod_summary})")
+    # Positive + Negative 18..21: conditional sets (req_flags), base_set_id sparse inheritance,
+    # partial-flag leak rejection, missing-baseline rejection, and RANK_POOL conditional legality.
+    import tempfile
+
+    bal_ab_bit = COND_FLAG_BITS["BAL_ABILITY"][1]
+    bonus_bit = COND_FLAG_BITS["BONUS"][1]
+    cond_sets = dict(good_sets)
+    cond_sets["set_magmortar_base"] = _make_sample_set(
+        "set_magmortar_base", "SPECIES_MAGMORTAR", "ITEM_SITRUS_BERRY",
+        ("MOVE_OVERHEAT", "MOVE_THUNDERBOLT", "MOVE_PROTECT", "MOVE_WILL_O_WISP"),
+        ability_slot=0, weight=100,
+    )
+    cond_sets["set_magmortar_mega_launcher"] = _make_sample_set(
+        "set_magmortar_mega_launcher", "SPECIES_MAGMORTAR", "ITEM_LIFE_ORB",
+        ("MOVE_OVERHEAT", "MOVE_AURA_SPHERE", "MOVE_DARK_PULSE", "MOVE_PROTECT"),
+        ability_slot=1, weight=200,
+    )
+    cond_sets["set_magmortar_mega_launcher"] = replace(
+        cond_sets["set_magmortar_mega_launcher"],
+        diff_kind="MODE",
+        req_flags=bal_ab_bit | bonus_bit,
+        cond_expr="BAL_ABILITY&BONUS",
+    )
+    cond_members = list(good_members)
+    cond_members[4] = MemberRow(
+        pool_id="test_pool", slot_id=4, must_include=False, role_tags=("BREAKER",),
+        requires_tags=(), battle_core=False, decoy_flag=False, species="SPECIES_MAGMORTAR",
+        set_ids=("set_magmortar_base", "set_magmortar_mega_launcher"), notes="cond variant test",
+    )
+    res_cond = validate_and_compile_rosters(
+        [base_pool], cond_sets, {"test_pool": cond_members}, {"test_pool": []},
+        species_catalog, items_meta, bonus_by_sp, bal_abilities,
+        check_unused_sets=False,
+    )
+    assert len(res_cond[0].valid_combos) == 1
+
+    # Negative 18: conditional set claiming BAL_ABILITY only (without BONUS) must fail on bonus move.
+    bad18_sets = dict(cond_sets)
+    bad18_sets["set_magmortar_mega_launcher"] = replace(
+        cond_sets["set_magmortar_mega_launcher"], req_flags=bal_ab_bit, cond_expr="BAL_ABILITY"
+    )
+    try:
+        validate_and_compile_rosters(
+            [base_pool], bad18_sets, {"test_pool": cond_members}, {"test_pool": []},
+            species_catalog, items_meta, bonus_by_sp, bal_abilities, check_unused_sets=False,
+        )
+        raise AssertionError("Expected bonus move under BAL_ABILITY-only set to fail")
+    except ValueError as exc:
+        assert "bonus move" in str(exc)
+
+    # Negative 19: slot with only conditional set (no baseline req_flags==0 set) must fail.
+    bad19_members = list(cond_members)
+    bad19_members[4] = replace(cond_members[4], set_ids=("set_magmortar_mega_launcher",))
+    try:
+        validate_and_compile_rosters(
+            [base_pool], cond_sets, {"test_pool": bad19_members}, {"test_pool": []},
+            species_catalog, items_meta, bonus_by_sp, bal_abilities, check_unused_sets=False,
+        )
+        raise AssertionError("Expected slot with no baseline set to fail")
+    except ValueError as exc:
+        assert "no eligible set_id" in str(exc)
+
+    # Positive + Negative 20: RANK_POOL conditional set allows BAL_ABILITY&BONUS, rejects missing BONUS.
+    rk_ok = replace(cond_sets["set_magmortar_mega_launcher"], set_id="rk_mag_ml", pool_scope=("RANK_POOL",))
+    rk_sets = dict(good_sets)
+    rk_sets["rk_mag_ml"] = rk_ok
+    validate_and_compile_rosters(
+        [base_pool], rk_sets, {"test_pool": good_members}, {"test_pool": []},
+        species_catalog, items_meta, bonus_by_sp, bal_abilities, check_unused_sets=False,
+    )
+    rk_bad = replace(rk_ok, req_flags=bal_ab_bit, cond_expr="BAL_ABILITY")
+    rk_bad_sets = dict(good_sets)
+    rk_bad_sets["rk_mag_ml"] = rk_bad
+    try:
+        validate_and_compile_rosters(
+            [base_pool], rk_bad_sets, {"test_pool": good_members}, {"test_pool": []},
+            species_catalog, items_meta, bonus_by_sp, bal_abilities, check_unused_sets=False,
+        )
+        raise AssertionError("Expected RANK_POOL bonus move without BONUS flag to fail")
+    except ValueError as exc:
+        assert "without BONUS" in str(exc)
+
+    # Positive + Negative 21: V2 TSV sparse base_set_id inheritance inherits points/nature verbatim.
+    with tempfile.TemporaryDirectory() as td:
+        p = pathlib.Path(td) / "sets_v2.tsv"
+        p.write_text(
+            "\t".join(SETS_HEADER_V2) + "\n"
+            + "\t".join([
+                "s_mag_base", "SPECIES_MAGMORTAR", "SINGLES", "RANK_POOL", "STANDARD", "40", "BASE",
+                "ITEM_SITRUS_BERRY", "0", "NATURE_TIMID", "TYPE_FIRE", "0", "0", "0", "0",
+                "2,0,0,32,0,32", "MOVE_OVERHEAT,MOVE_THUNDERBOLT,MOVE_FOCUS_BLAST,MOVE_WILL_O_WISP",
+                "CS極振り特殊",
+            ]) + "\n"
+            + "\t".join([
+                "s_mag_ml", "", "", "RANK_POOL", "STANDARD", "160", "MODE",
+                "ITEM_LIFE_ORB", "1", "", "TYPE_FIGHTING", "", "", "", "",
+                "", "MOVE_OVERHEAT,MOVE_AURA_SPHERE,MOVE_DARK_PULSE,MOVE_EARTH_POWER",
+                "メガランチャー波動珠型", "BAL_ABILITY&BONUS", "s_mag_base",
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        ord_v2, map_v2 = _read_sets_tsv(p, species_catalog, items_meta, valid_moves, valid_natures, valid_types)
+        assert len(ord_v2) == 2
+        assert map_v2["s_mag_ml"].species == "SPECIES_MAGMORTAR"
+        assert map_v2["s_mag_ml"].nature == "NATURE_TIMID"
+        assert map_v2["s_mag_ml"].points == (2, 0, 0, 32, 0, 32)
+        assert map_v2["s_mag_ml"].ability_slot == 1
+        assert map_v2["s_mag_ml"].req_flags == (bal_ab_bit | bonus_bit)
+
+    print(f"gen_colosseum_rosters.py --self-test PASS (21 checks OK; {prod_summary})")
 
 
 def main(argv: list[str] | None = None) -> int:
