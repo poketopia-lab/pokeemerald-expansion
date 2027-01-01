@@ -893,4 +893,73 @@ TEST("CustomAiBattle: ROM AI turn deferral gates strictly on HPTL eligibility an
     TeardownAiBattleFixture(fx);
 }
 
+TEST("CustomAiBattle HPTL INIT populates symmetric Open Team Sheet oppOts[6], Arceus Plate type, and BO3 carryover flag")
+{
+    struct AiBattleTestFixture *fx = SetupAiBattleFixture();
+    struct CustomMgbaAiBattlePacket initPkt;
+    u16 move0 = MOVE_JUDGMENT;
+    u16 move1 = MOVE_PROTECT;
+    u16 move2 = MOVE_EARTH_POWER;
+    u16 move3 = MOVE_RECOVER;
+    u16 plate = ITEM_ZAP_PLATE;
+    u8 mintTimid = NATURE_TIMID;
+    u8 teraSteel = TYPE_STEEL;
+
+    /* Put Arceus @ Zap Plate in Player slot 0 so AI inspects player as opponent. */
+    CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_ARCEUS_NORMAL, 50, 0x22222222u, OTID_STRUCT_PLAYER_ID, MAX_PER_STAT_IVS);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HELD_ITEM, &plate);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE1, &move0);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE2, &move1);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE3, &move2);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_MOVE4, &move3);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_HIDDEN_NATURE, &mintTimid);
+    SetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_TERA_TYPE, &teraSteel);
+    CalculateMonStats(&gParties[B_TRAINER_PLAYER][0]);
+    gPartiesCount[B_TRAINER_PLAYER] = 3u;
+
+    /* 1. CLOSED sheet: INIT_FLAG_OPEN_SHEET clear, oppOts[0] zeroed, Arceus policy HIDDEN. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_CLOSED, CUSTOM_COLOSSEUM_MATCH_BO1, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_EQ(initPkt.payload.init.initFlags & CUSTOM_MGBA_AIB_INIT_FLAG_OPEN_SHEET, 0u);
+    EXPECT_EQ(initPkt.payload.init.initFlags & CUSTOM_MGBA_AIB_INIT_FLAG_BO3_CARRYOVER, 0u);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].flags, 0u);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].item, ITEM_NONE);
+    EXPECT_EQ(initPkt.payload.init.oppRevealPolicy[0], TYPE_DISPLAY_HIDDEN);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
+
+    /* 2. OPEN + FULL_BO3 Game 2 (mid-series after Game 1 win): both OPEN_SHEET and BO3_CARRYOVER set,
+     * oppOts[0] populated with Zap Plate, Multitype, 4 moves, Steel Tera, Timid nature, Electric real type. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_DOUBLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_OPEN, CUSTOM_COLOSSEUM_MATCH_FULL_BO3, NULL), CUSTOM_COLOSSEUM_OK);
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK); /* Game 1 -> 1-0 */
+    CustomColosseum_PrepareCurrentBattle(NULL, NULL);
+    CustomColosseum_BeginBattleContext();
+    CustomAiBattle_BuildInitPacketForTest(&initPkt);
+    EXPECT_NE(initPkt.payload.init.initFlags & CUSTOM_MGBA_AIB_INIT_FLAG_OPEN_SHEET, 0u);
+    EXPECT_NE(initPkt.payload.init.initFlags & CUSTOM_MGBA_AIB_INIT_FLAG_BO3_CARRYOVER, 0u);
+    EXPECT_NE(initPkt.payload.init.oppOts[0].flags & CUSTOM_MGBA_AI_SELECT_OTS_FLAG_VALID, 0u);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].item, ITEM_ZAP_PLATE);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].ability, ABILITY_MULTITYPE);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].moves[0], MOVE_JUDGMENT);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].moves[1], MOVE_PROTECT);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].teraType, TYPE_STEEL);
+    EXPECT_EQ(initPkt.payload.init.oppOts[0].nature, NATURE_TIMID);
+    EXPECT_EQ(initPkt.payload.init.oppRevealPolicy[0], TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(initPkt.payload.init.oppType1[0], TYPE_ELECTRIC);
+    EXPECT_EQ(initPkt.payload.init.oppType2[0], TYPE_ELECTRIC);
+    CustomColosseum_EndBattleContext();
+    CustomColosseum_AbortRun();
+
+    TeardownAiBattleFixture(fx);
+}
+
 #endif // CUSTOM_MGBA_EXT

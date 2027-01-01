@@ -718,16 +718,23 @@ static void PopulateBattlerSlot(struct CustomMgbaBattleUiPacket *pkt, u8 slot, e
 
     if (isOpponent && activeGimmick != GIMMICK_TERA)
     {
-        policy = CustomMgbaExt_GetTypeDisplayPolicy(visualSpecies);
-        if (policy == TYPE_DISPLAY_HIDDEN)
+        bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
+        openSheet = CustomColosseum_IsActiveBattleOpenSheet();
+#endif
+        if (!openSheet || illusionActive)
         {
-            types[0] = TYPE_MYSTERY;
-            types[1] = TYPE_MYSTERY;
-        }
-        else if (policy == TYPE_DISPLAY_BASE_ONLY)
-        {
-            types[0] = TYPE_NORMAL;
-            types[1] = TYPE_NORMAL;
+            policy = CustomMgbaExt_GetTypeDisplayPolicy(visualSpecies);
+            if (policy == TYPE_DISPLAY_HIDDEN)
+            {
+                types[0] = TYPE_MYSTERY;
+                types[1] = TYPE_MYSTERY;
+            }
+            else if (policy == TYPE_DISPLAY_BASE_ONLY)
+            {
+                types[0] = TYPE_NORMAL;
+                types[1] = TYPE_NORMAL;
+            }
         }
     }
 

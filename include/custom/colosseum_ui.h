@@ -9,10 +9,12 @@ struct ScriptContext;
 
 #define CUSTOM_COLOSSEUM_SETUP_ROW_FORMAT   0u
 #define CUSTOM_COLOSSEUM_SETUP_ROW_RANK     1u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_PARTY    2u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON 3u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_START    4u
-#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT    5u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_SHEET    2u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_MATCH    3u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_PARTY    4u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_CAULDRON 5u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_START    6u
+#define CUSTOM_COLOSSEUM_SETUP_ROW_COUNT    7u
 
 /*
  * Interactive EWRAM state driving the 720x480 HD Poketopia Colosseum UI (HPT7)
@@ -59,9 +61,12 @@ struct CustomColosseumUiState
     u8 screenMode;           /* enum CustomMgbaColosseumMode */
     u8 activeTab;            /* enum CustomMgbaColosseumTab */
     u8 shopReturnTab;        /* HPT7 Lobby tab restored behind HPTJ after JUMP_SHOP */
-    u8 selectedCup;          /* enum CustomColosseumId (0..7) */
+    u8 selectedCup;          /* enum CustomColosseumId (0..8) */
     u8 selectedFormat;       /* enum CustomColosseumFormat (0..1) */
     u8 selectedRank;         /* enum CustomColosseumRank (0..1) */
+    u8 selectedSheetMode;    /* enum CustomColosseumSheetMode (0=Open, 1=Closed, 2=Hybrid) */
+    u8 selectedMatchFormat;  /* enum CustomColosseumMatchFormat (0=BO1, 1=LeaderBO3, 2=FullBO3) */
+    u8 recordFilterCombo;    /* 0..8 = specific (sheet*3+match), 0xFF = All */
     u8 entrySource;          /* enum CustomColosseumEntrySource (0..2) */
     u8 entryIndex;           /* BattleTeam [0..5] or Rental [0..7] */
     u8 ownEntrySource;       /* Remembered Party/BT source across Factory switches */

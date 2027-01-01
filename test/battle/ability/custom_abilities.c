@@ -51,8 +51,8 @@ TEST("CustomAbilities enum bounds, metadata, breakable flags, and curated specie
     EXPECT_EQ(ABILITIES_COUNT, 331);
 
     // ABI stability guards.
-    EXPECT_EQ(CUSTOM_SAVE_VERSION, 8u);
-    EXPECT_EQ(sizeof(struct SaveBlock3), 1352u);
+    EXPECT_EQ(CUSTOM_SAVE_VERSION, 9u);
+    EXPECT_EQ(sizeof(struct SaveBlock3), 1548u);
 
     // Verify breakable flags and aiRating metadata.
     EXPECT_EQ((u32)gAbilitiesInfo[ABILITY_CUSTOM_FROST_AURA].breakable, FALSE);

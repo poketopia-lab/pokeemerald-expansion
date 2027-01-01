@@ -80,11 +80,39 @@ static void ResetColosseumExtraCupsPayload(struct CustomSaveData *data)
     memset(data->colosseumExtraCups, 0, sizeof(data->colosseumExtraCups));
 }
 
+static void ResetColosseumModePayload(struct CustomSaveData *data, bool32 backfillLegacyCtsBo1)
+{
+    u32 cupId;
+
+    // Default to Open Sheet + Leader-only BO3 and All-mode record overview.
+    memset(&data->colosseumModeMeta, 0, sizeof(data->colosseumModeMeta));
+    data->colosseumModeMeta.lastSheetMode = 0u;    /* Open Sheet */
+    data->colosseumModeMeta.lastMatchFormat = 1u;  /* Leader BO3 */
+    data->colosseumModeMeta.lastRecordCombo = CUSTOM_COLOSSEUM_RECORD_COMBO_ALL;
+    memset(data->colosseumModeCups, 0, sizeof(data->colosseumModeCups));
+
+    // When migrating from v8, copy existing cup clear ranks into (Closed=1, BO1=0).
+    if (backfillLegacyCtsBo1)
+    {
+        for (cupId = 0; cupId < CUSTOM_COLOSSEUM_SAVE_SLOTS; cupId++)
+        {
+            const struct CustomColosseumCupRecord *legacy = CustomSave_GetColosseumCupRecordConst(data, cupId);
+            struct CustomColosseumModeCupRecord *modeRec = &data->colosseumModeCups[cupId];
+            if (legacy == NULL)
+                continue;
+            if (legacy->singlesClearRank > 0u)
+                CustomSave_PromoteColosseumModeClearRank(modeRec, FALSE, 1u, 0u, legacy->singlesClearRank);
+            if (legacy->doublesClearRank > 0u)
+                CustomSave_PromoteColosseumModeClearRank(modeRec, TRUE, 1u, 0u, legacy->doublesClearRank);
+        }
+    }
+}
+
 void CustomSave_InitDefaults(void)
 {
     struct CustomSaveData *data = &gSaveBlock3Ptr->custom;
 
-    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, quest, passive EXP, and extra cups.
+    // Zero the entire custom payload before stamping header, default ON mode, teams, colosseum, quest, passive EXP, extra cups, and v9 mode records.
     memset(data, 0, sizeof(*data));
     data->magic = CUSTOM_SAVE_MAGIC;
     data->version = CUSTOM_SAVE_VERSION;
@@ -94,6 +122,7 @@ void CustomSave_InitDefaults(void)
     ResetQuestPayload(&data->quest);
     ResetPassiveUnlockPayload(&data->passiveUnlock);
     ResetColosseumExtraCupsPayload(data);
+    ResetColosseumModePayload(data, FALSE);
     sAutosaveDirty = FALSE;
 }
 
@@ -157,8 +186,14 @@ void CustomSave_OnLoad(void)
         ResetColosseumExtraCupsPayload(data);
         data->version = 8u;
         [[fallthrough]];
+    case 8:
+        // v8 -> v9: preserve all v1..v8 payloads, initialize v9 Open/Closed/Hybrid + BO3
+        // preferences/records, and backfill prior clears into (Closed, BO1).
+        ResetColosseumModePayload(data, TRUE);
+        data->version = 9u;
+        [[fallthrough]];
     case CUSTOM_SAVE_VERSION:
-        // Current schema version (v8): clamp corrupted cached selectors and BP safely.
+        // Current schema version (v9): clamp corrupted cached selectors and BP safely.
         if (data->battleTeams.lastViewedTeam >= CUSTOM_BATTLE_TEAM_COUNT)
             data->battleTeams.lastViewedTeam = 0;
         if (data->colosseum.battlePoints > CUSTOM_COLOSSEUM_MAX_BP)
@@ -171,6 +206,13 @@ void CustomSave_OnLoad(void)
             data->colosseum.lastRank = 0;
         if (data->colosseum.lastEntrySource > 2u)
             data->colosseum.lastEntrySource = 0;
+        if (data->colosseumModeMeta.lastSheetMode >= CUSTOM_COLOSSEUM_MODE_SHEET_COUNT)
+            data->colosseumModeMeta.lastSheetMode = 0u;
+        if (data->colosseumModeMeta.lastMatchFormat >= CUSTOM_COLOSSEUM_MODE_MATCH_COUNT)
+            data->colosseumModeMeta.lastMatchFormat = 1u;
+        if (data->colosseumModeMeta.lastRecordCombo >= CUSTOM_COLOSSEUM_MODE_COMBO_COUNT
+         && data->colosseumModeMeta.lastRecordCombo != CUSTOM_COLOSSEUM_RECORD_COMBO_ALL)
+            data->colosseumModeMeta.lastRecordCombo = CUSTOM_COLOSSEUM_RECORD_COMBO_ALL;
         if (data->quest.lastCategory >= 5u)
             data->quest.lastCategory = 0;
         if (data->quest.lastFilter >= 4u)

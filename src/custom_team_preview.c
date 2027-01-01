@@ -35,6 +35,9 @@
 #include "constants/songs.h"
 #include "constants/species.h"
 #include "custom/ai_team_select.h"
+#if CUSTOM_COLOSSEUM
+#include "custom/colosseum.h"
+#endif
 #include "custom/owned_items.h"
 #if CUSTOM_POKEDEX_HD_UI
 #include "custom/pokedex_ui.h"
@@ -526,7 +529,13 @@ static bool32 TryOpenPokedexFromTeamPreview(u16 rawVkeys)
     for (i = 0; i < sPreviewState.opponentCount && count < CUSTOM_POKEDEX_MAX_BATTLE_ENTRIES; i++)
     {
         struct Pokemon copy = sPreviewState.opponentParty[i];
-        enum Species sp = SanitizePreviewOpponentPokedexSpecies((enum Species)GetMonData(&copy, MON_DATA_SPECIES));
+        enum Species rawSp = (enum Species)GetMonData(&copy, MON_DATA_SPECIES);
+        bool32 openSheet = FALSE;
+        enum Species sp;
+#if CUSTOM_COLOSSEUM
+        openSheet = CustomColosseum_IsCurrentRoundOpenSheet();
+#endif
+        sp = openSheet ? rawSp : SanitizePreviewOpponentPokedexSpecies(rawSp);
 
         if (sp == SPECIES_NONE || sp >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
             continue;
@@ -534,7 +543,7 @@ static bool32 TryOpenPokedexFromTeamPreview(u16 rawVkeys)
             initialIdx = count;
         entries[count].species = (u16)sp;
         entries[count].isOpponent = TRUE;
-        entries[count].allowForms = FALSE;
+        entries[count].allowForms = openSheet ? TRUE : FALSE;
         count++;
     }
 

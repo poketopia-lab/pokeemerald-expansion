@@ -30,6 +30,10 @@
 #define CUSTOM_COLOSSEUM_BATTLES_PER_CUP        7u
 #define CUSTOM_COLOSSEUM_REGULAR_BATTLES_PER_CUP (CUSTOM_COLOSSEUM_BATTLES_PER_CUP - 1u)
 #define CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX    (CUSTOM_COLOSSEUM_BATTLES_PER_CUP - 1u)
+#define CUSTOM_COLOSSEUM_BO3_FULL_BATTLES       4u
+#define CUSTOM_COLOSSEUM_BO3_FULL_LEADER_INDEX  (CUSTOM_COLOSSEUM_BO3_FULL_BATTLES - 1u)
+#define CUSTOM_COLOSSEUM_BO3_WINS_REQUIRED      2u
+#define CUSTOM_COLOSSEUM_BO3_MAX_GAMES          3u
 #define CUSTOM_COLOSSEUM_SINGLES_PICK_COUNT     3u
 #define CUSTOM_COLOSSEUM_DOUBLES_PICK_COUNT     4u
 #define CUSTOM_COLOSSEUM_RENTAL_COUNT           8u
@@ -73,6 +77,8 @@
 #define COLOSSEUM_ROSTER_COND_BONUS               (1u << 8)
 #define COLOSSEUM_ROSTER_COND_PASSIVE             (1u << 9)
 #define COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE (1u << 10)
+#define COLOSSEUM_ROSTER_COND_OPEN_SHEET          (1u << 11)
+#define COLOSSEUM_ROSTER_COND_CLOSED_SHEET        (1u << 12)
 
 /* 3-layer generated roster overlay field bitmasks (mirrored in gen_colosseum_rosters.py). */
 #define COLOSSEUM_OVL_FIELD_SPECIES               (1u << 0)
@@ -175,6 +181,35 @@ enum CustomColosseumFormat
     CUSTOM_COLOSSEUM_FORMAT_SINGLES = 0, /* 6->3 Singles */
     CUSTOM_COLOSSEUM_FORMAT_DOUBLES = 1, /* 6->4 Doubles */
     CUSTOM_COLOSSEUM_FORMAT_COUNT = 2,
+};
+
+/*
+ * Information disclosure policy for a Colosseum challenge run.
+ *   OPEN   - Full Open Team Sheet (default): items, abilities, 4 moves, Tera, nature,
+ *            passives, and Plate/Memory types disclosed symmetrically (EV/IV spreads hidden).
+ *   CLOSED - Traditional Japanese Closed Team Sheet (items/abilities/moves/Tera/Arceus types hidden).
+ *   HYBRID - Closed Sheet on regular rounds, switching to Open Sheet for the Leader Final.
+ */
+enum CustomColosseumSheetMode
+{
+    CUSTOM_COLOSSEUM_SHEET_OPEN = 0,
+    CUSTOM_COLOSSEUM_SHEET_CLOSED = 1,
+    CUSTOM_COLOSSEUM_SHEET_HYBRID = 2,
+    CUSTOM_COLOSSEUM_SHEET_COUNT = 3,
+};
+
+/*
+ * Match length & Best-of-3 format for a Colosseum challenge run.
+ *   BO1        - All 7 rounds are single-game matches.
+ *   LEADER_BO3 - Rounds 1..6 are BO1; Round 7 Leader Final is BO3 (first to 2 wins). Default.
+ *   FULL_BO3   - Shortened 4-round tournament (3 regular rounds + Leader Final), all rounds BO3.
+ */
+enum CustomColosseumMatchFormat
+{
+    CUSTOM_COLOSSEUM_MATCH_BO1 = 0,
+    CUSTOM_COLOSSEUM_MATCH_LEADER_BO3 = 1,
+    CUSTOM_COLOSSEUM_MATCH_FULL_BO3 = 2,
+    CUSTOM_COLOSSEUM_MATCH_COUNT = 3,
 };
 
 enum CustomColosseumRank
@@ -492,6 +527,7 @@ struct CustomColosseumRosterSetMeta
 {
     u8 flags;                    /* COLOSSEUM_SET_META_* bitmask */
     u8 weight;                   /* Base draw weight [1..255] */
+    u16 reqFlags;                /* Required COLOSSEUM_ROSTER_COND_* flags (0 = shared CTS+OTS) */
 };
 
 /*
@@ -594,10 +630,20 @@ struct CustomColosseumRunState
     u8 colosseumId;              /* enum CustomColosseumId */
     u8 format;                   /* enum CustomColosseumFormat */
     u8 rank;                     /* enum CustomColosseumRank */
+    u8 sheetMode;                /* enum CustomColosseumSheetMode (0=Open, 1=Closed, 2=Hybrid) */
+    u8 matchFormat;              /* enum CustomColosseumMatchFormat (0=BO1, 1=LeaderBO3, 2=FullBO3) */
     u8 entrySource;              /* enum CustomColosseumEntrySource */
     u8 entryIndex;               /* BattleTeam [0..5] or Rental [0..7] */
-    u8 battleIndex;              /* Current round [0..6]; 6 == Colosseum Leader */
-    u8 battlesWonInRun;          /* Wins accrued during this challenge [0..7] */
+    u8 battleIndex;              /* Current round [0..totalBattles-1]; final == Colosseum Leader */
+    u8 battlesWonInRun;          /* Round wins accrued during this challenge [0..7] */
+    u8 bo3PlayerWins;            /* Games won by player in active BO3 series [0..2] */
+    u8 bo3OppWins;               /* Games won by opponent in active BO3 series [0..2] */
+    u8 bo3GameIndex;             /* Current 0-based game index inside active BO3 series [0..2] */
+    bool8 bo3MidSeries;          /* TRUE while continuing Game 2/3 of the same BO3 opponent */
+    u8 bo3PrevPlayerPickedMask;  /* Publicly observed playerRoster slots brought in prior BO3 game(s) */
+    u8 bo3PrevPlayerLeadMask;    /* Publicly observed playerRoster slots led in prior BO3 game */
+    u8 bo3CurGamePickedMask;     /* Pending current game picked mask committed after game finishes */
+    u8 bo3CurGameLeadMask;       /* Pending current game lead mask committed after game finishes */
     u8 cauldronLevel;            /* Fiend's Cauldron level [0..4] (1.0x..2.5x) */
     u8 survivalHealsLeft;        /* Remaining Survival supplies [0..2] */
     bool8 neonTradeAvailable;    /* TRUE after winning Rounds 1..6 in Neon Colosseum */
@@ -1186,6 +1232,91 @@ enum CustomColosseumResult CustomColosseum_StartRunWithCauldron(
     u8 entryIndex,
     u8 cauldronLevel,
     struct CustomBattleRuleResult *outRuleResult);
+
+/*
+ * Validates eligibility and starts a new Colosseum run with explicit Fiend's Cauldron
+ * level [0..14], team sheet disclosure mode (Open / Closed / Hybrid), and match format
+ * (All-BO1 / Leader-BO3 / 4-Round Full-BO3).
+ *
+ * Preconditions:
+ *   colosseumId, format, rank, entrySource, sheetMode, matchFormat, and cauldronLevel
+ *   must be within enum bounds; SaveBlock3 is lazily initialized if needed.
+ * Postconditions:
+ *   On CUSTOM_COLOSSEUM_OK, persists last preferences into SaveBlock3 v9 and initializes
+ *   EWRAM run state at Round 1 (battleIndex == 0, BO3 counters zeroed).
+ * Returns:
+ *   CUSTOM_COLOSSEUM_OK on success, or CUSTOM_COLOSSEUM_ERR_* on validation/lock failure.
+ */
+enum CustomColosseumResult CustomColosseum_StartRunWithRules(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    enum CustomColosseumEntrySource entrySource,
+    u8 entryIndex,
+    u8 cauldronLevel,
+    enum CustomColosseumSheetMode sheetMode,
+    enum CustomColosseumMatchFormat matchFormat,
+    struct CustomBattleRuleResult *outRuleResult);
+
+/*
+ * Returns total rounds in a run for matchFormat: 4 for FULL_BO3, 7 for BO1 / LEADER_BO3.
+ */
+u8 CustomColosseum_GetTotalBattlesForMatchFormat(enum CustomColosseumMatchFormat matchFormat);
+
+/*
+ * Returns total rounds in the currently active run (4 for FULL_BO3, 7 otherwise).
+ */
+u8 CustomColosseum_GetTotalBattlesInRun(void);
+
+/*
+ * Reports whether battleIndex is the Colosseum Leader final round for matchFormat.
+ */
+bool32 CustomColosseum_IsLeaderBattleIndex(u8 battleIndex, enum CustomColosseumMatchFormat matchFormat);
+
+/*
+ * Reports whether Open Team Sheet disclosure applies for (sheetMode, battleIndex, matchFormat).
+ */
+bool32 CustomColosseum_IsRoundOpenSheet(
+    enum CustomColosseumSheetMode sheetMode,
+    u8 battleIndex,
+    enum CustomColosseumMatchFormat matchFormat);
+
+/*
+ * Reports whether Best-of-3 (first to 2 wins) applies for (matchFormat, battleIndex).
+ */
+bool32 CustomColosseum_IsRoundBo3(enum CustomColosseumMatchFormat matchFormat, u8 battleIndex);
+
+/*
+ * Queries active run's current round / live battle Open Sheet and BO3 states.
+ * All return FALSE outside normal Colosseum runs (including Opening and Sparring).
+ */
+bool32 CustomColosseum_IsCurrentRoundOpenSheet(void);
+bool32 CustomColosseum_IsActiveBattleOpenSheet(void);
+bool32 CustomColosseum_IsCurrentRoundBo3(void);
+bool32 CustomColosseum_IsActiveBattleBo3(void);
+
+/*
+ * Reads/writes persisted v9 sheet mode, match format, and records filter preferences.
+ */
+enum CustomColosseumSheetMode CustomColosseum_GetLastSheetMode(void);
+enum CustomColosseumMatchFormat CustomColosseum_GetLastMatchFormat(void);
+u8 CustomColosseum_GetLastRecordCombo(void);
+void CustomColosseum_SetLastRecordCombo(u8 combo);
+
+/*
+ * Returns read-only pointer to v9 per-mode cup record for colosseumId, or NULL if invalid.
+ */
+const struct CustomColosseumModeCupRecord *CustomColosseum_GetModeCupRecord(enum CustomColosseumId colosseumId);
+
+/*
+ * Returns the 2-bit clear rank (0=none, 1=Standard, 2=Master) achieved for one
+ * (colosseumId, format, sheetMode, matchFormat) combination.
+ */
+u8 CustomColosseum_GetModeClearRank(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumSheetMode sheetMode,
+    enum CustomColosseumMatchFormat matchFormat);
 
 /*
  * Voluntarily retires from an active Colosseum run during Intermission.

@@ -912,3 +912,93 @@ TEST("CustomTeamPreview publishes HPT1 Colosseum round metadata for regular, ret
 
     CustomColosseum_AbortRun();
 }
+
+TEST("CustomTeamPreview HPT1 Open Team Sheet discloses item, ability, 4 moves, Tera, Mint nature, Arceus Plate type, and zeroes stats[6]")
+{
+    struct Pokemon player[6];
+    struct Pokemon opp[6];
+    const struct CustomMgbaExtPacket *pkt;
+    u16 move0 = MOVE_JUDGMENT;
+    u16 move1 = MOVE_PROTECT;
+    u16 move2 = MOVE_RECOVER;
+    u16 move3 = MOVE_FLAMETHROWER;
+    u8 mintModest = NATURE_MODEST;
+    u8 teraFire = TYPE_FIRE;
+    u8 i;
+
+    CustomSave_InitDefaults();
+    CustomColosseum_AbortRun();
+    ZeroPlayerPartyMons();
+
+    for (i = 0; i < 4; i++)
+    {
+        CreateAliveMon(&player[i], SPECIES_CHARIZARD + i * 3u, 50);
+        gParties[B_TRAINER_PLAYER][i] = player[i];
+    }
+    gPartiesCount[B_TRAINER_PLAYER] = 4;
+
+    /* Opponent slot 0: Arceus holding Flame Plate + Modest mint + Fire Tera + 4 known moves;
+     * Opponent slot 1: Silvally holding Water Memory. */
+    memset(opp, 0, sizeof(opp));
+    CreateOpponentMon(&opp[0], SPECIES_ARCEUS_NORMAL, ITEM_FLAME_PLATE);
+    SetMonData(&opp[0], MON_DATA_MOVE1, &move0);
+    SetMonData(&opp[0], MON_DATA_MOVE2, &move1);
+    SetMonData(&opp[0], MON_DATA_MOVE3, &move2);
+    SetMonData(&opp[0], MON_DATA_MOVE4, &move3);
+    SetMonData(&opp[0], MON_DATA_HIDDEN_NATURE, &mintModest);
+    SetMonData(&opp[0], MON_DATA_TERA_TYPE, &teraFire);
+    CalculateMonStats(&opp[0]);
+    CreateOpponentMon(&opp[1], SPECIES_SILVALLY_NORMAL, ITEM_WATER_MEMORY);
+    CreateOpponentMon(&opp[2], SPECIES_GARCHOMP, ITEM_CHOICE_SCARF);
+
+    /* 1. CLOSED sheet: opponent item, ability, moves, Tera, nature, stats, and Arceus/Silvally types stay hidden. */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_CLOSED, CUSTOM_COLOSSEUM_MATCH_BO1, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, 3, 3, NULL));
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_EQ(pkt->roundFlags & CUSTOM_MGBA_PREVIEW_ROUND_OPEN_SHEET, 0u);
+    EXPECT_EQ(pkt->opponentParty[0].item, ITEM_NONE);
+    EXPECT_EQ(pkt->opponentParty[0].ability, ABILITY_NONE);
+    EXPECT_EQ(pkt->opponentParty[0].moves[0], MOVE_NONE);
+    EXPECT_EQ(pkt->opponentParty[0].teraType, TYPE_NONE);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->opponentParty[0].typeDisplayPolicy), TYPE_DISPLAY_HIDDEN);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_NATURE_UP(pkt->opponentParty[0].typeDisplayPolicy), 0u);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->opponentParty[1].typeDisplayPolicy), TYPE_DISPLAY_BASE_ONLY);
+    for (i = 0; i < 6; i++)
+        EXPECT_EQ(pkt->opponentParty[0].stats[i], 0u);
+    CustomColosseum_AbortRun();
+
+    /* 2. OPEN + FULL_BO3 sheet: discloses item, ability, 4 moves, Tera, Mint nature (+SpA=3, -Atk=1),
+     * real Arceus Plate (FIRE) & Silvally Memory (WATER) types, BO3 flags/score, while keeping stats[6] strictly 0! */
+    EXPECT_EQ(CustomColosseum_StartRunWithRules(
+        CUSTOM_COLOSSEUM_GATE, CUSTOM_COLOSSEUM_FORMAT_SINGLES, CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_RENTAL, 0, 4u,
+        CUSTOM_COLOSSEUM_SHEET_OPEN, CUSTOM_COLOSSEUM_MATCH_FULL_BO3, NULL), CUSTOM_COLOSSEUM_OK);
+    EXPECT(CustomTeamPreview_InitFromParties(player, 4, opp, 3, 3, NULL));
+    CustomTeamPreview_Publish();
+    pkt = CustomMgbaExt_GetLastPacket();
+    EXPECT_NE(pkt->roundFlags & CUSTOM_MGBA_PREVIEW_ROUND_OPEN_SHEET, 0u);
+    EXPECT_NE(pkt->roundFlags & CUSTOM_MGBA_PREVIEW_ROUND_BO3, 0u);
+    EXPECT_EQ(pkt->roundTotal, CUSTOM_COLOSSEUM_BO3_FULL_BATTLES);
+    EXPECT_EQ(pkt->opponentParty[0].item, ITEM_FLAME_PLATE);
+    EXPECT_EQ(pkt->opponentParty[0].ability, ABILITY_MULTITYPE);
+    EXPECT_EQ(pkt->opponentParty[0].moves[0], MOVE_JUDGMENT);
+    EXPECT_EQ(pkt->opponentParty[0].moves[1], MOVE_PROTECT);
+    EXPECT_EQ(pkt->opponentParty[0].teraType, TYPE_FIRE);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->opponentParty[0].typeDisplayPolicy), TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(pkt->opponentParty[0].type1, TYPE_FIRE);
+    EXPECT_EQ(pkt->opponentParty[0].type2, TYPE_FIRE);
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_NATURE_UP(pkt->opponentParty[0].typeDisplayPolicy), 3u);   /* UI SpA */
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_NATURE_DOWN(pkt->opponentParty[0].typeDisplayPolicy), 1u); /* UI Atk */
+    EXPECT_EQ(CUSTOM_MGBA_PREVIEW_POLICY(pkt->opponentParty[1].typeDisplayPolicy), TYPE_DISPLAY_PUBLIC);
+    EXPECT_EQ(pkt->opponentParty[1].type1, TYPE_WATER);
+    EXPECT_EQ(pkt->opponentParty[1].type2, TYPE_WATER);
+    EXPECT_EQ(pkt->opponentParty[1].item, ITEM_WATER_MEMORY);
+    for (i = 0; i < 6; i++)
+        EXPECT_EQ(pkt->opponentParty[0].stats[i], 0u);
+
+    CustomColosseum_AbortRun();
+}

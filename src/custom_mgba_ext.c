@@ -4,6 +4,7 @@
 #include "item.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
+#include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
 #include "constants/pokemon.h"
@@ -234,10 +235,38 @@ u16 CustomMgbaExt_ReadVirtualKeys(void)
     return *REG_CUSTOM_MGBA_EXT_VKEYS;
 }
 
-void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder)
+void CustomMgbaExt_ResolveOpenSheetTypes(enum Species species, enum Item item, u8 *outType1, u8 *outType2)
+{
+    u8 t1 = GetSpeciesType(species, 0);
+    u8 t2 = GetSpeciesType(species, 1);
+
+    // Under Open Team Sheet, held Plates/Memories expose Arceus and Silvally real types.
+    if (item != ITEM_NONE)
+    {
+        enum HoldEffect holdEffect = GetItemHoldEffect(item);
+        if ((IsArceusSpecies(species) && holdEffect == HOLD_EFFECT_PLATE)
+         || (IsSilvallySpecies(species) && holdEffect == HOLD_EFFECT_MEMORY))
+        {
+            u32 sec = GetItemSecondaryId(item);
+            if (sec != TYPE_NONE && sec < NUMBER_OF_MON_TYPES)
+            {
+                t1 = (u8)sec;
+                t2 = (u8)sec;
+            }
+        }
+    }
+
+    if (outType1 != NULL)
+        *outType1 = t1;
+    if (outType2 != NULL)
+        *outType2 = t2;
+}
+
+void CustomMgbaExt_FillPreviewMonFromPokemonEx(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder, bool32 openSheet)
 {
     struct Pokemon copy;
     enum Species species;
+    enum Item item;
 
     if (outMon == NULL)
         return;
@@ -251,8 +280,9 @@ void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon
     if (species == SPECIES_NONE || species >= NUM_SPECIES || GetMonData(&copy, MON_DATA_IS_EGG))
         return;
 
+    item = (enum Item)GetMonData(&copy, MON_DATA_HELD_ITEM);
     outMon->species = (u16)species;
-    outMon->item = (u16)GetMonData(&copy, MON_DATA_HELD_ITEM);
+    outMon->item = (u16)item;
     outMon->ability = (u16)GetMonAbility(&copy);
     outMon->moves[0] = (u16)GetMonData(&copy, MON_DATA_MOVE1);
     outMon->moves[1] = (u16)GetMonData(&copy, MON_DATA_MOVE2);
@@ -262,7 +292,7 @@ void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon
     outMon->teraType = (u8)GetMonData(&copy, MON_DATA_TERA_TYPE);
     outMon->type1 = GetSpeciesType(species, 0);
     outMon->type2 = GetSpeciesType(species, 1);
-    outMon->typeDisplayPolicy = (u8)(isOpponent ? CustomMgbaExt_GetTypeDisplayPolicy(species) : TYPE_DISPLAY_PUBLIC);
+    outMon->typeDisplayPolicy = (u8)((isOpponent && !openSheet) ? CustomMgbaExt_GetTypeDisplayPolicy(species) : TYPE_DISPLAY_PUBLIC);
     outMon->selectionOrder = isOpponent ? 0 : selectionOrder;
     outMon->stats[0] = (u16)GetMonData(&copy, MON_DATA_MAX_HP);
     outMon->stats[1] = (u16)GetMonData(&copy, MON_DATA_ATK);
@@ -271,15 +301,30 @@ void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon
     outMon->stats[4] = (u16)GetMonData(&copy, MON_DATA_SPDEF);
     outMon->stats[5] = (u16)GetMonData(&copy, MON_DATA_SPEED);
 
-    // Opponent entries: strip every hidden field at the source, then apply the type policy.
     if (isOpponent)
     {
-        CustomMgbaExt_RedactOpponentPreviewMon(outMon);
+        if (!openSheet)
+        {
+            // Closed Sheet: strip every hidden field at the source and apply Arceus/Silvally policy.
+            CustomMgbaExt_RedactOpponentPreviewMon(outMon);
+            return;
+        }
+
+        // Open Sheet: reveal Plate/Memory types, item, ability, moves, Tera, and mint nature,
+        // while strictly zeroing stats[6] so EV/IV spreads remain hidden.
+        CustomMgbaExt_ResolveOpenSheetTypes(species, item, &outMon->type1, &outMon->type2);
+        memset(outMon->stats, 0, sizeof(outMon->stats));
+        outMon->typeDisplayPolicy = (u8)(TYPE_DISPLAY_PUBLIC | PackNatureBits(GetMonData(&copy, MON_DATA_HIDDEN_NATURE)));
         return;
     }
 
     // Player entries: pack the effective (mint-aware) nature into the spare policy bits.
     outMon->typeDisplayPolicy |= PackNatureBits(GetMonData(&copy, MON_DATA_HIDDEN_NATURE));
+}
+
+void CustomMgbaExt_FillPreviewMonFromPokemon(struct CustomMgbaPreviewMon *outMon, const struct Pokemon *mon, bool32 isOpponent, u8 selectionOrder)
+{
+    CustomMgbaExt_FillPreviewMonFromPokemonEx(outMon, mon, isOpponent, selectionOrder, FALSE);
 }
 
 void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerParty, u8 playerCount, const struct Pokemon *opponentParty, u8 opponentCount, const u8 *playerSelectionOrder, u8 focusSide, u8 focusSlot, enum CustomMgbaDetailTab tab, u8 pickCount, const u8 *titleUtf8)
@@ -319,80 +364,92 @@ void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerPar
     sCustomMgbaExtPacket.roundTotal = 0u;
     sCustomMgbaExtPacket.roundReserved = 0u;
 
-#if CUSTOM_COLOSSEUM
     {
+        bool32 openSheet = FALSE;
+#if CUSTOM_COLOSSEUM
         const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
         if (run != NULL && run->runActive)
         {
             sCustomMgbaExtPacket.allowedGimmickMask = (u8)(CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT | (run->activeGimmickMask & 0x7Fu));
-            // Populate 7-battle Colosseum round badge metadata; keep Opening/Sparring distinct so "Battle X/7" never leaks.
+            // Populate Colosseum round/sheet/BO3 metadata; keep Opening/Sparring distinct.
             if (run->specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
             {
                 const struct CustomColosseumOpponentDef *activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
                 u8 flags = CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE;
 
-                if (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
+                openSheet = CustomColosseum_IsCurrentRoundOpenSheet();
+                if (CustomColosseum_IsLeaderBattleIndex(
+                        run->battleIndex,
+                        (enum CustomColosseumMatchFormat)run->matchFormat)
                  || (activeOpp != NULL && activeOpp->isLeader))
                     flags |= CUSTOM_MGBA_PREVIEW_ROUND_LEADER;
                 if (run->activeBattleIsRetry)
                     flags |= CUSTOM_MGBA_PREVIEW_ROUND_RETRY;
+                if (openSheet)
+                    flags |= CUSTOM_MGBA_PREVIEW_ROUND_OPEN_SHEET;
+                if (CustomColosseum_IsCurrentRoundBo3())
+                    flags |= CUSTOM_MGBA_PREVIEW_ROUND_BO3;
 
                 sCustomMgbaExtPacket.roundFlags = flags;
                 sCustomMgbaExtPacket.roundNumber = (u8)(run->battleIndex + 1u);
-                sCustomMgbaExtPacket.roundTotal = CUSTOM_COLOSSEUM_BATTLES_PER_CUP;
+                sCustomMgbaExtPacket.roundTotal = CustomColosseum_GetTotalBattlesInRun();
+                sCustomMgbaExtPacket.roundReserved = CUSTOM_MGBA_PREVIEW_PACK_BO3_META(
+                    run->bo3PlayerWins,
+                    run->bo3OppWins,
+                    run->bo3GameIndex,
+                    run->sheetMode);
             }
             else
             {
                 sCustomMgbaExtPacket.roundFlags = CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL;
             }
         }
-    }
 #endif
 #if CUSTOM_BATTLE_TEAM_PREVIEW
-    CustomTeamPreview_GetTimerHudSnapshot(&sCustomMgbaExtPacket.previewTimerTenths, &sCustomMgbaExtPacket.previewTimerFlags);
+        CustomTeamPreview_GetTimerHudSnapshot(&sCustomMgbaExtPacket.previewTimerTenths, &sCustomMgbaExtPacket.previewTimerFlags);
 #endif
 
-    {
-        u8 playerPassiveMask = CustomPassive_ComputePlayerEligibleMask(playerParty, playerCount);
-        u8 oppPassiveMask = 0u;
-
-        if (CustomPassive_IsEnabled())
         {
+            u8 playerPassiveMask = CustomPassive_ComputePlayerEligibleMask(playerParty, playerCount);
+            u8 oppPassiveMask = 0u;
+
+            if (CustomPassive_IsEnabled())
+            {
 #if CUSTOM_COLOSSEUM
-            const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
-            if (run != NULL && run->runActive)
-                oppPassiveMask = run->oppPassiveEligibleMask;
-            else
+                if (run != NULL && run->runActive)
+                    oppPassiveMask = run->oppPassiveEligibleMask;
+                else
 #endif
-            if (CustomPassive_IsAllUnlockedMode())
-                oppPassiveMask = 0x3Fu;
-        }
-
-        for (i = 0; i < PARTY_SIZE; i++)
-        {
-            u8 order = (playerSelectionOrder != NULL) ? (u8)(playerSelectionOrder[i] & CUSTOM_MGBA_PREVIEW_ORDER_MASK) : 0u;
-            if (playerParty != NULL && i < playerCount)
-            {
-                CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.playerParty[i], &playerParty[i], FALSE, order);
-                if ((playerPassiveMask & (1u << i)) != 0u)
-                    sCustomMgbaExtPacket.playerParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
-            }
-            else
-            {
-                memset(&sCustomMgbaExtPacket.playerParty[i], 0, sizeof(sCustomMgbaExtPacket.playerParty[i]));
+                if (CustomPassive_IsAllUnlockedMode())
+                    oppPassiveMask = 0x3Fu;
             }
 
-            if (opponentParty != NULL && i < opponentCount)
+            for (i = 0; i < PARTY_SIZE; i++)
             {
-                CustomMgbaExt_FillPreviewMonFromPokemon(&sCustomMgbaExtPacket.opponentParty[i], &opponentParty[i], TRUE, 0);
-                // Stamp ONLY the per-mon PAS badge bit AFTER opponent redaction (exact passive ID remains hidden).
-                if (sCustomMgbaExtPacket.opponentParty[i].species != SPECIES_NONE
-                 && (oppPassiveMask & (1u << i)) != 0u)
-                    sCustomMgbaExtPacket.opponentParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
-            }
-            else
-            {
-                memset(&sCustomMgbaExtPacket.opponentParty[i], 0, sizeof(sCustomMgbaExtPacket.opponentParty[i]));
+                u8 order = (playerSelectionOrder != NULL) ? (u8)(playerSelectionOrder[i] & CUSTOM_MGBA_PREVIEW_ORDER_MASK) : 0u;
+                if (playerParty != NULL && i < playerCount)
+                {
+                    CustomMgbaExt_FillPreviewMonFromPokemonEx(&sCustomMgbaExtPacket.playerParty[i], &playerParty[i], FALSE, order, openSheet);
+                    if ((playerPassiveMask & (1u << i)) != 0u)
+                        sCustomMgbaExtPacket.playerParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
+                }
+                else
+                {
+                    memset(&sCustomMgbaExtPacket.playerParty[i], 0, sizeof(sCustomMgbaExtPacket.playerParty[i]));
+                }
+
+                if (opponentParty != NULL && i < opponentCount)
+                {
+                    CustomMgbaExt_FillPreviewMonFromPokemonEx(&sCustomMgbaExtPacket.opponentParty[i], &opponentParty[i], TRUE, 0, openSheet);
+                    // Stamp per-mon PAS badge bit (Open Sheet renderer also looks up exact passive name).
+                    if (sCustomMgbaExtPacket.opponentParty[i].species != SPECIES_NONE
+                     && (oppPassiveMask & (1u << i)) != 0u)
+                        sCustomMgbaExtPacket.opponentParty[i].selectionOrder |= CUSTOM_MGBA_PREVIEW_PASSIVE_FLAG;
+                }
+                else
+                {
+                    memset(&sCustomMgbaExtPacket.opponentParty[i], 0, sizeof(sCustomMgbaExtPacket.opponentParty[i]));
+                }
             }
         }
     }
