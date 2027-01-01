@@ -307,13 +307,38 @@ void CustomMgbaExt_PublishTeamPreviewFromParties(const struct Pokemon *playerPar
     sCustomMgbaExtPacket.allowedGimmickMask = 0u;
     sCustomMgbaExtPacket.previewTimerFlags = 0u;
     sCustomMgbaExtPacket.previewTimerTenths = 0u;
-    memset(sCustomMgbaExtPacket.reservedMeta, 0, sizeof(sCustomMgbaExtPacket.reservedMeta));
+    sCustomMgbaExtPacket.roundFlags = 0u;
+    sCustomMgbaExtPacket.roundNumber = 0u;
+    sCustomMgbaExtPacket.roundTotal = 0u;
+    sCustomMgbaExtPacket.roundReserved = 0u;
 
 #if CUSTOM_COLOSSEUM
     {
         const struct CustomColosseumRunState *run = CustomColosseum_GetRunState();
         if (run != NULL && run->runActive)
+        {
             sCustomMgbaExtPacket.allowedGimmickMask = (u8)(CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT | (run->activeGimmickMask & 0x7Fu));
+            // Populate 7-battle Colosseum round badge metadata; keep Opening/Sparring distinct so "Battle X/7" never leaks.
+            if (run->specialBattleKind == CUSTOM_MGBA_COLOSSEUM_SPECIAL_NONE)
+            {
+                const struct CustomColosseumOpponentDef *activeOpp = CustomColosseum_GetActiveOpponentVariantDef();
+                u8 flags = CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE;
+
+                if (run->battleIndex == CUSTOM_COLOSSEUM_LEADER_BATTLE_INDEX
+                 || (activeOpp != NULL && activeOpp->isLeader))
+                    flags |= CUSTOM_MGBA_PREVIEW_ROUND_LEADER;
+                if (run->activeBattleIsRetry)
+                    flags |= CUSTOM_MGBA_PREVIEW_ROUND_RETRY;
+
+                sCustomMgbaExtPacket.roundFlags = flags;
+                sCustomMgbaExtPacket.roundNumber = (u8)(run->battleIndex + 1u);
+                sCustomMgbaExtPacket.roundTotal = CUSTOM_COLOSSEUM_BATTLES_PER_CUP;
+            }
+            else
+            {
+                sCustomMgbaExtPacket.roundFlags = CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL;
+            }
+        }
     }
 #endif
 #if CUSTOM_BATTLE_TEAM_PREVIEW
@@ -562,6 +587,14 @@ void CustomMgbaExt_PublishTeamPreviewDemo(u8 focusSide, u8 focusSlot, enum Custo
     sCustomMgbaExtPacket.detailTab = (u8)tab;
     sCustomMgbaExtPacket.pickCount = 4;
     CopyUtf8Bounded(sCustomMgbaExtPacket.titleUtf8, sPocTitleUtf8, sizeof(sCustomMgbaExtPacket.titleUtf8));
+    // Clear live-battle metadata so demo packets never retain stale timer or Colosseum round flags.
+    sCustomMgbaExtPacket.allowedGimmickMask = 0u;
+    sCustomMgbaExtPacket.previewTimerFlags = 0u;
+    sCustomMgbaExtPacket.previewTimerTenths = 0u;
+    sCustomMgbaExtPacket.roundFlags = 0u;
+    sCustomMgbaExtPacket.roundNumber = 0u;
+    sCustomMgbaExtPacket.roundTotal = 0u;
+    sCustomMgbaExtPacket.roundReserved = 0u;
 
     // Populate player and opponent parties, applying runtime type-disclosure policy to opponent slots.
     for (u32 i = 0; i < 6; i++)

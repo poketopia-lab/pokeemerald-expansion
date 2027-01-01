@@ -3453,14 +3453,13 @@ static void Task_CustomColosseumUi(u8 taskId)
             sUiState.inTeamPreview = FALSE;
             if (CustomTeamPreview_GetState()->confirmed)
             {
-                PlaySE(SE_SELECT);
+                // Confirmation SE (SE_SUCCESS) is already played inside CustomTeamPreview_StepInput().
                 DestroyTask(taskId);
                 LaunchConfirmedColosseumBattle();
                 return;
             }
 
-            // Cancelled Team Preview -> return seamlessly to Intermission screen.
-            PlaySE(SE_PC_OFF);
+            // Cancelled Team Preview -> return seamlessly to Intermission screen (SE_PC_OFF played in StepInput).
             CustomColosseumUi_Publish();
             sUiState.dirty = FALSE;
         }

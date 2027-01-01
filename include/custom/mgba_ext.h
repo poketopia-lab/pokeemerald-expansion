@@ -245,6 +245,12 @@ struct CustomMgbaPreviewMon
 #define CUSTOM_MGBA_PREVIEW_TIMER_WARN            (1u << 2) /* <= 15s remaining */
 #define CUSTOM_MGBA_PREVIEW_TIMER_PAUSE_ALLOWED   (1u << 3) /* pause toggle [ZL]/[L+R] is enabled */
 
+/* HPT1 preview round context flags (packed in roundFlags; 0 = non-Colosseum). */
+#define CUSTOM_MGBA_PREVIEW_ROUND_ACTIVE          (1u << 0) /* 7-battle Colosseum run round badge valid */
+#define CUSTOM_MGBA_PREVIEW_ROUND_LEADER          (1u << 1) /* Battle 7 Leader or Cross-Cup Master Leader */
+#define CUSTOM_MGBA_PREVIEW_ROUND_RETRY           (1u << 2) /* Mid-run 1-battle retry (activeBattleIsRetry) */
+#define CUSTOM_MGBA_PREVIEW_ROUND_SPECIAL         (1u << 3) /* Non-7-battle special exhibition (Opening/Sparring) */
+
 struct CustomMgbaExtPacket
 {
     u32 magic;               /* CUSTOM_MGBA_EXT_PKT_MAGIC ("HPT1") */
@@ -259,7 +265,10 @@ struct CustomMgbaExtPacket
     u8 allowedGimmickMask;   /* CUSTOM_MGBA_PREVIEW_GIMMICK_EXPLICIT | active gimmick bitmask */
     u8 previewTimerFlags;    /* Bitmask of CUSTOM_MGBA_PREVIEW_TIMER_* */
     u16 previewTimerTenths;  /* Remaining Team Preview clock in 0.1s [0..1200] */
-    u8 reservedMeta[4];      /* Explicit 0 padding keeping 464 B ABI unchanged */
+    u8 roundFlags;           /* Bitmask of CUSTOM_MGBA_PREVIEW_ROUND_* (0 = non-Colosseum) */
+    u8 roundNumber;          /* 1-based Colosseum round [1..7] when ROUND_ACTIVE; 0 otherwise */
+    u8 roundTotal;           /* Total rounds in run (7) when ROUND_ACTIVE; 0 otherwise */
+    u8 roundReserved;        /* Explicit 0 padding keeping 464 B ABI unchanged */
     struct CustomMgbaPreviewMon playerParty[6];
     struct CustomMgbaPreviewMon opponentParty[6];
 };
