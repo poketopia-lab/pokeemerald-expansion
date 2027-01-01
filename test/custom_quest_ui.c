@@ -163,7 +163,8 @@ TEST("CustomQuest Step 2 hooks auto-complete Colosseum, Shop, Cauldron, Survival
     catalogCount = CustomScout_GetCatalogCount();
     for (i = 0; i < catalogCount; i++)
     {
-        if (CustomScout_IsEntryUnlocked(i))
+        const struct CustomScoutEntry *entry = CustomScout_GetCatalogEntry(i);
+        if (entry != NULL && CustomScout_IsEntryUnlocked(i) && CustomScout_IsSpeciesInActivePool(entry->species))
         {
             unlockedIdx = i;
             foundUnlocked = TRUE;

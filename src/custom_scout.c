@@ -235,13 +235,14 @@ static bool32 MatchesRaritySubBand(enum Species species, enum CustomScoutSubBand
  * using a two-pass scan (zero stack array overhead on ARM7TDMI).
  *
  * Params:
- *   table           - Candidate catalog array.
- *   tableCount      - Number of entries in `table`.
- *   targetRarity    - Required rarity bucket.
- *   subBand         - Optional rank sub-band filter within `targetRarity`.
- *   pickedDex       - Already chosen National Dex numbers.
- *   pickedCount     - Count of entries in `pickedDex`.
- *   outCatalogIndex - Output index into `table` when TRUE is returned.
+ *   table                - Candidate catalog array.
+ *   tableCount           - Number of entries in `table`.
+ *   targetRarity         - Required rarity bucket.
+ *   subBand              - Optional rank sub-band filter within `targetRarity`.
+ *   restrictToFinalOrExc - When TRUE, skips non-exception pre-evolutions.
+ *   pickedDex            - Already chosen National Dex numbers.
+ *   pickedCount          - Count of entries in `pickedDex`.
+ *   outCatalogIndex      - Output index into `table` when TRUE is returned.
  * Returns:
  *   TRUE when an eligible unused entry was selected; FALSE when exhausted.
  */
@@ -250,6 +251,7 @@ static bool32 PickUnusedFromRarityInSubBand(
     u16 tableCount,
     u8 targetRarity,
     enum CustomScoutSubBand subBand,
+    bool32 restrictToFinalOrExc,
     const u16 *pickedDex,
     u8 pickedCount,
     u16 *outCatalogIndex)
@@ -273,6 +275,8 @@ static bool32 PickUnusedFromRarityInSubBand(
 
         if (table[cand].rarity != targetRarity)
             continue;
+        if (restrictToFinalOrExc && !CustomScout_IsSpeciesFinalOrException(table[cand].species))
+            continue;
         if (!MatchesRaritySubBand(table[cand].species, subBand))
             continue;
         dexNum = SpeciesToNationalPokedexNum(table[cand].species);
@@ -282,11 +286,13 @@ static bool32 PickUnusedFromRarityInSubBand(
         return TRUE;
     }
 
-    // Fallback Pass 1: count distinct-dex entries matching rarity and sub-band.
+    // Fallback Pass 1: count distinct-dex entries matching rarity, pool policy, and sub-band.
     for (i = 0; i < tableCount; i++)
     {
         u16 dexNum;
         if (table[i].rarity != targetRarity)
+            continue;
+        if (restrictToFinalOrExc && !CustomScout_IsSpeciesFinalOrException(table[i].species))
             continue;
         if (!MatchesRaritySubBand(table[i].species, subBand))
             continue;
@@ -306,6 +312,8 @@ static bool32 PickUnusedFromRarityInSubBand(
     {
         u16 dexNum;
         if (table[i].rarity != targetRarity)
+            continue;
+        if (restrictToFinalOrExc && !CustomScout_IsSpeciesFinalOrException(table[i].species))
             continue;
         if (!MatchesRaritySubBand(table[i].species, subBand))
             continue;
@@ -329,13 +337,14 @@ static bool32 PickUnusedFromRarityInSubBand(
  * alternate sub-band (or full rarity pool) if the preferred sub-band is empty.
  *
  * Params:
- *   table           - Candidate catalog array.
- *   tableCount      - Number of entries in `table`.
- *   targetRarity    - Required rarity bucket.
- *   gachaTier       - Gacha tier [0..3], or 0xFFu for uniform rarity sampling.
- *   pickedDex       - Already chosen National Dex numbers.
- *   pickedCount     - Count of entries in `pickedDex`.
- *   outCatalogIndex - Output index into `table` when TRUE is returned.
+ *   table                - Candidate catalog array.
+ *   tableCount           - Number of entries in `table`.
+ *   targetRarity         - Required rarity bucket.
+ *   gachaTier            - Gacha tier [0..3], or 0xFFu for uniform rarity sampling.
+ *   restrictToFinalOrExc - When TRUE, skips non-exception pre-evolutions.
+ *   pickedDex            - Already chosen National Dex numbers.
+ *   pickedCount          - Count of entries in `pickedDex`.
+ *   outCatalogIndex      - Output index into `table` when TRUE is returned.
  * Returns:
  *   TRUE when an eligible unused entry was selected; FALSE when exhausted.
  */
@@ -344,6 +353,7 @@ static bool32 PickUnusedFromRarityForTier(
     u16 tableCount,
     u8 targetRarity,
     u8 gachaTier,
+    bool32 restrictToFinalOrExc,
     const u16 *pickedDex,
     u8 pickedCount,
     u16 *outCatalogIndex)
@@ -398,15 +408,15 @@ static bool32 PickUnusedFromRarityForTier(
 
     if (firstBand != CUSTOM_SCOUT_SUBBAND_ANY)
     {
-        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, firstBand, pickedDex, pickedCount, outCatalogIndex))
+        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, firstBand, restrictToFinalOrExc, pickedDex, pickedCount, outCatalogIndex))
             return TRUE;
-        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, fallbackBand, pickedDex, pickedCount, outCatalogIndex))
+        if (PickUnusedFromRarityInSubBand(table, tableCount, targetRarity, fallbackBand, restrictToFinalOrExc, pickedDex, pickedCount, outCatalogIndex))
             return TRUE;
     }
 
     // Uniform fallback handles gachaTier == 0xFFu, R-tier, SR/UR at tiers < 3, and synthetic pools.
     return PickUnusedFromRarityInSubBand(
-        table, tableCount, targetRarity, CUSTOM_SCOUT_SUBBAND_ANY, pickedDex, pickedCount, outCatalogIndex);
+        table, tableCount, targetRarity, CUSTOM_SCOUT_SUBBAND_ANY, restrictToFinalOrExc, pickedDex, pickedCount, outCatalogIndex);
 }
 
 static enum CustomScoutGrantDest TranslateGiveResult(u32 giveResult, u8 *outBoxId, u8 *outBoxPos)
@@ -592,6 +602,34 @@ void CustomScout_CountOwnedSpeciesBatch(const u16 *speciesList, u16 *outCounts, 
             }
         }
     }
+}
+
+bool32 CustomScout_IsIncludePreEvoEnabled(void)
+{
+    return CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO) ? TRUE : FALSE;
+}
+
+bool32 CustomScout_IsSpeciesFinalOrException(enum Species species)
+{
+    u8 flags;
+
+    // Guard invalid or empty species IDs.
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return FALSE;
+
+    flags = CustomSpeciesRank_GetFlags(species);
+    return ((flags & (CUSTOM_SPECIES_RANK_FLAG_FINAL_STAGE | CUSTOM_SPECIES_RANK_FLAG_PRE_EVO_EXCEPTION)) != 0u)
+        ? TRUE
+        : FALSE;
+}
+
+bool32 CustomScout_IsSpeciesInActivePool(enum Species species)
+{
+    if (species == SPECIES_NONE || (u32)species >= NUM_SPECIES)
+        return FALSE;
+    if (CustomScout_IsIncludePreEvoEnabled())
+        return TRUE;
+    return CustomScout_IsSpeciesFinalOrException(species);
 }
 
 u8 CustomScout_GetUnlockedTier(void)
@@ -836,6 +874,7 @@ static u8 DrawCandidatesInternal(
     u16 tableCount,
     const u8 weights[CUSTOM_SCOUT_RARITY_COUNT],
     u8 gachaTier,
+    bool32 restrictToFinalOrExc,
     u8 requestedCount,
     u16 *outCatalogIndices,
     u8 *outRarities)
@@ -860,7 +899,7 @@ static u8 DrawCandidatesInternal(
         // First try rolled rarity, then fall back 1 rarity tier down toward N.
         for (r = (s32)rolledRarity; r >= 0; r--)
         {
-            if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, pickedDex, drawn, &chosenIdx))
+            if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, restrictToFinalOrExc, pickedDex, drawn, &chosenIdx))
             {
                 found = TRUE;
                 break;
@@ -872,7 +911,7 @@ static u8 DrawCandidatesInternal(
         {
             for (r = (s32)rolledRarity + 1; r < (s32)CUSTOM_SCOUT_RARITY_COUNT; r++)
             {
-                if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, pickedDex, drawn, &chosenIdx))
+                if (PickUnusedFromRarityForTier(table, tableCount, (u8)r, gachaTier, restrictToFinalOrExc, pickedDex, drawn, &chosenIdx))
                 {
                     found = TRUE;
                     break;
@@ -902,8 +941,8 @@ u8 CustomScout_DrawCandidatesFromTable(
     u16 *outCatalogIndices,
     u8 *outRarities)
 {
-    // Public table helper stays strictly uniform within each rarity (0xFFu).
-    return DrawCandidatesInternal(table, tableCount, weights, 0xFFu, requestedCount, outCatalogIndices, outRarities);
+    // Public table helper stays strictly uniform within each rarity (0xFFu, no pre-evo restriction).
+    return DrawCandidatesInternal(table, tableCount, weights, 0xFFu, FALSE, requestedCount, outCatalogIndices, outRarities);
 }
 
 /* =========================================================================
@@ -933,12 +972,14 @@ enum CustomScoutResult CustomScout_StartGacha(u8 tier)
         return CUSTOM_SCOUT_ERR_STORAGE_FULL;
 
     // Pre-draw candidates before charging Money so a pool failure never consumes currency.
+    // Default pool excludes non-exception pre-evolutions unless Option bit 38 is ON.
     activeWeights = CustomScout_HasMasterBonusForTier(tier) ? tierDef->masterWeights : tierDef->weights;
     drawn = DrawCandidatesInternal(
         sScoutCatalog,
         (u16)ARRAY_COUNT(sScoutCatalog),
         activeWeights,
         tier,
+        !CustomScout_IsIncludePreEvoEnabled(),
         CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT,
         drawnIndices,
         drawnRarities);
@@ -1082,9 +1123,11 @@ enum CustomScoutResult CustomScout_PurchaseDirect(
     if (outPaid != NULL)
         *outPaid = 0;
 
-    // Validate catalog index and progression unlock.
+    // Validate catalog index, active pre-evo pool policy, and progression unlock.
     entry = CustomScout_GetCatalogEntry(catalogIndex);
     if (entry == NULL)
+        return CUSTOM_SCOUT_ERR_INVALID_ARG;
+    if (!CustomScout_IsSpeciesInActivePool(entry->species))
         return CUSTOM_SCOUT_ERR_INVALID_ARG;
     if (!CustomScout_IsEntryUnlocked(catalogIndex))
         return CUSTOM_SCOUT_ERR_TIER_LOCKED;

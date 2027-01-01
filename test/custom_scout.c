@@ -724,3 +724,90 @@ TEST("CustomScout Phase 4A includes battle-distinct and notable forms separately
 
     ResetScoutTestEnv();
 }
+
+TEST("CustomScout pre-evo option defaults OFF (696 final+exceptions, Happiny excluded) and gates Gacha and Direct Scout")
+{
+    u16 totalCount;
+    u16 finalOrExcCount = 0;
+    u16 bulbasaurIdx = 0;
+    u16 happinyIdx = 0;
+    u32 draw;
+    u32 c;
+    u32 preEvoSeenWhenOn = 0;
+    enum CustomScoutGrantDest dest = CUSTOM_SCOUT_DEST_NONE;
+    u32 paid = 0;
+
+    ResetScoutTestEnv();
+    CustomEconomy_SetCategoryFreeFlag(CUSTOM_ECON_CAT_SCOUT, TRUE);
+    SeedRng(0x24681357u);
+
+    /* Option bit 38 defaults OFF: 696 final+exception species, Happiny excluded, Clefairy/Murkrow/Porygon2 kept. */
+    EXPECT_EQ(CustomScout_IsIncludePreEvoEnabled(), FALSE);
+    totalCount = CustomScout_GetCatalogCount();
+    EXPECT_EQ(totalCount, 1163u);
+    for (c = 0; c < totalCount; c++)
+    {
+        if (CustomScout_IsSpeciesFinalOrException(CustomScout_GetCatalogEntry((u16)c)->species))
+            finalOrExcCount++;
+    }
+    EXPECT_EQ(finalOrExcCount, 696u);
+
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_TAUROS), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_FARFETCHD), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_SABLEYE), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_CRABOMINABLE), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_CLEFAIRY), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_PORYGON2), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_MURKROW), TRUE);
+
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_HAPPINY), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_BUDEW), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_CLEFFA), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_MAGBY), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_FARFETCHD_GALAR), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(SPECIES_BULBASAUR), FALSE);
+    EXPECT_EQ(CustomScout_IsSpeciesInActivePool(SPECIES_HAPPINY), FALSE);
+
+    /* Direct Scout rejects non-exception pre-evos while Option OFF without spending Money. */
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_BULBASAUR, &bulbasaurIdx), TRUE);
+    EXPECT_EQ(CustomScout_FindCatalogIndexBySpecies(SPECIES_HAPPINY, &happinyIdx), TRUE);
+    EXPECT_EQ(CustomScout_PurchaseDirect(bulbasaurIdx, &dest, NULL, NULL, &paid), CUSTOM_SCOUT_ERR_INVALID_ARG);
+    EXPECT_EQ(CustomScout_PurchaseDirect(happinyIdx, &dest, NULL, NULL, &paid), CUSTOM_SCOUT_ERR_INVALID_ARG);
+    EXPECT_EQ(dest, CUSTOM_SCOUT_DEST_NONE);
+
+    /* Gacha Tier 0 with Option OFF produces zero non-exception pre-evolutions across 40 draws (360 picks). */
+    for (draw = 0; draw < 40; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(0u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            enum Species sp = CustomScout_GetCatalogEntry(session->catalogIndices[c])->species;
+            EXPECT_EQ(CustomScout_IsSpeciesFinalOrException(sp), TRUE);
+        }
+    }
+
+    /* Turning Option bit 38 ON enables pre-evolutions in both Direct Scout and Gacha. */
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO);
+    EXPECT_EQ(CustomScout_IsIncludePreEvoEnabled(), TRUE);
+    EXPECT_EQ(CustomScout_IsSpeciesInActivePool(SPECIES_HAPPINY), TRUE);
+    EXPECT_EQ(CustomScout_PurchaseDirect(bulbasaurIdx, &dest, NULL, NULL, &paid), CUSTOM_SCOUT_OK);
+    EXPECT_EQ(dest, CUSTOM_SCOUT_DEST_PARTY);
+
+    for (draw = 0; draw < 40; draw++)
+    {
+        const struct CustomScoutSession *session;
+        EXPECT_EQ(CustomScout_StartGacha(0u), CUSTOM_SCOUT_OK);
+        session = CustomScout_GetSession();
+        for (c = 0; c < CUSTOM_SCOUT_GACHA_CANDIDATE_COUNT; c++)
+        {
+            enum Species sp = CustomScout_GetCatalogEntry(session->catalogIndices[c])->species;
+            if (!CustomScout_IsSpeciesFinalOrException(sp))
+                preEvoSeenWhenOn++;
+        }
+    }
+    EXPECT_GT(preEvoSeenWhenOn, 0u);
+
+    ResetScoutTestEnv();
+}

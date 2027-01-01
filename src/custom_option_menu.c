@@ -433,7 +433,7 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .choiceCount = 2,
     },
 
-    /* --- BOOST (15): Economy freebies, unlocks, assists & convenience boosts --- */
+    /* --- BOOST (16): Economy freebies, unlocks, assists & convenience boosts --- */
     {
         .id = CUSTOM_OPT_SCOUT_FREE,
         .category = CUSTOM_OPTION_CAT_BOOST,
@@ -481,6 +481,13 @@ static const struct CustomOptionEntry sOptionEntries[CUSTOM_OPT_COUNT] =
         .category = CUSTOM_OPTION_CAT_BOOST,
         .label = sText_OptPassiveAllUnlocked,
         .description = sText_DescPassiveAllUnlocked,
+        .choiceCount = 2,
+    },
+    {
+        .id = CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO,
+        .category = CUSTOM_OPTION_CAT_BOOST,
+        .label = COMPOUND_STRING("SCOUT PRE-EVO"),
+        .description = COMPOUND_STRING("Include non-exception pre-evolutions in Scout."),
         .choiceCount = 2,
     },
     {
@@ -765,6 +772,7 @@ void CustomOptionMenu_LoadDraft(struct CustomOptionDraft *draft)
     draft->autosaveEnabled = CustomSave_IsAutosaveEnabled() ? TRUE : FALSE;
     draft->previewTimerEnabled = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_OFF) ? FALSE : TRUE;
     draft->previewTimerPauseAllowed = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE) ? FALSE : TRUE;
+    draft->scoutIncludePreEvo = CustomSave_GetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO) ? TRUE : FALSE;
 }
 
 void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
@@ -869,6 +877,10 @@ void CustomOptionMenu_CommitDraft(const struct CustomOptionDraft *draft)
         CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
     else
         CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PREVIEW_TIMER_NO_PAUSE);
+    if (draft->scoutIncludePreEvo != FALSE)
+        CustomSave_SetFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO);
+    else
+        CustomSave_ClearFlag(CUSTOM_SAVE_FLAG_SCOUT_INCLUDE_PRE_EVO);
 }
 
 u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum CustomOptionId id)
@@ -950,6 +962,8 @@ u8 CustomOptionMenu_GetDraftChoice(const struct CustomOptionDraft *draft, enum C
         return draft->previewTimerEnabled ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
         return draft->previewTimerPauseAllowed ? 0u : 1u; /* 0 = ALLOW, 1 = OFF */
+    case CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO:
+        return draft->scoutIncludePreEvo ? 0u : 1u; /* 0 = ON, 1 = OFF */
     case CUSTOM_OPT_CLOSE:
     default:
         return 0;
@@ -1069,6 +1083,9 @@ void CustomOptionMenu_SetDraftChoice(struct CustomOptionDraft *draft, enum Custo
         break;
     case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
         draft->previewTimerPauseAllowed = (choice == 0);
+        break;
+    case CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO:
+        draft->scoutIncludePreEvo = (choice == 0);
         break;
     case CUSTOM_OPT_CLOSE:
     default:
@@ -1260,6 +1277,7 @@ static void DrawOptionRowValue(const struct CustomOptionEntry *entry, u8 y)
     case CUSTOM_OPT_AUTOSAVE:
     case CUSTOM_OPT_PREVIEW_TIMER:
     case CUSTOM_OPT_PREVIEW_TIMER_PAUSE:
+    case CUSTOM_OPT_SCOUT_INCLUDE_PRE_EVO:
         DrawBinaryChoices(y, sOnOffChoices[0], sOnOffChoices[1], choice);
         break;
     case CUSTOM_OPT_BATTLE_TIMER_EXPIRY:
