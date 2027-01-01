@@ -813,6 +813,35 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDef(en
 const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefForRank(enum CustomColosseumId colosseumId, enum CustomColosseumRank rank);
 
 /*
+ * Resolves the Battle 7 Leader preview roster (6 specs, display name, and
+ * archetype subtitle) for the Colosseum Lobby UI from the compiled 3-layer
+ * generated roster pools matching (colosseumId, previewLeaderCup, format,
+ * rank, cauldronLevel).
+ *
+ * Params:
+ *   colosseumId      - Selected Colosseum cup (drives intensity tier curve).
+ *   previewLeaderCup - Effective Leader cup (equals colosseumId except Factory
+ *                      GS/Unrestricted rentals mapped to Castle/Starview).
+ *   format           - Selected format (Singles or Doubles).
+ *   rank             - Selected rank (Standard or Master).
+ *   cauldronLevel    - Selected Fiend's Cauldron step [0..14] (4 = 100%).
+ *   outMembers       - Output buffer receiving the 6 Leader specs.
+ *   outNameUtf8      - Optional output receiving the Leader UTF-8 name.
+ *   outArchetypeUtf8 - Optional output receiving the archetype/mode subtitle.
+ * Returns:
+ *   TRUE when a matching generated Leader pool was resolved; FALSE otherwise.
+ */
+bool32 CustomColosseum_GetLeaderPreviewRoster(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumId previewLeaderCup,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    u8 cauldronLevel,
+    struct CustomColosseumMonSpec outMembers[PARTY_SIZE],
+    const char **outNameUtf8,
+    const char **outArchetypeUtf8);
+
+/*
  * Reports whether opp is allowed to vary across multiple 6-Pokemon roster
  * patterns according to its explicit rosterPolicy and isLeader boss flag.
  *

@@ -2168,6 +2168,114 @@ const struct CustomColosseumOpponentDef *CustomColosseum_GetLeaderOpponentDefFor
     return &sLeaderOpponents[colosseumId];
 }
 
+bool32 CustomColosseum_GetLeaderPreviewRoster(
+    enum CustomColosseumId colosseumId,
+    enum CustomColosseumId previewLeaderCup,
+    enum CustomColosseumFormat format,
+    enum CustomColosseumRank rank,
+    u8 cauldronLevel,
+    struct CustomColosseumMonSpec outMembers[PARTY_SIZE],
+    const char **outNameUtf8,
+    const char **outArchetypeUtf8)
+{
+    u8 poolGroup;
+    u8 roundBand;
+    bool32 isDynamic;
+    u16 activeFlags;
+    u32 i;
+    const struct CustomColosseumRosterPool *pool = NULL;
+
+    if (colosseumId >= CUSTOM_COLOSSEUM_COUNT
+     || previewLeaderCup >= CUSTOM_COLOSSEUM_COUNT
+     || format >= CUSTOM_COLOSSEUM_FORMAT_COUNT
+     || rank >= CUSTOM_COLOSSEUM_RANK_COUNT
+     || outMembers == NULL)
+        return FALSE;
+
+    if (cauldronLevel > CUSTOM_COLOSSEUM_CAULDRON_MAX)
+        cauldronLevel = CUSTOM_COLOSSEUM_CAULDRON_MAX;
+
+    poolGroup = (previewLeaderCup == CUSTOM_COLOSSEUM_FACTORY)
+        ? COLOSSEUM_POOL_GROUP_FACTORY_LEADER
+        : GetPoolGroupForColosseum(previewLeaderCup);
+    if (poolGroup >= COLOSSEUM_POOL_GROUP_COUNT)
+        return FALSE;
+
+    // Mirror Battle 7 pool selection in CustomColosseum_PrepareCurrentBattle() + SelectGeneratedRosterPool():
+    //   - 100% (step 4): dedicated tier-calibrated LEADER_100_STD / LEADER_100_MST fixed pool.
+    //   - High-intensity steps (effective rank tier > 10, e.g. 275%..350% or Starview 150%+):
+    //     curated peak LEADER_STD / LEADER_MST fixed pool (cauldron >= 13 promotes to MST).
+    //   - Dynamic non-100% steps (effective rank tier <= 10): display the calibrated LEADER_100_*
+    //     facility baseline with a dynamic-intensity subtitle instead of legacy static teams.
+    isDynamic = (cauldronLevel != CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL
+              && CustomColosseum_GetCupIntensityRankTier(colosseumId, cauldronLevel) <= 10u);
+    if (cauldronLevel == CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL || isDynamic)
+    {
+        roundBand = (rank == CUSTOM_COLOSSEUM_RANK_MASTER)
+            ? COLOSSEUM_ROSTER_BAND_LEADER_100_MST
+            : COLOSSEUM_ROSTER_BAND_LEADER_100_STD;
+    }
+    else
+    {
+        roundBand = (rank == CUSTOM_COLOSSEUM_RANK_MASTER || cauldronLevel >= 13u)
+            ? COLOSSEUM_ROSTER_BAND_LEADER_MST
+            : COLOSSEUM_ROSTER_BAND_LEADER_STD;
+    }
+
+    activeFlags = ComputeActiveRosterCondFlags(sCupDefs[previewLeaderCup].allowedGimmickMask);
+    for (i = 0; i < CUSTOM_COLOSSEUM_GENERATED_POOL_COUNT; i++)
+    {
+        const struct CustomColosseumRosterPool *cand = &sGeneratedRosterPools[i];
+        if (cand->poolGroup == poolGroup
+         && cand->format == format
+         && cand->roundBand == roundBand
+         && cand->trainerIndex == 0u
+         && cand->memberCount == PARTY_SIZE
+         && RosterCondMatches(&cand->unlockCond, activeFlags, cauldronLevel))
+        {
+            pool = cand;
+            break;
+        }
+    }
+    if (pool == NULL)
+        return FALSE;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        const struct CustomColosseumRosterMember *mem = &sGeneratedRosterMembers[pool->memberOffset + i];
+        u16 setId;
+        struct CustomColosseumMonSpec spec;
+        bool8 dummyCore = FALSE;
+        bool8 dummyDecoy = FALSE;
+        u32 o;
+
+        if (mem->setRefCount == 0u)
+            return FALSE;
+        setId = sGeneratedRosterSetRefs[mem->setRefOffset].setId;
+        spec = sGeneratedRosterSets[setId];
+
+        for (o = 0; o < pool->overlayCount; o++)
+        {
+            const struct CustomColosseumRosterOverlay *ovl = &sGeneratedRosterOverlays[pool->overlayOffset + o];
+            if (ovl->slotId != (u8)i)
+                continue;
+            if ((ovl->cond.reqFlags & COLOSSEUM_ROSTER_COND_PASSIVE_SLOT_ACTIVE) != 0u)
+                continue;
+            if (!RosterCondMatches(&ovl->cond, activeFlags, cauldronLevel))
+                continue;
+            ApplyRosterOverlayToSlot(ovl, &spec, &dummyCore, &dummyDecoy);
+        }
+        outMembers[i] = spec;
+    }
+
+    if (outNameUtf8 != NULL)
+        *outNameUtf8 = pool->nameUtf8;
+    if (outArchetypeUtf8 != NULL)
+        *outArchetypeUtf8 = isDynamic ? "本気度連動・動的編成" : pool->archetypeUtf8;
+
+    return TRUE;
+}
+
 /*
  * Looks up the 2-element generated ROM variant array (Patterns B and C) for a
  * base opponent pointer, returning NULL when no extra variants exist.

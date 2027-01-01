@@ -414,17 +414,41 @@ static void RefreshLobbyPreviewAndEligibility(void)
         }
     }
 
-    leader = CustomColosseum_GetLeaderOpponentDefForRank(
-        previewLeaderCup,
-        (enum CustomColosseumRank)sUiState.selectedRank);
-
-    // Populate Leader preview strip for Lobby overview.
-    if (leader != NULL)
+    // Populate Leader preview strip for Lobby overview from the live generated Leader pool
+    // matching cup, format, rank, and Cauldron intensity (falling back to static defs only if absent).
     {
-        FillPreviewSlotsFromSpecs(sUiState.oppPreview, &sUiState.oppPreviewCount, leader->members);
-        CopyUtf8(sUiState.opponentNameUtf8, leader->nameUtf8, sizeof(sUiState.opponentNameUtf8));
-        CopyUtf8(sUiState.opponentThemeUtf8, leader->archetypeUtf8, sizeof(sUiState.opponentThemeUtf8));
-        sUiState.opponentIsLeader = TRUE;
+        struct CustomColosseumMonSpec previewSpecs[PARTY_SIZE];
+        const char *leaderName = NULL;
+        const char *leaderTheme = NULL;
+
+        if (CustomColosseum_GetLeaderPreviewRoster(
+                (enum CustomColosseumId)sUiState.selectedCup,
+                previewLeaderCup,
+                (enum CustomColosseumFormat)sUiState.selectedFormat,
+                (enum CustomColosseumRank)sUiState.selectedRank,
+                sUiState.cauldronLevel,
+                previewSpecs,
+                &leaderName,
+                &leaderTheme))
+        {
+            FillPreviewSlotsFromSpecs(sUiState.oppPreview, &sUiState.oppPreviewCount, previewSpecs);
+            CopyUtf8(sUiState.opponentNameUtf8, leaderName, sizeof(sUiState.opponentNameUtf8));
+            CopyUtf8(sUiState.opponentThemeUtf8, leaderTheme, sizeof(sUiState.opponentThemeUtf8));
+            sUiState.opponentIsLeader = TRUE;
+        }
+        else
+        {
+            leader = CustomColosseum_GetLeaderOpponentDefForRank(
+                previewLeaderCup,
+                (enum CustomColosseumRank)sUiState.selectedRank);
+            if (leader != NULL)
+            {
+                FillPreviewSlotsFromSpecs(sUiState.oppPreview, &sUiState.oppPreviewCount, leader->members);
+                CopyUtf8(sUiState.opponentNameUtf8, leader->nameUtf8, sizeof(sUiState.opponentNameUtf8));
+                CopyUtf8(sUiState.opponentThemeUtf8, leader->archetypeUtf8, sizeof(sUiState.opponentThemeUtf8));
+                sUiState.opponentIsLeader = TRUE;
+            }
+        }
     }
 
     // Materialize candidate preview team without mutating player Party or Box storage.

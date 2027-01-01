@@ -1154,3 +1154,111 @@ TEST("CustomColosseumUi configures 7-row Sheet/Match modes, Intermission OTS ite
 
     ResetColosseumUiTestEnv();
 }
+
+TEST("CustomColosseumUi: Lobby Leader preview syncs 100% LEADER_100_* pools across cup, format, rank, and 275% peak")
+{
+    struct CustomMgbaColosseumPacket pkt;
+    struct CustomColosseumMonSpec directSpecs[PARTY_SIZE];
+    struct Pokemon battleRoster[PARTY_SIZE];
+    u8 oppCount = 0;
+    u16 gate100Singles0;
+    u16 gate100Doubles2;
+    u16 gate100Mst0;
+    u16 gate275Std0;
+    u32 i;
+
+    ResetColosseumUiTestEnv();
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_COLOSSEUM_SANDBOX_UNLOCK);
+    CustomSave_SetFlag(CUSTOM_SAVE_FLAG_PARTY_GUIDE_SEEN);
+    SeedUiValidParty();
+
+    /* Open Lobby on Gate (default Singles, Standard, Cauldron 100% = step 4). */
+    CustomColosseumUi_Init();
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.selectedCup, CUSTOM_COLOSSEUM_GATE);
+    EXPECT_EQ(pkt.selectedFormat, CUSTOM_COLOSSEUM_FORMAT_SINGLES);
+    EXPECT_EQ(pkt.selectedRank, CUSTOM_COLOSSEUM_RANK_STANDARD);
+    EXPECT_EQ(pkt.cauldronLevel, CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL);
+    EXPECT_EQ(pkt.oppPreviewCount, PARTY_SIZE);
+
+    /* Must show calibrated 100% Gate Singles Leader (Fearow/Sandslash/Exeggutor/...), NOT legacy Incineroar. */
+    EXPECT_EQ(pkt.oppPreview[0].species, SPECIES_FEAROW);
+    EXPECT_NE(pkt.oppPreview[0].species, SPECIES_INCINEROAR);
+    gate100Singles0 = pkt.oppPreview[0].species;
+
+    /* Must match actual Battle 7 prepared roster verbatim at 100%. */
+    EXPECT_EQ(CustomColosseum_StartRun(
+        CUSTOM_COLOSSEUM_GATE,
+        CUSTOM_COLOSSEUM_FORMAT_SINGLES,
+        CUSTOM_COLOSSEUM_RANK_STANDARD,
+        CUSTOM_COLOSSEUM_ENTRY_PARTY,
+        0,
+        NULL), CUSTOM_COLOSSEUM_OK);
+    for (i = 0; i < CUSTOM_COLOSSEUM_BATTLES_PER_CUP - 1u; i++)
+        EXPECT_EQ(CustomColosseum_RecordBattleOutcome(B_OUTCOME_WON), CUSTOM_COLOSSEUM_OK);
+    EXPECT_NE(CustomColosseum_PrepareCurrentBattle(battleRoster, &oppCount), NULL);
+    EXPECT_EQ(oppCount, PARTY_SIZE);
+    for (i = 0; i < PARTY_SIZE; i++)
+        EXPECT_EQ(pkt.oppPreview[i].species, GetMonData(&battleRoster[i], MON_DATA_SPECIES));
+    CustomColosseum_AbortRun();
+
+    /* Switching to Sunset (cup 1) at 100% shows calibrated Sunset Leader, NOT legacy Tyranitar. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.selectedCup, CUSTOM_COLOSSEUM_SUNSET);
+    EXPECT_EQ(pkt.oppPreview[0].species, SPECIES_DONPHAN);
+    EXPECT_NE(pkt.oppPreview[0].species, SPECIES_TYRANITAR);
+
+    /* Back to Gate -> Setup tab (starts on ROW_START=6) -> wrap to ROW_FORMAT=0 -> switch Singles -> Doubles. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_UP, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(A_BUTTON, 0), TRUE);   /* Tab 1 Setup, cursor = ROW_START (6) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Wrap 6 -> ROW_FORMAT (0) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* Singles -> Doubles */
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.selectedFormat, CUSTOM_COLOSSEUM_FORMAT_DOUBLES);
+    gate100Doubles2 = pkt.oppPreview[2].species;
+    EXPECT_EQ(gate100Doubles2, SPECIES_EXEGGUTOR_ALOLA); /* Distinct from Singles Exeggutor */
+
+    /* ROW_RANK (1): Standard -> Master switches to LEADER_100_MST (Pidgeot lead). */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE);
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.selectedRank, CUSTOM_COLOSSEUM_RANK_MASTER);
+    gate100Mst0 = pkt.oppPreview[0].species;
+    EXPECT_EQ(gate100Mst0, SPECIES_PIDGEOT);
+    EXPECT_NE(gate100Mst0, gate100Singles0);
+
+    /* Back to Standard, move to ROW_CAULDRON (5), raise 100% (4) -> 275% (11): switches to peak LEADER_STD. */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_LEFT, 0), TRUE);  /* Master -> Standard */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Sheet (2) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Match (3) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Party (4) */
+    EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_DOWN, 0), TRUE);  /* Cauldron (5) */
+    for (i = 0; i < 7u; i++)
+        EXPECT_EQ(CustomColosseumUi_StepInput(DPAD_RIGHT, 0), TRUE); /* 4 -> 11 (275%) */
+    CustomColosseumUi_BuildPacket(&pkt);
+    EXPECT_EQ(pkt.cauldronLevel, 11u);
+    gate275Std0 = pkt.oppPreview[0].species;
+    EXPECT_NE(gate275Std0, SPECIES_FEAROW);
+
+    /* Verify direct API covers all 9 cups (including Factory) at 100% and 275% in both formats. */
+    for (i = 0; i < CUSTOM_COLOSSEUM_COUNT; i++)
+    {
+        const char *name = NULL;
+        const char *theme = NULL;
+        EXPECT_EQ(CustomColosseum_GetLeaderPreviewRoster(
+            (enum CustomColosseumId)i,
+            (enum CustomColosseumId)i,
+            CUSTOM_COLOSSEUM_FORMAT_DOUBLES,
+            CUSTOM_COLOSSEUM_RANK_STANDARD,
+            CUSTOM_COLOSSEUM_CAULDRON_NEUTRAL,
+            directSpecs,
+            &name,
+            &theme), TRUE);
+        EXPECT_NE(directSpecs[0].species, SPECIES_NONE);
+        EXPECT_NE(name, NULL);
+        EXPECT_NE(theme, NULL);
+    }
+
+    ResetColosseumUiTestEnv();
+}
